@@ -502,6 +502,24 @@ static TsStereoFrame settled_output(void) {
    silent, the second keeps its inherited audible output. Both retain their hits. */
 static void hostile_recall_link(void)
 {
+    assert(recall_ipv4_valid("192.168.50.2"));
+    assert(recall_ipv4_valid("127.0.0.1"));
+    assert(!recall_ipv4_valid("192.168.50.256"));
+    assert(!recall_ipv4_valid("1.2.3"));
+    assert(!recall_ipv4_valid("0.0.0.0"));
+    assert(!recall_ipv4_valid("255.255.255.255"));
+    assert(!recall_ipv4_valid("192.168.50.2 "));
+    unsigned port=0;
+    assert(recall_port_parse("9011",&port) && port==9011);
+    assert(!recall_port_parse("0",&port) && !recall_port_parse("65536",&port));
+    assert(!recall_port_parse("9011x",&port));
+    RecallSender settings={0};
+    assert(recall_sender_configure(&settings,"192.168.50.2","9011"));
+    assert(!recall_sender_configure(&settings,"bad","0"));
+    assert(!strcmp(settings.host,"192.168.50.2") && settings.port==9011);
+    recall_sender_record(&settings,1,100,1);
+    recall_sender_record(&settings,0,101,0);
+    assert(settings.sent==1 && settings.failed==1 && settings.last_failed);
     TsMatrixControls c;
     ts_matrix_default(&c);c.enabled=1;
     assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_RECALL)==0);
@@ -525,7 +543,8 @@ static void hostile_recall_link(void)
         RecallSender sender={0};
         sender.last_poll=SDL_GetTicks()-32;
         recall_send_poll(&sender,0,test_audio);
-        assert(sender.socket);
+        assert(sender.socket && sender.active==2 && sender.sent==2 && sender.failed==0);
+        assert(recall_network_test(&sender) && sender.sent==3);
         ts_recall_close(sender.socket);
         return;
     }
