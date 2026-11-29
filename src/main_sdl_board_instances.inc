@@ -82,6 +82,7 @@ static void sister_board_sync(AudioState *audio,TsUiState *ui,SisterWindow *s)
     int slot=sister_board_slot(c,s->board_id);
     if(s->board_id && slot<0){s->board_id=0;s->model.fx_scroll=0;s->model.fx_remove_confirmation=0;changed=1;}
     s->model.board_selected=0;
+    s->model.board_midi_id=s->board_id;
     if(s->board_id) {
         for(int i=1;i<count;++i)if(ids[i]==s->board_id)s->model.board_selected=i;
         changed|=memcmp(&s->board_controls,&c->effect[slot],sizeof(s->board_controls))!=0;
@@ -211,7 +212,7 @@ static int sister_board_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioS
     /* Header and capture controls remain global. Added boards use their
        separate preset bank; P1 retains the Sister preset controls. */
     if(y<36 || hit.action==TS_SISTER_UI_ACTION_RECORD_FILE)return 0;
-    if(s->board_id && down && e->button.button==SDL_BUTTON_LEFT &&
+    if(!ui->midi_learn_active && s->board_id && down && e->button.button==SDL_BUTTON_LEFT &&
         (hit.action==TS_SISTER_UI_ACTION_PRESET_PREVIOUS || hit.action==TS_SISTER_UI_ACTION_PRESET_NEXT)) {
         if(!pedalboard_presets.count)return 1;
         size_t at=s->board_preset_index;
@@ -222,20 +223,30 @@ static int sister_board_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioS
         sister_board_history_finish(device,audio,pages,bank);return 1;
     }
     if(hit.action==TS_SISTER_UI_ACTION_FX_ADD_COUNT) {
-        if(wheel)s->model.fx_add_count=SDL_clamp((s->model.fx_add_count>0?s->model.fx_add_count:1)+(int)wheel_event_delta(e,0),1,20);
+        if(wheel && !ui->midi_learn_active)s->model.fx_add_count=SDL_clamp((s->model.fx_add_count>0?s->model.fx_add_count:1)+(int)wheel_event_delta(e,0),1,20);
         s->rendered_model_valid=0;return 1;
     }
     if(y>=370)return 0;
     if(ui->midi_learn_active) {
-        if(down && e->button.button==SDL_BUTTON_LEFT) {
-            int offset=hit.action==TS_SISTER_UI_ACTION_PARAMETER?ts_sister_ui_slot_offset(hit.index):-1;
-            int row=offset>=0?offset/5:hit.action==TS_SISTER_UI_ACTION_FX_SLOT_TOGGLE?hit.index:-1;
-            char target[80]={0};
-            if(row>=0 && row<view->parameters.fx.slot_count)
-                snprintf(target,sizeof(target),"board.%s.%u.%u.%d",offset>=0?"param":"toggle",s->board_id,view->parameters.fx.slot[row].id,offset>=0?offset%5:0);
-            if(!target[0] && !s->board_id)ts_sister_ui_midi_target(hit,target,sizeof(target));
-            midi_learn_click(ui,s,target);
-        }return 1;
+        /* Navigation remains usable without changing the sound or topology. */
+        if(wheel || (down && e->button.button==SDL_BUTTON_LEFT &&
+            (hit.action==TS_SISTER_UI_ACTION_FX_SCROLL || hit.action==TS_SISTER_UI_ACTION_FX_SCROLL_TRACK))) {
+            int delta=wheel?-3*wheel_event_delta(e,0):hit.action==TS_SISTER_UI_ACTION_FX_SCROLL?hit.index:
+                (y<TS_SISTER_UI_FX_SCROLL_TOP+TS_SISTER_UI_FX_SCROLL_H/2?-TS_SISTER_UI_FX_VISIBLE:TS_SISTER_UI_FX_VISIBLE);
+            s->model.fx_scroll=SDL_clamp(s->model.fx_scroll+delta,0,SDL_max(0,view->parameters.fx.slot_count-TS_SISTER_UI_FX_VISIBLE));
+            s->rendered_model_valid=0;return 1;
+        }
+        int open_editor=down && e->button.button==SDL_BUTTON_LEFT &&
+            (hit.action==TS_SISTER_UI_ACTION_SUNVOX_EDIT || hit.action==TS_SISTER_UI_ACTION_EQ_EDIT ||
+             hit.action==TS_SISTER_UI_ACTION_AUTOPAN_EDIT || hit.action==TS_SISTER_UI_ACTION_FILTER_EDIT);
+        if(!open_editor) {
+            if(down && e->button.button==SDL_BUTTON_LEFT) {
+                char target[TS_MIDI_TARGET_ID_MAX]={0};
+                ts_sister_ui_midi_target_model(view,hit,target,sizeof(target));
+                midi_learn_click(ui,s,target);
+            }
+            return 1;
+        }
     }
     mx_bind_mosaic(ui,pages);
     TsSisterParameters shared=s->model.parameters;
@@ -355,14 +366,28 @@ static int sister_board_target(const char *target,uint32_t *board,uint32_t *chil
     char tail;unsigned b,c;int f;
     *toggle=sscanf(target,"board.toggle.%u.%u.%d%c",&b,&c,&f,&tail)==3;
     if(!*toggle && sscanf(target,"board.param.%u.%u.%d%c",&b,&c,&f,&tail)!=3)return 0;
-    if(!c || f<0 || !(f<=4 || (f>=100 && f<100+TS_SUNVOX_CONTROLS) || (f>=300 && f<300+TS_CF_COUNT)))return 0;
+    if(f<0)return 0;
+    if(!c) {
+        if(!b || (*toggle?f!=0:f>1))return 0;
+    } else if(*toggle) {
+        if(f!=0 && f!=400 && f!=511 && !(f>=500 && f<500+TS_GRAIN_STATES))return 0;
+    } else if(!(f<=4 || (f>=100 && f<100+TS_SUNVOX_CONTROLS) ||
+        (f>=203 && f<200+TS_AP_COUNT) || (f>=300 && f<300+TS_CF_COUNT) ||
+        (f>=400 && f<400+TS_MASTER_EQ_BANDS*3) || f==510))return 0;
     *board=b;*child=c;*field=f;return 1;
 }
 static int sister_board_child(const TsSisterFxSlotControls *slots,int count,uint32_t id)
 {for(int i=0;i<count;++i)if(slots[i].id==id)return i;return -1;}
-static float sister_board_field_value(const TsSisterFxSlotControls *slot,int field)
+static float sister_board_field_value(const TsSisterFxSlotControls *slot,int field,unsigned rate)
 {
+    if(field==510) {
+        if(slot->type!=TS_SISTER_FX_GRAIN && slot->type!=TS_SISTER_FX_TRANSIENT)return 0;
+        const TsGrainStates *states=slot->type==TS_SISTER_FX_TRANSIENT?&slot->transient_states:&slot->grain_states;
+        return log1pf(states->seconds*10)/logf(6001.f);
+    }
+    if(field>=400)return slot->type==TS_SISTER_FX_EQ?ts_master_eq_normalized(&slot->eq.band[(field-400)/3],(field-400)%3,rate):0;
     if(field>=300)return slot->type==TS_SISTER_FX_FILTER?slot->filter.value[field-300]:0;
+    if(field>=200)return slot->type==TS_SISTER_FX_AUTOPAN?slot->autopan.value[field-203]:0;
     if(field>=100)return slot->type==TS_SISTER_FX_SUNVOX?ts_sunvox_normalized(&slot->sunvox,field-100):0;
     TsSisterParameters p={0};p.fx.slot[0]=*slot;
     return sister_parameter_normalized(&p,TS_SISTER_UI_SLOT_PARAMETER(0,field));
@@ -371,8 +396,13 @@ static int sister_board_midi_value(const char *target,const TsUiState *ui,const 
 {
     uint32_t b,id;int field,toggle;if(!sister_board_target(target,&b,&id,&field,&toggle))return 0;
     *value=0;const TsSisterFxSlotControls *slots=s->model.parameters.fx.slot;int count=s->model.parameters.fx.slot_count;
-    if(b){int at=sister_board_slot(&ui->config.matrix,b);if(at<0)return 1;slots=ui->config.matrix.effect[at].board.slot;count=ui->config.matrix.effect[at].board.count;}
-    int at=sister_board_child(slots,count,id);if(at>=0)*value=toggle?slots[at].enabled:sister_board_field_value(&slots[at],field);
+    if(b){int at=sister_board_slot(&ui->config.matrix,b);if(at<0)return 1;
+        const TsMatrixEffectControls *c=&ui->config.matrix.effect[at];
+        if(!id){*value=toggle?c->enabled:field==0?c->board.transition:c->transition;return 1;}
+        slots=c->board.slot;count=c->board.count;}
+    int at=sister_board_child(slots,count,id);
+    if(at>=0)*value=toggle?(field==400?slots[at].eq.enabled:slots[at].enabled):
+        sister_board_field_value(&slots[at],field,ui->master_eq_rate?ui->master_eq_rate:48000);
     return 1;
 }
 static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,SisterWindow *s,const char *target,float value)
@@ -382,11 +412,54 @@ static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     TsSisterFxSlotControls *slots=next.fx.slot;int count=next.fx.slot_count;
     if(b){parent=sister_board_slot(&audio->sister.matrix.controls,b);if(parent<0)return 1;
         matrix_window.controls=audio->sister.matrix.controls;slots=matrix_window.controls.effect[parent].board.slot;count=matrix_window.controls.effect[parent].board.count;}
-    int at=sister_board_child(slots,count,id);if(at<0)return 1;TsSisterFxSlotControls *slot=&slots[at];
-    if(toggle)slot->enabled=!slot->enabled;
-    else if(field>=300){if(slot->type!=TS_SISTER_FX_FILTER || (slot->filter.locks&(1u<<(field-300))))return 1;ts_character_filter_set(&slot->filter,field-300,value);}
-    else if(field>=100){if(slot->type!=TS_SISTER_FX_SUNVOX)return 1;slot->sunvox.value[field-100]=(int)lrintf(SDL_clamp(value,0,1)*32768);}
-    else {if((slot->parameter_locks&(1u<<field)) || (!b && ts_sister_ui_parameter_locked(&s->model,TS_SISTER_UI_SLOT_PARAMETER(at,field))))return 1;TsSisterParameters p={0};p.fx.slot[0]=*slot;sister_set_parameter(&p,TS_SISTER_UI_SLOT_PARAMETER(0,field),value);*slot=p.fx.slot[0];}
+    value=SDL_clamp(value,0,1);
+    if(!id) {
+        TsMatrixEffectControls *c=&matrix_window.controls.effect[parent];
+        if(toggle)c->enabled=!c->enabled;
+        else if(field==0)c->board.transition=value;
+        else c->transition=value;
+    } else {
+        int at=sister_board_child(slots,count,id);if(at<0)return 1;TsSisterFxSlotControls *slot=&slots[at];
+        if(slot->type==TS_SISTER_FX_EMPTY)return 1;
+        if(toggle) {
+            if(field==0)slot->enabled=!slot->enabled;
+            else if(field==400){if(slot->type!=TS_SISTER_FX_EQ)return 1;slot->eq.enabled=!slot->eq.enabled;}
+            else if(field==511){if(slot->type!=TS_SISTER_FX_TRANSIENT)return 1;slot->transient_power=(slot->transient_power+1)%4;}
+            else {
+                if(slot->type!=TS_SISTER_FX_GRAIN && slot->type!=TS_SISTER_FX_TRANSIENT)return 1;
+                TsGrainStates *states=slot->type==TS_SISTER_FX_TRANSIENT?&slot->transient_states:&slot->grain_states;
+                if(!(states->captured&(1u<<(field-500))))return 1;
+                ts_grain_state_recall(slot,field-500,0);
+            }
+        }
+        else if(field==510) {
+            if(slot->type!=TS_SISTER_FX_GRAIN && slot->type!=TS_SISTER_FX_TRANSIENT)return 1;
+            TsGrainStates *states=slot->type==TS_SISTER_FX_TRANSIENT?&slot->transient_states:&slot->grain_states;
+            states->seconds=(powf(6001.f,value)-1)*.1f;
+        }
+        else if(field>=400) {
+            if(slot->type!=TS_SISTER_FX_EQ)return 1;
+            TsEqBand *band=&slot->eq.band[(field-400)/3];int control=(field-400)%3;
+            if(control==1 && !ts_master_eq_has_gain(band->type))return 1;
+            ts_master_eq_set_normalized(band,control,value,audio->output_rate>0?(unsigned)audio->output_rate:48000);
+        }
+        else if(field>=300){if(slot->type!=TS_SISTER_FX_FILTER || (slot->filter.locks&(1u<<(field-300))))return 1;ts_character_filter_set(&slot->filter,field-300,value);}
+        else if(field>=200) {
+            if(slot->type!=TS_SISTER_FX_AUTOPAN)return 1;
+            int steps=ts_autopan_steps(field-200);
+            slot->autopan.value[field-203]=steps?roundf(value*steps)/steps:value;
+        }
+        else if(field>=100){if(slot->type!=TS_SISTER_FX_SUNVOX || field-100>=ts_sunvox_parameter_count(&slot->sunvox))return 1;slot->sunvox.value[field-100]=(int)lrintf(value*32768);}
+        else {
+            if((slot->parameter_locks&(1u<<field)) || (!b && ts_sister_ui_parameter_locked(&s->model,TS_SISTER_UI_SLOT_PARAMETER(at,field))))return 1;
+            if(slot->type==TS_SISTER_FX_FILTER && field>=1 && field<=3) {
+                int focus=slot->filter.value[TS_CF_ROUTE]>=.75f && slot->filter.value[TS_CF_FOCUS]>=.5f?8:0;
+                int filter_field=(int[]){TS_CF_L_CUT,TS_CF_L_RES,TS_CF_L_DRIVE}[field-1]+focus;
+                if(slot->filter.locks&(1u<<filter_field))return 1;
+            }
+            TsSisterParameters p={0};p.fx.slot[0]=*slot;sister_set_parameter(&p,TS_SISTER_UI_SLOT_PARAMETER(0,field),value);*slot=p.fx.slot[0];
+        }
+    }
     if(b)mx_commit_controls(device,audio,ui);
     else {
         if(device)SDL_LockAudioDevice(device);

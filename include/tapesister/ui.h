@@ -548,6 +548,7 @@ typedef struct {
     TsMasterEqControls canvas_eq;int canvas_eq_open,canvas_eq_busy;
     int mosaic_context_open,mosaic_context_x,mosaic_context_y;
     int effect_eq_open;
+    uint32_t effect_eq_midi_board, effect_eq_midi_child;
     int master_eq_open, master_eq_band, master_eq_drag, master_eq_reset_pending;
     unsigned master_eq_rate;
     int master_eq_presets_open, master_eq_spectrum_off;

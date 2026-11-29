@@ -122,9 +122,9 @@ static int character_filter_event(const SDL_Event *e,SDL_AudioDeviceID device,Au
  if(!sister_event_mouse(character_filter_window.window,rawx,rawy,&x,&y))return 1;
  float value;int field=ts_character_filter_hit(c,x,y,&value),left=down && e->button.button==SDL_BUTTON_LEFT;
  int id=field>=0 && field<TS_CF_COUNT?TS_CF_MIDI_BASE+character_filter_window.slot*32+field:-1;
- if(ui->midi_learn_active){if(left && field>=0){char target[80];
+ if(ui->midi_learn_active){if(left && (field>=0 || (field==-10 && (character_filter_window.source==2 || !character_filter_window.source)))){char target[80];
    if(character_filter_window.source==2 || !character_filter_window.source)
-       snprintf(target,sizeof(target),"board.param.%u.%u.%d",character_filter_window.source==2?character_filter_window.node:0,character_filter_window.child,field<TS_CF_COUNT?300+field:field==100?4:0);
+       snprintf(target,sizeof(target),"board.%s.%u.%u.%d",field==-10?"toggle":"param",character_filter_window.source==2?character_filter_window.node:0,character_filter_window.child,field==-10?0:field<TS_CF_COUNT?300+field:field==100?4:0);
    else if(character_filter_window.source)snprintf(target,sizeof(target),"matrix.filter.%u.%d",character_filter_window.node,field);
    else if(field<TS_CF_COUNT)snprintf(target,sizeof(target),"sister.param.%d",id);
    else{TsSisterUiHit h={TS_SISTER_UI_ACTION_PARAMETER,TS_SISTER_UI_SLOT_PARAMETER(character_filter_window.slot,field==100?4:0),0};ts_sister_ui_midi_target(h,target,sizeof(target));}

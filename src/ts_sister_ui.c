@@ -981,6 +981,50 @@ int ts_sister_ui_midi_target(TsSisterUiHit hit, char *target,
     return result > 0 && (size_t)result < target_size;
 }
 
+/* One resolver for the learn overlay and actual pedalboard click.  Stable
+   board/child IDs, not display rows, survive a tab switch or slot reorder. */
+int ts_sister_ui_midi_target_model(const TsSisterUiModel *model, TsSisterUiHit hit,
+                                   char *target, size_t size)
+{
+    if(!target || !size)return 0;
+    target[0]=0;
+    if(!model || model->fx_page!=1)return ts_sister_ui_midi_target(hit,target,size);
+    unsigned board=model->board_midi_id;
+    int offset=hit.action==TS_SISTER_UI_ACTION_PARAMETER?ts_sister_ui_slot_offset(hit.index):-1;
+    int row=-1,field=0,toggle=0;
+    if(offset>=0){row=offset/5;field=offset%5;}
+    else if(hit.action==TS_SISTER_UI_ACTION_FX_SLOT_TOGGLE){row=hit.index;toggle=1;}
+    else if(hit.action==TS_SISTER_UI_ACTION_GRAIN_TIME){row=hit.index;field=510;}
+    else if(hit.action==TS_SISTER_UI_ACTION_TRANSIENT_POWER){row=hit.index;field=511;toggle=1;}
+    else if(hit.action==TS_SISTER_UI_ACTION_GRAIN_STATE){row=hit.index>>8;field=500+(hit.index&255);toggle=1;}
+    if(row>=0) {
+        if(row>=model->parameters.fx.slot_count)return 0;
+        const TsSisterFxSlotControls *slot=&model->parameters.fx.slot[row];
+        if(!slot->id || slot->type==TS_SISTER_FX_EMPTY)return 0;
+        if(field>=500 && field<500+TS_GRAIN_STATES) {
+            if(slot->type!=TS_SISTER_FX_GRAIN && slot->type!=TS_SISTER_FX_TRANSIENT)return 0;
+            const TsGrainStates *states=slot->type==TS_SISTER_FX_TRANSIENT?&slot->transient_states:&slot->grain_states;
+            if(!(states->captured&(1u<<(field-500))))return 0; /* recall only; never overwrite a capture */
+        }
+        int n=snprintf(target,size,"board.%s.%u.%u.%d",toggle?"toggle":"param",board,slot->id,field);
+        return n>0 && (size_t)n<size;
+    }
+    if(board) {
+        int n=0;
+        if(hit.action==TS_SISTER_UI_ACTION_FX_TOGGLE)
+            n=snprintf(target,size,"board.toggle.%u.0.0",board);
+        else if(hit.action==TS_SISTER_UI_ACTION_PARAMETER &&
+            (hit.index==TS_SISTER_UI_PARAM_FX_TRANSITION || hit.index==TS_SISTER_UI_PARAM_MASTER_FX_TRANSITION))
+            n=snprintf(target,size,"board.param.%u.0.%d",board,hit.index==TS_SISTER_UI_PARAM_MASTER_FX_TRANSITION);
+        else if(hit.action==TS_SISTER_UI_ACTION_PARAMETER && hit.index==TS_SISTER_UI_PARAM_MASTER_FX_FEEDBACK)
+            return 0; /* added boards use the FX Canvas feedback path, not P1 */
+        else return ts_sister_ui_midi_target(hit,target,size);
+        return n>0 && (size_t)n<size;
+    }
+    /* Preserve existing P1-wide mappings. */
+    return ts_sister_ui_midi_target(hit,target,size);
+}
+
 #include "ts_prism_help.inc"
 
 void ts_sister_ui_prism_zoya_tick(TsPrismZoyaVisual *v,uint32_t now,int enabled,int visible)

@@ -55,6 +55,8 @@ static void eq_editor_open(SDL_AudioDeviceID device,AudioState *audio,TsUiState 
     eq_editor.epoch=eq_editor.context?eq_editor.context->epoch:0;
     TsUiState *model=eq_editor.model;ts_ui_init(model);model->palette=ui->palette;model->config=ui->config;
     model->effect_eq_open=source>=0;model->master_eq_spectrum_off=0;
+    model->effect_eq_midi_board=source==2?node:0;
+    model->effect_eq_midi_child=(source==0 || source==2)?child:0;
     model->master_output=ui->master_output;
     master_eq_open(device,audio,model);
     if(device)SDL_LockAudioDevice(device);
@@ -100,6 +102,12 @@ static int eq_editor_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID devic
 {
     if(!eq_editor.visible || event_window_id(e)!=eq_editor.id)return 0;
     if(!eq_editor_curve(audio,ui)){eq_editor_hide();return 1;}
+    if(e->type==SDL_KEYDOWN && !e->key.repeat && e->key.keysym.sym==SDLK_m &&
+       (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.mod&KMOD_SHIFT)) {
+        eq_editor_history_finish(device,audio,pages,bank);eq_editor.model->master_eq_drag=0;
+        midi_learn_set_active(ui,sister,!ui->midi_learn_active);return 1;
+    }
+    if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_ESCAPE && ui->midi_learn_active)return 0;
     if((e->type==SDL_WINDOWEVENT && e->window.event==SDL_WINDOWEVENT_CLOSE) ||
        (e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_ESCAPE)) {
         eq_editor_history_finish(device,audio,pages,bank);eq_editor_hide();editor_return_window(eq_editor.return_id);return 1;
@@ -126,7 +134,8 @@ static int eq_editor_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID devic
         if(e->type==SDL_MOUSEBUTTONDOWN && (y<38 || y>=379))return 1;
         if(ui->midi_learn_active) {
             TsUiState *model=eq_editor.model;model->master_eq_presets_open=0;
-            if(eq_editor.source<0 && e->type==SDL_MOUSEBUTTONDOWN) {
+            model->midi_learn_active=1;
+            if(e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT) {
                 int node=ts_ui_master_eq_node(model,x,y);
                 if(y>=252 && y<276 && x>=20 && x<448 && (x-20)%88<76)node=(x-20)/88;
                 if(node>=0)model->master_eq_band=node;
@@ -211,6 +220,9 @@ static void eq_editor_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     if(eq_editor.source<0)master_eq_snapshot(audio,model);
     if(device)SDL_UnlockAudioDevice(device);
     if(!c){eq_editor_hide();return;}
+    model->midi_learn_active=ui->midi_learn_active;
+    model->config.midi_map=ui->config.midi_map;
+    snprintf(model->midi_learn_pending,sizeof(model->midi_learn_pending),"%s",ui->midi_learn_pending);
     ts_ui_render_eq(&eq_editor.fb,model);
     SDL_UpdateTexture(eq_editor.texture,NULL,eq_editor.fb.pixels,640*sizeof(uint32_t));
     SDL_RenderClear(eq_editor.renderer);SDL_RenderCopy(eq_editor.renderer,eq_editor.texture,NULL,NULL);SDL_RenderPresent(eq_editor.renderer);
