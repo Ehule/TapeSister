@@ -372,7 +372,7 @@ static int sister_board_target(const char *target,uint32_t *board,uint32_t *chil
     } else if(*toggle) {
         if(f!=0 && f!=400 && f!=511 && !(f>=500 && f<500+TS_GRAIN_STATES))return 0;
     } else if(!(f<=4 || (f>=100 && f<100+TS_SUNVOX_CONTROLS) ||
-        (f>=203 && f<200+TS_AP_COUNT) || (f>=300 && f<300+TS_CF_COUNT) ||
+        (f>=603 && f<600+TS_AP_COUNT) || (f>=300 && f<300+TS_CF_COUNT) ||
         (f>=400 && f<400+TS_MASTER_EQ_BANDS*3) || f==510))return 0;
     *board=b;*child=c;*field=f;return 1;
 }
@@ -385,9 +385,9 @@ static float sister_board_field_value(const TsSisterFxSlotControls *slot,int fie
         const TsGrainStates *states=slot->type==TS_SISTER_FX_TRANSIENT?&slot->transient_states:&slot->grain_states;
         return log1pf(states->seconds*10)/logf(6001.f);
     }
+    if(field>=603)return slot->type==TS_SISTER_FX_AUTOPAN?slot->autopan.value[field-603]:0;
     if(field>=400)return slot->type==TS_SISTER_FX_EQ?ts_master_eq_normalized(&slot->eq.band[(field-400)/3],(field-400)%3,rate):0;
     if(field>=300)return slot->type==TS_SISTER_FX_FILTER?slot->filter.value[field-300]:0;
-    if(field>=200)return slot->type==TS_SISTER_FX_AUTOPAN?slot->autopan.value[field-203]:0;
     if(field>=100)return slot->type==TS_SISTER_FX_SUNVOX?ts_sunvox_normalized(&slot->sunvox,field-100):0;
     TsSisterParameters p={0};p.fx.slot[0]=*slot;
     return sister_parameter_normalized(&p,TS_SISTER_UI_SLOT_PARAMETER(0,field));
@@ -437,6 +437,11 @@ static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
             TsGrainStates *states=slot->type==TS_SISTER_FX_TRANSIENT?&slot->transient_states:&slot->grain_states;
             states->seconds=(powf(6001.f,value)-1)*.1f;
         }
+        else if(field>=603) {
+            if(slot->type!=TS_SISTER_FX_AUTOPAN)return 1;
+            int steps=ts_autopan_steps(field-600);
+            slot->autopan.value[field-603]=steps?roundf(value*steps)/steps:value;
+        }
         else if(field>=400) {
             if(slot->type!=TS_SISTER_FX_EQ)return 1;
             TsEqBand *band=&slot->eq.band[(field-400)/3];int control=(field-400)%3;
@@ -444,11 +449,6 @@ static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
             ts_master_eq_set_normalized(band,control,value,audio->output_rate>0?(unsigned)audio->output_rate:48000);
         }
         else if(field>=300){if(slot->type!=TS_SISTER_FX_FILTER || (slot->filter.locks&(1u<<(field-300))))return 1;ts_character_filter_set(&slot->filter,field-300,value);}
-        else if(field>=200) {
-            if(slot->type!=TS_SISTER_FX_AUTOPAN)return 1;
-            int steps=ts_autopan_steps(field-200);
-            slot->autopan.value[field-203]=steps?roundf(value*steps)/steps:value;
-        }
         else if(field>=100){if(slot->type!=TS_SISTER_FX_SUNVOX || field-100>=ts_sunvox_parameter_count(&slot->sunvox))return 1;slot->sunvox.value[field-100]=(int)lrintf(value*32768);}
         else {
             if((slot->parameter_locks&(1u<<field)) || (!b && ts_sister_ui_parameter_locked(&s->model,TS_SISTER_UI_SLOT_PARAMETER(at,field))))return 1;
@@ -465,6 +465,7 @@ static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         if(device)SDL_LockAudioDevice(device);
         ts_sister_runtime_set_parameters(&audio->sister,&next);ts_sister_runtime_mark_selected_preset_modified(&audio->sister);
         if(device)SDL_UnlockAudioDevice(device);s->model.parameters=audio->sister.parameters;
+        matrix_window.fixed.parameters=audio->sister.parameters;
     }
     ui->project_modified=1;s->rendered_model_valid=0;return 1;
 }

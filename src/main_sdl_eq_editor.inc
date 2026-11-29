@@ -154,6 +154,7 @@ static int eq_editor_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID devic
     int edit=e->type==SDL_MOUSEBUTTONDOWN || e->type==SDL_MOUSEWHEEL;
     if(edit && !eq_editor.before){mx_original(device,audio,pages,bank);eq_editor.before=mx_snapshot(device,audio,pages,bank);if(!eq_editor.before)return 1;}
     TsUiState *model=eq_editor.model;
+    model->midi_learn_active=ui->midi_learn_active;
     model->config.master_output_percent=ui->config.master_output_percent;
     model->master_output=ui->master_output;
     if(device)SDL_LockAudioDevice(device);

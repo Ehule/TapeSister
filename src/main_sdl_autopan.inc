@@ -63,7 +63,7 @@ static int autopan_midi_target(int field,char *target,size_t size)
     target[0]=0;
     if(!autopan_window.child || (autopan_window.source!=0 && autopan_window.source!=2) || field<0 || field>=TS_AP_COUNT)return 0;
     int n=snprintf(target,size,"board.param.%u.%u.%d",autopan_window.source==2?autopan_window.node:0,
-                   autopan_window.child,field<3?field+1:200+field);
+                   autopan_window.child,field<3?field+1:600+field);
     return n>0 && (size_t)n<size;
 }
 static void autopan_paint(TsUiState *ui,SisterWindow *sister)

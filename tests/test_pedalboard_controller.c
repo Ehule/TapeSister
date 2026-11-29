@@ -198,6 +198,24 @@ int main(int argc,char **argv)
     assert(sister_board_midi(0,&audio,&ui,&sister,target,.25f));
     assert(audio.sister.matrix.controls.effect[0].board.slot[0].sunvox.value[0]==8192);
     assert(!memcmp(&shared,&audio.sister.parameters.fx,sizeof(shared)));svfx_back();sister_board_sync(&audio,&ui,&sister);
+    /* Added-board nested editors must never fall through to Master EQ or
+       another SunVox control (128 pre-existing field IDs). */
+    TsUiState *eq_learn=calloc(1,sizeof(*eq_learn));assert(eq_learn);
+    eq_learn->master_eq_open=eq_learn->effect_eq_open=1;
+    eq_learn->effect_eq_midi_board=sister.board_id;eq_learn->effect_eq_midi_child=child;
+    ts_master_eq_default(&eq_learn->config.master_eq);
+    assert(ts_ui_master_eq_midi_target(eq_learn,20,300,target,sizeof(target)));
+    uint32_t parsed_board,parsed_child;int parsed_field,parsed_toggle;
+    assert(sister_board_target(target,&parsed_board,&parsed_child,&parsed_field,&parsed_toggle));
+    assert(parsed_board==sister.board_id && parsed_child==child && parsed_field==400 && !parsed_toggle);
+    assert(!ts_ui_master_eq_midi_target(eq_learn,328,340,target,sizeof(target)));
+    free(eq_learn);
+    snprintf(target,sizeof(target),"board.param.%u.%u.203",sister.board_id,child);
+    assert(sister_board_target(target,&parsed_board,&parsed_child,&parsed_field,&parsed_toggle) && parsed_field==203);
+    autopan_window.source=2;autopan_window.node=sister.board_id;autopan_window.child=child;
+    assert(autopan_midi_target(TS_AP_WAVE,target,sizeof(target)));
+    assert(sister_board_target(target,&parsed_board,&parsed_child,&parsed_field,&parsed_toggle) && parsed_field==603);
+    autopan_window.source=0;autopan_window.node=autopan_window.child=0;
     /* Board preset recall carries nested assets without changing P1, matrix
        routes, or an adjacent board. Existing row identities remain local. */
     TsSisterParameters stored=sister_board_view(&sister)->parameters;

@@ -88,6 +88,18 @@ static void character_filter_history_finish(SDL_AudioDeviceID device,AudioState 
  else free(character_filter_window.before);
  free(after);character_filter_window.before=NULL;(void)ui;
 }
+static int character_filter_midi_target(int field,char *target,size_t size)
+{
+ if(!target || !size)return 0;target[0]=0;
+ int board=character_filter_window.source==2 || !character_filter_window.source;
+ if(!(field>=0 && (field<TS_CF_COUNT || field==100 || field==101)) && !(board && field==-10))return 0;
+ if(board && !character_filter_window.child)return 0;
+ int n=board?snprintf(target,size,"board.%s.%u.%u.%d",field==-10?"toggle":"param",
+     character_filter_window.source==2?character_filter_window.node:0,character_filter_window.child,
+     field==-10?0:field<TS_CF_COUNT?300+field:field==100?4:0):
+     snprintf(target,size,"matrix.filter.%u.%d",character_filter_window.node,field);
+ return n>0 && (size_t)n<size;
+}
 static void character_filter_paint(AudioState *audio,TsUiState *ui,SisterWindow *sister)
 {
  if(!character_filter_window.visible || !window_drawable(character_filter_window.window) || SDL_GetTicks()-character_filter_window.painted<33)return;
@@ -96,6 +108,26 @@ static void character_filter_paint(AudioState *audio,TsUiState *ui,SisterWindow 
  unsigned shared_locks=0;
  if(!character_filter_window.source){int slot=character_filter_window.slot;shared_locks=ts_sister_ui_parameter_locked(&sister->model,TS_SISTER_UI_SLOT_PARAMETER(slot,0)) | (ts_sister_ui_parameter_locked(&sister->model,TS_SISTER_UI_SLOT_PARAMETER(slot,4))?16:0);}
  ts_sister_filter_render(&character_filter_window.fb,c,*gain,*mix,*enabled,shared_locks,&ui->palette);
+ if(ui->midi_learn_active) {
+  /* Sample one line at the foot of each actual hit region, using the same
+     resolver as clicks. Disabled right-hand banks remain unhighlighted. */
+  const int ys[]={24,60,82,116,156,196,252,284,320};
+  for(unsigned i=0;i<sizeof(ys)/sizeof(*ys);++i) {
+   int y=ys[i],previous=-999;uint32_t color=0;
+   for(int x=0;x<640;++x) {
+    float unused;int field=ts_character_filter_hit(c,x,y,&unused);
+    if(field!=previous) {
+     previous=field;char target[TS_MIDI_TARGET_ID_MAX];color=0;
+     if(character_filter_midi_target(field,target,sizeof(target)))color=!strcmp(ui->midi_learn_pending,target)?
+         ts_theme_color(&ui->palette,TS_THEME_MIDI,TS_COLOR_FOCUS,0xffd8ffffu):
+         ts_midi_map_find_target_const(&ui->config.midi_map,target)?
+         ts_theme_color(&ui->palette,TS_THEME_MIDI,TS_COLOR_DATA3,0xff258cffu):
+         ts_theme_color(&ui->palette,TS_THEME_MIDI,TS_COLOR_DATA2,0xff35ffffu);
+    }
+    if(color){character_filter_window.fb.pixels[y*640+x]=color;character_filter_window.fb.pixels[(y+1)*640+x]=color;}
+   }
+  }
+ }
  SDL_UpdateTexture(character_filter_window.texture,NULL,character_filter_window.fb.pixels,640*sizeof(uint32_t));
  SDL_RenderClear(character_filter_window.renderer);SDL_RenderCopy(character_filter_window.renderer,character_filter_window.texture,NULL,NULL);SDL_RenderPresent(character_filter_window.renderer);
  character_filter_window.painted=SDL_GetTicks();
@@ -108,8 +140,10 @@ static int character_filter_event(const SDL_Event *e,SDL_AudioDeviceID device,Au
   if(e->window.event==SDL_WINDOWEVENT_CLOSE)character_filter_hide();return 1;
  }
  if(e->type==SDL_KEYDOWN){
+  if(e->key.keysym.sym==SDLK_ESCAPE && ui->midi_learn_active)return 0;
   if(e->key.keysym.sym==SDLK_ESCAPE){character_filter_history_finish(device,audio,ui,pages,bank);character_filter_hide();editor_return_window(character_filter_window.return_window_id);return 1;}
-  if(e->key.keysym.sym==SDLK_m && (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.mod&KMOD_SHIFT)){
+  if(!e->key.repeat && e->key.keysym.sym==SDLK_m && (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.mod&KMOD_SHIFT)){
+   character_filter_history_finish(device,audio,ui,pages,bank);character_filter_window.drag=-1;
    midi_learn_set_active(ui,sister,!ui->midi_learn_active);return 1;}
   return 0;
  }
@@ -122,13 +156,10 @@ static int character_filter_event(const SDL_Event *e,SDL_AudioDeviceID device,Au
  if(!sister_event_mouse(character_filter_window.window,rawx,rawy,&x,&y))return 1;
  float value;int field=ts_character_filter_hit(c,x,y,&value),left=down && e->button.button==SDL_BUTTON_LEFT;
  int id=field>=0 && field<TS_CF_COUNT?TS_CF_MIDI_BASE+character_filter_window.slot*32+field:-1;
- if(ui->midi_learn_active){if(left && (field>=0 || (field==-10 && (character_filter_window.source==2 || !character_filter_window.source)))){char target[80];
-   if(character_filter_window.source==2 || !character_filter_window.source)
-       snprintf(target,sizeof(target),"board.%s.%u.%u.%d",field==-10?"toggle":"param",character_filter_window.source==2?character_filter_window.node:0,character_filter_window.child,field==-10?0:field<TS_CF_COUNT?300+field:field==100?4:0);
-   else if(character_filter_window.source)snprintf(target,sizeof(target),"matrix.filter.%u.%d",character_filter_window.node,field);
-   else if(field<TS_CF_COUNT)snprintf(target,sizeof(target),"sister.param.%d",id);
-   else{TsSisterUiHit h={TS_SISTER_UI_ACTION_PARAMETER,TS_SISTER_UI_SLOT_PARAMETER(character_filter_window.slot,field==100?4:0),0};ts_sister_ui_midi_target(h,target,sizeof(target));}
-   midi_learn_click(ui,sister,target);}return 1;}
+ if(ui->midi_learn_active){
+  if(left){char target[TS_MIDI_TARGET_ID_MAX]={0};character_filter_midi_target(field,target,sizeof(target));midi_learn_click(ui,sister,target);}
+  return 1;
+ }
  if(motion && character_filter_window.drag<0)return 1;
  if(motion){if(!(e->motion.state&SDL_BUTTON_LMASK)){character_filter_history_finish(device,audio,ui,pages,bank);character_filter_window.drag=-1;return 1;}
   field=character_filter_window.drag;value=SDL_clamp(character_filter_window.origin+(x-character_filter_window.origin_x)/((SDL_GetModState()&KMOD_SHIFT)?2500.f:250.f),0,1);}
