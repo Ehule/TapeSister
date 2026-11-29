@@ -46,6 +46,10 @@ if [[ "$platform" == "Windows UCRT64" ]] && ! command -v ninja >/dev/null 2>&1; 
   exit 1
 fi
 
+if [[ "$platform" == "Windows UCRT64" ]]; then
+  bash scripts/check-native-sdl2.sh
+fi
+
 build_jobs="${TAPESISTER_BUILD_JOBS:-2}"
 if [[ ! "$build_jobs" =~ ^[1-9][0-9]*$ ]]; then
   printf 'TAPESISTER_BUILD_JOBS must be a positive integer, not: %s\n' "$build_jobs" >&2
@@ -67,6 +71,10 @@ fi
 if [[ ! -d "$build_dir/cdp/bin" ]]; then
   printf 'Build completed without staging the required CDP8 runtime: %s\n' "$build_dir/cdp/bin" >&2
   exit 1
+fi
+
+if [[ "$platform" == "Windows UCRT64" ]]; then
+  bash scripts/check-native-sdl2.sh "$build_dir"
 fi
 
 printf '\nComplete build ready:\n  %s\n' "$executable"
