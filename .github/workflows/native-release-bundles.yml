@@ -5,6 +5,10 @@ on:
   pull_request:
     paths:
       - ".github/workflows/native-release-bundles.yml"
+      - ".github/install-native-sdl2.sh"
+      - "src/main_sdl_recall*.inc"
+      - "src/ts_recall_osc.c"
+      - "include/tapesister/recall_osc.h"
       - "src/ts_transient.c"
       - "include/tapesister/transient.h"
       - "tests/test_transient*.c"

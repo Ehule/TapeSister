@@ -16,12 +16,23 @@ trap 'rm -rf "$tmp"' EXIT
 base=https://repo.msys2.org/mingw/ucrt64
 curl --fail --location --retry 3 "$base/$package" -o "$tmp/$package"
 curl --fail --location --retry 3 "$base/$package.sig" -o "$tmp/$package.sig"
-# Authenticate the exact archived package against the MSYS2 package keyring.
-pacman-key --verify "$tmp/$package.sig" "$tmp/$package"
+# Let pacman itself authenticate the adjacent detached signature, using its
+# existing trusted keyring. The separate pacman-key command checks keyring
+# ownership and fails on the hosted Windows runner even after pacman -S works.
+# Require signatures for local files, overriding the ordinary Optional policy
+# in a temporary copy of pacman.conf; do not modify global trust settings.
+awk '
+    /^[[:space:]#]*LocalFileSigLevel[[:space:]]*=/ { next }
+    { print }
+    /^[[:space:]]*\[options\][[:space:]]*$/ {
+        print "LocalFileSigLevel = Required TrustedOnly"
+    }
+' /etc/pacman.conf > "$tmp/pacman.conf"
+grep -Fx 'LocalFileSigLevel = Required TrustedOnly' "$tmp/pacman.conf"
 if pacman -Q "$compat" >/dev/null 2>&1; then
     pacman -R --noconfirm "$compat"
 fi
-pacman -U --noconfirm "$tmp/$package"
+pacman --config "$tmp/pacman.conf" -U --noconfirm "$tmp/$package"
 installed=$(pacman -Q "$name")
 printf '%s\n' "$installed"
 if [[ "$installed" != "$name $version" ]] || pacman -Q "$compat" >/dev/null 2>&1; then
