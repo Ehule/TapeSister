@@ -232,7 +232,10 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-SDL2
+            curl
+      - name: Install pinned native SDL2 (not SDL2-compat)
+        shell: msys2 {0}
+        run: bash .github/install-native-sdl2.sh
       - name: Configure bundled release
         shell: msys2 {0}
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=ON
@@ -244,6 +247,70 @@ jobs:
       - name: Run audio, keyboard, Insert and Router regression tests
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure -R 'fx_canvas|meta_fx|interface_io|external_input_channels|input_monitor|offline_render|session_log|profile|pedalboard_slots|new_project|transient|sister_ui_model|sister_source_ui|sister_capture_ui|theme_tests|palette_window|sister_palette|compressor|mandala|video_cue_render|routing_matrix|source_route|spatial|jack_backend|asio|audio_reconfigure|audio_lifecycle|audio_config|insert_tests|router|master_eq|tile_eq|mosaic|native_waveform|render_efficiency|test_prism|keyboard_hold|keyboard_sequence|sister_tracker|tracker_playback|tracker_edit|tracker_controller|tapehead_embedded|quick_capture|sample_pages|project_save|save_codecs|portable_save|shared_audio|sister_project_state|core_tests|fm_directions|fm_unison|capture_tests|midi_tests|performance_tests|performance_input|input_ownership|preview_loop|realtime_edits|realtime_controller|realtime_diagnostics|audio_health|sister_post_fx|sister_modulation|sister_routes|note_bank_stereo|performance_stereo'
+      - name: Verify Hostile Recall network sender regressions
+        shell: msys2 {0}
+        run: ctest --test-dir build --output-on-failure -R '^(tapesister_hostile_recall_tests|tapesister_recall_audio_tests)
+        run: ctest --test-dir build -V -R '^live_playback_(routes|rings)_exact$'
+      - name: Run package regression guard
+        if: github.event_name == 'pull_request'
+        shell: msys2 {0}
+        run: ctest --test-dir build --output-on-failure -R test_identity_packaging
+      - name: Run full release regression suite
+        if: github.event_name != 'pull_request'
+        shell: msys2 {0}
+        run: ctest --test-dir build --output-on-failure
+      # Match powershell.exe used by the documented MSYS2 build command.
+      - name: Assemble archive with Windows PowerShell
+        shell: powershell
+        run: ./scripts/package-windows-portable.ps1 -BuildDirectory build -OutputDirectory .
+      - name: Verify ZIP metadata and Windows shell extraction
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./tests/test_windows_portable.ps1 -ArchivePath TapeSister-Windows-x64.zip -StagingDirectory TapeSister-Windows-x64
+      - name: Verify PowerShell 7 packaging and extraction
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          ./scripts/package-windows-portable.ps1 -BuildDirectory build -OutputDirectory pwsh-package-check
+          ./tests/test_windows_portable.ps1 -ArchivePath pwsh-package-check/TapeSister-Windows-x64.zip -StagingDirectory pwsh-package-check/TapeSister-Windows-x64
+      # Send our ZIP unchanged; do not put it inside a second artifact ZIP.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: windows-artifact
+        with:
+          path: TapeSister-Windows-x64.zip
+          archive: false
+          if-no-files-found: error
+      - name: Download the exact user-facing ZIP
+        id: windows-download
+        # Finalizing an upload can precede its visibility in artifact listings.
+        # Retry that handoff once; all download/package checks still must pass.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ steps.windows-artifact.outputs.artifact-id }}
+          path: download-check
+          skip-decompress: true
+      - name: Allow the uploaded ZIP to become visible
+        if: steps.windows-download.outcome == 'failure'
+        shell: pwsh
+        run: Start-Sleep -Seconds 10
+      - name: Retry the exact Windows ZIP download
+        if: steps.windows-download.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ steps.windows-artifact.outputs.artifact-id }}
+          path: download-check
+          skip-decompress: true
+      - name: Verify one-extraction downloaded package
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $Downloaded = 'download-check/TapeSister-Windows-x64.zip'
+          if ((Get-FileHash TapeSister-Windows-x64.zip).Hash -ne (Get-FileHash $Downloaded).Hash) {
+            throw 'Downloaded archive differs from the packaged ZIP'
+          }
+          ./tests/test_windows_portable.ps1 -ArchivePath $Downloaded -StagingDirectory TapeSister-Windows-x64 -MarkDownloaded
+
       - name: Compare live playback routing and ring kernels with PR 207
         shell: msys2 {0}
         run: ctest --test-dir build -V -R '^live_playback_(routes|rings)_exact$'

@@ -50,13 +50,14 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-SDL2
+            curl
       # The distro FFmpeg package pulls lowercase sdl2 (sdl2-compat), replacing
       # native SDL2 and changing synthetic event delivery. Use the same pinned
       # video decoder and native SDL2 as our supported Windows release build.
+      - name: Install pinned native SDL2 (not SDL2-compat)
+        run: bash .github/install-native-sdl2.sh
       - name: Configure with native SDL2 and bundled video
         run: |
-          pacman -Q mingw-w64-ucrt-x86_64-SDL2
           cmake -S . -B build-pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=OFF -DTAPESISTER_BUNDLE_VIDEO=ON
       - name: Build application and run baseline regressions
         run: cmake -P .github/pr-checks.cmake
