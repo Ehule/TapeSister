@@ -505,6 +505,7 @@ static void hostile_recall_link(void)
     assert(recall_ipv4_valid("192.168.50.2"));
     assert(recall_ipv4_valid("127.0.0.1"));
     assert(!recall_ipv4_valid("192.168.50.256"));
+    assert(!recall_ipv4_valid("192.168.050.2"));
     assert(!recall_ipv4_valid("1.2.3"));
     assert(!recall_ipv4_valid("0.0.0.0"));
     assert(!recall_ipv4_valid("255.255.255.255"));
@@ -520,6 +521,8 @@ static void hostile_recall_link(void)
     recall_sender_record(&settings,1,100,1);
     recall_sender_record(&settings,0,101,0);
     assert(settings.sent==1 && settings.failed==1 && settings.last_failed);
+    assert(recall_sender_configure(&settings,"192.168.50.2","9011") && settings.sent==1);
+    assert(recall_sender_configure(&settings,"127.0.0.1","9012") && settings.sent==0 && !settings.last_failed);
     TsMatrixControls c;
     ts_matrix_default(&c);c.enabled=1;
     assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_RECALL)==0);

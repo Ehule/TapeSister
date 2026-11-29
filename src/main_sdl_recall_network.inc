@@ -100,12 +100,17 @@ static void recall_net_append(const char *text)
 {
     char *dst=recall_net.field?recall_net.port:recall_net.host;
     size_t cap=recall_net.field?sizeof(recall_net.port):sizeof(recall_net.host);
-    if(recall_net.replace){dst[0]=0;recall_net.replace=0;}
-    for(;*text;++text) {
-        if(!(*text>='0' && *text<='9') && !(recall_net.field==0 && *text=='.'))continue;
-        size_t n=strlen(dst);if(n+1<cap){dst[n]=*text;dst[n+1]=0;}
+    size_t count=strlen(text),existing=recall_net.replace?0:strlen(dst);
+    if(!count || count>=cap-existing) {
+        snprintf(recall_net.notice,sizeof(recall_net.notice),"FIELD TOO LONG OR EMPTY");return;
     }
-    recall_net.dirty=1;
+    for(size_t i=0;i<count;++i) {
+        if(!(text[i]>='0' && text[i]<='9') && !(recall_net.field==0 && text[i]=='.')) {
+            snprintf(recall_net.notice,sizeof(recall_net.notice),"USE DIGITS AND IPV4 DOTS ONLY");return;
+        }
+    }
+    memcpy(dst+existing,text,count+1);recall_net.replace=0;
+    recall_net.notice[0]=0;recall_net.dirty=1;
 }
 static int recall_network_event(const SDL_Event *event,SDL_Window *main)
 {

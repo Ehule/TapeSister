@@ -19,6 +19,7 @@ static int recall_ipv4_valid(const char *s)
     unsigned octet[4]={0};
     for(unsigned i=0;i<4;++i) {
         unsigned n=0;
+        if(s[0]=='0' && s[1]>='0' && s[1]<='9')return 0;
         while(*s>='0' && *s<='9') {
             if(++n>3 || (octet[i]=octet[i]*10u+(unsigned)(*s-'0'))>255)return 0;
             ++s;
@@ -53,6 +54,7 @@ static int recall_sender_configure(RecallSender *s,const char *host,const char *
 {
     unsigned number;
     if(!recall_ipv4_valid(host)||!recall_port_parse(port,&number))return 0;
+    if(s->configured && !strcmp(s->host,host) && s->port==number)return 1;
     char address[16];snprintf(address,sizeof(address),"%s",host);
     recall_sender_disconnect(s);
     snprintf(s->host,sizeof(s->host),"%s",address);s->port=number;
