@@ -147,15 +147,25 @@ int main(int argc,char **argv)
     char target[80];snprintf(target,sizeof(target),"board.param.%u.%u.0",sister.board_id,child);
     assert(ts_midi_target_is_continuous(target));
     midi_learn_set_active(&ui,&sister,1);
-    click(180,52);
-    assert(!strcmp(ui.midi_learn_pending,target));
+    /* At 1366x768, logical y=52 rounds to 51 on the window-to-canvas
+       round trip, just above the gain control's hit region. Use an
+       interior point so this exercises the actual control, not its edge. */
+    const int learn_x=180,learn_y=TS_SISTER_UI_FX_TOP+10;
     char visible_target[TS_MIDI_TARGET_ID_MAX];
     const TsSisterUiModel *learn_view=sister_board_view(&sister);
-    assert(ts_sister_ui_midi_target_model(learn_view,ts_sister_ui_hit_test_model(learn_view,180,52),visible_target,sizeof(visible_target)));
+    assert(ts_sister_ui_midi_target_model(learn_view,ts_sister_ui_hit_test_model(learn_view,learn_x,learn_y),visible_target,sizeof(visible_target)));
     assert(!strcmp(visible_target,target));
+    click(learn_x,learn_y);
+    if(strcmp(ui.midi_learn_pending,target))
+        fprintf(stderr,"P2 learn: expected %s, received %s (%s)\n",target,ui.midi_learn_pending,ui.status);
+    assert(!strcmp(ui.midi_learn_pending,target));
     click(145,18);
-    click(180,52);
-    assert(strcmp(ui.midi_learn_pending,target));
+    char neighbor_target[TS_MIDI_TARGET_ID_MAX];
+    snprintf(neighbor_target,sizeof(neighbor_target),"board.param.%u.%u.0",sister.board_id,
+             audio.sister.matrix.controls.effect[1].board.slot[0].id);
+    assert(sister.board_id==c.effect[1].id);
+    click(learn_x,learn_y);
+    assert(!strcmp(ui.midi_learn_pending,neighbor_target) && strcmp(neighbor_target,target));
     click(100,18);
     char board_toggle[TS_MIDI_TARGET_ID_MAX],board_transition[TS_MIDI_TARGET_ID_MAX];
     snprintf(board_toggle,sizeof(board_toggle),"board.toggle.%u.0.0",sister.board_id);

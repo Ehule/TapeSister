@@ -5,6 +5,11 @@ on:
   pull_request:
     paths:
       - ".github/workflows/native-release-bundles.yml"
+      - ".github/install-native-sdl2.sh"
+      - "scripts/check-native-sdl2.sh"
+      - "src/main_sdl_recall*.inc"
+      - "src/ts_recall_osc.c"
+      - "include/tapesister/recall_osc.h"
       - "src/ts_transient.c"
       - "include/tapesister/transient.h"
       - "tests/test_transient*.c"
@@ -148,9 +153,15 @@ jobs:
     # before main() on Ubuntu 22.04/24.04 and their derivatives.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, known-good
       - name: Install native build dependencies
         run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libasound2-dev ninja-build
+      - name: Record Linux build dependencies
+        run: |
+          gcc --version
+          cmake --version
+          ninja --version
+          dpkg-query -W libsdl2-dev libasound2-dev
       - name: Configure bundled release
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=ON
       - name: Build TapeSister, tests, and CDP8
@@ -214,13 +225,13 @@ jobs:
         run: python3 tests/test_linux_startup.py download-check/extracted/tapesister --check-abi
 
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2025
     permissions:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, known-good
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2, known-good
         with:
           msystem: UCRT64
           update: true
@@ -232,7 +243,13 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-SDL2
+            curl
+      - name: Install pinned native SDL2 (not SDL2-compat)
+        shell: msys2 {0}
+        run: bash .github/install-native-sdl2.sh
+      - name: Check native SDL2 headers and runtime before compilation
+        shell: msys2 {0}
+        run: bash scripts/check-native-sdl2.sh
       - name: Configure bundled release
         shell: msys2 {0}
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=ON
@@ -241,9 +258,15 @@ jobs:
         run: |
           cmake --build build
           cmake --build build --target tapesister_audio_benchmark
+      - name: Verify the built runtime and record dependency versions
+        shell: msys2 {0}
+        run: bash scripts/check-native-sdl2.sh build
       - name: Run audio, keyboard, Insert and Router regression tests
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure -R 'fx_canvas|meta_fx|interface_io|external_input_channels|input_monitor|offline_render|session_log|profile|pedalboard_slots|new_project|transient|sister_ui_model|sister_source_ui|sister_capture_ui|theme_tests|palette_window|sister_palette|compressor|mandala|video_cue_render|routing_matrix|source_route|spatial|jack_backend|asio|audio_reconfigure|audio_lifecycle|audio_config|insert_tests|router|master_eq|tile_eq|mosaic|native_waveform|render_efficiency|test_prism|keyboard_hold|keyboard_sequence|sister_tracker|tracker_playback|tracker_edit|tracker_controller|tapehead_embedded|quick_capture|sample_pages|project_save|save_codecs|portable_save|shared_audio|sister_project_state|core_tests|fm_directions|fm_unison|capture_tests|midi_tests|performance_tests|performance_input|input_ownership|preview_loop|realtime_edits|realtime_controller|realtime_diagnostics|audio_health|sister_post_fx|sister_modulation|sister_routes|note_bank_stereo|performance_stereo'
+      - name: Verify Hostile Recall network sender regressions
+        shell: msys2 {0}
+        run: ctest --test-dir build --output-on-failure --no-tests=error -R '^(tapesister_hostile_recall_tests|tapesister_recall_audio_tests|tapesister_recall_canvas_tests)$'
       - name: Compare live playback routing and ring kernels with PR 207
         shell: msys2 {0}
         run: ctest --test-dir build -V -R '^live_playback_(routes|rings)_exact$'

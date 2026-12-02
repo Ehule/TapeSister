@@ -1,44 +1,179 @@
 #include "tapesister/recall_osc.h"
 
+/* All network configuration, telemetry and socket operations belong to the UI
+ * thread. Audio callbacks continue to collect hits/levels exactly as before. */
 typedef struct {
     TsRecallSocket *socket;
-    Uint32 last_poll,retry,last_epoch;
+    Uint32 last_poll,retry,last_epoch,last_tx;
+    uint64_t sent,failed;
+    char host[16],message[128];
+    unsigned port,active;
+    int initialized,configured,matrix_enabled,has_sends,last_failed;
     struct { uint32_t id,session,sequence,total;uint64_t generation; } bus[TS_MATRIX_EFFECT_CAPACITY];
 } RecallSender;
 
+static RecallSender *recall_network_sender;
+static int recall_ipv4_valid(const char *s)
+{
+    if(!s)return 0;
+    unsigned octet[4]={0};
+    for(unsigned i=0;i<4;++i) {
+        unsigned n=0;
+        if(s[0]=='0' && s[1]>='0' && s[1]<='9')return 0;
+        while(*s>='0' && *s<='9') {
+            if(++n>3 || (octet[i]=octet[i]*10u+(unsigned)(*s-'0'))>255)return 0;
+            ++s;
+        }
+        if(!n)return 0;
+        if(i<3){if(*s!='.')return 0;++s;}
+    }
+    return !*s && octet[0]>0 && octet[0]<224;
+}
+static int recall_port_parse(const char *s,unsigned *out)
+{
+    if(!s || !*s)return 0;
+    unsigned n=0;
+    for(;*s;++s) {
+        if(*s<'0'||*s>'9')return 0;
+        n=n*10u+(unsigned)(*s-'0');if(n>65535u)return 0;
+    }
+    if(!n)return 0;
+    *out=n;return 1;
+}
+static int recall_network_path(char *path,size_t size)
+{
+    int n=snprintf(path,size,"%s.hr-network",config_file_path());
+    return n>0 && (size_t)n<size;
+}
+static void recall_sender_disconnect(RecallSender *s)
+{
+    ts_recall_close(s->socket);s->socket=NULL;s->retry=0;
+    memset(s->bus,0,sizeof(s->bus));s->active=0;
+}
+static int recall_sender_configure(RecallSender *s,const char *host,const char *port)
+{
+    unsigned number;
+    if(!recall_ipv4_valid(host)||!recall_port_parse(port,&number))return 0;
+    if(s->configured && !strcmp(s->host,host) && s->port==number)return 1;
+    char address[16];snprintf(address,sizeof(address),"%s",host);
+    recall_sender_disconnect(s);
+    snprintf(s->host,sizeof(s->host),"%s",address);s->port=number;
+    s->configured=1;s->initialized=1;s->sent=s->failed=0;s->last_failed=0;
+    snprintf(s->message,sizeof(s->message),"DESTINATION SET");
+    return 1;
+}
+static void recall_sender_init(RecallSender *s)
+{
+    if(s->initialized)return;
+    char host[16]="127.0.0.1",port[6]="9011",path[TS_RUNTIME_PATH_MAX+32];
+    int bad_saved=0;
+    if(recall_network_path(path,sizeof(path))) {
+        FILE *file=fopen(path,"r");
+        if(file) {
+            char h[16],p[6],extra[2];unsigned parsed;
+            if(fscanf(file,"%15s %5s %1s",h,p,extra)==2 && recall_ipv4_valid(h) && recall_port_parse(p,&parsed)) {
+                snprintf(host,sizeof(host),"%s",h);snprintf(port,sizeof(port),"%s",p);
+            } else bad_saved=1;
+            fclose(file);
+        }
+    }
+    const char *env_host=SDL_getenv("TAPESISTER_RECALL_HOST");
+    const char *env_port=SDL_getenv("TAPESISTER_RECALL_PORT");
+    if(!recall_sender_configure(s,env_host?env_host:host,env_port?env_port:port)) {
+        s->initialized=1;s->configured=0;
+        snprintf(s->host,sizeof(s->host),"%s",host);s->port=9011;
+        snprintf(s->message,sizeof(s->message),"INVALID ENVIRONMENT DESTINATION - OPEN NETWORK LINK");
+        s->last_failed=1;
+    } else if(bad_saved && !env_host && !env_port)
+        snprintf(s->message,sizeof(s->message),"INVALID SAVED DESTINATION - USING LOCAL DEFAULT");
+#ifdef TS_LIVE_TEST_REVISION
+    fprintf(stderr,"TapeSister Network Link v1 build=%s destination=%s:%u configured=%d\n",
+        TS_LIVE_TEST_REVISION,s->host,s->port,s->configured);
+#else
+    fprintf(stderr,"TapeSister Network Link v1 destination=%s:%u configured=%d\n",
+        s->host,s->port,s->configured);
+#endif
+}
+static int recall_sender_save(RecallSender *s)
+{
+    char path[TS_RUNTIME_PATH_MAX+32],temp[TS_RUNTIME_PATH_MAX+64],error[128];
+    if(!recall_network_path(path,sizeof(path)))return 0;
+    int n=snprintf(temp,sizeof(temp),"%s.%lu.tmp",path,(unsigned long)SDL_GetTicks());
+    if(n<0 || (size_t)n>=sizeof(temp))return 0;
+    FILE *file=fopen(temp,"w");if(!file)return 0;
+    int ok=fprintf(file,"%s\n%u\n",s->host,s->port)>0;
+    if(fclose(file))ok=0;
+    if(!ok){remove(temp);return 0;}
+    return finish_atomic_file(temp,path,error,sizeof(error));
+}
+static int recall_sender_open(RecallSender *s,Uint32 now,int force)
+{
+    if(!s->configured)return 0;
+    if(s->socket)return 1;
+    if(!force && s->retry && now-s->retry<1000)return 0;
+    s->retry=now;
+    s->socket=ts_recall_open(s->host,s->port);
+    if(!s->socket) {
+        ++s->failed;s->last_failed=1;
+        snprintf(s->message,sizeof(s->message),"UDP SOCKET OPEN FAILED - RETRYING");
+        return 0;
+    }
+    s->retry=0;
+    return 1;
+}
+static void recall_sender_record(RecallSender *s,int success,Uint32 now,int test)
+{
+    if(success) {
+        ++s->sent;s->last_tx=now;s->last_failed=0;
+        snprintf(s->message,sizeof(s->message),"%s",test?
+            "TEST DATAGRAM SENT - CHECK HR RX LED":"UDP DATAGRAMS ACCEPTED BY OS");
+    } else {
+        ++s->failed;s->last_failed=1;
+        snprintf(s->message,sizeof(s->message),"UDP SEND FAILED - CHECK DESTINATION / ROUTE");
+    }
+}
+static int recall_network_test(RecallSender *s)
+{
+    Uint32 now=SDL_GetTicks();
+    if(!recall_sender_open(s,now,1))return 0;
+    /* Send zero is recognized as receive activity by Hostile Recall but is
+     * never assigned to a pulse, level or media cue. No transport needed. */
+    int ok=ts_recall_send(s->socket,0,0,0,0,0,0);
+    recall_sender_record(s,ok,now,1);return ok;
+}
+static int recall_network_activity(void)
+{
+    RecallSender *s=recall_network_sender;
+    if(!s)return 0;
+    if(s->last_failed)return -1;
+    return s->sent && SDL_GetTicks()-s->last_tx<700u ? 1 : 0;
+}
+
 static void recall_send_poll(RecallSender *sender,SDL_AudioDeviceID device,AudioState *audio)
 {
+    recall_sender_init(sender);
     TsMatrixEffects *effects=&audio->sister.matrix_effects;
-    if(!audio->sister.matrix.controls.enabled || !effects->recall_mask) {
-        if(sender->socket){
-            ts_recall_close(sender->socket);sender->socket=NULL;
-            memset(sender->bus,0,sizeof(sender->bus));
-        }
+    sender->matrix_enabled=audio->sister.matrix.controls.enabled;
+    sender->has_sends=effects->recall_mask!=0;
+    if(!sender->matrix_enabled || !sender->has_sends) {
+        if(sender->socket)recall_sender_disconnect(sender);
         return;
     }
     Uint32 now=SDL_GetTicks();
     if(now-sender->last_poll<32)return;
     sender->last_poll=now;
-    if(!sender->socket) {
-        if(sender->retry && now-sender->retry<1000)return;
-        sender->retry=now;
-        const char *host=SDL_getenv("TAPESISTER_RECALL_HOST");
-        const char *port=SDL_getenv("TAPESISTER_RECALL_PORT");
-        char *end=NULL;
-        long number=port?strtol(port,&end,10):9011;
-        if((end && *end) || number<1 || number>65535)return;
-        sender->socket=ts_recall_open(host?host:"127.0.0.1",(unsigned)number);
-        if(!sender->socket)return;
-        sender->retry=0;
-    }
+    if(!recall_sender_open(sender,now,0))return;
     TsRecallReading reads[TS_MATRIX_EFFECT_CAPACITY];
     if(device)SDL_LockAudioDevice(device);
     for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY;++slot)reads[slot]=ts_matrix_recall_take(effects,slot);
     if(device)SDL_UnlockAudioDevice(device);
 
+    sender->active=0;
+    int success=0,failures=0;
     for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY;++slot) {
         TsRecallReading r=reads[slot];
         if(!r.id){sender->bus[slot].id=0;continue;}
+        ++sender->active;
         if(r.id!=sender->bus[slot].id || r.generation!=sender->bus[slot].generation) {
             if(!sender->last_epoch)sender->last_epoch=(uint32_t)SDL_GetPerformanceCounter();
             sender->bus[slot].id=r.id;
@@ -47,7 +182,12 @@ static void recall_send_poll(RecallSender *sender,SDL_AudioDeviceID device,Audio
             sender->bus[slot].sequence=sender->bus[slot].total=0;
         }
         sender->bus[slot].total+=r.hits;
-        ts_recall_send(sender->socket,r.id,sender->bus[slot].session,++sender->bus[slot].sequence,
+        int ok=ts_recall_send(sender->socket,r.id,sender->bus[slot].session,++sender->bus[slot].sequence,
                        sender->bus[slot].total,r.hits,r.level);
+        if(ok)++success;else ++failures;
     }
+    if(success){sender->sent+=(unsigned)(success-1);recall_sender_record(sender,1,now,0);}
+    if(failures){sender->failed+=(unsigned)(failures-1);recall_sender_record(sender,0,now,0);}
 }
+
+#include "main_sdl_recall_network.inc"
