@@ -79,6 +79,22 @@ static void mosaic_pick_add(TsUiState *ui,MosaicController *c)
     c->picked_keys[c->picked_count++]=c->source_key;++c->source_drag.source->pins;
     c->picked_epoch=ui->mosaic->epoch;mosaic_picks_sync(ui,c);
 }
+static int mosaic_space_source_row(TsMosaic *m,TsMosaicEvent *row,int count)
+{
+    /* Space the row as one rigid group; selection order and common start stay fixed. */
+    for(int pass=0;m->auto_space && pass<TS_MOSAIC_EVENTS;++pass) {
+        double shift=0;
+        for(int i=0;i<count;++i)for(int j=0;j<TS_MOSAIC_EVENTS;++j) {
+            const TsMosaicEvent *a=&row[i],*b=&m->events[j];
+            if(!b->id || a->start>=b->start+b->duration || b->start>=a->start+a->duration)continue;
+            if(a->x<b->x+b->width+TS_MOSAIC_GUTTER && b->x<a->x+a->width+TS_MOSAIC_GUTTER)
+                shift=fmax(shift,b->x+b->width+TS_MOSAIC_GUTTER-a->x);
+        }
+        if(shift<=0)break;
+        for(int i=0;i<count;++i)row[i].x+=shift;
+    }
+    return row[count-1].x<=TS_MOSAIC_LAYOUT_LIMIT;
+}
 static int mosaic_source_preview(TsUiState *ui,MosaicController *c,int x,int y)
 {
     ui->mosaic_ghost_count=0;
@@ -93,19 +109,7 @@ static int mosaic_source_preview(TsUiState *ui,MosaicController *c,int x,int y)
         if(!e->source || e->duration<=0 || e->duration>86400)return 0;
         e->start=start;e->x=left;left+=e->width+TS_MOSAIC_GUTTER;
     }
-    /* Space the row as one rigid group; selection order and common start stay fixed. */
-    for(int pass=0;ui->mosaic->auto_space && pass<TS_MOSAIC_EVENTS;++pass) {
-        double shift=0;
-        for(int i=0;i<count;++i)for(int j=0;j<TS_MOSAIC_EVENTS;++j) {
-            const TsMosaicEvent *a=&ui->mosaic_ghosts[i],*b=&ui->mosaic->events[j];
-            if(!b->id || a->start>=b->start+b->duration || b->start>=a->start+a->duration)continue;
-            if(a->x<b->x+b->width+TS_MOSAIC_GUTTER && b->x<a->x+a->width+TS_MOSAIC_GUTTER)
-                shift=fmax(shift,b->x+b->width+TS_MOSAIC_GUTTER-a->x);
-        }
-        if(shift<=0)break;
-        for(int i=0;i<count;++i)ui->mosaic_ghosts[i].x+=shift;
-    }
-    for(int i=0;i<count;++i)if(ui->mosaic_ghosts[i].x>TS_MOSAIC_LAYOUT_LIMIT)return 0;
+    if(!mosaic_space_source_row(ui->mosaic,ui->mosaic_ghosts,count))return 0;
     ui->mosaic_ghost_count=count;return 1;
 }
 /* Prepare whole sets on the UI thread; notes retain their old generations

@@ -1162,7 +1162,7 @@ static void browser_render_themed_impl(TsFramebuffer *fb, const TsBrowser *brows
         if (browser->import_as_raw) text(fb, 61, 281, "X", PAL_MOUSE, 1);
         text(fb, 78, 282, "IMPORT AS RAW (R)", browser->import_as_raw ? PAL_MOUSE : PAL_TEXT, 1);
         text(fb, 248, 282, browser->import_as_raw ? "OPEN: PREVIEW RAW DATA" : browser->preview_loading ? "LOADING - SPACE / ESC CANCELS" :
-             browser->preview_playing ? "PLAYING - SPACE STOPS PREVIEW" : "SPACE: PREVIEW SELECTED AUDIO", PAL_MOUSE, 1);
+             browser->preview_playing ? "PLAYING - SPACE STOPS PREVIEW" : "QWERTY: PITCH / SPACE: PLAY FILE", PAL_MOUSE, 1);
         TsModuleKind module = ts_module_kind(browser->filename);
         text(fb, 58, 300,
              browser->import_as_raw ? "ANY FILE AS SAMPLE BYTES - OPEN TO PREVIEW AND ADJUST" :

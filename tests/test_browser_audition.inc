@@ -42,6 +42,16 @@ static void test_browser_audition(SDL_Window *window,SDL_AudioDeviceID device,
     const char *shot=getenv("TS_TEST_BROWSER_AUDITION_PPM");
     if(shot){static TsFramebuffer fb;ts_ui_render(&fb,ui,instrument);assert(ts_ui_write_ppm(&fb,shot));}
     assert(BROWSER_KEY() && !audio->browser_voice.active && !ui->browser.preview_playing);
+    /* Pitched audition shares the decoded audio and leaves the bank untouched. */
+    ts_ui_keyboard_set_octave(ui,4);
+    e.key.keysym.sym=SDLK_x;
+    assert(BROWSER_KEY() && !c.loader.worker && !audio->browser_voice.active);
+    int pitched=-1;
+    for(int n=0;n<TS_NOTE_VOICE_LIMIT;++n)
+        if(audio->notes.voices[n].active && audio->notes.voices[n].sample==&c.loader.decoded.sample)pitched=n;
+    assert(pitched>=0 && fabs(audio->notes.voices[pitched].pitch-exp2(2.0/12))<1e-9);
+    e.type=SDL_KEYUP;assert(BROWSER_KEY() && !audio->notes.voices[pitched].active);
+    e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_SPACE;
     assert(BROWSER_KEY() && ui->browser.preview_playing && !c.loader.worker); /* Replay the cache. */
     ui->browser.filename_focus=1;assert(!BROWSER_KEY());ui->browser.filename_focus=0;
     ui->browser.creating_directory=1;assert(!BROWSER_KEY());ui->browser.creating_directory=0;
@@ -56,6 +66,18 @@ static void test_browser_audition(SDL_Window *window,SDL_AudioDeviceID device,
     assert(BROWSER_KEY());ui->browser.mode=TS_BROWSER_CLOSED;
     browser_audition_poll(device,audio,ui,&c,44100);
     assert(!c.loader.worker && !audio->browser_voice.active);
+    /* A tap released during decode must not leave a late-starting voice. */
+    ui->browser.mode=TS_BROWSER_LOAD_WAV;
+    e.key.keysym.sym=SDLK_z;assert(BROWSER_KEY() && c.loader.worker);
+    e.type=SDL_KEYUP;assert(BROWSER_KEY() && !c.held);
+    for(int n=0;n<5000 && c.loader.worker;++n) {
+        SDL_Delay(1);browser_audition_poll(device,audio,ui,&c,44100);
+    }
+    assert(!c.loader.worker && c.loader.decoded.sample.data && !audio->browser_voice.active);
+    for(int n=0;n<TS_NOTE_VOICE_LIMIT;++n)
+        assert(!audio->notes.voices[n].active || audio->notes.voices[n].sample!=&c.loader.decoded.sample);
+    e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_SPACE;
+    browser_audition_stop(device,audio,ui,&c,1);
     ui->browser.mode=TS_BROWSER_LOAD_WAV;assert(BROWSER_KEY());
     e.type=SDL_WINDOWEVENT;e.window.windowID=SDL_GetWindowID(window);e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
     assert(!BROWSER_KEY() && !c.loader.worker && !audio->browser_voice.active);

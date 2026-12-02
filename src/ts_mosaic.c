@@ -35,10 +35,15 @@ TsMosaic *ts_mosaic_create(void)
         for(int i=0;i<TS_MOSAIC_ENVELOPE_POINTS;++i)m->volume[i]=1;}
     return m;
 }
+void ts_mosaic_source_free(TsMosaicSource *s)
+{
+    if(!s)return;
+    ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);ts_pattern_free(s->pattern);free(s);
+}
 void ts_mosaic_free(TsMosaic *m)
 {
     if(!m)return;
-    while(m->sources) {TsMosaicSource *s=m->sources;m->sources=s->next;ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);ts_pattern_free(s->pattern);free(s);}
+    while(m->sources) {TsMosaicSource *s=m->sources;m->sources=s->next;ts_mosaic_source_free(s);}
     ts_pattern_engine_free(m->pattern_engine);free(m);
 }
 TsMosaicEvent *ts_mosaic_find(TsMosaic *m,uint64_t id)
@@ -98,6 +103,40 @@ void ts_mosaic_publish_loaded(TsMosaic *m,TsMosaic *loaded)
     mosaic_reset_voices(m);
     loaded->sources=retired;
 }
+static void mosaic_source_waveform(TsMosaicSource *s)
+{
+    const TsSample *sample=&s->sample;
+    /* Built once per immutable source, never on the audio thread. Peak and
+       RMS preserve transients and reveal the body of the waveform separately. */
+    for(size_t bin=0;bin<TS_MOSAIC_PEAKS;++bin) {
+        size_t first=bin*sample->frames/TS_MOSAIC_PEAKS;
+        size_t last=(bin+1)*sample->frames/TS_MOSAIC_PEAKS;
+        if(last<=first)last=first+1;
+        double energy=0;
+        for(size_t i=first;i<last;++i) {
+            TsStereoFrame f=ts_sample_read_frame(sample,i);
+            float peak=fmaxf(fabsf(f.l),fabsf(f.r));
+            if(peak>s->peaks[bin])s->peaks[bin]=peak;
+            energy+=.5*((double)f.l*f.l+(double)f.r*f.r);
+        }
+        s->rms[bin]=(float)sqrt(energy/(last-first));
+    }
+}
+void ts_mosaic_source_attach(TsMosaic *m,TsMosaicSource *s)
+{
+    s->next=m->sources;m->sources=s;
+}
+TsMosaicSource *ts_mosaic_source_prepare(TsSample *sample)
+{
+    if(!sample || !sample->data || sample->frames<2 || !sample->sample_rate)return NULL;
+    TsMosaicSource *s=calloc(1,sizeof(*s));
+    if(!s)return NULL;
+    s->sample=*sample;ts_sample_init(sample);
+    ts_master_eq_default(&s->eq);
+    s->hash=ts_sample_hash(&s->sample);s->eq_dry_hash=ts_sample_hash(&s->eq_dry);
+    mosaic_source_waveform(s);
+    return s;
+}
 TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsSample *dry,const TsMasterEqControls *eq,char *error,size_t size)
 {
     if(!m || !sample || !sample->data || sample->frames<2 || !sample->sample_rate)return NULL;
@@ -116,24 +155,10 @@ TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsS
     if(!s){if(error && size)snprintf(error,size,"Not enough memory for event audio");return NULL;}
     if(!ts_sample_clone(&s->sample,sample,error,size)) {free(s);return NULL;}
     ts_master_eq_default(&s->eq);
-    if(dry && dry->data){if(!ts_sample_clone(&s->eq_dry,dry,error,size)){ts_sample_free(&s->sample);free(s);return NULL;}s->eq=*eq;}
+    if(dry && dry->data){if(!ts_sample_clone(&s->eq_dry,dry,error,size)){ts_mosaic_source_free(s);return NULL;}s->eq=*eq;}
     s->hash=hash;s->eq_dry_hash=ts_sample_hash(&s->eq_dry);
-    /* Built once per immutable source, never on the audio thread. Peak and
-       RMS preserve transients and reveal the body of the waveform separately. */
-    for(size_t bin=0;bin<TS_MOSAIC_PEAKS;++bin) {
-        size_t first=bin*sample->frames/TS_MOSAIC_PEAKS;
-        size_t last=(bin+1)*sample->frames/TS_MOSAIC_PEAKS;
-        if(last<=first)last=first+1;
-        double energy=0;
-        for(size_t i=first;i<last;++i) {
-            TsStereoFrame f=ts_sample_read_frame(sample,i);
-            float peak=fmaxf(fabsf(f.l),fabsf(f.r));
-            if(peak>s->peaks[bin])s->peaks[bin]=peak;
-            energy+=.5*((double)f.l*f.l+(double)f.r*f.r);
-        }
-        s->rms[bin]=(float)sqrt(energy/(last-first));
-    }
-    s->next=m->sources;m->sources=s;return s;
+    mosaic_source_waveform(s);
+    ts_mosaic_source_attach(m,s);return s;
 }
 TsMosaicSource *ts_mosaic_source(TsMosaic *m,const TsSample *sample,char *error,size_t size)
 {return ts_mosaic_source_eq(m,sample,NULL,NULL,error,size);}
@@ -174,7 +199,7 @@ void ts_mosaic_collect(TsMosaic *m)
     TsMosaicSource **p=&m->sources;
     while(*p) {
         TsMosaicSource *s=*p;
-        if(s->retained)p=&s->next;else {*p=s->next;ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);ts_pattern_free(s->pattern);free(s);}
+        if(s->retained)p=&s->next;else {*p=s->next;ts_mosaic_source_free(s);}
     }
 }
 void ts_mosaic_checkpoint(TsMosaic *m)

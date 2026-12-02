@@ -14228,6 +14228,7 @@ static void keep_record_bank(SDL_AudioDeviceID output_device,
 #include "main_sdl_mosaic_editor.inc"
 #include "main_sdl_portal.inc"
 #include "main_sdl_mosaic.inc"
+#include "main_sdl_mosaic_file_drop.inc"
 #include "main_sdl_canvas_transfer.inc"
 #include "main_sdl_workspaces.inc"
 #include "main_sdl_fx_navigation.inc"
@@ -14467,6 +14468,7 @@ int main(int argc, char **argv)
     TransformController transform;
     ImportController import_controller;
     BrowserAudition browser_audition={0};
+    MosaicFileDrop mosaic_file_drop={0};
     PortalController portal;
     static MosaicController mosaic;
     PendingFileOperation pending_file = {0};
@@ -14888,6 +14890,8 @@ int main(int argc, char **argv)
         SDL_PauseAudioDevice(device, 0);
     }
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
+    SDL_EventState(SDL_DROPBEGIN, SDL_ENABLE);
+    SDL_EventState(SDL_DROPCOMPLETE, SDL_ENABLE);
 
     if (argc > 1 && !diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance) {
         load_instrument(device, &audio, &ui, &instrument,
@@ -15032,6 +15036,7 @@ int main(int argc, char **argv)
         poll_import_worker(device, &audio, &ui, &instrument,
                            &pending_selection_load, &import_controller);
         poll_folder_import(device, &audio, &ui, &instrument, &sample_pages);
+        mosaic_drop_poll(&mosaic_file_drop,device,&ui,&instrument,&mosaic);
         mosaic_canvas_queue_import(&ui,&pending_file);
         }
         project_save_blocked=portal.worker || transform.worker || import_controller.worker ||
@@ -15291,6 +15296,7 @@ int main(int argc, char **argv)
             if (ts_audio_health_event(&event, window, &audio, &ui)) continue;
             if (folder_import_event(&event,window,device,&audio,&ui,&instrument,
                                     &sample_pages,&import_controller,&browser_audition)) continue;
+            if(mosaic_drop_event(&mosaic_file_drop,&event,window,&ui,&mosaic))continue;
             if((!ui.tracker_open || event_id!=SDL_GetWindowID(window)) && keyboard_sequence_transport_event(&event,window,device,&audio,&ui,
                 &sister_window,&instrument,&fm_preview,obtained.freq))continue;
             if(router_event(&event,window,device,&audio,&ui,&sister_window))continue;
@@ -15764,6 +15770,8 @@ int main(int argc, char **argv)
                         device, &audio, &ui, &import_controller,
                         event.drop.file, selection_load, 0, 0);
                 }
+                SDL_free(event.drop.file);
+            } else if (event.type == SDL_DROPTEXT) {
                 SDL_free(event.drop.file);
             } else if (event.type == SDL_TEXTINPUT && ui.config_open &&
                        !ui.exit_confirm_open &&
@@ -19431,6 +19439,8 @@ int main(int argc, char **argv)
     ts_sample_free(&pending_selection_load);
     discard_import_worker(&import_controller);
     discard_folder_import();
+    mosaic_drop_free(mosaic_file_drop.collecting);
+    mosaic_drop_free(mosaic_file_drop.decoding);
     ts_audio_import_free(&import_controller.decoded);
     ts_sample_free(&clipboard);
     ts_sample_pages_free(&sample_pages);

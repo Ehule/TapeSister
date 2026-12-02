@@ -98,6 +98,15 @@ Selecting a timeline card keeps the chosen filter. Normal **CANVAS** navigation
 returns to the original Sample bank. **BANK 01**, **BANK 02**, etc. refer only to
 Audio; the arrows never continue into placed-card pages.
 
+Drop one or more local WAV, FLAC, MP3, or Ogg Vorbis files onto the Mosaic
+timeline from Explorer, a Linux file manager, or a browser that drags local
+file paths. The files decode in the background. The cards appear side by side
+at the drop time, in the order supplied by the browser, and are selected as a
+group. Hold **Alt** to use an enabled grid. On native Wayland, SDL2 supplies
+no drop coordinates, so cards start at the playhead at the left of the view.
+The audio is embedded with the saved project. **Ctrl+Z** undoes the whole
+drop, and **Esc** cancels while it is loading.
+
 Drag an occupied entry onto the canvas. Placed entries copy that exact card,
 including duration, notes, fades and pan, while sharing immutable audio. Click an
 entry to select it and clear the timeline selection; dragging previews a ghost.
