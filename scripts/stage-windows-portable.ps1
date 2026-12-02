@@ -54,6 +54,13 @@ if (-not (Test-Path -LiteralPath $Executable -PathType Leaf)) {
 }
 Copy-PortableFile -Source $Executable -Name "TapeSister.exe"
 
+# The controlled Windows build records source revision, toolchain and DLL hash.
+# Older/manual build trees remain packageable; CI generates this file first.
+$BuildEnvironment = Join-Path $BuildPath "BUILD-ENVIRONMENT.txt"
+if (Test-Path -LiteralPath $BuildEnvironment -PathType Leaf) {
+    Copy-PortableFile -Source $BuildEnvironment -Name "BUILD-ENVIRONMENT.txt"
+}
+
 # FFmpeg's minimal decoder has four replaceable DLLs and no external codecs.
 foreach ($Pattern in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swscale-*.dll")) {
     $VideoDll = @(Get-ChildItem -LiteralPath $BuildPath -Filter $Pattern -File)

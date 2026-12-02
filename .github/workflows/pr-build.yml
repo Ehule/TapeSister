@@ -11,19 +11,26 @@ permissions:
 
 concurrency:
   group: pr-build-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  # Preserve the already-running baseline; only the newest queued run survives.
+  cancel-in-progress: false
 
 jobs:
   linux:
     name: Baseline Linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Ubuntu dependency downloads can take over 20 minutes on a slow mirror;
     # leave enough time for the full build and unchanged regression suite.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, known-good
       - name: Install Linux dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsdl2-dev libasound2-dev libavformat-dev libavcodec-dev libswscale-dev libavutil-dev ninja-build
+      - name: Record Linux build dependencies
+        run: |
+          gcc --version
+          cmake --version
+          ninja --version
+          dpkg-query -W libsdl2-dev libasound2-dev libavformat-dev libavcodec-dev libswscale-dev libavutil-dev
       - name: Configure without release bundles
         run: cmake -S . -B build-pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=OFF -DTAPESISTER_BUNDLE_VIDEO=OFF
       - name: Build application and run baseline regressions
@@ -31,14 +38,14 @@ jobs:
 
   windows:
     name: Baseline Windows
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 35
     defaults:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, known-good
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2, known-good
         with:
           msystem: UCRT64
           update: true
@@ -50,13 +57,18 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-SDL2
+            curl
       # The distro FFmpeg package pulls lowercase sdl2 (sdl2-compat), replacing
       # native SDL2 and changing synthetic event delivery. Use the same pinned
       # video decoder and native SDL2 as our supported Windows release build.
+      - name: Install pinned native SDL2 (not SDL2-compat)
+        run: bash .github/install-native-sdl2.sh
+      - name: Check native SDL2 headers and runtime before compilation
+        run: bash scripts/check-native-sdl2.sh
       - name: Configure with native SDL2 and bundled video
         run: |
-          pacman -Q mingw-w64-ucrt-x86_64-SDL2
           cmake -S . -B build-pr -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=OFF -DTAPESISTER_BUNDLE_VIDEO=ON
       - name: Build application and run baseline regressions
         run: cmake -P .github/pr-checks.cmake
+      - name: Verify the built runtime and record dependency versions
+        run: bash scripts/check-native-sdl2.sh build-pr

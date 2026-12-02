@@ -12473,6 +12473,8 @@ static int canvas_eq_handling,effect_eq_handling;
 static const char *ts_native_channel_name(int capture,unsigned channel);
 static int ts_native_is_jack(void);
 static unsigned ts_audio_range_offered(const TsConfig *,int);
+static void recall_network_show(SDL_Window *host);
+static int recall_network_activity(void);
 #include "main_sdl_matrix.inc"
 #include "main_sdl_project_save_overlay.inc"
 #include "main_sdl_character_filter.inc"
@@ -15001,8 +15003,16 @@ int main(int argc, char **argv)
     }
 #endif
     RecallSender recall_sender={0};
+    recall_network_sender=&recall_sender;
+    recall_sender_init(&recall_sender);
+    int recall_last_indicator=0;
     while (running) {
         recall_send_poll(&recall_sender,device,&audio);
+        int recall_indicator=recall_network_activity();
+        if(recall_indicator!=recall_last_indicator){
+            recall_last_indicator=recall_indicator;matrix_window.dirty=1;
+        }
+        recall_network_draw();
         ts_profile_lane_begin(0);
         uint64_t profile_ui = ts_profile_begin(TS_PROF_UI);
         uint64_t profile_control = ts_profile_begin(TS_PROF_CONTROL);
@@ -15104,6 +15114,7 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
+            if(recall_network_event(&event,window))continue;
             gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
             if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
                 event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP ||
@@ -19324,9 +19335,10 @@ int main(int argc, char **argv)
             ts_audio_health_drawable() ||
             (mandala_editor.visible && window_drawable(mandala_editor.window)) ||
             (palette_window.visible && window_drawable(palette_window.window)) ||
-            window_drawable(spatial_window.window);
+            window_drawable(spatial_window.window) || window_drawable(recall_net.window);
         unsigned service_ms = ts_ui_refresh_ms(any_visible, editing, animated);
-        if (recall_sender.socket && service_ms>32u) service_ms=32u;
+        if ((recall_sender.socket || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
+        if (window_drawable(recall_net.window) && service_ms>200u) service_ms=200u;
         if (eq_editor.visible && window_drawable(eq_editor.window) && service_ms>33u) service_ms=33u;
         if (sister_window.model.visible && window_drawable(sister_window.window) && service_ms>33u)
             service_ms=33u;
@@ -19464,6 +19476,8 @@ int main(int argc, char **argv)
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
+    recall_network_close();
+    recall_network_sender=NULL;
     ts_recall_close(recall_sender.socket);
     SDL_Quit();
     diagnostic_log("shutdown complete diagnostic_failed=%d", diagnostic_failed);
