@@ -102,10 +102,13 @@ Drop one or more local WAV, FLAC, MP3, or Ogg Vorbis files onto the Mosaic
 timeline from Explorer, a Linux file manager, or a browser that drags local
 file paths. The files decode in the background. The cards appear side by side
 at the drop time, in the order supplied by the browser, and are selected as a
-group. Hold **Alt** to use an enabled grid. On native Wayland, SDL2 supplies
-no drop coordinates, so cards start at the playhead at the left of the view.
-The audio is embedded with the saved project. **Ctrl+Z** undoes the whole
-drop, and **Esc** cancels while it is loading.
+group. Each imported sound also fills a free Sample tile in Canvas, adding
+Sample pages as needed. Double-click it in Mosaic's **Audio** browser to open
+that tile for editing. Double-click the card to edit the placed audio and use
+**Update All** to apply the edit to matching tiles and cards sharing that source.
+Hold **Alt** to use an enabled grid. On native Wayland, cards start at the
+playhead at the left of the view. **Ctrl+Z** removes the placement and keeps
+the reusable tiles. **Esc** cancels both while the files are loading.
 
 Drag an occupied entry onto the canvas. Placed entries copy that exact card,
 including duration, notes, fades and pan, while sharing immutable audio. Click an

@@ -15296,7 +15296,7 @@ int main(int argc, char **argv)
             if (ts_audio_health_event(&event, window, &audio, &ui)) continue;
             if (folder_import_event(&event,window,device,&audio,&ui,&instrument,
                                     &sample_pages,&import_controller,&browser_audition)) continue;
-            if(mosaic_drop_event(&mosaic_file_drop,&event,window,&ui,&mosaic))continue;
+            if(mosaic_drop_event(&mosaic_file_drop,&event,window,&ui,&instrument,&mosaic))continue;
             if((!ui.tracker_open || event_id!=SDL_GetWindowID(window)) && keyboard_sequence_transport_event(&event,window,device,&audio,&ui,
                 &sister_window,&instrument,&fm_preview,obtained.freq))continue;
             if(router_event(&event,window,device,&audio,&ui,&sister_window))continue;
