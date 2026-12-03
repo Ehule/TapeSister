@@ -37,6 +37,36 @@ static inline int ts_window_fullscreen_shortcut(const SDL_Event *event)
         (event->key.keysym.mod&KMOD_ALT) &&
         !(event->key.keysym.mod&(KMOD_CTRL|KMOD_SHIFT|KMOD_GUI));
 }
+
+typedef struct { Uint32 first; int armed; } TsDoubleEscape;
+
+static inline int ts_window_escape_tap(const SDL_Event *event)
+{
+    return event->type==SDL_KEYDOWN && !event->key.repeat &&
+        event->key.keysym.sym==SDLK_ESCAPE &&
+        !(event->key.keysym.mod&(KMOD_CTRL|KMOD_SHIFT|KMOD_ALT|KMOD_GUI));
+}
+
+static inline int ts_window_double_escape(TsDoubleEscape *gesture,Uint32 time)
+{
+    /* Window focus can change after the first tap. The renderer's IPC can
+       also arrive before a queued host key, so allow either delivery order. */
+    int double_tap=gesture->armed &&
+        (time-gesture->first<=500u || gesture->first-time<=500u);
+    gesture->first=time;
+    gesture->armed=!double_tap;
+    return double_tap;
+}
+
+/* SDL event timestamps are process-relative. Map them onto the monotonic
+   performance clock so the projector and host can share a key sequence. */
+static inline Uint32 ts_window_escape_time(const SDL_Event *event)
+{
+    Uint64 ticks=SDL_GetPerformanceCounter(), frequency=SDL_GetPerformanceFrequency();
+    Uint32 now=SDL_GetTicks(), age=event->key.timestamp ? now-event->key.timestamp : 0;
+    return (Uint32)(ticks/frequency*1000 + ticks%frequency*1000/frequency)-age;
+}
+
 static inline int ts_window_fullscreen(SDL_Window *window,int enabled)
 {
     /* Switching between our own windows must not minimize a fullscreen view. */

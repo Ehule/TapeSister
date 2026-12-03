@@ -38,6 +38,7 @@ For explanations and complete workflows, see the [User Manual](USER_MANUAL.md).
 | `E` | Open/focus FX Canvas when Mosaic KEYS is off |
 | `Backspace` in Mosaic | Stop engine; double Backspace returns to start |
 | `Escape` | Cancel active gesture/dialog first; event editor → Mosaic, Sister → previous workspace, FX Canvas → Mosaic, ordinary main canvas → exit question |
+| `Escape` twice within 500 ms | Stop the audio engine from any TapeSister window and retain the playhead. Resume with Mosaic Play or Control Center Play. |
 
 From Sister, Shift+grave and grave bring FM and Mosaic forward even if already open
 behind it. Active dialogs keep focus until resolved. Number-key lower-panel shortcuts
