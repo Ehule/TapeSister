@@ -33,14 +33,17 @@ int main(void)
         "<REAPER_PROJECT 0.1 \"7.0\" 0\r\n"
         " <TRACK {123}\r\n"
         "  NAME \"Atmosphere 1\"\r\n"
+        "  NCHAN 8\r\n  PEAKCOL 27691313\r\n  VOLPAN 0.5 0 -1 -1 1\r\n"
         "  <FXCHAIN\r\n"
+        "   <JS ATK/FOA/Encode/Stereo \"\"\r\n   >\r\n"
+        "   <JS ATK/FOA/Transform/RotateTiltTumble \"\"\r\n   >\r\n"
         "   <ITEM\r\n    POSITION 99\r\n   >\r\n  >\r\n"
         "  <ITEM\r\n"
         "   POSITION 2.5\r\n   LENGTH 10.25\r\n"
         "   NAME \"Wind\"\r\n   SOFFS 3.25\r\n"
-        "   VOLPAN 0.75 -0.2 1 -1\r\n"
+        "   VOLPAN 0.75 -0.2 2.5 -1\r\n"
         "   PLAYRATE 1 1 0 -1\r\n"
-        "   FADEIN 1 0.25 0.1\r\n   FADEOUT 2 1.5 0\r\n"
+        "   FADEIN 1 0.25 0.1\r\n   FADEOUT 5.1 1.5 0\r\n"
         "   <SOURCE WAVE\r\n"
         "    FILE \"C:\\Archive\\B format\\wind.wav\"\r\n"
         "   >\r\n  >\r\n"
@@ -51,7 +54,7 @@ int main(void)
         " >\r\n"
         " <TRACK\r\n  NAME Music\r\n"
         "  <ITEM\r\n   POSITION 4\r\n   LENGTH 2\r\n"
-        "   <SOURCE SECTION\r\n    <SOURCE WAVE\r\n"
+        "   <SOURCE SECTION\r\n    LENGTH 0\r\n    MODE 3\r\n    STARTPOS 0\r\n    OVERLAP 0.01\r\n    <SOURCE WAVE\r\n"
         "     FILE \"reverse.wav\"\r\n    >\r\n   >\r\n  >\r\n"
         "  <ITEM\r\n   POSITION 8\r\n   LENGTH 1\r\n"
         "   <SOURCE MIDI\r\n   >\r\n  >\r\n"
@@ -68,11 +71,18 @@ int main(void)
     CHECK(near(inv.items[0].position,2.5) && near(inv.items[0].length,10.25));
     CHECK(near(inv.items[0].source_offset,3.25));
     CHECK(near(inv.items[0].gain,.75) && near(inv.items[0].pan,-.2));
+    CHECK(near(inv.items[0].take_gain,2.5) && near(inv.items[0].track_gain,.5));
+    CHECK(inv.items[0].track_channels==8 && inv.items[0].track_color==27691313);
+    CHECK(inv.items[0].atk_hints==(TS_RPP_ATK_ENCODE|TS_RPP_ATK_TRANSFORM));
     CHECK(near(inv.items[0].fade_in,.25) && near(inv.items[0].fade_out,1.5));
-    CHECK(near(inv.items[0].auto_in,.1) && inv.items[0].fade_out_shape==2);
+    CHECK(near(inv.items[0].auto_in,.1) && near(inv.items[0].fade_out_shape,5.1));
     CHECK(inv.items[1].flags & TS_RPP_MULTIPLE_TAKES);
     CHECK(!strcmp(inv.items[1].path,"Media/other.wav"));
     CHECK(inv.items[2].track == 2 && (inv.items[2].flags & TS_RPP_COMPLEX_SOURCE));
+    CHECK(inv.items[2].flags==TS_RPP_COMPLEX_SOURCE);
+    CHECK(inv.items[2].section_mode==3 && near(inv.items[2].section_overlap,.01));
+    CHECK(!strcmp(inv.items[2].path,"reverse.wav"));
+    CHECK(!inv.items[2].atk_hints && !inv.items[2].track_channels);
     CHECK(inv.items[3].flags & TS_RPP_UNSUPPORTED_SOURCE);
     CHECK(inv.items[4].flags & TS_RPP_TAKE_TRANSFORM);
     CHECK(inv.items[4].loop && inv.items[4].mute);
