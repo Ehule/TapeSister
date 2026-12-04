@@ -483,6 +483,7 @@ static void mosaic_keyboard_select(SDL_AudioDeviceID device,AudioState *a,TsUiSt
 #include "main_sdl_mosaic_volume.inc"
 #include "main_sdl_mosaic_gallery.inc"
 #include "main_sdl_mosaic_video.inc"
+#include "main_sdl_reaper_preview.inc"
 
 static void mosaic_properties_open(AudioState *audio,TsUiState *ui,MosaicController *c,TsInstrument *bank)
 {
@@ -544,6 +545,11 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
     AudioState *audio,TsUiState *ui,TsInstrument *instrument,MosaicController *c,
     PortalController *portal,SisterWindow *sister,TransformController *transform,int rate)
 {
+    if(event->type==SDL_DROPFILE && ui->mosaic_open && event->drop.windowID==SDL_GetWindowID(window) &&
+       rpp_preview_extension(event->drop.file)) {
+        rpp_preview_drop(window,device,audio,ui,instrument,c,event->drop.file);
+        SDL_free(event->drop.file);return 1;
+    }
     if(event->type==SDL_MOUSEMOTION || event->type==SDL_MOUSEWHEEL) {
         ui->mosaic_source_hover[0]=0;ui->mosaic_hover_event=0;
     }
