@@ -31,6 +31,26 @@ int main(void)
         CHECK(ts_native_playback_channels(4,TS_NATIVE_FUMA,m)==(m==TS_NATIVE_PRESERVE?4:m==TS_NATIVE_MONO?1:2));
         CHECK(ts_native_playback_channels(4,TS_NATIVE_UNKNOWN,m)==(m==TS_NATIVE_PRESERVE?4:0));
     }
+    /* Probe mixed imports before the legacy decoder can collapse channels. */
+    const unsigned counts[]={1,2,4,6};
+    for(unsigned i=0;i<sizeof(counts)/sizeof(counts[0]);++i){
+        unsigned ch=counts[i];
+        FILE *f=fixture(ch,24,0,0);TsNativeWavInfo info={0};
+        CHECK(ts_native_wav_probe(f,&info));
+        CHECK(info.channels==ch && info.rate==48000 && info.bits==24 && info.frames==2);
+        CHECK(info.layout==TS_NATIVE_UNKNOWN && info.speaker_mask==0);
+        CHECK(ftell(f)==44); /* No sample bytes consumed. */
+        fclose(f);
+    }
+    FILE *probe=fixture(4,32,1,0);TsNativeWavInfo info={0};
+    CHECK(ts_native_wav_probe(probe,&info));
+    CHECK(info.layout==TS_NATIVE_FUMA && info.channels==4 && info.bits==32);
+    CHECK(ftell(probe)==68);fclose(probe);
+    probe=tmpfile();CHECK(probe);CHECK(fputs("bad header",probe)>=0);rewind(probe);
+    CHECK(!ts_native_wav_probe(probe,&info));
+    CHECK(info.layout==TS_NATIVE_FUMA && info.channels==4 && info.bits==32);fclose(probe);
+    /* Header-only probing is not a claim that the complete payload is valid. */
+    probe=fixture(4,24,0,1);CHECK(ts_native_wav_probe(probe,&info));fclose(probe);
     TsNativeAudio a={0};
     for(unsigned bits=16;bits<=32;bits+=8){
         FILE *f=fixture(4,bits,1,0);CHECK(ts_native_wav_read(f,1024,&a));fclose(f);
