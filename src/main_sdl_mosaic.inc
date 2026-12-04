@@ -703,6 +703,18 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
     }
     if(mosaic_pitch_wheel(event,device,ui,c,x,y,mod))return 1;
     if(mosaic_volume_visibility_event(event,ui,c,x,y,mod))return 1;
+    /* Shift+Z is a navigation command even in QWERTY performance mode.
+       Plain Z still belongs to the keyboard when source/live keys are on.
+       Earlier modal handlers retain priority. */
+    if(key && event->key.keysym.sym==SDLK_z && (mod&KMOD_SHIFT) &&
+       !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
+        if(!event->key.repeat && !c->drag && !c->mix_drag && !c->volume_drag) {
+            c->pan_active=c->pan_moved=0;
+            mosaic_fit_all(ui,c);
+            snprintf(ui->status,sizeof(ui->status),"WHOLE ARRANGEMENT / Z FIT SELECTION / F FOLLOW");
+        }
+        return 1;
+    }
     /* The performance panel gives QWERTY an explicit owner. Use the same
        current/parent instrument, tuning, groups and routes as the Canvas;
        browser source selection continues to belong to card placement. */
