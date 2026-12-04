@@ -57,7 +57,9 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
     char line[8192], track_name[256] = "";
     TsRppItem item = {0};
     unsigned track = 0, depth = 0, track_depth = 0, item_depth = 0;
-    unsigned source_depth = 0, sources = 0, seen = 0;
+    unsigned source_depth = 0, nested_depth = 0, sources = 0, seen = 0;
+    unsigned track_channels = 0, track_color = 0, atk_hints = 0, fx_depth = 0;
+    double track_gain = 1;
     int root_seen = 0, root_closed = 0, extra_take = 0;
     if (!file || !visit) return 0;
     while (fgets(line, sizeof(line), file)) {
@@ -77,30 +79,47 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
                 root_seen = 1;
             } else if (depth == 1 && field(p,"<TRACK")) {
                 ++track; track_depth = depth+1; track_name[0] = 0;
+                track_channels = track_color = atk_hints = fx_depth = 0; track_gain = 1;
+            } else if (track_depth && depth == track_depth && field(p,"<FXCHAIN")) {
+                fx_depth=depth+1;
+            } else if (fx_depth && depth==fx_depth && (v=field(p,"<JS"))) {
+                /* Plugin presence is a hint only: bypass/pin/automation are not inferred. */
+                if (!strncmp(v,"ATK/FOA/Encode/",15)) atk_hints |= TS_RPP_ATK_ENCODE;
+                if (!strncmp(v,"ATK/FOA/Transform/",18)) atk_hints |= TS_RPP_ATK_TRANSFORM;
+                if (!strncmp(v,"ATK/FOA/Decode/",15)) atk_hints |= TS_RPP_ATK_DECODE;
             } else if (track_depth && depth == track_depth && field(p,"<ITEM")) {
                 memset(&item,0,sizeof(item));
-                item.track = track; item.rate = item.gain = 1;
+                item.track = track; item.rate = item.gain = item.take_gain = 1;
+                item.track_gain=track_gain; item.track_channels=track_channels;
+                item.track_color=track_color; item.atk_hints=atk_hints; item.section_mode=-1;
                 memcpy(item.track_name,track_name,sizeof(track_name));
-                item_depth = depth+1; source_depth = sources = seen = 0; extra_take = 0;
+                item_depth = depth+1; source_depth = nested_depth = sources = seen = 0; extra_take = 0;
             } else if (item_depth && depth == item_depth && field(p,"<SOURCE")) {
                 ++sources; source_depth = depth+1;
                 if (sources > 1) item.flags |= TS_RPP_MULTIPLE_TAKES;
                 if (!extra_take && sources == 1) {
                     if (!word(field(p,"<SOURCE"),item.source_type,sizeof(item.source_type)))
                         item.flags |= TS_RPP_INVALID_ITEM;
-                    if (!supported_audio(item.source_type))
-                        item.flags |= TS_RPP_UNSUPPORTED_SOURCE;
+                    if (!strcmp(item.source_type,"SECTION")) item.flags |= TS_RPP_COMPLEX_SOURCE;
+                    else if (!supported_audio(item.source_type)) item.flags |= TS_RPP_UNSUPPORTED_SOURCE;
                 }
             } else if (item_depth && depth == item_depth && field(p,"<TAKE")) {
                 item.flags |= TS_RPP_MULTIPLE_TAKES; extra_take = 1;
             } else if (source_depth && field(p,"<SOURCE")) {
                 item.flags |= TS_RPP_COMPLEX_SOURCE;
+                if (depth==source_depth && !extra_take && sources==1 && !strcmp(item.source_type,"SECTION") && !nested_depth && !item.path[0]) {
+                    char type[32];
+                    if (word(field(p,"<SOURCE"),type,sizeof(type)) && supported_audio(type)) nested_depth=depth+1;
+                    else item.flags |= TS_RPP_UNSUPPORTED_SOURCE;
+                }
             }
             if (++depth > 256) return 0;
             continue;
         }
         if (*p == '>' && !*skip_space(p+1)) {
             if (!depth) return 0;
+            if (depth == nested_depth) nested_depth=0;
+            if (depth == fx_depth) fx_depth=0;
             if (depth == source_depth) source_depth = 0;
             if (depth == item_depth) {
                 if (seen != 3 || item.position < 0 || item.length <= 0 ||
@@ -116,8 +135,11 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
             continue;
         }
         if (!depth) return 0;
-        if (track_depth && depth == track_depth && (v=field(p,"NAME"))) {
-            if (!word(v,track_name,sizeof(track_name))) return 0;
+        if (track_depth && depth == track_depth) {
+            if ((v=field(p,"NAME"))) { if (!word(v,track_name,sizeof(track_name))) return 0; }
+            else if ((v=field(p,"NCHAN")) && number(&v,&a) && a>=1 && a<=1024 && floor(a)==a) track_channels=(unsigned)a;
+            else if ((v=field(p,"PEAKCOL")) && number(&v,&a) && a>=0 && a<=4294967295. && floor(a)==a) track_color=(unsigned)a;
+            else if ((v=field(p,"VOLPAN")) && number(&v,&a) && a>=0) track_gain=a;
         } else if (item_depth && depth == item_depth) {
             if (field(p,"TAKE") || ((v=field(p,"ALLTAKES")) &&
                 number(&v,&a) && a != 0)) {
@@ -144,15 +166,18 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
                     item.flags |= TS_RPP_INVALID_ITEM;
                 if (item.gain < 0 || item.pan < -1 || item.pan > 1)
                     item.flags |= TS_RPP_TAKE_TRANSFORM;
-                if (number(&v,&a) && a != 1) item.flags |= TS_RPP_TAKE_TRANSFORM;
+                if (*skip_space(v)) {
+                    if (!number(&v,&item.take_gain)) item.flags |= TS_RPP_INVALID_ITEM;
+                    else if (item.take_gain<0) item.flags |= TS_RPP_TAKE_TRANSFORM;
+                }
             } else if ((v=field(p,"FADEIN")) || (v=field(p,"FADEOUT"))) {
                 int in = field(p,"FADEIN") != NULL;
                 if (!number(&v,&a) || !number(&v,&b) || a < 0 || a > 255 || b < 0) {
                     item.flags |= TS_RPP_INVALID_ITEM; continue;
                 }
                 c = 0; (void)number(&v,&c);
-                if (in) { item.fade_in_shape=(int)a; item.fade_in=b; item.auto_in=c; }
-                else { item.fade_out_shape=(int)a; item.fade_out=b; item.auto_out=c; }
+                if (in) { item.fade_in_shape=a; item.fade_in=b; item.auto_in=c; }
+                else { item.fade_out_shape=a; item.fade_out=b; item.auto_out=c; }
             } else if ((v=field(p,"LOOP")) || (v=field(p,"MUTE"))) {
                 if (!number(&v,&a)) item.flags |= TS_RPP_INVALID_ITEM;
                 else if (field(p,"LOOP")) item.loop = a != 0;
@@ -162,10 +187,14 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
             } else if (field(p,"SM") || field(p,"TAKEVOLPAN")) {
                 item.flags |= TS_RPP_TAKE_TRANSFORM;
             }
-        } else if (source_depth && depth == source_depth && !extra_take && sources == 1) {
-            if ((v=field(p,"FILE"))) {
-                if (item.path[0] || !word(v,item.path,sizeof(item.path)))
-                    item.flags |= TS_RPP_INVALID_ITEM;
+        } else if (source_depth && !extra_take && sources == 1) {
+            if ((depth==nested_depth || (depth==source_depth && strcmp(item.source_type,"SECTION"))) && (v=field(p,"FILE"))) {
+                if (item.path[0] || !word(v,item.path,sizeof(item.path))) item.flags |= TS_RPP_INVALID_ITEM;
+            } else if (depth==source_depth && !strcmp(item.source_type,"SECTION")) {
+                if ((v=field(p,"MODE"))) { if (number(&v,&a) && a>=0 && a<=255 && floor(a)==a) item.section_mode=(int)a; else item.flags |= TS_RPP_INVALID_ITEM; }
+                else if ((v=field(p,"LENGTH"))) { if (!number(&v,&item.section_length) || item.section_length<0) item.flags |= TS_RPP_INVALID_ITEM; }
+                else if ((v=field(p,"STARTPOS"))) { if (!number(&v,&item.section_start) || item.section_start<0) item.flags |= TS_RPP_INVALID_ITEM; }
+                else if ((v=field(p,"OVERLAP"))) { if (!number(&v,&item.section_overlap) || item.section_overlap<0) item.flags |= TS_RPP_INVALID_ITEM; }
             }
         }
     }
