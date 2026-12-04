@@ -10,6 +10,7 @@ struct TsMatrixEffects;
 void ts_mosaic_recall_capture(struct TsMatrixEffects *effects);
 
 #define TS_MOSAIC_EVENTS 1024
+#define TS_MOSAIC_FINISH_FADE_MAX 300.0
 #define TS_MOSAIC_NOTES 5
 #define TS_MOSAIC_HISTORY 32
 #define TS_MOSAIC_GUTTER 8.0

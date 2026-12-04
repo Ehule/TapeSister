@@ -156,7 +156,15 @@ static int mosaic_live_command(SDL_AudioDeviceID output,SDL_AudioDeviceID *input
         snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"%s",m->sequence.running?"FINISHING THIS PASS / BACKGROUND LOOPS KEEP PLAYING":"SEQUENCE STOPPED / CYCLE STARTS AT THE FIRST STEP");
     } else if(!strcmp(command,"sequence_stop"))ts_mosaic_sequence_stop(m);
     else if(!strncmp(command,"sequence_",9))mosaic_sequence_edit(ui,command);
-    else if(!strcmp(command,"finish_loop"))ts_mosaic_live_finish(m,id);
+    else if(!strcmp(command,"finish_loop")) {
+        if(!e || !e->live)snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"SELECT A LOOP EVENT");
+        else if(ts_mosaic_sequence_owns(m,(int)(e-m->events)))
+            snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"SEQUENCER OWNS THIS LOOP / USE FINISH PASS");
+        else {
+            ts_mosaic_live_finish(m,id);
+            snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"FINISH SELECTED CARD #%llu / OTHER LOOPS UNAFFECTED",(unsigned long long)id);
+        }
+    }
     else if(!strcmp(command,"role")) {
         if(!e || e->source->pattern || e->source->video_path[0])snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"SELECT AN AUDIO CARD / PATTERN LOOP EVENTS NEED THEIR OWN PLAYERS");
         else if(!e->live && (ts_loop_base_mode(e->mode)!=TS_LOOP_FORWARD || (ts_loop_starts_at_sample(e->mode) && e->first)))
@@ -183,7 +191,12 @@ static int mosaic_live_command(SDL_AudioDeviceID output,SDL_AudioDeviceID *input
             !strcmp(command,"previous_loop")?(id?(before?before:first):last):(id?(after?after:last):first);
         if(id){TsMosaicEvent *target=ts_mosaic_find(m,id);int was_owned=ts_mosaic_sequence_owns(m,(int)(target-m->events));ts_mosaic_sequence_stop(m);
             mosaic_select_only(ui,id);e=ts_mosaic_find(m,id);
-            if(was_owned)ts_mosaic_live_restart(m,id);else (void)ts_mosaic_live_launch(m,id,m->live_capture.quantize);reveal=1;}
+            if(was_owned)ts_mosaic_live_restart(m,id);else (void)ts_mosaic_live_launch(m,id,m->live_capture.quantize);
+            if(!strcmp(command,"previous_loop") || !strcmp(command,"next_loop")){
+                ui->mosaic_live_flash=!strcmp(command,"previous_loop")?1:5;
+                ui->mosaic_live_flash_at=SDL_GetTicks();
+            }
+            reveal=1;}
         else snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"NO LOOP EVENTS / SELECT AN AUDIO CARD AND ENABLE LOOP EVENT");
     } else if(!strcmp(command,"play")) {
         if(m->live_paused || ts_mosaic_live_ready(m))ts_mosaic_live_resume(m);
@@ -195,7 +208,12 @@ static int mosaic_live_command(SDL_AudioDeviceID output,SDL_AudioDeviceID *input
     } else if(!strcmp(command,"stop_all") || !strcmp(command,"halt"))ts_mosaic_live_stop(m,0);
     else if(e && e->live) {
         if(!strcmp(command,"restart"))ts_mosaic_live_restart(m,id);
-        else if(!strcmp(command,"stop"))ts_mosaic_live_stop(m,id);
+        else if(!strcmp(command,"stop")) {
+            int owned=ts_mosaic_sequence_owns(m,(int)(e-m->events));
+            ts_mosaic_live_stop(m,id);
+            if(owned)snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"SEQUENCE STOPPED / BACKGROUND LOOPS KEEP PLAYING");
+            else snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"STOPPED SELECTED CARD #%llu / OTHER LOOPS UNAFFECTED",(unsigned long long)id);
+        }
         else if(!strcmp(command,"launch"))(void)ts_mosaic_live_launch(m,id,m->live_capture.quantize);
         else if(named_toggle || !strcmp(command,"toggle")) {
             if(m->live[e-m->events].state)ts_mosaic_live_stop(m,id);
@@ -345,6 +363,10 @@ static int mosaic_live_event(const SDL_Event *event,SDL_Window *window,SDL_Audio
         if(command){mosaic_live_command(output,input_device,a,s,ui,command);return 1;}
     }
     if(!ui->mosaic_live_advanced) {
+        const char *command=ts_ui_mosaic_live_command_at(ui,x,y);
+        if(command && !strcmp(command,"finish_fade") && (wheel || (down && event->button.button==SDL_BUTTON_RIGHT))) {
+            mosaic_sequence_parameter(output,ui,command,wheel?wheel_event_delta(event,0):0,!wheel);return 1;
+        }
         if(down && event->button.button==SDL_BUTTON_LEFT) {
             if(x>=px+144 && x<px+158 && y>=py+4 && y<py+20)ui->mosaic_live_open=0;
             else if(y>=py+244 && y<py+260) {

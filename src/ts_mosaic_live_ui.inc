@@ -9,6 +9,13 @@ static const char *mosaic_live_state_name(const TsUiState *ui,const TsMosaicEven
     return !l || l->id!=e->id || !l->state?"LIVE STOP":ui->mosaic_live_paused?"LIVE PAUSE":l->state==TS_MOSAIC_LIVE_WAITING?"LIVE WAIT":
         l->state==TS_MOSAIC_LIVE_RELEASING?"LIVE END":"LIVE PLAY";
 }
+/* Fixed status colors intentionally remain readable with custom themes. */
+static uint32_t mosaic_live_state_color(const TsUiState *ui,const TsMosaicEvent *e)
+{
+    const TsMosaicLive *l=e && e->live?mosaic_live_snapshot(ui,e):NULL;
+    if(!l || l->id!=e->id || !l->state)return 0;
+    return ui->mosaic_live_paused || l->state!=TS_MOSAIC_LIVE_PLAYING?RGB(255,190,80):RGB(98,239,155);
+}
 static void mosaic_live_center_text(TsFramebuffer *fb,int x,int y,const char *label,uint32_t color)
 {text(fb,x+83-(int)strlen(label)*3,y,label,color,1);}
 static void mosaic_live_circle(TsFramebuffer *fb,int x,int y,int radius,double sx,double sy,uint32_t fill)
@@ -41,7 +48,12 @@ static void mosaic_live_ring(TsFramebuffer *fb,int x,int y,double sx,double sy,d
 static void mosaic_live_transport_icon(TsFramebuffer *fb,int x,int y,int index,int active,uint32_t ink,uint32_t panel)
 {
     uint32_t edge=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_EDGE,RGB(64,54,70));
-    rect(fb,x,y,20,20,edge);rect(fb,x+2,y+2,16,16,active?palette_blend(panel,ink,15):panel);
+    const uint32_t signals[]={RGB(98,239,155),RGB(117,237,255),RGB(98,239,155),
+        RGB(255,123,123),RGB(255,123,123),RGB(117,237,255),RGB(255,190,80)};
+    uint32_t signal=signals[index];
+    rect(fb,x,y,20,20,active?signal:edge);
+    rect(fb,x+2,y+2,16,16,active?signal:panel);
+    if(active)ink=RGB(14,21,25);
     if(index==3) {rect(fb,x+5,y+5,3,10,ink);rect(fb,x+12,y+5,3,10,ink);return;}
     if(index==4) {rect(fb,x+5,y+5,10,10,ink);return;}
     int left=index<2;
@@ -172,13 +184,23 @@ static void mosaic_looper_disc_label(TsFramebuffer *fb,int x,int y,double sx,dou
     } else snprintf(label,sizeof(label),"%s",d->label);
     if(sx>=.65 && sy>=.65)mosaic_live_center_text(fb,x,y+86+(int)lrint(12*sy),label,RGB(255,255,255));
 }
+static void mosaic_live_action_button(TsFramebuffer *fb,int x,int y,int w,const char *label,
+    uint32_t signal,int enabled,int active,uint32_t panel,uint32_t dim)
+{
+    uint32_t edge=enabled?signal:ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_EDGE,RGB(64,54,70));
+    rect(fb,x,y,w,16,edge);
+    rect(fb,x+1,y+1,w-2,14,enabled?(active?signal:RGB(30,31,35)):panel);
+    text(fb,x+(w-(int)strlen(label)*6)/2,y+4,label,
+        enabled?(active?RGB(14,21,25):signal):dim,1);
+}
 static void mosaic_live_compact(TsFramebuffer *fb,const TsUiState *ui,
     const char *keyboard,uint32_t ink,uint32_t accent,uint32_t dim,uint32_t panel)
 {
     const TsMosaic *m=ui->mosaic;const TsMosaicEvent *selected=ts_mosaic_find(ui->mosaic,ui->mosaic_selected);
     MosaicLooperDisplay display=mosaic_looper_display(ui);const TsMosaicEvent *e=display.event;
-    const TsMosaicLive *l=e && e->live?mosaic_live_snapshot(ui,e):NULL;
-    int state=l && l->id==e->id?l->state:TS_MOSAIC_LIVE_STOPPED;
+    const TsMosaicLive *l=selected && selected->live?mosaic_live_snapshot(ui,selected):NULL;
+    int state=l && l->id==selected->id?l->state:TS_MOSAIC_LIVE_STOPPED;
+    uint32_t selected_color=mosaic_live_state_color(ui,selected);
     int capture=ui->mosaic_live_recording,finishing=ui->mosaic_live_finishing;
     int x,y;ts_ui_mosaic_live_origin(ui,&x,&y);
     rect(fb,x,y,TS_MOSAIC_LIVE_W,TS_MOSAIC_LIVE_H,accent);
@@ -203,19 +225,33 @@ static void mosaic_live_compact(TsFramebuffer *fb,const TsUiState *ui,
     mosaic_live_wave(fb,x+8,y+160,ui,e,capture?RGB(255,139,149):accent);
     for(int i=0;i<TS_MOSAIC_LIVE_TRANSPORT_COUNT;++i) {
         int active=i==0?ui->mosaic_sequence_running && !ui->mosaic_sequence_finishing:i==6?ui->mosaic_sequence_finishing:
-            i==2?(ui->mosaic_live_play_all?ui->mosaic_live_loops>0:state!=0):i==3?capture:0;
+            i==2?!ui->mosaic_live_paused && (ui->mosaic_live_play_all?ui->mosaic_live_loops>0:state==TS_MOSAIC_LIVE_PLAYING):
+            i==3?capture:(i==1 || i==5)?ui->mosaic_live_flash==i:0;
         mosaic_live_transport_icon(fb,x+8+i*22,y+183,i,active,i==4?RGB(255,151,151):ink,panel);
     }
     snprintf(short_line,sizeof(short_line),"%.25s",ui->mosaic_live_hover[0]?ui->mosaic_live_hover:"CLICK DISC: RECORD / NEXT");
     mosaic_live_center_text(fb,x,y+207,short_line,accent);
     mosaic_button(fb,x+8,y+220,72,"",0,1);
-    rect(fb,x+10+(ui->mosaic_live_play_all?35:0),y+222,33,12,palette_blend(panel,ink,15));
-    text(fb,x+16,y+225,"ONE",ui->mosaic_live_play_all?dim:ink,1);
-    text(fb,x+51,y+225,"ALL",ui->mosaic_live_play_all?ink:dim,1);
+    rect(fb,x+10+(ui->mosaic_live_play_all?35:0),y+222,33,12,RGB(98,239,155));
+    text(fb,x+16,y+225,"ONE",ui->mosaic_live_play_all?ink:RGB(14,21,25),1);
+    text(fb,x+51,y+225,"ALL",ui->mosaic_live_play_all?RGB(14,21,25):ink,1);
     mosaic_button(fb,x+86,y+220,72,selected && selected->source->pattern?"PATTERN":"LOOP EVENT",selected && selected->live,1);
     mosaic_button(fb,x+8,y+244,72,ui->mosaic_live_keys?"KEYS ON":"EDIT",ui->mosaic_live_keys,1);
     mosaic_button(fb,x+86,y+244,72,"ADVANCED",0,1);
-    snprintf(line,sizeof(line),"%.24s",keyboard);mosaic_live_center_text(fb,x,y+266,line,dim);
+    if(selected && selected->live)
+        snprintf(line,sizeof(line),"#%llu / %s",(unsigned long long)selected->id,mosaic_live_state_name(ui,selected));
+    else snprintf(line,sizeof(line),"SELECT A LOOP EVENT");
+    snprintf(short_line,sizeof(short_line),"%.25s",line);
+    mosaic_live_center_text(fb,x,y+237,short_line,selected_color?selected_color:dim);
+    int loop=selected && selected->live,owned=loop && ui->mosaic_sequence_selection_owned;
+    mosaic_live_action_button(fb,x+8,y+TS_MOSAIC_LIVE_SELECTED_Y,72,owned?"STOP SEQ":"STOP ONE",
+        RGB(255,123,123),loop && (state || owned),0,panel,dim);
+    mosaic_live_action_button(fb,x+86,y+TS_MOSAIC_LIVE_SELECTED_Y,72,owned?"SEQ OWNS":"FINISH ONE",
+        RGB(255,190,80),loop && !owned && state,state==TS_MOSAIC_LIVE_RELEASING && l && l->finish_seconds>0,panel,dim);
+    if(loop)snprintf(line,sizeof(line),"FINISH FADE %.2FS",selected->finish_fade);
+    else snprintf(line,sizeof(line),"FINISH FADE --");
+    mosaic_live_action_button(fb,x+8,y+TS_MOSAIC_LIVE_FADE_Y,150,line,RGB(255,190,80),loop,0,panel,dim);
+    snprintf(line,sizeof(line),"%.24s",keyboard);mosaic_live_center_text(fb,x,y+304,line,dim);
     detail_opaque_panel(fb,x,y,TS_MOSAIC_LIVE_W,TS_MOSAIC_LIVE_H);
 }
 #include "ts_mosaic_sequence_ui.inc"

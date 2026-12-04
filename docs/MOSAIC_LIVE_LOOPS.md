@@ -231,6 +231,14 @@ playback, manual/automatic successive capture, MIDI control and persistence.
 
 ## MIDI Learn and persistence
 
+The compact panel includes STOP ONE, FINISH ONE and FINISH FADE for the
+selected live loop. These controls are independent of ONE/ALL play scope and
+do not interrupt recording or other independently playing loops. Sequence-owned
+cards show STOP SEQ / SEQ OWNS instead; use Finish Pass to finish the sequence.
+Finish Fade is adjustable to 300 seconds; click for presets, wheel to adjust,
+right-click to reset. The ONE/ALL selector is brightly highlighted and
+Previous/Next briefly flash when triggered.
+
 Enable the usual MIDI Learn and click the large central button for the stable
 continuous-layer action (`mosaic.live.primary`). The existing selected-card
 toggle remains `mosaic.live.toggle`. The new icon

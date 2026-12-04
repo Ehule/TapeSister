@@ -39,11 +39,51 @@ static void test_mosaic_looper_cockpit(SDL_Window *window,SDL_AudioDeviceID devi
     live_performance_click(window,device,a,s,u,&instrument,c,px+30,py+228);assert(u->mosaic_live_play_all);
     live_performance_transport(window,device,a,s,u,&instrument,c,2);audio_callback(a,(Uint8 *)output,sizeof(output));
     assert(ts_mosaic_live_count(u->mosaic)==3 && u->mosaic->voices[one-u->mosaic->events].generation==generation);
+    /* Selected-loop operations never act on the display fallback or ALL scope. */
+    char selected_target[80];
+    assert(ts_ui_midi_target_from_point(u,px+25,py+TS_MOSAIC_LIVE_SELECTED_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.stop"));
+    assert(ts_ui_midi_target_from_point(u,px+110,py+TS_MOSAIC_LIVE_SELECTED_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.finish_loop"));
+    assert(ts_ui_midi_target_from_point(u,px+80,py+TS_MOSAIC_LIVE_FADE_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.finish_fade"));
+    mosaic_select_only(u,second);mosaic_poll(device,u,&instrument,c);
+    TsFramebuffer *feedback=malloc(sizeof(*feedback));assert(feedback);ts_ui_render(feedback,u,&instrument);
+    assert(feedback->pixels[(py+222)*TS_UI_WIDTH+px+45]==0xff62ef9bu); /* Bright ALL. */
+    live_performance_click(window,device,a,s,u,&instrument,c,px+25,py+TS_MOSAIC_LIVE_SELECTED_Y+8);
+    for(int n=0;n<4;++n)audio_callback(a,(Uint8 *)output,sizeof(output));
+    assert(!u->mosaic->live[two-u->mosaic->events].state && ts_mosaic_live_count(u->mosaic)==2);
+    mosaic_poll(device,u,&instrument,c);
+    live_performance_click(window,device,a,s,u,&instrument,c,px+30,py+228);assert(!u->mosaic_live_play_all);
+    ts_ui_render(feedback,u,&instrument);
+    assert(feedback->pixels[(py+222)*TS_UI_WIDTH+px+10]==0xff62ef9bu); /* Bright ONE. */
+    /* The disc still tracks a sounding background; ONE's Play icon must not. */
+    assert(feedback->pixels[(py+183)*TS_UI_WIDTH+px+8+2*22]!=0xff62ef9bu);
+    live_performance_transport(window,device,a,s,u,&instrument,c,2);audio_callback(a,(Uint8 *)output,sizeof(output));
+    assert(ts_mosaic_live_count(u->mosaic)==3);
+    two->finish_fade=0;
+    live_performance_click(window,device,a,s,u,&instrument,c,px+80,py+TS_MOSAIC_LIVE_FADE_Y+8);
+    assert(two->finish_fade==.1);
+    mosaic_sequence_parameter(device,u,"finish_fade",100000,0);assert(two->finish_fade==TS_MOSAIC_FINISH_FADE_MAX);
+    live_performance_click(window,device,a,s,u,&instrument,c,px+110,py+TS_MOSAIC_LIVE_SELECTED_Y+8);
+    assert(u->mosaic->live[two-u->mosaic->events].state==TS_MOSAIC_LIVE_RELEASING && u->mosaic->live[two-u->mosaic->events].finish_seconds==TS_MOSAIC_FINISH_FADE_MAX);
+    SDL_AudioDeviceID selected_input=0;
+    assert(midi_apply_target(device,a,u,&instrument,&sister,&selected_input,s,"mosaic.live.stop",1,48000,2));
+    for(int n=0;n<4;++n)audio_callback(a,(Uint8 *)output,sizeof(output));
+    assert(!u->mosaic->live[two-u->mosaic->events].state && ts_mosaic_live_count(u->mosaic)==2);
+    live_performance_transport(window,device,a,s,u,&instrument,c,2);audio_callback(a,(Uint8 *)output,sizeof(output));
+    assert(ts_mosaic_live_count(u->mosaic)==3);
+    live_performance_click(window,device,a,s,u,&instrument,c,px+30,py+228);assert(u->mosaic_live_play_all);
     double main_time=u->mosaic->time;
     SDL_AudioDeviceID legacy_input=0;
     assert(mosaic_live_command(device,&legacy_input,a,s,u,"last_loop"));assert(u->mosaic_selected==third);
-    live_performance_transport(window,device,a,s,u,&instrument,c,5);assert(u->mosaic_selected==third);
-    live_performance_transport(window,device,a,s,u,&instrument,c,1);assert(u->mosaic_selected==second);
+    live_performance_transport(window,device,a,s,u,&instrument,c,5);assert(u->mosaic_selected==third && u->mosaic_live_flash==5);
+    u->mosaic_live_flash_at=SDL_GetTicks();
+    mosaic_poll(device,u,&instrument,c);ts_ui_render(feedback,u,&instrument);
+    assert(feedback->pixels[(py+183)*TS_UI_WIDTH+px+8+5*22]==0xff75edffu);
+    live_performance_transport(window,device,a,s,u,&instrument,c,1);assert(u->mosaic_selected==second && u->mosaic_live_flash==1);
+    u->mosaic_live_flash_at=SDL_GetTicks();
+    mosaic_poll(device,u,&instrument,c);ts_ui_render(feedback,u,&instrument);
+    assert(feedback->pixels[(py+183)*TS_UI_WIDTH+px+8+22]==0xff75edffu);
+    u->mosaic_live_flash_at=SDL_GetTicks()-TS_MOSAIC_LIVE_FLASH_MS;
+    mosaic_poll(device,u,&instrument,c);assert(!u->mosaic_live_flash);free(feedback);
     assert(mosaic_live_command(device,&legacy_input,a,s,u,"first_loop"));assert(u->mosaic_selected==id);
     live_performance_transport(window,device,a,s,u,&instrument,c,1);assert(u->mosaic_selected==id);
     assert(u->mosaic->time==main_time && ts_mosaic_live_count(u->mosaic)==3);

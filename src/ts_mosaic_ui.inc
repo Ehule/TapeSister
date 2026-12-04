@@ -219,6 +219,12 @@ static void mosaic_card(TsFramebuffer *fb,const TsUiState *ui,const TsMosaicEven
     uint32_t border=selected?mosaic_selection_color(ui,e->id==ui->mosaic_selected):hovered?mosaic_hover_color(color):color;
     mosaic_fade_shape(&fades,e,x,(int64_t)top,x+w,(int64_t)bottom,style.focused?border:mosaic_mix_color(color,fill,.30f));
     mosaic_card_edges(&fades,x,(int64_t)top,x+w,(int64_t)bottom,border,style.focused?border:mosaic_mix_color(border,fill,.4f),selected);
+    /* Playback stripe is independent of the selection outline and the
+       card's saved color. The normal card border still means selection. */
+    if(e->live && !dim && w>=10 && h>=7) {
+        uint32_t running=mosaic_live_state_color(ui,e);
+        if(running)mosaic_canvas_rect(fb,ui,x+2,y+2,3,h-4,running);
+    }
     char label[100];
     if(tiny) {
         CanvasTextSurface surface={fb->pixels,TS_UI_WIDTH,151,66,ts_ui_mosaic_canvas_right(ui),TS_MOSAIC_CANVAS_BOTTOM};

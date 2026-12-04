@@ -19048,7 +19048,9 @@ int main(int argc, char **argv)
             audio.sister.master_clock.quarter_seconds:audio.sister.clock_controls.bpm>0?60.0/audio.sister.clock_controls.bpm:.5;
         if(device)SDL_UnlockAudioDevice(device);
         gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
+        int looper_flash_before=ui.mosaic_live_flash;
         mosaic_poll(device,&ui,&instrument,&mosaic);
+        if(looper_flash_before!=ui.mosaic_live_flash)main_paint_invalid=1;
         mosaic_live_keyboard_snapshot(&audio,&ui,&instrument);
         if(mosaic.drag==1 || (mosaic.drag>=7 && mosaic.drag<=9))
             mosaic_drag_service(device,&ui,&mosaic,SDL_GetTicks(),

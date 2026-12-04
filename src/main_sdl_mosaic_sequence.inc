@@ -13,11 +13,20 @@ static void mosaic_sequence_parameter(SDL_AudioDeviceID output,TsUiState *ui,con
             e->duration=fmin(86400,fmax(.005,count*cycle));
         } else if(!strcmp(command,"length_mode"))e->live_finite^=1;
         else {
-            double *value=!strcmp(command,"finish_fade")?&e->finish_fade:&e->fade_out;
+            int finish=!strcmp(command,"finish_fade");
+            double *value=finish?&e->finish_fade:&e->fade_out;
             if(reset)*value=0;
-            else if(delta)*value=fmax(0,*value+delta*.1);
-            else {const double seconds[]={0,.1,.25,.5,1,2,4,8};int n=0;while(n<8 && seconds[n]<=*value+.00001)++n;*value=seconds[n%8];}
-            *value=fmin(!strcmp(command,"finish_fade")?30:e->duration,*value);
+            else if(delta) {
+                /* Fine control for short releases, faster wheel travel for drones. */
+                double step=finish && *value>=30?5:finish && *value>=10?1:.1;
+                *value=fmax(0,*value+delta*step);
+            } else {
+                static const double seconds[]={0,.1,.25,.5,1,2,4,8,15,30,60,90,120,180,240,300};
+                int count=finish?(int)(sizeof(seconds)/sizeof(seconds[0])):8,n=0;
+                while(n<count && seconds[n]<=*value+.00001)++n;
+                *value=seconds[n%count];
+            }
+            *value=fmin(finish?TS_MOSAIC_FINISH_FADE_MAX:e->duration,*value);
         }
         ++m->revision;
         snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"CARD #%llu / %.3G BASE CYCLES / END FADE %.2FS / FINISH FADE %.2FS",

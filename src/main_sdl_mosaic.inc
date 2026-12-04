@@ -17,6 +17,8 @@ static void mosaic_poll(SDL_AudioDeviceID device,TsUiState *ui,
                           TsInstrument *instrument,MosaicController *c)
 {
     if(!ui->mosaic)return;
+    if(ui->mosaic_live_flash && (Uint32)(SDL_GetTicks()-ui->mosaic_live_flash_at)>=TS_MOSAIC_LIVE_FLASH_MS)
+        ui->mosaic_live_flash=0;
     if(!ui->mosaic_open)c->pattern_ready=0;
     if(ui->mosaic_grab && (!ui->mosaic_open || c->active || c->ui_epoch!=ui->mosaic->epoch ||
        ui_dialog_open(ui) || ui->router_open || ui->master_eq_open || ui->midi_learn_active))
