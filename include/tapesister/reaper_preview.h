@@ -9,7 +9,9 @@ typedef enum { TS_RPP_READY, TS_RPP_MISSING, TS_RPP_UNSUPPORTED, TS_RPP_BAD_MEDI
 typedef struct {
     TsMediaRef ref;
     TsNativeWavInfo info;
-    TsNativeAudio audio; /* working mono/stereo source; original file never modified */
+    TsNativeAudio audio; /* mono/stereo monitoring proxy */
+    TsNativeAudio foa;   /* retained confirmed four-channel source */
+    const char *detail; /* static diagnostic string, no path ownership */
     TsRppPreviewStatus status;
     int inspected;
 } TsRppPreviewAsset;
@@ -30,6 +32,7 @@ typedef struct {
     TsNativePlayback multichannel; /* PRESERVE = no converted FOA preview; mark unsupported */
     TsNativeLayout untagged_four; /* UNKNOWN by default; explicitly select FUMA or AMBIX */
     size_t memory_budget;
+    int retain_foa; /* retain native samples alongside explicit mono/stereo monitor */
 } TsRppPreviewOptions;
 /* Open preflight; caller owns the plan and may manually relink refs before prepare. */
 TsRppPreview *ts_rpp_preview_open(const char *path, char *error, size_t size);
