@@ -60,33 +60,53 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
     unsigned source_depth = 0, nested_depth = 0, sources = 0, seen = 0;
     unsigned track_channels = 0, track_color = 0, atk_hints = 0, fx_depth = 0;
     double track_gain = 1;
+    TsRppEncoder encoder=TS_RPP_ENCODER_NONE;
+    int fx_enabled=1, plugin_state=-1;
+    TsRppItem *pending=NULL;
+    size_t count=0, capacity=0;
     int root_seen = 0, root_closed = 0, extra_take = 0;
-    if (!file || !visit) return 0;
+    if (!file || !visit) goto fail;
     while (fgets(line, sizeof(line), file)) {
         const char *p, *v;
         double a, b, c;
         size_t n = strlen(line);
-        if (n && line[n-1] != '\n' && !feof(file)) return 0;
+        if (n && line[n-1] != '\n' && !feof(file)) goto fail;
         p = skip_space(line);
         if (!root_seen && n >= 3 && (unsigned char)line[0] == 0xef &&
             (unsigned char)line[1] == 0xbb && (unsigned char)line[2] == 0xbf)
             p = skip_space(line+3);
         if (!*p) continue;
-        if (root_closed) return 0;
+        if (root_closed) goto fail;
         if (*p == '<') {
             if (!depth) {
-                if (root_seen || !field(p,"<REAPER_PROJECT")) return 0;
+                if (root_seen || !field(p,"<REAPER_PROJECT")) goto fail;
                 root_seen = 1;
             } else if (depth == 1 && field(p,"<TRACK")) {
                 ++track; track_depth = depth+1; track_name[0] = 0;
                 track_channels = track_color = atk_hints = fx_depth = 0; track_gain = 1;
+                encoder=TS_RPP_ENCODER_NONE; fx_enabled=1; plugin_state=-1;
             } else if (track_depth && depth == track_depth && field(p,"<FXCHAIN")) {
-                fx_depth=depth+1;
-            } else if (fx_depth && depth==fx_depth && (v=field(p,"<JS"))) {
-                /* Plugin presence is a hint only: bypass/pin/automation are not inferred. */
-                if (!strncmp(v,"ATK/FOA/Encode/",15)) atk_hints |= TS_RPP_ATK_ENCODE;
-                if (!strncmp(v,"ATK/FOA/Transform/",18)) atk_hints |= TS_RPP_ATK_TRANSFORM;
-                if (!strncmp(v,"ATK/FOA/Decode/",15)) atk_hints |= TS_RPP_ATK_DECODE;
+                fx_depth=depth+1; plugin_state=-1;
+            } else if (fx_depth && depth==fx_depth) {
+                if ((v=field(p,"<JS"))) {
+                    char name[256];
+                    if (!word(v,name,sizeof(name))) goto fail;
+                    if (!strncmp(name,"ATK/FOA/Encode/",15)) {
+                        atk_hints |= TS_RPP_ATK_ENCODE;
+                        if (plugin_state!=0) {
+                            TsRppEncoder kind=TS_RPP_ENCODER_REVIEW;
+                            if (plugin_state==1) {
+                                if (!strcmp(name,"ATK/FOA/Encode/Planewave")) kind=TS_RPP_ENCODER_POINT;
+                                else if (!strcmp(name,"ATK/FOA/Encode/Omni")) kind=TS_RPP_ENCODER_OMNI;
+                                else if (!strcmp(name,"ATK/FOA/Encode/Stereo")) kind=TS_RPP_ENCODER_STEREO;
+                            }
+                            encoder=encoder==TS_RPP_ENCODER_NONE?kind:TS_RPP_ENCODER_REVIEW;
+                        }
+                    }
+                    if (!strncmp(name,"ATK/FOA/Transform/",18)) atk_hints |= TS_RPP_ATK_TRANSFORM;
+                    if (!strncmp(name,"ATK/FOA/Decode/",15)) atk_hints |= TS_RPP_ATK_DECODE;
+                }
+                plugin_state=-1;
             } else if (track_depth && depth == track_depth && field(p,"<ITEM")) {
                 memset(&item,0,sizeof(item));
                 item.track = track; item.rate = item.gain = item.take_gain = 1;
@@ -113,11 +133,11 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
                     else item.flags |= TS_RPP_UNSUPPORTED_SOURCE;
                 }
             }
-            if (++depth > 256) return 0;
+            if (++depth > 256) goto fail;
             continue;
         }
         if (*p == '>' && !*skip_space(p+1)) {
-            if (!depth) return 0;
+            if (!depth) goto fail;
             if (depth == nested_depth) nested_depth=0;
             if (depth == fx_depth) fx_depth=0;
             if (depth == source_depth) source_depth = 0;
@@ -127,19 +147,45 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
                     item.fade_in < 0 || item.fade_out < 0)
                     item.flags |= TS_RPP_INVALID_ITEM;
                 if (!sources) item.flags |= TS_RPP_UNSUPPORTED_SOURCE;
-                if (!visit(&item, userdata)) return 0;
+                /* Defer delivery until the track closes: its FX and metadata may follow items. */
+                if (count==capacity) {
+                    size_t next=capacity?capacity*2:16;
+                    if (next>8192) goto fail;
+                    TsRppItem *p=realloc(pending,next*sizeof(*p));
+                    if (!p) goto fail;
+                    pending=p; capacity=next;
+                }
+                pending[count++]=item;
                 item_depth = 0;
             }
-            if (depth == track_depth) track_depth = 0;
+            if (depth == track_depth) {
+                for (size_t i=0;i<count;++i) {
+                    TsRppItem *p=&pending[i];
+                    memcpy(p->track_name,track_name,sizeof(track_name));
+                    p->track_channels=track_channels; p->track_color=track_color;
+                    p->track_gain=track_gain; p->atk_hints=atk_hints;
+                    p->encoder_hint=fx_enabled?encoder:TS_RPP_ENCODER_NONE;
+                    if (!visit(p,userdata)) goto fail;
+                }
+                count=0; track_depth=0;
+            }
             if (!--depth) root_closed = 1;
             continue;
         }
-        if (!depth) return 0;
+        if (!depth) goto fail;
         if (track_depth && depth == track_depth) {
-            if ((v=field(p,"NAME"))) { if (!word(v,track_name,sizeof(track_name))) return 0; }
+            if ((v=field(p,"NAME"))) { if (!word(v,track_name,sizeof(track_name))) goto fail; }
             else if ((v=field(p,"NCHAN")) && number(&v,&a) && a>=1 && a<=1024 && floor(a)==a) track_channels=(unsigned)a;
             else if ((v=field(p,"PEAKCOL")) && number(&v,&a) && a>=0 && a<=4294967295. && floor(a)==a) track_color=(unsigned)a;
             else if ((v=field(p,"VOLPAN")) && number(&v,&a) && a>=0) track_gain=a;
+            else if ((v=field(p,"FX"))) {
+                if (!number(&v,&a) || (a!=0 && a!=1)) goto fail;
+                fx_enabled=a!=0;
+            }
+        } else if (fx_depth && depth==fx_depth && (v=field(p,"BYPASS"))) {
+            plugin_state=-1;
+            if (number(&v,&a) && number(&v,&b) && (a==0 || a==1) && (b==0 || b==1))
+                plugin_state=a==0 && b==0?1:0;
         } else if (item_depth && depth == item_depth) {
             if (field(p,"TAKE") || ((v=field(p,"ALLTAKES")) &&
                 number(&v,&a) && a != 0)) {
@@ -198,7 +244,12 @@ int ts_rpp_scan(FILE *file, TsRppItemVisitor visit, void *userdata)
             }
         }
     }
-    return !ferror(file) && root_seen && root_closed && !depth;
+    {
+        int ok=!ferror(file) && root_seen && root_closed && !depth;
+        free(pending); return ok;
+    }
+fail:
+    free(pending); return 0;
 }
 
 int ts_foa_stereo_frame(const float input[4], TsFoaFormat format,
