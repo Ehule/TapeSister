@@ -37,7 +37,7 @@ add_library(tapesister_core src/ts_mandala.c src/ts_routing_matrix.c src/ts_matr
              src/ts_render_damage.c src/ts_waveform_cache.c
              src/ts_cdp_recipe.c src/ts_cdp_adapter.c src/ts_cdp_portal.c src/ts_transform.c
              src/ts_dsp_transform.c src/ts_exchange.c src/ts_waveform_display.c
-             src/ts_audio_import.c src/ts_reaper_import.c src/ts_spatial_source.c src/ts_ui.c src/ts_tracker_tapehead.c
+             src/ts_audio_import.c src/ts_reaper_import.c src/ts_spatial_source.c src/ts_spatial_encoder.c src/ts_ui.c src/ts_tracker_tapehead.c
              third_party/tapehead/ft2_fasttracks_core.c)
 target_include_directories(tapesister_core PUBLIC include PRIVATE ${miniaudio_SOURCE_DIR} ${CMAKE_BINARY_DIR})
 target_link_libraries(tapesister_core PRIVATE tapesister_sunvox)
@@ -457,6 +457,9 @@ add_test(NAME tapesister_reaper_import_tests COMMAND tapesister_reaper_import_te
 add_executable(tapesister_spatial_source_tests tests/test_spatial_source.c)
 target_link_libraries(tapesister_spatial_source_tests PRIVATE tapesister_core)
 add_test(NAME tapesister_spatial_source_tests COMMAND tapesister_spatial_source_tests)
+add_executable(tapesister_spatial_encoder_tests tests/test_spatial_encoder.c)
+target_link_libraries(tapesister_spatial_encoder_tests PRIVATE tapesister_core)
+add_test(NAME tapesister_spatial_encoder_tests COMMAND tapesister_spatial_encoder_tests)
 
 add_executable(tapesister_audio_import_tests tests/test_audio_import.c)
 target_link_libraries(tapesister_audio_import_tests PRIVATE tapesister_core)
