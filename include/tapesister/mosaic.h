@@ -272,6 +272,11 @@ void ts_mosaic_publish_loaded(TsMosaic *m, TsMosaic *loaded);
 TsMosaicEvent *ts_mosaic_find(TsMosaic *m, uint64_t id);
 TsMosaicSource *ts_mosaic_source(TsMosaic *m, const TsSample *sample,
                                 char *error, size_t size);
+/* Standalone preparation can run on a worker. Success moves the decoded
+   sample into the source. Attach on the control thread or free it unattached. */
+TsMosaicSource *ts_mosaic_source_prepare(TsSample *sample);
+void ts_mosaic_source_attach(TsMosaic *m, TsMosaicSource *source);
+void ts_mosaic_source_free(TsMosaicSource *source);
 TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsSample *dry,const TsMasterEqControls *eq,char *error,size_t size);
 TsMosaicSource *ts_mosaic_source_document(TsMosaic *m,const TsInstrument *doc,char *error,size_t size);
 int ts_mosaic_import_source(TsInstrument *doc,const TsMosaicSource *source,int loop,size_t first,size_t last,TsLoopMode mode,char *error,size_t size);

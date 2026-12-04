@@ -335,6 +335,7 @@ typedef struct {
     int preset_confirmation;
     int fx_page;
     int board_count, board_selected, board_tab_first; /* UI navigation only. P1 is the shared board. */
+    uint32_t board_midi_id; /* Stable matrix instance ID; zero for P1. */
     uint32_t board_receiving;
     uint8_t board_pulse;
     int prism_panel, prism_seq_edit, prism_preset_index, prism_preset_count;
@@ -406,6 +407,8 @@ int ts_sister_ui_window_point(int raw_x, int raw_y,
                               int window_width, int window_height,
                               int output_width, int output_height,
                               int *logical_x, int *logical_y);
+int ts_sister_ui_midi_target_model(const TsSisterUiModel *model, TsSisterUiHit hit,
+                                   char *target, size_t target_size);
 int ts_sister_ui_midi_target(TsSisterUiHit hit, char *target,
                              size_t target_size);
 void ts_sister_ui_render(TsFramebuffer *framebuffer,

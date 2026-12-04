@@ -98,6 +98,15 @@ int ts_ui_master_eq_midi_target(const TsUiState *ui,int x,int y,char *target,siz
 {
     if(!ui->master_eq_open)return 0;
     int c=ts_ui_master_eq_control(x,y);
+    if(ui->effect_eq_open) {
+        if(!ui->effect_eq_midi_child)return 0;
+        if(c>=0 && (c!=1 || ts_master_eq_has_gain(ui->config.master_eq.band[ui->master_eq_band].type)))
+            snprintf(target,size,"board.param.%u.%u.%d",ui->effect_eq_midi_board,ui->effect_eq_midi_child,400+ui->master_eq_band*3+c);
+        else if(x>=396 && x<474 && y>=44 && y<68)
+            snprintf(target,size,"board.toggle.%u.%u.400",ui->effect_eq_midi_board,ui->effect_eq_midi_child);
+        else return 0;
+        return 1;
+    }
     if(c>=0 && (c!=1 || ts_master_eq_has_gain(ui->config.master_eq.band[ui->master_eq_band].type)))
         snprintf(target,size,"main.eq.band.%d.%d",ui->master_eq_band+1,c);
     else if(x>=396 && x<474 && y>=44 && y<68)snprintf(target,size,"main.eq.bypass");
@@ -268,13 +277,15 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
     if(ui->midi_learn_active) {
         char target[TS_MIDI_TARGET_ID_MAX];
         for(int i=0;i<3;++i) {
-            if(i==1 && !ts_master_eq_has_gain(b->type))continue;
-            snprintf(target,sizeof(target),"main.eq.band.%d.%d",ui->master_eq_band+1,i);
-            midi_learn_tint(fb,20+i*204,300,188,28,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,target));
+            if(ts_ui_master_eq_midi_target(ui,20+i*204,300,target,sizeof(target)))
+                midi_learn_tint(fb,20+i*204,300,188,28,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,target));
         }
-        midi_learn_tint(fb,396,44,78,24,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,"main.eq.bypass"));
-        midi_learn_tint(fb,20,340,104,26,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,"sister.limiter"));
-        midi_learn_tint(fb,328,337,182,29,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,"main.master_output"));
+        if(ts_ui_master_eq_midi_target(ui,396,44,target,sizeof(target)))
+            midi_learn_tint(fb,396,44,78,24,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,target));
+        if(!ui->effect_eq_open) {
+            midi_learn_tint(fb,20,340,104,26,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,"sister.limiter"));
+            midi_learn_tint(fb,328,337,182,29,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,"main.master_output"));
+        }
     }
     if(ui->master_eq_presets_open) {
         frame(fb,220,72,226,208,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(29,27,32)),teal);

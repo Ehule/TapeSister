@@ -1162,7 +1162,7 @@ static void browser_render_themed_impl(TsFramebuffer *fb, const TsBrowser *brows
         if (browser->import_as_raw) text(fb, 61, 281, "X", PAL_MOUSE, 1);
         text(fb, 78, 282, "IMPORT AS RAW (R)", browser->import_as_raw ? PAL_MOUSE : PAL_TEXT, 1);
         text(fb, 248, 282, browser->import_as_raw ? "OPEN: PREVIEW RAW DATA" : browser->preview_loading ? "LOADING - SPACE / ESC CANCELS" :
-             browser->preview_playing ? "PLAYING - SPACE STOPS PREVIEW" : "SPACE: PREVIEW SELECTED AUDIO", PAL_MOUSE, 1);
+             browser->preview_playing ? "PLAYING - SPACE STOPS PREVIEW" : "QWERTY: PITCH / SPACE: PLAY FILE", PAL_MOUSE, 1);
         TsModuleKind module = ts_module_kind(browser->filename);
         text(fb, 58, 300,
              browser->import_as_raw ? "ANY FILE AS SAMPLE BYTES - OPEN TO PREVIEW AND ADJUST" :
@@ -6408,7 +6408,7 @@ sister_footer:
         for (int y = 0; y < TS_SISTER_UI_HEIGHT; y += 2)
             for (int x = 0; x < TS_SISTER_UI_WIDTH; x += 2) {
                 TsSisterUiHit hit = ts_sister_ui_hit_test_model(model, x, y);
-                if (!ts_sister_ui_midi_target(hit, target, sizeof(target)))
+                if (!ts_sister_ui_midi_target_model(model, hit, target, sizeof(target)))
                     continue;
                 {
                     int state = midi_learn_target_state(

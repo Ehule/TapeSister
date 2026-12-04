@@ -1,3 +1,4 @@
+static void midi_learn_escape(TsUiState *,SisterWindow *,Uint32);
 /* Browser/editor for the same stable Matrix instance used by FX Canvas. */
 static int svfx_slot(void)
 {
@@ -110,7 +111,15 @@ static float svfx_value(const TsSunVoxControls *c,int at,TsSunVoxParameter *p)
     if(c->value[at]>=0)return c->value[at]/32768.f;
     return p->maximum==p->minimum?0:(p->initial-p->minimum)/(float)(p->maximum-p->minimum);
 }
-static void svfx_paint(void)
+static int svfx_midi_target(int at,char *target,size_t size)
+{
+    if(!target || !size)return 0;target[0]=0;
+    const TsSunVoxControls *c=svfx_controls();
+    if(!sunvox_editor.child || !sunvox_editor.sister || !c || at<0 || at>=ts_sunvox_parameter_count(c))return 0;
+    int n=snprintf(target,size,"board.param.%u.%u.%d",sunvox_editor.node,sunvox_editor.child,100+at);
+    return n>0 && (size_t)n<size;
+}
+static void svfx_paint(const TsUiState *ui)
 {
     const TsSunVoxControls *c=svfx_controls();if(!c){svfx_close();return;}
     int list[512],nc;const char *categories[32];int n=svfx_catalog(list,categories,&nc);(void)nc;
@@ -152,6 +161,15 @@ static void svfx_paint(void)
         } else snprintf(label,sizeof(label),"%s: %d %s",p.name,raw+p.offset,p.unit);
         fx_panel_text(626,y,616,26,label,MX_TEXT,2,1);
         mx_rect(626,y+31,612,4,MX_DIM);mx_rect(626+(int)(608*value),y+27,4,12,MX_GREEN);
+        char target[TS_MIDI_TARGET_ID_MAX];
+        if(ui->midi_learn_active && svfx_midi_target(at,target,sizeof(target))) {
+            uint32_t color=!strcmp(ui->midi_learn_pending,target)?
+                ts_theme_color(&ui->palette,TS_THEME_MIDI,TS_COLOR_FOCUS,0xffd8ffffu):
+                ts_midi_map_find_target_const(&ui->config.midi_map,target)?
+                ts_theme_color(&ui->palette,TS_THEME_MIDI,TS_COLOR_DATA3,0xff258cffu):
+                ts_theme_color(&ui->palette,TS_THEME_MIDI,TS_COLOR_DATA2,0xff35ffffu);
+            mx_rect(626,y+39,612,2,color);
+        }
     }
     mx_button(626,672,110,"PREV",0);mx_button(1122,672,116,"NEXT",0);
     snprintf(label,sizeof(label),"CONTROLS %d/%d",sunvox_editor.page+1,last+1);mx_text(756,680,label,MX_DIM,2);
@@ -220,9 +238,10 @@ static int svfx_event(SDL_Event *e,SDL_AudioDeviceID device,AudioState *audio,Ts
     }
     if(e->type==SDL_KEYDOWN) {
         SDL_Keycode key=e->key.keysym.sym;
-        if(sunvox_editor.sister && key==SDLK_m && (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.mod&KMOD_SHIFT)) {
+        if(!e->key.repeat && sunvox_editor.sister && key==SDLK_m && (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.mod&KMOD_SHIFT)) {
             midi_learn_set_active(ui,sunvox_editor.sister,!ui->midi_learn_active);return 1;
         }
+        if(key==SDLK_ESCAPE && ui->midi_learn_active && sunvox_editor.sister){midi_learn_escape(ui,sunvox_editor.sister,SDL_GetTicks());return 1;}
         if(key==SDLK_ESCAPE){if(sunvox_files.mode)ts_browser_close(&sunvox_files);else svfx_back();return 1;}
         if(sunvox_files.mode && !sunvox_editor.focus) {
             if(key==SDLK_RETURN)svfx_file_selected(device,audio,ui,pages,bank);
@@ -254,6 +273,18 @@ static int svfx_event(SDL_Event *e,SDL_AudioDeviceID device,AudioState *audio,Ts
     SDL_GetWindowSize(w->window,&ww,&hh);int x=rx*MATRIX_W/SDL_max(1,ww),y=ry*MATRIX_H/SDL_max(1,hh);
     int click=e->type==SDL_MOUSEBUTTONDOWN,left=click && e->button.button==SDL_BUTTON_LEFT;
     int wheel=e->type==SDL_MOUSEWHEEL?wheel_event_detents(e,0):0;
+    if(ui->midi_learn_active && sunvox_editor.child) {
+        if(left && x>=1032 && y>=18 && y<46){svfx_back();return 1;}
+        if(left && y>=672 && y<700 && x>=626) {
+            if(x<736)--sunvox_editor.page;else if(x>=1122)++sunvox_editor.page;
+        } else if(left && x>=626 && x<1238 && y>=180 && y<660 && sunvox_editor.sister) {
+            char target[TS_MIDI_TARGET_ID_MAX]={0};
+            svfx_midi_target(sunvox_editor.page*10+(y-180)/48,target,sizeof(target));
+            midi_learn_click(ui,sunvox_editor.sister,target);
+            snprintf(sunvox_editor.status,sizeof(sunvox_editor.status),"%.191s",ui->status);
+        }
+        return 1;
+    }
     if(left) {
         sunvox_editor.focus=!sunvox_files.mode && y>=100 && y<130 && x>=28 && x<580?1:y>=747 && y<777 && x>=28 && x<824?2:0;
         if(sunvox_editor.focus){SDL_StartTextInput();return 1;}SDL_StopTextInput();
@@ -288,16 +319,7 @@ static int svfx_event(SDL_Event *e,SDL_AudioDeviceID device,AudioState *audio,Ts
         else if(x>=998 && x<1238)svfx_load(-1,device,audio,ui,pages,bank);
     }
     if(left && y>=672 && y<700 && x>=626){if(x<736)--sunvox_editor.page;else if(x>=1122)++sunvox_editor.page;}
-    if(ui->midi_learn_active && sunvox_editor.child) {
-        if(left && x>=626 && x<1238 && y>=180 && y<660 && sunvox_editor.sister) {
-            int at=sunvox_editor.page*10+(y-180)/48;char target[80];
-            if(at<ts_sunvox_parameter_count(c)) {
-                snprintf(target,sizeof(target),"board.param.%u.%u.%d",sunvox_editor.node,sunvox_editor.child,100+at);
-                midi_learn_click(ui,sunvox_editor.sister,target);
-                snprintf(sunvox_editor.status,sizeof(sunvox_editor.status),"%.191s",ui->status);
-            }
-        }return 1;
-    }
+
     if(!mx_editable())return 1;
     int changed=0;
     if(left && x>=1010 && x<1238 && y>=137 && y<165) {

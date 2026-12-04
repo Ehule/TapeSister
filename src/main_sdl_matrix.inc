@@ -964,7 +964,7 @@ static void mx_draw_frame(AudioState *audio,TsSamplePages *pages,TsInstrument *b
 {
     MatrixWindow *w=&matrix_window;
     mx_prepare_surface(w);
-    if(sunvox_editor.node || sunvox_editor.child)svfx_paint();
+    if(sunvox_editor.node || sunvox_editor.child)svfx_paint(ui);
     else if(w->canvas)fx_paint(audio,pages,bank);else mx_paint(audio,pages,bank);
     if(ui->project_save_window_id==w->id) {
         static TsFramebuffer overlay;ts_ui_render_project_save_overlay(&overlay,ui);
@@ -1016,6 +1016,12 @@ static void matrix_update(SDL_AudioDeviceID device,AudioState *audio,TsUiState *
     mx_capture_activity(device,audio,pages,bank,elapsed);w->polled=SDL_GetTicks();
     if(w->canvas)fx_build(pages,bank);
     mx_prepare_surface(w);
+    /* Learn changes live outside the Matrix snapshot. Repaint the visible
+       SunVox learn overlay at the existing 20 Hz poll rate, including exit. */
+    static int previous_sunvox_learn;
+    int sunvox_learn=sunvox_editor.child && ui->midi_learn_active;
+    if(sunvox_learn || sunvox_learn!=previous_sunvox_learn)w->dirty=1;
+    previous_sunvox_learn=sunvox_learn;
     if(!mx_paint_changed(pages,bank) && ui->project_save_window_id!=w->id)return;
     mx_draw_frame(audio,pages,bank,ui);
     SDL_RenderPresent(w->renderer);++mx_present_count;w->presented=SDL_GetTicks();w->dirty=0;
