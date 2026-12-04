@@ -44,3 +44,21 @@ The per-instance transform prepares a matrix once, converts FuMa or explicitly s
 
 ## Validation status
 Two CTest targets are registered. The exact spatial-source header, C source and test committed to this branch were independently compiled on Linux with C11, -Wall -Wextra -Wpedantic -Werror; the fixture suite passed under optimization and under AddressSanitizer + UndefinedBehaviorSanitizer. Tests cover the mono/stereo mode rule, 16/24-bit PCM and 32-bit float WAVEX fixtures, untagged four-channel identification, transactional malformed/budget failure, per-instance rotations, AmbiX conversion, summed-field decoding and source immutability. The complete application build, RPP-to-Mosaic integration, native Windows tests and real archive imports have not been run. Do not merge as a finished importer.
+
+
+## Real legacy REAPER archive validation
+
+The updated scanner was compiled locally with C11, -Wall -Wextra -Wpedantic -Werror and independently exercised on a user-supplied REAPER 6-era project (kept local; do not publish the project, its paths, filenames, plugin state or audio as fixtures). The optimized scan and AddressSanitizer/UndefinedBehaviorSanitizer scan produced identical results. All 36 media records and 27 unique file references were recovered, with 35 items reporting no parser flags and one SECTION wrapper reported as complex. An independent inventory matched all 36 records across 18 compared fields. This is a metadata scan, not successful audio import/playback.
+
+The real archive exposed several important details:
+- Track NCHAN describes the processing/routing channel capacity, not media-file channel count. ATK encoders on mono/stereo tracks and ATK transforms on already encoded tracks may coexist. Record plugin-presence hints (encode/transform/decode) but do not classify WAVs or reproduce FX based on names alone. The importer should offer optional, explicitly enabled native encoding/routing for appropriate mono/stereo cards, leaving their source channel count unchanged. No automatic source encoding.
+- Preserve separate item trim, take volume and track fader gain. Non-unit positive take volume is ordinary gain, not an unsupported take transform. Report or accommodate gains outside the Mosaic card's range rather than silently clamp. Track gain is only a static snapshot; track automation and FX remain excluded.
+- Preserve fractional FADEIN/FADEOUT shape identifiers without rounding. Durations are important even when exact curves are deferred. Source loop intent is not evidence that a particular item actually repeats the file; compare offsets and lengths with decoded source frames.
+- SOURCE SECTION mode 3 indicates a reversed source, with the actual media path nested inside a WAVE source. Record the nested reference, mode, section length, start and overlap; retain the complex-source flag until playback is implemented. Never silently play reversed items forward.
+- Track colors, channel counts, names and ATK hints are collected from fields appearing before items; general files with FX after items still require a full preflight/track pass.
+- Reuse source assets across independent cards, including close staggered starts. Preserve 96 kHz sources and resample for playback without modifying the originals.
+- A legacy master UHJ decoder and separate mono subwoofer bus are useful examples of why native FOA summation and selectable master output are important. Importing linear items is not importing this master or send network. UHJ and optional mono/speaker outputs require explicit decoder/routing choices.
+
+New synthetic regression cases exercise these discoveries without including the private composition. A real media-linked import and end-to-end application validation remain pending.
+
+Reference: https://github.com/docEdub/Reaper-Docs/blob/master/State%20Chunk%20Definitions
