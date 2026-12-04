@@ -708,12 +708,7 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
        Earlier modal handlers retain priority. */
     if(key && event->key.keysym.sym==SDLK_z && (mod&KMOD_SHIFT) &&
        !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
-        if(!event->key.repeat && !c->drag && !c->mix_drag && !c->volume_drag) {
-            c->pan_active=c->pan_moved=0;
-            mosaic_fit_all(ui,c);
-            snprintf(ui->status,sizeof(ui->status),"WHOLE ARRANGEMENT / Z FIT SELECTION / F FOLLOW");
-        }
-        return 1;
+        return mosaic_navigation_event(event,device,ui,c,x,y,mod);
     }
     /* The performance panel gives QWERTY an explicit owner. Use the same
        current/parent instrument, tuning, groups and routes as the Canvas;
