@@ -34,7 +34,7 @@ TsSampleFolderImport *ts_sample_folder_prepare(const TsSamplePages *pages,
         pages->page_count > TS_PROJECT_PAGE_LIMIT ||
         pages->active_page >= pages->page_count || pages->mosaic_bank ||
         (pages->active_live && !active)) {
-        pages_error(error, size, "Return to the Sample bank before importing a folder");
+        pages_error(error, size, "Sample bank unavailable for audio import");
         return NULL;
     }
     TsSampleFolderImport *load = calloc(1, sizeof(*load));
@@ -61,7 +61,7 @@ TsSampleFolderImport *ts_sample_folder_prepare(const TsSamplePages *pages,
     pages_error(error, size, "");
     return load;
 memory:
-    pages_error(error, size, "Out of memory preparing folder import");
+    pages_error(error, size, "Out of memory preparing Sample tile import");
     return NULL;
 }
 
@@ -118,13 +118,68 @@ static int folder_add_name(char ***names, size_t *count, size_t *capacity, const
     return 1;
 }
 
+int ts_sample_folder_stage_audio(TsSampleFolderImport *load, const TsAudioImport *decoded,
+    char *error, size_t size)
+{
+    if (!load || load->ready || !decoded) {
+        pages_error(error, size, "Invalid Sample tile import");
+        return 0;
+    }
+    size_t page = load->summary.last_page ? load->summary.last_page - 1 : 0;
+    while (page < load->count && !load->empty[page]) ++page;
+    if (page == load->count) {
+        if (page == TS_PROJECT_PAGE_LIMIT) {
+            pages_error(error, size, "Sample page limit reached; nothing imported");
+            return 0;
+        }
+        ++load->count;
+        load->empty[page] = (1u << TS_BANK_SLOT_COUNT) - 1u;
+        load->selected[page] = 0;
+    }
+    int slot = 0;
+    while (!(load->empty[page] & (1u << slot))) ++slot;
+    if (!load->staged[page]) load->staged[page] = new_page(error, size);
+    TsInstrument *bank = load->staged[page];
+    if (!bank || !ts_instrument_select_bank(bank, slot, error, size) ||
+        !ts_instrument_import_sample(bank, &decoded->sample, decoded->has_loop,
+            decoded->loop_first, decoded->loop_last, decoded->loop_mode, error, size)) return 0;
+    load->empty[page] &= ~(1u << slot);
+    if (!load->summary.imported) {
+        load->summary.first_page = page + 1;
+        load->summary.first_slot = slot;
+    }
+    load->summary.last_page = page + 1;
+    ++load->summary.imported;
+    return 1;
+}
+
+int ts_sample_folder_finish(TsSampleFolderImport *load, TsAudioImportCancelCheck cancel,
+    void *userdata, char *error, size_t size)
+{
+    if (!load || load->ready || !load->summary.imported) {
+        pages_error(error, size, "No Sample tiles prepared for import");
+        return 0;
+    }
+    for (size_t p = 0; p < load->count; ++p) {
+        if (cancel && cancel(userdata)) {
+            pages_error(error, size, "Sample tile import cancelled");
+            return 0;
+        }
+        if (load->staged[p] && !ts_instrument_select_bank(load->staged[p], load->selected[p], error, size)) return 0;
+        if (p >= load->original_count) load->registry[p] = load->staged[p];
+    }
+    load->ready = 1;
+    pages_error(error, size, "");
+    return 1;
+}
+
 int ts_sample_folder_decode(TsSampleFolderImport *load, const char *directory,
     TsAudioImportCancelCheck cancel, void *userdata, char *error, size_t size)
 {
     char **names = NULL, path[TS_PROJECT_PATH_MAX];
-    size_t count = 0, capacity = 0, page = 0;
+    size_t count = 0, capacity = 0;
     int ok = 0;
-    if (!load || load->started || !directory || !directory[0]) {
+    if (!load || load->started || load->summary.imported || !directory || !directory[0]) {
         pages_error(error, size, "Invalid folder import"); return 0;
     }
     load->started = 1;
@@ -183,41 +238,15 @@ int ts_sample_folder_decode(TsSampleFolderImport *load, const char *directory,
         int decoded_ok = ts_audio_import_decode_cancelable(&decoded, path, cancel, userdata, error, size);
         if (cancel && cancel(userdata)) { ts_audio_import_free(&decoded); goto cancelled; }
         if (!decoded_ok) { ++load->summary.failed; ts_audio_import_free(&decoded); continue; }
-        while (page < load->count && !load->empty[page]) ++page;
-        if (page == load->count) {
-            if (page == TS_PROJECT_PAGE_LIMIT) {
-                ts_audio_import_free(&decoded);
-                pages_error(error, size, "Folder exceeds the Sample page limit; nothing imported"); goto done;
-            }
-            ++load->count;
-            load->empty[page] = (1u << TS_BANK_SLOT_COUNT) - 1u;
-            load->selected[page] = 0;
-        }
-        int slot = 0;
-        while (!(load->empty[page] & (1u << slot))) ++slot;
-        if (!load->staged[page]) load->staged[page] = new_page(error, size);
-        TsInstrument *bank = load->staged[page];
-        int installed = bank && ts_instrument_select_bank(bank, slot, error, size) &&
-            ts_instrument_import_sample(bank, &decoded.sample, decoded.has_loop,
-                decoded.loop_first, decoded.loop_last, decoded.loop_mode, error, size);
+        int installed = ts_sample_folder_stage_audio(load, &decoded, error, size);
         ts_audio_import_free(&decoded);
         if (!installed) goto done;
-        load->empty[page] &= ~(1u << slot);
-        if (!load->summary.imported) load->summary.first_page = page + 1;
-        load->summary.last_page = page + 1;
-        ++load->summary.imported;
-    }
-    for (size_t p = 0; p < load->count; ++p) {
-        if (cancel && cancel(userdata)) goto cancelled;
-        if (load->staged[p] && !ts_instrument_select_bank(load->staged[p], load->selected[p], error, size)) goto done;
-        if (p >= load->original_count) load->registry[p] = load->staged[p];
     }
     if (!load->summary.imported) {
         pages_error(error, size, count ? "No readable audio in this folder" : "No WAV, FLAC, MP3 or OGG files in this folder");
         goto done;
     }
-    load->ready = ok = 1;
-    pages_error(error, size, "");
+    ok = ts_sample_folder_finish(load, cancel, userdata, error, size);
     goto done;
 open_error: pages_error(error, size, "Could not read the selected folder"); goto done;
 path_error: pages_error(error, size, "Folder filename/path is too long; nothing imported"); goto done;

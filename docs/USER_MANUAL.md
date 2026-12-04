@@ -181,9 +181,11 @@ channel count, duration, and frame count. Recorder-oriented extensible, RF64, an
 multichannel WAV files use the general decoder when the sampler-metadata reader cannot
 open them; multichannel material is downmixed to stereo.
 
-In **FILE BROWSER**, highlight a recognized audio file and press `Space` to hear
-it at its original pitch; press `Space` again to stop. This does not import it
-or switch tabs. Changing selection or leaving the browser stops the audition.
+In **FILE BROWSER**, highlight a recognized audio file and play it with
+TapeSister's QWERTY keys. C4 plays the original pitch. Hold a key to hear the
+note and release it to stop. Press `Space` to hear the whole file at its original
+pitch, or press it again to stop. Changing selection or leaving the browser
+stops the audition. Auditioning leaves the current tile untouched.
 During loading or playback, `Escape` stops the audition first; another Escape
 closes the browser. Double-click or **OPEN** still opens the full import preview.
 Raw data needs that preview to choose its decoding settings. Spaces typed into

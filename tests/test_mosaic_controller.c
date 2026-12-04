@@ -423,6 +423,7 @@ static void test_async_ownership(uint64_t a,uint64_t b,uint64_t original,int sup
 #include "test_canvas_eq_controller.inc"
 
 #include "test_mosaic_video_controller.inc"
+#include "test_mosaic_file_drop.inc"
 #include "test_window_scaling.inc"
 int main(int argc,char **argv)
 {
@@ -449,6 +450,7 @@ int main(int argc,char **argv)
     if(argc>1 && !strcmp(argv[1],"--grid-pitch")) {test_mosaic_grid_pitch(window);test_mosaic_grid_transport(window);goto done;}
     if(argc>1 && !strcmp(argv[1],"--grab")) {test_mosaic_grab(window);goto done;}
     if(argc>1 && !strcmp(argv[1],"--browser")) {test_mosaic_browser(window);goto done;}
+    if(argc>1 && !strcmp(argv[1],"--file-drop")) {test_mosaic_file_drop(window,device);goto done;}
     if(argc>1 && !strcmp(argv[1],"--handles")) {test_mosaic_handle_groups(window);test_mosaic_scale_snap(window);goto done;}
     if(argc>1 && !strcmp(argv[1],"--scale")) {test_mosaic_scale(window);goto done;}
     if(argc>1 && !strcmp(argv[1],"--video-cues")) {test_mosaic_video_controller(window);goto done;}
