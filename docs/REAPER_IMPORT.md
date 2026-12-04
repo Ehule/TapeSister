@@ -43,7 +43,7 @@ The per-instance transform prepares a matrix once, converts FuMa or explicitly s
 - https://github.com/docEdub/Reaper-Docs/blob/master/State%20Chunk%20Definitions
 
 ## Validation status
-Two CTest targets are registered. The exact spatial-source header, C source and test committed to this branch were independently compiled on Linux with C11, -Wall -Wextra -Wpedantic -Werror; the fixture suite passed under optimization and under AddressSanitizer + UndefinedBehaviorSanitizer. Tests cover the mono/stereo mode rule, 16/24-bit PCM and 32-bit float WAVEX fixtures, untagged four-channel identification, transactional malformed/budget failure, per-instance rotations, AmbiX conversion, summed-field decoding and source immutability. The complete application build, RPP-to-Mosaic integration, native Windows tests and real archive imports have not been run. Do not merge as a finished importer.
+Three CTest targets are registered. The exact spatial-source header, C source and test committed to this branch were independently compiled on Linux with C11, -Wall -Wextra -Wpedantic -Werror; the fixture suite passed under optimization and under AddressSanitizer + UndefinedBehaviorSanitizer. Tests cover the mono/stereo mode rule, 16/24-bit PCM and 32-bit float WAVEX fixtures, untagged four-channel identification, transactional malformed/budget failure, per-instance rotations, AmbiX conversion, summed-field decoding and source immutability. The complete application build, RPP-to-Mosaic integration, native Windows tests and real archive imports have not been run. Do not merge as a finished importer.
 
 
 ## Real legacy REAPER archive validation
@@ -55,10 +55,23 @@ The real archive exposed several important details:
 - Preserve separate item trim, take volume and track fader gain. Non-unit positive take volume is ordinary gain, not an unsupported take transform. Report or accommodate gains outside the Mosaic card's range rather than silently clamp. Track gain is only a static snapshot; track automation and FX remain excluded.
 - Preserve fractional FADEIN/FADEOUT shape identifiers without rounding. Durations are important even when exact curves are deferred. Source loop intent is not evidence that a particular item actually repeats the file; compare offsets and lengths with decoded source frames.
 - SOURCE SECTION mode 3 indicates a reversed source, with the actual media path nested inside a WAVE source. Record the nested reference, mode, section length, start and overlap; retain the complex-source flag until playback is implemented. Never silently play reversed items forward.
-- Track colors, channel counts, names and ATK hints are collected from fields appearing before items; general files with FX after items still require a full preflight/track pass.
+- Track colors, channel counts, names and ATK hints are collected across the entire track before emitting items (including FX after items).
 - Reuse source assets across independent cards, including close staggered starts. Preserve 96 kHz sources and resample for playback without modifying the originals.
 - A legacy master UHJ decoder and separate mono subwoofer bus are useful examples of why native FOA summation and selectable master output are important. Importing linear items is not importing this master or send network. UHJ and optional mono/speaker outputs require explicit decoder/routing choices.
 
 New synthetic regression cases exercise these discoveries without including the private composition. A real media-linked import and end-to-end application validation remain pending.
 
 Reference: https://github.com/docEdub/Reaper-Docs/blob/master/State%20Chunk%20Definitions
+
+
+## Optional automatic encoder assignment
+
+The scanner now records a separate encoder hint (Stereo, Planewave, Omni, none, or review). Only known direct ATK JS encoders with an enabled saved BYPASS state qualify; bypassed/offline plugins and disabled track FX are excluded. Unknown/ambiguous encoders require review. A bounded per-track item buffer allows track effects and metadata to appear after the media items. The scan aborts rather than silently truncating a track containing more than 8192 items. Nested FX containers, custom plugin pin routing, parameter automation, and FX on buses/folders are not reconstructed.
+
+`ts_foa_assignment` combines that hint with the actual source channel count and confirmed layout, the multichannel playback policy, and two explicit import options (auto-enable matching encoders and route spatial playback to the FOA bus). It preserves the suggested encoder even when auto-enable is off. Mismatched encoder/source combinations require review. Native FOA is never re-encoded, and unidentified multichannel layouts are never guessed. `ts_foa_assignment_toggle` retains the suggested encoder on bypass so it can be re-enabled on the same instance. Ordinary mono/stereo routing is restored on disable. The multichannel mono/stereo import default does not affect the channel counts of mono and stereo assets.
+
+The new `spatial_encoder.h` / `ts_spatial_encoder.c` module implements prepared, allocation-free, per-instance mono planewave, mono omni, and stereo-pair encoders into the existing FuMa WXYZ convention. The stereo pair uses half gain per plane wave for headroom; this is a native encoder, not a bit-exact ATK recreation. Original audio is unchanged. Azimuth, elevation and stereo spread are explicit parameters. The caller must supply smooth transitions and route the resulting field; the instance UI, project persistence, audio callback, import dialog, master decoder and live bus are still pending.
+
+### Validation
+
+The new encoder/assignment regression suite passed strict C11 compilation and optimized and ASan/UBSan execution on Linux. The prior native spatial source suite also passed. The revised parser rescanned the private REAPER project with identical prior inventory fields, recovering all 36 items. Encoder candidates: 13 stereo, 2 planewave, 1 omni; the remaining 20 have no matching active encoder. The actual media files are unavailable, so these are hints rather than confirmed assignments. The complete native application build and integration tests have not been performed. No private project content has been added to the repository.
