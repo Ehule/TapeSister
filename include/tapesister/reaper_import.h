@@ -17,6 +17,11 @@ enum {
     TS_RPP_ATK_DECODE = 4u
 };
 
+typedef enum {
+    TS_RPP_ENCODER_NONE, TS_RPP_ENCODER_POINT, TS_RPP_ENCODER_OMNI,
+    TS_RPP_ENCODER_STEREO, TS_RPP_ENCODER_REVIEW
+} TsRppEncoder;
+
 /* Read-only inventory: seconds and raw source paths, not yet Mosaic cards.
    A nonzero flag requires an explicit import decision; never silently
    approximate a complex take. Track indices are one-based. */
@@ -29,6 +34,7 @@ typedef struct {
     double take_gain, track_gain;
     double fade_in_shape, fade_out_shape; /* Raw identifiers, including fractional variants. */
     unsigned track_channels, track_color, atk_hints; /* Track metadata, not source format. */
+    TsRppEncoder encoder_hint; /* One known enabled ATK encoder, or review. */
     double section_start, section_length, section_overlap;
     int section_mode; /* -1 when absent; 3 denotes REAPER reverse wrapper. */
     int loop, mute;
