@@ -14,7 +14,7 @@ static int collect(const TsRppItem *i,void *v)
 void ts_rpp_preview_free(TsRppPreview *p)
 {
     if(!p)return;
-    for(size_t i=0;i<p->asset_count;++i)ts_native_audio_free(&p->assets[i].audio);
+    for(size_t i=0;i<p->asset_count;++i){ts_native_audio_free(&p->assets[i].audio);ts_native_audio_free(&p->assets[i].foa);}
     free(p->assets);free(p->cards);free(p);
 }
 TsRppPreview *ts_rpp_preview_open(const char *path,char *error,size_t size)
@@ -73,35 +73,38 @@ static uint32_t color(unsigned track)
 }
 static TsRppPreviewStatus decode(TsRppPreviewAsset *a,const TsRppPreviewOptions *o,size_t *remaining)
 {
-    if(a->ref.state!=TS_MEDIA_LINKED)return TS_RPP_MISSING;
-    if(!a->inspected)return TS_RPP_BAD_MEDIA;
+    a->detail="ready";
+    if(a->ref.state!=TS_MEDIA_LINKED){a->detail="missing media";return TS_RPP_MISSING;}
+    if(!a->inspected){a->detail="unrecognized WAV header or format";return TS_RPP_BAD_MEDIA;}
     unsigned ch=a->info.channels;TsNativeLayout layout=a->info.layout;
     if(ch>2){
-        if(ch!=4 || o->multichannel==TS_NATIVE_PRESERVE)return TS_RPP_UNSUPPORTED;
+        if(ch!=4){a->detail="not four-channel first-order FOA";return TS_RPP_UNSUPPORTED;}
+        if(o->multichannel==TS_NATIVE_PRESERVE){a->detail="silent multichannel selected";return TS_RPP_UNSUPPORTED;}
         if(layout==TS_NATIVE_UNKNOWN)layout=o->untagged_four;
-        if(layout!=TS_NATIVE_FUMA && layout!=TS_NATIVE_AMBIX)return TS_RPP_UNSUPPORTED;
+        if(layout!=TS_NATIVE_FUMA && layout!=TS_NATIVE_AMBIX){a->detail="unconfirmed FOA layout";return TS_RPP_UNSUPPORTED;}
     }
-    if(a->info.frames<2 || a->info.frames>100000000 || a->info.frames>SIZE_MAX/ch/sizeof(float))return TS_RPP_BAD_MEDIA;
+    if(a->info.frames<2 || a->info.frames>100000000 || a->info.frames>SIZE_MAX/ch/sizeof(float)){a->detail="unsupported source size";return TS_RPP_BAD_MEDIA;}
     size_t native_bytes=a->info.frames*ch*sizeof(float),output_channels=ch<=2?ch:o->multichannel==TS_NATIVE_MONO?1:2;
     size_t output_bytes=a->info.frames*output_channels*sizeof(float);
-    if(native_bytes>*remaining || (ch>2 && output_bytes>*remaining-native_bytes))return TS_RPP_BAD_MEDIA;
-    FILE *f=fopen(a->ref.resolved,"rb");if(!f)return TS_RPP_MISSING;
+    if(native_bytes>*remaining || (ch>2 && output_bytes>*remaining-native_bytes)){a->detail="staging memory limit";return TS_RPP_BAD_MEDIA;}
+    FILE *f=fopen(a->ref.resolved,"rb");if(!f){a->detail="cannot reopen media";return TS_RPP_MISSING;}
     TsNativeAudio raw={0};int ok=ts_native_wav_read(f,native_bytes,&raw);fclose(f);
-    if(!ok || raw.frames!=a->info.frames || raw.channels!=ch || raw.rate!=a->info.rate || raw.layout!=a->info.layout){ts_native_audio_free(&raw);return TS_RPP_BAD_MEDIA;}
+    if(!ok || raw.frames!=a->info.frames || raw.channels!=ch || raw.rate!=a->info.rate || raw.layout!=a->info.layout){ts_native_audio_free(&raw);a->detail="damaged or changed WAV";return TS_RPP_BAD_MEDIA;}
     if(ch<=2){a->audio=raw;*remaining-=native_bytes;return TS_RPP_READY;}
     raw.layout=layout;TsFoaCardTransform transform;TsFoaMonitor monitor;
     if(!ts_foa_card_prepare(&transform,layout,0,0,0,1) || !ts_foa_monitor_prepare(&monitor,(unsigned)output_channels,0,0,PI/2)){ts_native_audio_free(&raw);return TS_RPP_UNSUPPORTED;}
     TsNativeAudio converted={malloc(output_bytes),raw.frames,raw.rate,(unsigned)output_channels,0,TS_NATIVE_UNKNOWN};
     if(!converted.data){ts_native_audio_free(&raw);return TS_RPP_BAD_MEDIA;}
     for(size_t j=0;j<raw.frames;++j){double field[4];if(!ts_foa_card_frame(&raw,&transform,(double)j,1,field) || !ts_foa_monitor_frame(&monitor,field,converted.data+j*output_channels)){ts_native_audio_free(&raw);ts_native_audio_free(&converted);return TS_RPP_BAD_MEDIA;}}
-    ts_native_audio_free(&raw);a->audio=converted;*remaining-=output_bytes;return TS_RPP_READY;
+    if(o->retain_foa){a->foa=raw;*remaining-=native_bytes;}else ts_native_audio_free(&raw);
+    a->audio=converted;*remaining-=output_bytes;return TS_RPP_READY;
 }
 int ts_rpp_preview_prepare(TsRppPreview *p,const TsRppPreviewOptions *o,char *e,size_t n)
 {
     if(!p || !o || !o->memory_budget || o->multichannel<TS_NATIVE_PRESERVE || o->multichannel>TS_NATIVE_STEREO || (o->untagged_four!=TS_NATIVE_UNKNOWN && o->untagged_four!=TS_NATIVE_FUMA && o->untagged_four!=TS_NATIVE_AMBIX))return err(e,n,"Invalid preview settings");
     p->ready=p->unavailable=p->limited=0;size_t remaining=o->memory_budget;
     ts_rpp_preview_inspect(p);
-    for(size_t k=0;k<p->asset_count;++k)ts_native_audio_free(&p->assets[k].audio);
+    for(size_t k=0;k<p->asset_count;++k){ts_native_audio_free(&p->assets[k].audio);ts_native_audio_free(&p->assets[k].foa);}
     for(size_t k=0;k<p->asset_count;++k)p->assets[k].status=decode(&p->assets[k],o,&remaining);
     for(size_t j=0;j<p->card_count;++j){
         TsRppPreviewCard *c=&p->cards[j];const TsRppItem *i=&c->item;
