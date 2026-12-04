@@ -52,7 +52,7 @@ TsMosaic *ts_rpp_preview_scene(const TsRppPreview *p,int partial,char *error,siz
                 sample.data=a->audio.data;sample.frames=a->audio.frames;
                 sample.channels=(uint8_t)a->audio.channels;sample.sample_rate=a->audio.rate;
                 snprintf(sample.name,sizeof(sample.name),"%.127s",leaf(a->ref.original));
-                sources[c->asset]=ts_mosaic_source(m,&sample,error,size);
+                sources[c->asset]=a->foa.data?ts_mosaic_source_foa(m,&sample,&a->foa,error,size):ts_mosaic_source(m,&sample,error,size);
             }
             source=sources[c->asset];
         } else {
@@ -74,10 +74,13 @@ TsMosaic *ts_rpp_preview_scene(const TsRppPreview *p,int partial,char *error,siz
         if(c->status==TS_RPP_READY) {
             event->first=c->first;event->last=c->last;event->looping=c->looping;
             event->gain=(float)c->gain;event->pan=(float)i->pan;event->muted=!!i->mute;
-            snprintf(event->name,sizeof(event->name),"%.63s",name);
+            snprintf(event->name,sizeof(event->name),source->foa.data?"[FOA] %.57s":"%.63s",name);
         } else {
             event->looping=0;event->muted=1;event->gain=0;
-            snprintf(event->name,sizeof(event->name),"[%s] %.36s",ts_rpp_preview_status(c->status),name);
+            const char *reason=ts_rpp_preview_status(c->status);
+            if(c->asset<p->asset_count && p->assets[c->asset].status==c->status &&
+               p->assets[c->asset].detail)reason=p->assets[c->asset].detail;
+            snprintf(event->name,sizeof(event->name),"[%.30s] %.29s",reason,name);
         }
     }
     return m;
