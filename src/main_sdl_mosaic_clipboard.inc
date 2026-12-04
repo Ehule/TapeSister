@@ -5,7 +5,7 @@ static TsMosaicSource *mosaic_clipboard_source(TsMosaic *to,const TsMosaicSource
     /* Repeated pastes reuse identical destination audio. The clipboard itself
        remains independent of every canvas and keeps the copied generation. */
     for(TsMosaicSource *s=reuse?reuse->sources:NULL;s;s=s->next) {
-        if(s->pattern || from->pattern || s->hash!=from->hash)continue;
+        if(s->pattern || from->pattern || s->hash!=from->hash || s->foa_hash!=from->foa_hash || !ts_foa_asset_equal(&s->foa,&from->foa))continue;
         if(from->video_path[0]) {
             if(s->video_pool==from->video_pool && !strcmp(s->video_path,from->video_path))return s;
         } else if(!s->video_path[0] && mosaic_same_audio(&s->sample,&from->sample) &&
@@ -13,6 +13,7 @@ static TsMosaicSource *mosaic_clipboard_source(TsMosaic *to,const TsMosaicSource
              (mosaic_same_audio(&s->eq_dry,&from->eq_dry) && !memcmp(&s->eq,&from->eq,sizeof(s->eq)))))return s;
     }
     if(from->video_path[0])return ts_mosaic_video_source(to,from->video_path,from->video_pool);
+    if(from->foa.data)return ts_mosaic_source_foa(to,&from->sample,&from->foa,error,size);
     if(!from->pattern)return ts_mosaic_source_eq(to,&from->sample,&from->eq_dry,&from->eq,error,size);
     TsMosaicSource *s=calloc(1,sizeof(*s));if(!s)return NULL;
     TsPatternCard *p=malloc(sizeof(*p));if(!p){free(s);return NULL;}
