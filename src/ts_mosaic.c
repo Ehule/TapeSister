@@ -38,7 +38,7 @@ TsMosaic *ts_mosaic_create(void)
 void ts_mosaic_free(TsMosaic *m)
 {
     if(!m)return;
-    while(m->sources) {TsMosaicSource *s=m->sources;m->sources=s->next;ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);ts_pattern_free(s->pattern);free(s);}
+    while(m->sources) {TsMosaicSource *s=m->sources;m->sources=s->next;ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);ts_native_audio_free(&s->foa);ts_pattern_free(s->pattern);free(s);}
     ts_pattern_engine_free(m->pattern_engine);free(m);
 }
 TsMosaicEvent *ts_mosaic_find(TsMosaic *m,uint64_t id)
@@ -98,15 +98,23 @@ void ts_mosaic_publish_loaded(TsMosaic *m,TsMosaic *loaded)
     mosaic_reset_voices(m);
     loaded->sources=retired;
 }
-TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsSample *dry,const TsMasterEqControls *eq,char *error,size_t size)
+static TsMosaicSource *mosaic_source_full(TsMosaic *m,const TsSample *sample,const TsSample *dry,const TsMasterEqControls *eq,const TsNativeAudio *foa,char *error,size_t size)
 {
     if(!m || !sample || !sample->data || sample->frames<2 || !sample->sample_rate)return NULL;
     if(dry && dry->data && (!eq || dry->frames!=sample->frames || dry->channels!=sample->channels || dry->sample_rate!=sample->sample_rate)) {
         if(error && size)snprintf(error,size,"Editable EQ audio must match the rendered source");return NULL;
     }
+    if(foa && (!ts_foa_asset_bytes(foa) || foa->frames!=sample->frames ||
+        foa->rate!=sample->sample_rate || (dry && dry->data))) {
+        if(error && size)snprintf(error,size,"Native FOA and proxy timebase must match");
+        return NULL;
+    }
+    uint64_t native_hash=foa?ts_foa_asset_hash(foa):0;
     uint64_t hash=ts_sample_hash(sample);
     for(TsMosaicSource *s=m->sources;s;s=s->next)
-        if(!s->pattern && (!dry || !dry->data)==(!s->eq_dry.data) &&
+        if(!s->pattern && (foa!=NULL)==(s->foa.data!=NULL) &&
+           (!foa || (s->foa_hash==native_hash && ts_foa_asset_equal(&s->foa,foa))) &&
+           (!dry || !dry->data)==(!s->eq_dry.data) &&
            (!dry || !dry->data || (!memcmp(eq,&s->eq,sizeof(*eq)) && dry->frames==s->eq_dry.frames && dry->channels==s->eq_dry.channels &&
              !memcmp(dry->data,s->eq_dry.data,dry->frames*dry->channels*sizeof(float)))) &&
            !s->video_path[0] && s->hash==hash && s->sample.frames==sample->frames &&
@@ -117,6 +125,12 @@ TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsS
     if(!ts_sample_clone(&s->sample,sample,error,size)) {free(s);return NULL;}
     ts_master_eq_default(&s->eq);
     if(dry && dry->data){if(!ts_sample_clone(&s->eq_dry,dry,error,size)){ts_sample_free(&s->sample);free(s);return NULL;}s->eq=*eq;}
+    if(foa && !ts_foa_asset_clone(&s->foa,foa)) {
+        ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);free(s);
+        if(error && size)snprintf(error,size,"Could not retain native FOA audio");
+        return NULL;
+    }
+    s->foa_hash=native_hash;
     s->hash=hash;s->eq_dry_hash=ts_sample_hash(&s->eq_dry);
     /* Built once per immutable source, never on the audio thread. Peak and
        RMS preserve transients and reveal the body of the waveform separately. */
@@ -135,6 +149,10 @@ TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsS
     }
     s->next=m->sources;m->sources=s;return s;
 }
+TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsSample *dry,const TsMasterEqControls *eq,char *error,size_t size)
+{return mosaic_source_full(m,sample,dry,eq,NULL,error,size);}
+TsMosaicSource *ts_mosaic_source_foa(TsMosaic *m,const TsSample *sample,const TsNativeAudio *foa,char *error,size_t size)
+{return foa?mosaic_source_full(m,sample,NULL,NULL,foa,error,size):NULL;}
 TsMosaicSource *ts_mosaic_source(TsMosaic *m,const TsSample *sample,char *error,size_t size)
 {return ts_mosaic_source_eq(m,sample,NULL,NULL,error,size);}
 TsMosaicSource *ts_mosaic_source_document(TsMosaic *m,const TsInstrument *doc,char *error,size_t size)
@@ -150,6 +168,9 @@ TsMosaicSource *ts_mosaic_source_document(TsMosaic *m,const TsInstrument *doc,ch
 int ts_mosaic_import_source(TsInstrument *doc,const TsMosaicSource *s,int loop,size_t first,size_t last,TsLoopMode mode,char *error,size_t size)
 {
     if(s->video_path[0]){if(error && size)snprintf(error,size,"Video triggers have no audio document");return 0;}
+    /* Until the spatial instance editor is connected, refuse destructive
+       stereo-only source editing instead of dropping retained native data. */
+    if(s->foa.data){if(error && size)snprintf(error,size,"Native FOA: spatial instance editor not available yet");return 0;}
     if(!ts_instrument_import_sample(doc,s->eq_dry.data?&s->eq_dry:&s->sample,loop,first,last,mode,error,size))return 0;
     if(s->eq_dry.data && !ts_instrument_set_tile_eq(doc,&s->eq,error,size))return 0;
     return 1;
@@ -174,7 +195,7 @@ void ts_mosaic_collect(TsMosaic *m)
     TsMosaicSource **p=&m->sources;
     while(*p) {
         TsMosaicSource *s=*p;
-        if(s->retained)p=&s->next;else {*p=s->next;ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);ts_pattern_free(s->pattern);free(s);}
+        if(s->retained)p=&s->next;else {*p=s->next;ts_sample_free(&s->sample);ts_sample_free(&s->eq_dry);ts_native_audio_free(&s->foa);ts_pattern_free(s->pattern);free(s);}
     }
 }
 void ts_mosaic_checkpoint(TsMosaic *m)
@@ -746,6 +767,7 @@ uint64_t ts_mosaic_hash(const TsMosaic *m)
             char cue[128];snprintf(cue,sizeof(cue),"%d %d %.17g %d %d",e->video_random_start,e->video_transition,e->video_fade,e->video_bw,e->source->video_pool);
             for(const unsigned char *p=(const unsigned char *)cue;*p;++p){hash^=*p;hash*=1099511628211ull;}
         }
+        if(e->source->foa.data){hash^=UINT64_C(0x464f4131);hash*=1099511628211ull;hash^=e->source->foa_hash;hash*=1099511628211ull;}
         if(e->source->eq_dry.data) {
             hash^=e->source->eq_dry_hash;hash*=1099511628211ull;
             const TsMasterEqControls *eq=&e->source->eq;hash^=eq->enabled;hash*=1099511628211ull;
@@ -841,7 +863,16 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
     if(m->live_envelope<0 || m->live_envelope>1){snprintf(error,size,"Invalid looper envelope policy");return 0;}
     int extended=0;for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id)extended|=ts_source_route_extended(m->events[i].output_route.matrix_gain);
     if(!ts_mosaic_grid_valid(m->grid)){snprintf(error,size,"Invalid Mosaic grid settings");return 0;}
-    int color_format=0;for(int i=0;i<TS_MOSAIC_EVENTS;++i)color_format|=m->events[i].id && m->events[i].color;
+    int foa_format=0;
+    for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id && m->events[i].source->foa.data) {
+        const TsMosaicSource *source=m->events[i].source;
+        if(!ts_foa_asset_bytes(&source->foa) || source->foa.frames!=source->sample.frames ||
+           source->foa.rate!=source->sample.sample_rate || source->eq_dry.data || source->pattern || source->video_path[0]) {
+            snprintf(error,size,"Invalid native FOA source");return 0;
+        }
+        foa_format=1;
+    }
+    int color_format=foa_format;for(int i=0;i<TS_MOSAIC_EVENTS;++i)color_format|=m->events[i].id && m->events[i].color;
     int grid_format=color_format || m->grid.enabled || m->grid.unit!=1 || m->grid.division!=4;
     extended|=grid_format;
     int shared_audio=ts_audio_assets_writing();
@@ -860,7 +891,7 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
     live_format|=m->live_capture.source || m->live_capture.continuous || m->live_capture.units || m->live_capture.length!=4 || m->live_capture.quantize;
     int sequence_format=0;for(int i=0;i<TS_MOSAIC_EVENTS;++i)sequence_format|=m->events[i].id && (m->events[i].live_order || m->events[i].finish_fade);
     sequence_format|=video_format;live_format|=sequence_format || m->live_envelope;
-    if(fprintf(f,"TAPESISTER_MOSAIC %d\nSETTINGS %d %.9g %.17g\nSPACING %d\n",color_format?(shared_audio?25:24):grid_format?(shared_audio?23:22):extended?(shared_audio?21:20):shared_audio?19:video_format?18:m->live_envelope?17:sequence_format?16:live_format?15:14,m->repeat,m->gain,m->speed,m->auto_space)<0)goto close_failed;
+    if(fprintf(f,"TAPESISTER_MOSAIC %d\nSETTINGS %d %.9g %.17g\nSPACING %d\n",foa_format?(shared_audio?27:26):color_format?(shared_audio?25:24):grid_format?(shared_audio?23:22):extended?(shared_audio?21:20):shared_audio?19:video_format?18:m->live_envelope?17:sequence_format?16:live_format?15:14,m->repeat,m->gain,m->speed,m->auto_space)<0)goto close_failed;
     if(grid_format && fprintf(f,"GRID %d %d %d\n",m->grid.enabled,m->grid.unit,m->grid.division)<0)goto close_failed;
     if(live_format && fprintf(f,"LOOPER %d %d %d %d %d\n",m->live_capture.source,m->live_capture.continuous,m->live_capture.units,m->live_capture.length,m->live_capture.quantize)<0)goto close_failed;
     if((m->live_envelope || video_format) && fprintf(f,"ENVELOPE %d\n",m->live_envelope)<0)goto close_failed;
@@ -887,12 +918,20 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
             if(e->source->pattern && !ts_pattern_save(e->source->pattern,dir,s,error,size))goto close_failed;
             if(!e->source->video_path[0] && (snprintf(path,sizeof(path),"%s/mosaic-%03d.%s",dir,s,shared_audio?"tsa":"wav")>=(int)sizeof(path) ||
                 !(shared_audio?ts_audio_assets_save_ref(&e->source->sample,path,error,size):ts_sample_save_wav32f(&e->source->sample,path,error,size))))goto close_failed;
+            if(e->source->foa.data) {
+                int wrote=snprintf(path,sizeof(path),"%s/mosaic-%03d-native.tsn",dir,s);
+                if(wrote<0 || (size_t)wrote>=sizeof(path))goto close_failed;
+                FILE *native=fopen(path,"wb");if(!native)goto close_failed;
+                int ok=ts_foa_asset_write(native,&e->source->foa);
+                if(fclose(native) || !ok)goto close_failed;
+            }
             if(e->source->eq_dry.data) {
                 if(snprintf(path,sizeof(path),"%s/mosaic-%03d-dry.%s",dir,s,shared_audio?"tsa":"wav")>=(int)sizeof(path) ||
                    !(shared_audio?ts_audio_assets_save_ref(&e->source->eq_dry,path,error,size):ts_sample_save_wav32f(&e->source->eq_dry,path,error,size)))goto close_failed;
             }
         }
         if(color_format && fprintf(f,"COLOR %u\n",e->color)<0)goto close_failed;
+        if(foa_format && fprintf(f,"NATIVE %d\n",e->source->foa.data!=NULL)<0)goto close_failed;
         if(video_format) {
             if(fprintf(f,"VIDEO %d %d %.17g %d %d ",e->video_random_start,e->video_transition,e->video_fade,e->video_bw,e->source->video_pool)<0)goto close_failed;
             const unsigned char *p=(const unsigned char *)e->source->video_path;
@@ -942,7 +981,7 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
     if(length>=2 && line[length-2]=='\r' && line[length-1]=='\n') {
         line[length-2]='\n';line[length-1]='\0';
     }
-    int version=!strcmp(line,"TAPESISTER_MOSAIC 25\n")?25:!strcmp(line,"TAPESISTER_MOSAIC 24\n")?24:!strcmp(line,"TAPESISTER_MOSAIC 23\n")?23:!strcmp(line,"TAPESISTER_MOSAIC 22\n")?22:!strcmp(line,"TAPESISTER_MOSAIC 21\n")?21:!strcmp(line,"TAPESISTER_MOSAIC 20\n")?20:!strcmp(line,"TAPESISTER_MOSAIC 19\n")?19:!strcmp(line,"TAPESISTER_MOSAIC 18\n")?18:!strcmp(line,"TAPESISTER_MOSAIC 17\n")?17:!strcmp(line,"TAPESISTER_MOSAIC 16\n")?16:!strcmp(line,"TAPESISTER_MOSAIC 15\n")?15:!strcmp(line,"TAPESISTER_MOSAIC 14\n")?14:!strcmp(line,"TAPESISTER_MOSAIC 13\n")?13:!strcmp(line,"TAPESISTER_MOSAIC 12\n")?12:!strcmp(line,"TAPESISTER_MOSAIC 11\n")?11:!strcmp(line,"TAPESISTER_MOSAIC 10\n")?10:!strcmp(line,"TAPESISTER_MOSAIC 9\n")?9:!strcmp(line,"TAPESISTER_MOSAIC 8\n")?8:!strcmp(line,"TAPESISTER_MOSAIC 7\n")?7:!strcmp(line,"TAPESISTER_MOSAIC 6\n")?6:!strcmp(line,"TAPESISTER_MOSAIC 5\n")?5:!strcmp(line,"TAPESISTER_MOSAIC 4\n")?4:!strcmp(line,"TAPESISTER_MOSAIC 1\n")?1:!strcmp(line,"TAPESISTER_MOSAIC 2\n")?2:!strcmp(line,"TAPESISTER_MOSAIC 3\n")?3:0;
+    int version=!strcmp(line,"TAPESISTER_MOSAIC 27\n")?27:!strcmp(line,"TAPESISTER_MOSAIC 26\n")?26:!strcmp(line,"TAPESISTER_MOSAIC 25\n")?25:!strcmp(line,"TAPESISTER_MOSAIC 24\n")?24:!strcmp(line,"TAPESISTER_MOSAIC 23\n")?23:!strcmp(line,"TAPESISTER_MOSAIC 22\n")?22:!strcmp(line,"TAPESISTER_MOSAIC 21\n")?21:!strcmp(line,"TAPESISTER_MOSAIC 20\n")?20:!strcmp(line,"TAPESISTER_MOSAIC 19\n")?19:!strcmp(line,"TAPESISTER_MOSAIC 18\n")?18:!strcmp(line,"TAPESISTER_MOSAIC 17\n")?17:!strcmp(line,"TAPESISTER_MOSAIC 16\n")?16:!strcmp(line,"TAPESISTER_MOSAIC 15\n")?15:!strcmp(line,"TAPESISTER_MOSAIC 14\n")?14:!strcmp(line,"TAPESISTER_MOSAIC 13\n")?13:!strcmp(line,"TAPESISTER_MOSAIC 12\n")?12:!strcmp(line,"TAPESISTER_MOSAIC 11\n")?11:!strcmp(line,"TAPESISTER_MOSAIC 10\n")?10:!strcmp(line,"TAPESISTER_MOSAIC 9\n")?9:!strcmp(line,"TAPESISTER_MOSAIC 8\n")?8:!strcmp(line,"TAPESISTER_MOSAIC 7\n")?7:!strcmp(line,"TAPESISTER_MOSAIC 6\n")?6:!strcmp(line,"TAPESISTER_MOSAIC 5\n")?5:!strcmp(line,"TAPESISTER_MOSAIC 4\n")?4:!strcmp(line,"TAPESISTER_MOSAIC 1\n")?1:!strcmp(line,"TAPESISTER_MOSAIC 2\n")?2:!strcmp(line,"TAPESISTER_MOSAIC 3\n")?3:0;
     if(!version)goto failed;
     char trailing;
     if(!fgets(line,sizeof(line),f))goto failed;
@@ -1005,12 +1044,16 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
         if(next->repeat && next->volume[0]!=next->volume[TS_MOSAIC_ENVELOPE_POINTS-1])goto failed;
     }
     next->speed_current=next->speed;
+    size_t foa_remaining=TS_FOA_ASSET_LIMIT;
     while(fgets(line,sizeof(line),f)) {
         if(count==TS_MOSAIC_EVENTS)goto failed;
         TsMosaicEvent e={0};char video_path[1024]={0};int video_pool=0;
         if(version>=24) {
             if(sscanf(line,"COLOR %u %c",&e.color,&trailing)!=1 || (e.color && (e.color>>24)!=255) || !fgets(line,sizeof(line),f))goto failed;
         }
+        int native_source=0;
+        if(version>=26 && (sscanf(line,"NATIVE %d %c",&native_source,&trailing)!=1 ||
+           (native_source!=0 && native_source!=1) || !fgets(line,sizeof(line),f)))goto failed;
         if(version>=18) {
             char hex[2049];
             if(sscanf(line,"VIDEO %d %d %lf %d %d %2048s %c",&e.video_random_start,&e.video_transition,&e.video_fade,&e.video_bw,&video_pool,hex,&trailing)!=6 ||
@@ -1069,15 +1112,29 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
             if(e.notes[n]<0 || e.notes[n]>127)goto failed;
             for(int k=0;k<n;++k)if(e.notes[n]==e.notes[k])goto failed;
         }
+        if(native_source && (pattern_source || video_path[0]))goto failed;
         if(video_path[0]) {
             if(pattern_source || e.live)goto failed;
             if(!sources[source])sources[source]=ts_mosaic_video_source(next,video_path,video_pool);
             if(!sources[source] || strcmp(sources[source]->video_path,video_path) || sources[source]->video_pool!=video_pool)goto failed;
         } else if(!sources[source]) {
             TsSample s;ts_sample_init(&s);
-            snprintf(path,sizeof(path),"%s/mosaic-%03d.%s",dir,source,(version==19 || version==21 || version==23 || version==25)?"tsa":"wav");
-            if(!((version==19 || version==21 || version==23 || version==25)?ts_audio_assets_load_ref(&s,path,error,size):ts_sample_load_wav(&s,path,error,size))){ts_sample_free(&s);goto failed;}
-            sources[source]=ts_mosaic_source(next,&s,error,size);ts_sample_free(&s);
+            snprintf(path,sizeof(path),"%s/mosaic-%03d.%s",dir,source,(version==19 || version==21 || version==23 || version==25 || version==27)?"tsa":"wav");
+            if(!((version==19 || version==21 || version==23 || version==25 || version==27)?ts_audio_assets_load_ref(&s,path,error,size):ts_sample_load_wav(&s,path,error,size))){ts_sample_free(&s);goto failed;}
+            if(native_source) {
+                int wrote=snprintf(path,sizeof(path),"%s/mosaic-%03d-native.tsn",dir,source);
+                if(wrote<0 || (size_t)wrote>=sizeof(path)){ts_sample_free(&s);goto failed;}
+                FILE *native=fopen(path,"rb");TsNativeAudio foa={0};
+                int ok=native && ts_foa_asset_read(native,foa_remaining,&foa);
+                if(native)fclose(native);
+                if(ok) {
+                    size_t bytes=ts_foa_asset_bytes(&foa);
+                    sources[source]=ts_mosaic_source_foa(next,&s,&foa,error,size);
+                    if(sources[source])foa_remaining-=bytes;
+                }
+                ts_native_audio_free(&foa);
+            } else sources[source]=ts_mosaic_source(next,&s,error,size);
+            ts_sample_free(&s);
             if(!sources[source])goto failed;
             if(pattern_source){
                 /* Never deduplicate pattern proxy audio with real audio or another score. */
@@ -1090,6 +1147,7 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
             }
         }
         e.source=sources[source];
+        if(native_source!=(e.source->foa.data!=NULL))goto failed;
         if(pattern_source!=(e.source->pattern!=NULL) || (e.live && pattern_source))goto failed;
         if(!video_path[0] && (e.source->video_path[0] || e.first>=e.last || e.last>e.source->sample.frames || e.crossfade>(e.last-e.first)/2))goto failed;
         if(version>=5) {
@@ -1107,6 +1165,7 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
             if(!fgets(line,sizeof(line),f) || sscanf(line,"EQ %d %d %c",&editable,&enabled,&extra)!=2 ||
                editable<0 || editable>1 || enabled<0 || enabled>1)goto failed;
             if(editable) {
+                if(native_source)goto failed;
                 TsMasterEqControls eq;ts_master_eq_default(&eq);eq.enabled=enabled;
                 for(int b=0;b<5;++b) {
                     TsEqBand *v=&eq.band[b];
@@ -1116,8 +1175,8 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
                        !isfinite(v->q) || v->q<.3f || v->q>8)goto failed;
                 }
                 if(!sources[source]->eq_dry.data) {
-                    TsSample dry={0};snprintf(path,sizeof(path),"%s/mosaic-%03d-dry.%s",dir,source,(version==19 || version==21 || version==23 || version==25)?"tsa":"wav");
-                    if(!((version==19 || version==21 || version==23 || version==25)?ts_audio_assets_load_ref(&dry,path,error,size):ts_sample_load_wav(&dry,path,error,size)))goto failed;
+                    TsSample dry={0};snprintf(path,sizeof(path),"%s/mosaic-%03d-dry.%s",dir,source,(version==19 || version==21 || version==23 || version==25 || version==27)?"tsa":"wav");
+                    if(!((version==19 || version==21 || version==23 || version==25 || version==27)?ts_audio_assets_load_ref(&dry,path,error,size):ts_sample_load_wav(&dry,path,error,size)))goto failed;
                     if(dry.frames!=e.source->sample.frames || dry.channels!=e.source->sample.channels || dry.sample_rate!=e.source->sample.sample_rate){ts_sample_free(&dry);goto failed;}
                     sources[source]=ts_mosaic_source_eq(next,&e.source->sample,&dry,&eq,error,size);ts_sample_free(&dry);
                     if(!sources[source])goto failed;
