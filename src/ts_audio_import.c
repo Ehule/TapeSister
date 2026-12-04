@@ -148,6 +148,46 @@ TsAudioImportKind ts_audio_import_detect_kind(const char *path)
     return TS_AUDIO_IMPORT_UNKNOWN;
 }
 
+int ts_audio_import_probe(TsAudioImportInfo *info, const char *path,
+                          char *error, size_t error_size)
+{
+    TsAudioImportInfo next={0};
+    if (!info || !path || !*path) {
+        set_error(error,error_size,"Choose an audio file to inspect"); return 0;
+    }
+    next.kind=ts_audio_import_detect_kind(path);
+    if (next.kind==TS_AUDIO_IMPORT_UNKNOWN) {
+        set_error(error,error_size,"Unknown audio format or unavailable file"); return 0;
+    }
+    if (next.kind==TS_AUDIO_IMPORT_WAV) {
+        TsNativeWavInfo wav={0};
+        FILE *f=fopen(path,"rb");
+        if (f) {
+            int ok=ts_native_wav_probe(f,&wav);
+            fclose(f);
+            if (ok) {
+                next.channels=wav.channels; next.sample_rate=wav.rate;
+                next.layout=wav.layout; next.speaker_mask=wav.speaker_mask;
+                *info=next; set_error(error,error_size,""); return 1;
+            }
+        }
+    }
+    /* Request the native channel count and sample rate, not stereo. This
+       fallback also handles compressed formats and supported non-RIFF WAVs.
+       Do not infer an ambisonic layout from the number of channels. */
+    ma_decoder decoder;
+    ma_decoder_config config=ma_decoder_config_init(ma_format_f32,0u,0u);
+    if (ma_decoder_init_file(path,&config,&decoder)!=MA_SUCCESS) {
+        set_error(error,error_size,"Unable to inspect source audio"); return 0;
+    }
+    next.channels=decoder.outputChannels; next.sample_rate=decoder.outputSampleRate;
+    ma_decoder_uninit(&decoder);
+    if (!next.channels || next.channels>64u || next.sample_rate<1000u) {
+        set_error(error,error_size,"Unsupported source audio dimensions"); return 0;
+    }
+    *info=next; set_error(error,error_size,""); return 1;
+}
+
 static int decode_miniaudio(TsSample *sample, const char *path,
                             TsAudioImportCancelCheck cancel_check,
                             void *cancel_userdata,
