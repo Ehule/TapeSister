@@ -6408,7 +6408,7 @@ sister_footer:
         for (int y = 0; y < TS_SISTER_UI_HEIGHT; y += 2)
             for (int x = 0; x < TS_SISTER_UI_WIDTH; x += 2) {
                 TsSisterUiHit hit = ts_sister_ui_hit_test_model(model, x, y);
-                if (!ts_sister_ui_midi_target(hit, target, sizeof(target)))
+                if (!ts_sister_ui_midi_target_model(model, hit, target, sizeof(target)))
                     continue;
                 {
                     int state = midi_learn_target_state(

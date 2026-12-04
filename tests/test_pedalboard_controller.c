@@ -146,6 +146,45 @@ int main(int argc,char **argv)
     uint32_t child=audio.sister.matrix.controls.effect[0].board.slot[0].id;
     char target[80];snprintf(target,sizeof(target),"board.param.%u.%u.0",sister.board_id,child);
     assert(ts_midi_target_is_continuous(target));
+    midi_learn_set_active(&ui,&sister,1);
+    /* At 1366x768, logical y=52 rounds to 51 on the window-to-canvas
+       round trip, just above the gain control's hit region. Use an
+       interior point so this exercises the actual control, not its edge. */
+    const int learn_x=180,learn_y=TS_SISTER_UI_FX_TOP+10;
+    char visible_target[TS_MIDI_TARGET_ID_MAX];
+    const TsSisterUiModel *learn_view=sister_board_view(&sister);
+    assert(ts_sister_ui_midi_target_model(learn_view,ts_sister_ui_hit_test_model(learn_view,learn_x,learn_y),visible_target,sizeof(visible_target)));
+    assert(!strcmp(visible_target,target));
+    click(learn_x,learn_y);
+    if(strcmp(ui.midi_learn_pending,target))
+        fprintf(stderr,"P2 learn: expected %s, received %s (%s)\n",target,ui.midi_learn_pending,ui.status);
+    assert(!strcmp(ui.midi_learn_pending,target));
+    click(145,18);
+    char neighbor_target[TS_MIDI_TARGET_ID_MAX];
+    snprintf(neighbor_target,sizeof(neighbor_target),"board.param.%u.%u.0",sister.board_id,
+             audio.sister.matrix.controls.effect[1].board.slot[0].id);
+    assert(sister.board_id==c.effect[1].id);
+    click(learn_x,learn_y);
+    assert(!strcmp(ui.midi_learn_pending,neighbor_target) && strcmp(neighbor_target,target));
+    click(100,18);
+    char board_toggle[TS_MIDI_TARGET_ID_MAX],board_transition[TS_MIDI_TARGET_ID_MAX];
+    snprintf(board_toggle,sizeof(board_toggle),"board.toggle.%u.0.0",sister.board_id);
+    snprintf(board_transition,sizeof(board_transition),"board.param.%u.0.0",sister.board_id);
+    click(40,300);assert(!strcmp(ui.midi_learn_pending,board_toggle));
+    click(TS_SISTER_UI_FX_EFFECT_X+5,300);assert(!strcmp(ui.midi_learn_pending,board_transition));
+    midi_learn_set_active(&ui,&sister,0);
+    int old_enabled=audio.sister.matrix.controls.effect[0].enabled;
+    int neighbor_enabled=audio.sister.matrix.controls.effect[1].enabled;
+    assert(sister_board_midi(0,&audio,&ui,&sister,board_toggle,1));settle();
+    assert(audio.sister.matrix.controls.effect[0].enabled!=old_enabled);
+    assert(audio.sister.matrix.controls.effect[1].enabled==neighbor_enabled);
+    assert(sister_board_midi(0,&audio,&ui,&sister,board_toggle,1));settle();
+    float old_transition=audio.sister.matrix.controls.effect[0].board.transition;
+    float neighbor_transition=audio.sister.matrix.controls.effect[1].board.transition;
+    assert(sister_board_midi(0,&audio,&ui,&sister,board_transition,.37f));settle();
+    assert(fabsf(audio.sister.matrix.controls.effect[0].board.transition-.37f)<1e-5f);
+    assert(audio.sister.matrix.controls.effect[1].board.transition==neighbor_transition);
+    assert(sister_board_midi(0,&audio,&ui,&sister,board_transition,old_transition));settle();
     matrix_window.controls=audio.sister.matrix.controls;
     TsSisterFxSlotControls tmp=matrix_window.controls.effect[0].board.slot[0];
     matrix_window.controls.effect[0].board.slot[0]=matrix_window.controls.effect[0].board.slot[3];matrix_window.controls.effect[0].board.slot[3]=tmp;
@@ -169,6 +208,24 @@ int main(int argc,char **argv)
     assert(sister_board_midi(0,&audio,&ui,&sister,target,.25f));
     assert(audio.sister.matrix.controls.effect[0].board.slot[0].sunvox.value[0]==8192);
     assert(!memcmp(&shared,&audio.sister.parameters.fx,sizeof(shared)));svfx_back();sister_board_sync(&audio,&ui,&sister);
+    /* Added-board nested editors must never fall through to Master EQ or
+       another SunVox control (128 pre-existing field IDs). */
+    TsUiState *eq_learn=calloc(1,sizeof(*eq_learn));assert(eq_learn);
+    eq_learn->master_eq_open=eq_learn->effect_eq_open=1;
+    eq_learn->effect_eq_midi_board=sister.board_id;eq_learn->effect_eq_midi_child=child;
+    ts_master_eq_default(&eq_learn->config.master_eq);
+    assert(ts_ui_master_eq_midi_target(eq_learn,20,300,target,sizeof(target)));
+    uint32_t parsed_board,parsed_child;int parsed_field,parsed_toggle;
+    assert(sister_board_target(target,&parsed_board,&parsed_child,&parsed_field,&parsed_toggle));
+    assert(parsed_board==sister.board_id && parsed_child==child && parsed_field==400 && !parsed_toggle);
+    assert(!ts_ui_master_eq_midi_target(eq_learn,328,340,target,sizeof(target)));
+    free(eq_learn);
+    snprintf(target,sizeof(target),"board.param.%u.%u.203",sister.board_id,child);
+    assert(sister_board_target(target,&parsed_board,&parsed_child,&parsed_field,&parsed_toggle) && parsed_field==203);
+    autopan_window.source=2;autopan_window.node=sister.board_id;autopan_window.child=child;
+    assert(autopan_midi_target(TS_AP_WAVE,target,sizeof(target)));
+    assert(sister_board_target(target,&parsed_board,&parsed_child,&parsed_field,&parsed_toggle) && parsed_field==603);
+    autopan_window.source=0;autopan_window.node=autopan_window.child=0;
     /* Board preset recall carries nested assets without changing P1, matrix
        routes, or an adjacent board. Existing row identities remain local. */
     TsSisterParameters stored=sister_board_view(&sister)->parameters;
