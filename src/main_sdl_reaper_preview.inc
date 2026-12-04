@@ -64,9 +64,9 @@ static void rpp_preview_drop(SDL_Window *window,SDL_AudioDeviceID device,AudioSt
         }
     }
     ts_rpp_preview_inspect(p);
-    TsRppPreviewOptions o={TS_NATIVE_PRESERVE,TS_NATIVE_UNKNOWN,(size_t)1024*1024*1024};
+    TsRppPreviewOptions o={TS_NATIVE_PRESERVE,TS_NATIVE_UNKNOWN,(size_t)1024*1024*1024,1};
     if(p->multichannel) {
-        snprintf(msg,sizeof(msg),"%zu multichannel WAV sources detected.\n\nStereo / Mono: decode confirmed FOA for preview.\nSilent: leave multichannel sources silent.\nNative FOA routing is not ready in this build.\nOriginal files are not modified.",p->multichannel);
+        snprintf(msg,sizeof(msg),"%zu multichannel WAV sources detected.\n\nStereo / Mono: retain confirmed four-channel FOA\nand create a decoded monitor.\nSilent: leave multichannel sources silent.\nNative bus and spatial editing are not ready.\nOriginal files are not modified.",p->multichannel);
         const SDL_MessageBoxButtonData choices[]={
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
             {0,1,"Silent"},{0,2,"Stereo"},{0,3,"Mono"}
@@ -86,7 +86,16 @@ static void rpp_preview_drop(SDL_Window *window,SDL_AudioDeviceID device,AudioSt
         }
     }
     if(!ts_rpp_preview_prepare(p,&o,error,sizeof(error)))goto fail;
-    snprintf(msg,sizeof(msg),"%zu editable cards, %zu unavailable, %zu gain limits.\n\nLinear fades only; no FX or automation.\nNo native FOA routing or automatic encoders yet.\nSilent placeholders cannot yet be relinked.\n\nAdd a new Gallery canvas?",p->ready,p->unavailable,p->limited);
+    size_t retained=0,missing_cards=0,unsupported=0,bad_media=0,bad_range=0;
+    for(size_t j=0;j<p->card_count;++j){
+        const TsRppPreviewCard *card=&p->cards[j];
+        if(card->status==TS_RPP_READY && card->asset<p->asset_count && p->assets[card->asset].foa.data)++retained;
+        else if(card->status==TS_RPP_MISSING)++missing_cards;
+        else if(card->status==TS_RPP_UNSUPPORTED)++unsupported;
+        else if(card->status==TS_RPP_BAD_MEDIA)++bad_media;
+        else if(card->status==TS_RPP_BAD_RANGE)++bad_range;
+    }
+    snprintf(msg,sizeof(msg),"%zu playable cards (%zu with retained FOA).\n%zu missing / %zu unsupported / %zu unreadable or limit / %zu invalid range.\n%zu gain limits.\n\nLinear fades; no FX or automation.\nFOA uses decoded monitoring; spatial editor and bus pending.\nSilent cards show the reason in their name.\n\nAdd a new Gallery canvas?",p->ready,retained,missing_cards,unsupported,bad_media,bad_range,p->limited);
     const SDL_MessageBoxButtonData confirm[]={
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
         {0,1,"Add"}
