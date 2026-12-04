@@ -164,6 +164,10 @@ static void test_recognized_decoder_rejects_arbitrary_data(void)
     TsAudioImport imported;
     char error[160];
     write_bytes("test-import-unknown.dat", bytes, sizeof(bytes));
+    TsAudioImportInfo info={0};
+    info.channels=17;
+    assert(!ts_audio_import_probe(&info,"test-import-unknown.dat",error,sizeof(error)));
+    assert(info.channels==17);
     ts_audio_import_init(&imported);
     assert(!ts_audio_import_decode(&imported, "test-import-unknown.dat",
                                    error, sizeof(error)));
@@ -188,6 +192,9 @@ static void test_wav_decoder_and_instrument_install(void)
     snprintf(source.name, sizeof(source.name), "SOURCE");
     assert(ts_sample_save_wav32f(&source, "test-import.wav", error, sizeof(error)));
     source.data = NULL;
+    TsAudioImportInfo info={0};
+    assert(ts_audio_import_probe(&info,"test-import.wav",error,sizeof(error)));
+    assert(info.kind==TS_AUDIO_IMPORT_WAV && info.channels==2 && info.sample_rate==32000);
     ts_audio_import_init(&imported);
     assert(ts_audio_import_decode(&imported, "test-import.wav", error, sizeof(error)));
     assert(imported.kind == TS_AUDIO_IMPORT_WAV);
@@ -217,6 +224,11 @@ static void test_multichannel_wav_falls_back_to_stereo_decoder(void)
     TsAudioImport imported;
     char error[160];
     write_bytes("test-import-4ch.wav", wav, sizeof(wav));
+    TsAudioImportInfo info={0};
+    assert(ts_audio_import_probe(&info,"test-import-4ch.wav",error,sizeof(error)));
+    assert(info.channels==4 && info.sample_rate==8000 && info.layout==TS_NATIVE_UNKNOWN);
+    assert(ts_native_playback_channels(info.channels,info.layout,TS_NATIVE_PRESERVE)==4);
+    assert(ts_native_playback_channels(info.channels,info.layout,TS_NATIVE_STEREO)==0);
     ts_audio_import_init(&imported);
     assert(ts_audio_import_decode(&imported, "test-import-4ch.wav",
                                   error, sizeof(error)));
