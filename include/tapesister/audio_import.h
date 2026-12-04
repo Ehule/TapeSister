@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "tapesister/sample.h"
+#include "tapesister/spatial_source.h"
 
 typedef enum {
     TS_RAW_UNSIGNED_8 = 0,
@@ -64,6 +65,18 @@ const char *ts_raw_encoding_name(TsRawEncoding encoding);
 size_t ts_raw_encoding_bytes(TsRawEncoding encoding);
 const char *ts_audio_import_kind_name(TsAudioImportKind kind);
 TsAudioImportKind ts_audio_import_detect_kind(const char *path);
+
+/* Inspect source channels before any decoder downmix or sample publication.
+   Layout is unknown unless recognized metadata identifies it. Successful probe
+   is not complete media validation. Run off the audio thread. */
+typedef struct {
+    TsAudioImportKind kind;
+    unsigned channels, sample_rate;
+    TsNativeLayout layout;
+    uint32_t speaker_mask;
+} TsAudioImportInfo;
+int ts_audio_import_probe(TsAudioImportInfo *info, const char *path,
+                          char *error, size_t error_size);
 
 void ts_audio_import_init(TsAudioImport *imported);
 void ts_audio_import_free(TsAudioImport *imported);
