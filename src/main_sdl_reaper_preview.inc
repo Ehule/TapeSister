@@ -32,10 +32,10 @@ static void rpp_preview_drop(SDL_Window *window,SDL_AudioDeviceID device,AudioSt
     size_t missing=0;
     for(size_t i=0;i<p->asset_count;++i)missing+=p->assets[i].ref.state!=TS_MEDIA_LINKED;
     if(missing) {
-        snprintf(msg,sizeof(msg),"%zu source files are missing. Scan the project directory and subfolders, or leave them unresolved for this preview?",missing);
+        snprintf(msg,sizeof(msg),"%zu source files are missing.\n\nScan: search the project folder and subfolders.\nIgnore: leave missing sources silent.\nCancel: do not import.",missing);
         const SDL_MessageBoxButtonData choices[]={
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
-            {0,1,"Leave unresolved"},{0,2,"Scan project folder"}
+            {0,1,"Ignore"},{0,2,"Scan"}
         };
         int choice=rpp_preview_choice(window,"Missing REAPER audio",msg,choices,3);
         if(choice<=0)goto cancel;
@@ -51,9 +51,9 @@ static void rpp_preview_drop(SDL_Window *window,SDL_AudioDeviceID device,AudioSt
                 candidates+=p->assets[i].ref.state==TS_MEDIA_CANDIDATE;
                 ambiguous+=p->assets[i].ref.state==TS_MEDIA_AMBIGUOUS;
             }
-            snprintf(msg,sizeof(msg),"%zu unique filename matches and %zu ambiguous references. Accept the unique matches? Filename matching alone cannot verify content.",candidates,ambiguous);
+            snprintf(msg,sizeof(msg),"%zu unique filename matches; %zu ambiguous.\n\nUse: accept unique matches only.\nIgnore: leave these sources unresolved.\nFilename matching cannot verify content.",candidates,ambiguous);
             const SDL_MessageBoxButtonData confirm[]={
-                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},{0,1,"Leave unresolved"},{0,2,"Accept unique matches"}
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},{0,1,"Ignore"},{0,2,"Use"}
             };
             choice=rpp_preview_choice(window,"Review relocated sources",msg,confirm,3);
             if(choice<=0)goto cancel;
@@ -66,19 +66,19 @@ static void rpp_preview_drop(SDL_Window *window,SDL_AudioDeviceID device,AudioSt
     ts_rpp_preview_inspect(p);
     TsRppPreviewOptions o={TS_NATIVE_PRESERVE,TS_NATIVE_UNKNOWN,(size_t)1024*1024*1024};
     if(p->multichannel) {
-        snprintf(msg,sizeof(msg),"%zu multichannel WAV sources detected. This test branch can only create ordinary mono/stereo cards; native multichannel storage and routing are not ready. Original files are not modified.",p->multichannel);
+        snprintf(msg,sizeof(msg),"%zu multichannel WAV sources detected.\n\nStereo / Mono: decode confirmed FOA for preview.\nSilent: leave multichannel sources silent.\nNative FOA routing is not ready in this build.\nOriginal files are not modified.",p->multichannel);
         const SDL_MessageBoxButtonData choices[]={
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
-            {0,1,"Leave multichannel silent"},{0,2,"FOA stereo preview"},{0,3,"FOA mono preview"}
+            {0,1,"Silent"},{0,2,"Stereo"},{0,3,"Mono"}
         };
         int choice=rpp_preview_choice(window,"REAPER spatial preview",msg,choices,4);
         if(choice<=0)goto cancel;
         if(choice>=2)o.multichannel=choice==2?TS_NATIVE_STEREO:TS_NATIVE_MONO;
         if(choice>=2 && p->unknown_four) {
-            snprintf(msg,sizeof(msg),"%zu unmarked four-channel sources. Only select FuMa or AmbiX if you know these recordings use that format. Tagged sources keep their own interpretation. Other channel layouts remain silent.",p->unknown_four);
+            snprintf(msg,sizeof(msg),"%zu unmarked four-channel sources.\n\nFuMa: legacy ATK B-format (WXYZ).\nAmbiX: ACN/SN3D.\nSilent: do not guess the format.\nSelect a format only if you know it is correct.\nTagged sources keep their own interpretation.",p->unknown_four);
             const SDL_MessageBoxButtonData layouts[]={
-                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},{0,1,"Leave unknown silent"},
-                {0,2,"Interpret unknown as FuMa"},{0,3,"Interpret unknown as AmbiX"}
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},{0,1,"Silent"},
+                {0,2,"FuMa"},{0,3,"AmbiX"}
             };
             choice=rpp_preview_choice(window,"Confirm unmarked FOA format",msg,layouts,4);
             if(choice<=0)goto cancel;
@@ -86,10 +86,10 @@ static void rpp_preview_drop(SDL_Window *window,SDL_AudioDeviceID device,AudioSt
         }
     }
     if(!ts_rpp_preview_prepare(p,&o,error,sizeof(error)))goto fail;
-    snprintf(msg,sizeof(msg),"%zu editable audio cards, %zu unavailable cards, %zu gain limits.\n\nThis is a linear arrangement preview. Fades are linear approximations; FX, automation, encoder hints and native FOA routing are not applied. Unavailable cards are silent placeholders and cannot yet be relinked after import. Add a NEW Gallery canvas?",p->ready,p->unavailable,p->limited);
+    snprintf(msg,sizeof(msg),"%zu editable cards, %zu unavailable, %zu gain limits.\n\nLinear fades only; no FX or automation.\nNo native FOA routing or automatic encoders yet.\nSilent placeholders cannot yet be relinked.\n\nAdd a new Gallery canvas?",p->ready,p->unavailable,p->limited);
     const SDL_MessageBoxButtonData confirm[]={
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
-        {0,1,"Add preview canvas"}
+        {0,1,"Add"}
     };
     if(rpp_preview_choice(window,"Review REAPER import",msg,confirm,2)!=1)goto cancel;
     TsMosaic *scene=ts_rpp_preview_scene(p,1,error,sizeof(error));
@@ -105,13 +105,9 @@ static void rpp_preview_drop(SDL_Window *window,SDL_AudioDeviceID device,AudioSt
         for(const char *s=path;*s;++s)if(*s=='/' || *s=='\\')name=s+1;
         TsMosaicCanvas *canvas=&g->canvas[g->count-1];
         snprintf(canvas->name,sizeof(canvas->name),"RPP %.42s",name);
-        double end=0,extent=0;
-        for(size_t i=0;i<p->card_count;++i){
-            end=fmax(end,p->cards[i].item.position+p->cards[i].item.length);
-            extent=fmax(extent,scene->events[i].x+scene->events[i].width);
-        }
-        canvas->scale=end>0?fmax(.000001,fmin(24,350/end)):24;
-        canvas->hscale=extent>0?fmax(TS_MOSAIC_MIN_HSCALE,fmin(1,450/extent)):1;
+        mosaic_fit_view(scene,ts_ui_mosaic_canvas_right(ui),
+            &canvas->scale,&canvas->hscale,&canvas->xscroll);
+        canvas->scroll=0;
         audio->gallery=ui->mosaic_gallery=g;
         ui->mosaic_gallery_selected=g->count-1;
         mosaic_gallery_snapshot(ui,g);
