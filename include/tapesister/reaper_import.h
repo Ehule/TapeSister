@@ -12,6 +12,11 @@ enum {
     TS_RPP_TAKE_TRANSFORM = 16u
 };
 
+enum {
+    TS_RPP_ATK_ENCODE = 1u, TS_RPP_ATK_TRANSFORM = 2u,
+    TS_RPP_ATK_DECODE = 4u
+};
+
 /* Read-only inventory: seconds and raw source paths, not yet Mosaic cards.
    A nonzero flag requires an explicit import decision; never silently
    approximate a complex take. Track indices are one-based. */
@@ -20,7 +25,13 @@ typedef struct {
     char track_name[256], name[256], path[4096], source_type[32];
     double position, length, source_offset, rate, gain, pan;
     double fade_in, fade_out, auto_in, auto_out;
-    int fade_in_shape, fade_out_shape, loop, mute;
+    /* Gain is item trim; take gain and track gain remain separate. */
+    double take_gain, track_gain;
+    double fade_in_shape, fade_out_shape; /* Raw identifiers, including fractional variants. */
+    unsigned track_channels, track_color, atk_hints; /* Track metadata, not source format. */
+    double section_start, section_length, section_overlap;
+    int section_mode; /* -1 when absent; 3 denotes REAPER reverse wrapper. */
+    int loop, mute;
 } TsRppItem;
 typedef int (*TsRppItemVisitor)(const TsRppItem *, void *);
 
