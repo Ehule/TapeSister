@@ -32,10 +32,73 @@ static int skip(FILE *f, uint32_t n)
     }
     return 1;
 }
-int ts_native_wav_read(FILE *f, size_t limit, TsNativeAudio *out)
+/* Shared format validation. Header buffer contains min(n,40) bytes. */
+static int wav_format(const unsigned char h[40], uint32_t n, TsNativeAudio *a,
+                      unsigned *tag, unsigned *width, unsigned *alignment)
 {
     static const unsigned char standard[12]={0,0,16,0,128,0,0,170,0,56,155,113};
     static const unsigned char bformat[12]={33,7,211,17,134,68,200,193,202,0,0,0};
+    unsigned fmt,bits,align;
+    if (n<16) return 0;
+    fmt=le16(h); a->channels=le16(h+2); a->rate=le32(h+4); align=le16(h+12); bits=le16(h+14);
+    if (fmt==65534) {
+        if (n<40 || le16(h+16)<22 || le16(h+16)>n-18 || le16(h+18)!=bits) return 0;
+        a->speaker_mask=le32(h+20);
+        if (!memcmp(h+28,bformat,12)) {
+            if (a->channels==4 && !a->speaker_mask) a->layout=TS_NATIVE_FUMA;
+        } else if (!memcmp(h+28,standard,12)) {
+            unsigned count=0;
+            for (uint32_t m=a->speaker_mask;m;m>>=1) count+=m&1u;
+            if (a->speaker_mask && count==a->channels) a->layout=TS_NATIVE_SPEAKERS;
+        } else return 0;
+        if (le32(h+24)>65535u) return 0;
+        fmt=le32(h+24);
+    }
+    if (!a->channels || a->channels>64 || a->rate<1000 || a->rate>768000 ||
+        !((fmt==1 && (bits==8 || bits==16 || bits==24 || bits==32)) || (fmt==3 && bits==32)) ||
+        align!=a->channels*(bits/8u) || le32(h+8)!=(uint32_t)(a->rate*align)) return 0;
+    *tag=fmt; *width=bits; *alignment=align; return 1;
+}
+
+int ts_native_wav_probe(FILE *f, TsNativeWavInfo *out)
+{
+    unsigned char h[40];
+    TsNativeAudio a={0};
+    unsigned fmt=0,bits=0,align=0;
+    uint32_t left;
+    /* Keep interactive metadata inspection bounded even for malformed files. */
+    uint32_t budget=16u*1024u*1024u;
+    unsigned chunks=0;
+    int have_fmt=0;
+    if (!f || !out || fread(h,1,12,f)!=12 || memcmp(h,"RIFF",4) ||
+        memcmp(h+8,"WAVE",4) || le32(h+4)<4) return 0;
+    left=le32(h+4)-4;
+    while(left && ++chunks<=4096) {
+        uint32_t n;
+        if(left<8 || fread(h,1,8,f)!=8) return 0;
+        left-=8; n=le32(h+4);
+        if(n>left || ((n&1u) && n==left)) return 0;
+        if(!memcmp(h,"data",4)) {
+            if(!have_fmt || !n || n%align) return 0;
+            TsNativeWavInfo info={n/align,a.rate,a.channels,bits,a.speaker_mask,a.layout};
+            *out=info; return 1;
+        }
+        if(n>budget || (n&1u && n==budget)) return 0;
+        budget-=n+(n&1u);
+        if(!memcmp(h,"fmt ",4)) {
+            size_t k=n<sizeof(h)?n:sizeof(h);
+            if(have_fmt || n<16 || fread(h,1,k,f)!=k || !skip(f,n-(uint32_t)k) ||
+                !wav_format(h,n,&a,&fmt,&bits,&align)) return 0;
+            have_fmt=1;
+        } else if(!skip(f,n)) return 0;
+        if((n&1u) && !skip(f,1)) return 0;
+        left-=n+(n&1u);
+    }
+    return 0;
+}
+
+int ts_native_wav_read(FILE *f, size_t limit, TsNativeAudio *out)
+{
     unsigned char h[40];
     TsNativeAudio a={0};
     unsigned fmt=0,bits=0,align=0;
@@ -52,23 +115,7 @@ int ts_native_wav_read(FILE *f, size_t limit, TsNativeAudio *out)
         if (!memcmp(h,"fmt ",4)) {
             size_t k=n<sizeof(h)?n:sizeof(h);
             if (have_fmt || n<16 || fread(h,1,k,f)!=k || !skip(f,n-(uint32_t)k)) goto fail;
-            fmt=le16(h); a.channels=le16(h+2); a.rate=le32(h+4); align=le16(h+12); bits=le16(h+14);
-            if (fmt==65534) {
-                if (n<40 || le16(h+16)<22 || le16(h+16)>n-18 || le16(h+18)!=bits) goto fail;
-                a.speaker_mask=le32(h+20);
-                if (!memcmp(h+28,bformat,12)) {
-                    if (a.channels==4 && !a.speaker_mask) a.layout=TS_NATIVE_FUMA;
-                } else if (!memcmp(h+28,standard,12)) {
-                    unsigned count=0;
-                    for (uint32_t m=a.speaker_mask;m;m>>=1) count+=m&1u;
-                    if (a.speaker_mask && count==a.channels) a.layout=TS_NATIVE_SPEAKERS;
-                } else goto fail;
-                if (le32(h+24)>65535u) goto fail;
-                fmt=le32(h+24);
-            }
-            if (!a.channels || a.channels>64 || a.rate<1000 || a.rate>768000 ||
-                !((fmt==1 && (bits==8 || bits==16 || bits==24 || bits==32)) || (fmt==3 && bits==32)) ||
-                align!=a.channels*(bits/8u) || le32(h+8)!=(uint32_t)(a.rate*align)) goto fail;
+            if (!wav_format(h,n,&a,&fmt,&bits,&align)) goto fail;
             have_fmt=1;
         } else if (!memcmp(h,"data",4)) {
             unsigned char block[4096];
