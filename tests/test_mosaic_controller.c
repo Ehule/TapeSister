@@ -424,6 +424,7 @@ static void test_async_ownership(uint64_t a,uint64_t b,uint64_t original,int sup
 
 #include "test_mosaic_video_controller.inc"
 #include "test_mosaic_file_drop.inc"
+#include "test_global_escape_stop.inc"
 #include "test_window_scaling.inc"
 int main(int argc,char **argv)
 {
@@ -445,6 +446,7 @@ int main(int argc,char **argv)
     }
     uint64_t original=ts_sample_hash(&instrument.current);
     ui.mosaic=audio.mosaic=ts_mosaic_create();ui.mosaic_scale=24;ui.mosaic_open=1;
+    if(argc>1 && !strcmp(argv[1],"--global-escape")) {test_global_escape_stop(window,device);goto done;}
     if(argc>1 && !strcmp(argv[1],"--clipboard")) {test_mosaic_clipboard(window);goto done;}
     if(argc>1 && !strcmp(argv[1],"--array")) {test_mosaic_array(window);goto done;}
     if(argc>1 && !strcmp(argv[1],"--grid-pitch")) {test_mosaic_grid_pitch(window);test_mosaic_grid_transport(window);goto done;}

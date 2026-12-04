@@ -172,7 +172,8 @@ are accepted; old appended event-version pages open the separate Events filter.
 | Delete | Delete or Backspace |
 | Undo / redo arrangement edits | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y |
 | Play / pause | Space or PLAY/PAUSE |
-| Stop and rewind | Escape or STOP |
+| Stop the audio engine at the current position | STOP, Backspace, or double Escape |
+| Stop and rewind | Double-click STOP or double Backspace |
 | Select a time range | Shift-drag the vertical ruler in either direction |
 | Adjust / clear the time range | Drag either ruler handle / right-click the highlighted range |
 | Set range from selected cards | Shift+L |

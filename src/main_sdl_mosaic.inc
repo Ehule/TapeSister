@@ -93,8 +93,12 @@ static void mosaic_transport(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         if(device)SDL_UnlockAudioDevice(device);
         live_test_transport(ui,!stop && !g->player.paused);return;
     }
-    TsMosaic *scenes[]={ui->mosaic,ui->mosaic_gallery && ts_gallery_active(ui->mosaic_gallery)==ui->mosaic?ts_gallery_outgoing(ui->mosaic_gallery):NULL};
-    int playing=audio->engine_stopped || !ui->mosaic->playing;
+    /* The callback may have moved Gallery to a new scene before the editor
+       follows it. A stop from any window must stop the actual audio scene. */
+    TsMosaic *scene=stop && audio->mosaic ? audio->mosaic : ui->mosaic;
+    TsMosaicGallery *gallery=audio->gallery ? audio->gallery : ui->mosaic_gallery;
+    TsMosaic *scenes[]={scene,gallery && ts_gallery_active(gallery)==scene?ts_gallery_outgoing(gallery):NULL};
+    int playing=scene && (audio->engine_stopped || !scene->playing);
     ui->mosaic_engine_stopped=audio->engine_stopped=stop!=0;
     for(int i=0;i<2;++i) {
         TsMosaic *m=scenes[i];if(!m)continue;

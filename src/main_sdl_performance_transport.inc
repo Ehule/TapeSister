@@ -134,7 +134,8 @@ static int performance_command(int command,SDL_Window *window,SDL_AudioDeviceID 
 {
     performance_loop_owner(audio);
     unsigned selected=audio->sister.performance_transport|(performance_transport.loops_joined?PERF_LOOPS:0);
-    int running=selected?(performance_running(audio)&selected)!=0:audio->sister.master_clock.running;
+    int running=!audio->engine_stopped &&
+        (selected?(performance_running(audio)&selected)!=0:audio->sister.master_clock.running);
     int resolved=command<0?(running?0:1):command;
     unsigned homes=ts_master_clock_home_mask(&audio->sister.clock_controls,selected&7u)|(selected&PERF_LOOPS);
     int ok=performance_command_apply(selected,resolved,homes,1,

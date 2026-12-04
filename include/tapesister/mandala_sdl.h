@@ -13,6 +13,7 @@ void ts_mandala_follow_effects(TsSisterRuntime *runtime);
 void ts_mandala_audio(const float *output, unsigned frames, unsigned channels);
 int ts_mandala_open(const TsMandalaConfig *config, const TsMandalaPreferences *prefs, char *error, size_t size);
 int ts_mandala_poll(const TsMandalaConfig *config, TsMandalaPreferences *prefs);
+int ts_mandala_take_escape(uint32_t *time);
 int ts_mandala_active(void);
 int ts_mandala_frozen(void);
 void ts_mandala_freeze(void);

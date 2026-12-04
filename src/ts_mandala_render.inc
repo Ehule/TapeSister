@@ -28,6 +28,7 @@ typedef struct {
     int width, height, quality, shed, fullscreen, display, old_x, old_y, old_w, old_h;
     int dirty, diagnostics, controls, frozen;
     Uint32 pointer_time, next_frame;
+    TsDoubleEscape escape;
     double time, motion_time, cost, max_cost, total_cost; unsigned frames, slow_frames;
     Uint64 rng;
 } Mandala;
@@ -552,6 +553,11 @@ static void m_event(Mandala *m,VisualShared *s,const SDL_Event *e)
         }
     }
     if(e->type==SDL_KEYDOWN && !e->key.repeat) {
+        if(ts_window_escape_tap(e)) {
+            Uint32 time=ts_window_escape_time(e);
+            mandala_escape_send(s,time);
+            if(ts_window_double_escape(&m->escape,time))return;
+        } else m->escape.armed=0;
         if(ts_window_fullscreen_shortcut(e)){atomic_fetch_xor(&s->fullscreen,1);return;}
         switch(e->key.keysym.sym) {
             case SDLK_ESCAPE: if(m->fullscreen)atomic_store(&s->fullscreen,0);else atomic_store(&s->quit,1);break;

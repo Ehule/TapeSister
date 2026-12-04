@@ -31,6 +31,8 @@ typedef struct {
     atomic_uint write, read, quit, ready, freeze, quality, display, fullscreen;
     atomic_uint frames, drawn_audio, drawn_config, level_milli;
     atomic_uint video_paused, video_restart, status_write, status_read;
+    atomic_uint escape_write, escape_read;
+    uint32_t escape_time[4];
     TsVideoStatus video_status[4];
     VisualMessage message[4];
 } VisualShared;
@@ -61,7 +63,9 @@ static int shared_lock_free(VisualShared *s)
         atomic_is_lock_free(&s->display) && atomic_is_lock_free(&s->fullscreen) &&
         atomic_is_lock_free(&s->frames) && atomic_is_lock_free(&s->drawn_audio) &&
         atomic_is_lock_free(&s->video_paused) && atomic_is_lock_free(&s->video_restart) &&
-        atomic_is_lock_free(&s->status_write) && atomic_is_lock_free(&s->status_read) && atomic_is_lock_free(&s->drawn_config) && atomic_is_lock_free(&s->level_milli);
+        atomic_is_lock_free(&s->status_write) && atomic_is_lock_free(&s->status_read) &&
+        atomic_is_lock_free(&s->escape_write) && atomic_is_lock_free(&s->escape_read) &&
+        atomic_is_lock_free(&s->drawn_config) && atomic_is_lock_free(&s->level_milli);
 }
 static void shared_init(VisualShared *s, const TsMandalaPreferences *p)
 {
@@ -73,6 +77,7 @@ static void shared_init(VisualShared *s, const TsMandalaPreferences *p)
     atomic_init(&s->fullscreen, p->fullscreen != 0);
     atomic_init(&s->frames, 0); atomic_init(&s->drawn_audio, 0);
     atomic_init(&s->video_paused,0);atomic_init(&s->video_restart,0);atomic_init(&s->status_write,0);atomic_init(&s->status_read,0);
+    atomic_init(&s->escape_write,0);atomic_init(&s->escape_read,0);
     atomic_init(&s->drawn_config, 0); atomic_init(&s->level_milli, 0);
 }
 static int shared_send(VisualShared *s, const VisualMessage *m)
@@ -134,6 +139,25 @@ void ts_mandala_host_init(void) { ts_mandala_queue_init(&audio_queue); }
 void ts_mandala_audio(const float *out, unsigned frames, unsigned channels)
 { ts_mandala_push(&audio_queue, out, frames, channels); }
 int ts_mandala_active(void) { return host.shared && !atomic_load(&host.shared->quit); }
+static void mandala_escape_send(VisualShared *s,uint32_t time)
+{
+    unsigned write=atomic_load_explicit(&s->escape_write,memory_order_relaxed);
+    unsigned read=atomic_load_explicit(&s->escape_read,memory_order_acquire);
+    if(write-read<SDL_arraysize(s->escape_time)) {
+        s->escape_time[write%SDL_arraysize(s->escape_time)]=time;
+        atomic_store_explicit(&s->escape_write,write+1,memory_order_release);
+    }
+}
+int ts_mandala_take_escape(uint32_t *time)
+{
+    VisualShared *s=host.shared;
+    if(!s)return 0;
+    unsigned read=atomic_load_explicit(&s->escape_read,memory_order_relaxed);
+    if(read==atomic_load_explicit(&s->escape_write,memory_order_acquire))return 0;
+    *time=s->escape_time[read%SDL_arraysize(s->escape_time)];
+    atomic_store_explicit(&s->escape_read,read+1,memory_order_release);
+    return 1;
+}
 void ts_mandala_video_cue(const TsVisualCue *cue){if(cue)host.cue=*cue;}
 void ts_mandala_video_pause(void){if(host.shared)atomic_fetch_xor(&host.shared->video_paused,1);}
 void ts_mandala_video_restart(void){if(host.shared){atomic_fetch_add(&host.shared->video_restart,1);atomic_store(&host.shared->video_paused,0);}}
@@ -259,14 +283,25 @@ int ts_mandala_poll(const TsMandalaConfig *config, TsMandalaPreferences *prefs)
 #ifdef _WIN32
     DWORD code; alive = GetExitCodeProcess(host.process, &code) && code == STILL_ACTIVE;
 #else
-    alive = waitpid(host.pid, NULL, WNOHANG) == 0;
+    alive = host.pid>0 && waitpid(host.pid, NULL, WNOHANG) == 0;
 #endif
     unsigned sr=atomic_load_explicit(&host.shared->status_read,memory_order_relaxed),sw=atomic_load_explicit(&host.shared->status_write,memory_order_acquire);
     if(sw!=sr){host.video_status=host.shared->video_status[(sw-1)%4];atomic_store_explicit(&host.shared->status_read,sw,memory_order_release);}
     prefs->quality = (int)atomic_load(&host.shared->quality);
     prefs->display = (int)atomic_load(&host.shared->display);
     prefs->fullscreen = (int)atomic_load(&host.shared->fullscreen);
-    if (!alive) { ts_session_log_text("visualizer_exit","child exited");atomic_store(&audio_queue.enabled, 0); host_release(); return 0; }
+    if (!alive) {
+#ifndef _WIN32
+        host.pid=0;
+#endif
+        host.force_stopped=1;
+        atomic_store(&audio_queue.enabled,0);
+        /* Windowed Escape can exit the child between the host's input drain
+           and this liveness check. Let the next drain see that tap. */
+        if(atomic_load(&host.shared->escape_write)!=atomic_load(&host.shared->escape_read))return 0;
+        ts_session_log_text("visualizer_exit","child exited");
+        host_release();return 0;
+    }
     int ready = atomic_load(&host.shared->ready);
     if(ready && !host.ready_logged){ts_session_log_text("visualizer_ready","renderer initialized");host.ready_logged=1;}
     if (atomic_load(&host.shared->quit) && !host.close_requested) ts_mandala_close();

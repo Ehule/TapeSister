@@ -14428,6 +14428,46 @@ static int keyboard_note_key_event(const SDL_Event *event, SDL_Window *window,
 
 #include "main_sdl_recall_send.inc"
 
+typedef struct {
+    TsDoubleEscape gesture;
+    int opened_exit;
+} EngineEscape;
+
+static int engine_escape_tap(EngineEscape *escape,Uint32 time,SDL_AudioDeviceID device,
+    AudioState *audio,TsUiState *ui)
+{
+    int close_exit=escape->opened_exit;
+    escape->opened_exit=0;
+    if(!ts_window_double_escape(&escape->gesture,time))return 0;
+    mosaic_transport(device,audio,ui,2);
+    if(close_exit && !ui->exit_for_new && !ui->exit_after_save)ui->exit_confirm_open=0;
+    snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / RESUME WITH MOSAIC OR CONTROL CENTER PLAY");
+    return 1;
+}
+
+static int engine_escape_projector(EngineEscape *escape,SDL_AudioDeviceID device,
+    AudioState *audio,TsUiState *ui)
+{
+    uint32_t time;
+    int stopped=0;
+    while(ts_mandala_take_escape(&time))stopped|=engine_escape_tap(escape,time,device,audio,ui);
+    return stopped;
+}
+
+static int engine_escape_event(EngineEscape *escape,const SDL_Event *event,
+    SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
+{
+    if(ts_window_escape_tap(event)) {
+        engine_escape_projector(escape,device,audio,ui);
+        return engine_escape_tap(escape,ts_window_escape_time(event),device,audio,ui);
+    }
+    if((event->type==SDL_KEYDOWN && !event->key.repeat) || event->type==SDL_MOUSEBUTTONDOWN ||
+       event->type==SDL_QUIT ||
+       (event->type==SDL_WINDOWEVENT && event->window.event==SDL_WINDOWEVENT_CLOSE))
+        *escape=(EngineEscape){0};
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int offline_mode=offline_dispatch(argc,argv);
@@ -15010,6 +15050,7 @@ int main(int argc, char **argv)
     recall_network_sender=&recall_sender;
     recall_sender_init(&recall_sender);
     int recall_last_indicator=0;
+    EngineEscape engine_escape={0};
     while (running) {
         recall_send_poll(&recall_sender,device,&audio);
         int recall_indicator=recall_network_activity();
@@ -15119,6 +15160,9 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
+            if(engine_escape_event(&engine_escape,&event,device,&audio,&ui)) {
+                main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
+            }
             if(recall_network_event(&event,window))continue;
             gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
             if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
@@ -16539,6 +16583,7 @@ int main(int argc, char **argv)
                         begin_exit_confirmation(device, &audio, &ui, &instrument,
                                                 &sample_pages, parked_instrument,
                                                 record_bank_active);
+                        engine_escape.opened_exit=ts_window_escape_tap(&event);
                     }
                 } else if (key == SDLK_SPACE) {
                     ui.bank_clear_armed = 0;
@@ -19305,6 +19350,7 @@ int main(int argc, char **argv)
         uint64_t profile_aux = ts_profile_begin(TS_PROF_AUX_UI);
         TsMandalaPreferences visual_prefs={ui.config.visual_quality,ui.config.visual_display,ui.config.visual_fullscreen};
         mosaic_video_follow(device,&audio,&ui);
+        if(engine_escape_projector(&engine_escape,device,&audio,&ui))main_paint_invalid=1;
         ts_mandala_poll(&audio.sister.mandala,&visual_prefs);
         ui.config.visual_quality=visual_prefs.quality;ui.config.visual_display=visual_prefs.display;ui.config.visual_fullscreen=visual_prefs.fullscreen;
         spatial_window_update(&ui);
