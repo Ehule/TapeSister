@@ -93,6 +93,43 @@ static void test_mosaic_navigation(SDL_Window *window)
         static TsFramebuffer fb;ts_ui_render(&fb,&ui,&instrument);
         assert(ts_ui_write_ppm(&fb,getenv("TS_MOSAIC_NAV_SCREENSHOT")));
     }
+    /* Representative long, wide import: 36 cards / 34 original columns.
+       The shared initial-view helper must fit every painted card in both
+       volume-lane configurations. Shift+Z must take priority over QWERTY. */
+    int hidden=ui.config.mosaic_volume_hidden,source_keys=ui.mosaic_source_keys;
+    scene->auto_space=0;
+    a->start=0;a->duration=74;a->x=0;
+    b->start=400;b->duration=84;b->x=94;
+    for(int i=2;i<36;++i) {
+        TsMosaicEvent *e=ts_mosaic_add(scene,source,(i*13)%440,94*(i%34));
+        assert(e);e->duration=12;e->width=86;
+    }
+    double duration=ts_mosaic_end(scene);
+    assert(duration==484);
+    for(int show=0;show<2;++show) {
+        ui.config.mosaic_volume_hidden=show;
+        double scale,hscale,xscroll;
+        mosaic_fit_view(scene,ts_ui_mosaic_canvas_right(&ui),&scale,&hscale,&xscroll);
+        ui.mosaic_scale=24;ui.mosaic_hscale=1;ui.mosaic_scroll=123;ui.mosaic_xscroll=500;
+        ui.mosaic_source_keys=1;ui.mosaic_follow=1;
+        double playing_time=scene->time;
+        uint64_t hash=ts_mosaic_hash(scene);
+        key(window,SDLK_z,KMOD_SHIFT);
+        assert(ui.mosaic_scale==scale && ui.mosaic_hscale==hscale && ui.mosaic_xscroll==xscroll);
+        assert(ui.mosaic_scroll==0 && !ui.mosaic_follow && ui.mosaic_source_keys);
+        assert(scene->time==playing_time && ts_mosaic_hash(scene)==hash);
+        for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(scene->events[i].id) {
+            TsMosaicEvent *e=&scene->events[i];
+            double x=151+(e->x-xscroll)*hscale,y=66+e->start*scale;
+            assert(x>=151-1e-8 && x+fmax(TS_MOSAIC_CARD_MIN_PIXELS,e->width*hscale)<=ts_ui_mosaic_canvas_right(&ui)+1e-8);
+            assert(y>=66 && y+fmax(TS_MOSAIC_CARD_MIN_PIXELS,e->duration*scale)<=TS_MOSAIC_CANVAS_BOTTOM+1e-8);
+        }
+        /* Toolbar Fit is the same operation, not a different zoom policy. */
+        ui.mosaic_scale=24;ui.mosaic_hscale=1;
+        click(window,TS_MOSAIC_FIT_X+4,45,1);
+        assert(ui.mosaic_scale==scale && ui.mosaic_hscale==hscale && ui.mosaic_xscroll==xscroll);
+    }
+    ui.config.mosaic_volume_hidden=hidden;ui.mosaic_source_keys=source_keys;
     mosaic_drag_end(&ui,&mosaic);ui.mosaic=audio.mosaic=saved;ts_mosaic_free(scene);
     ui.mosaic_scroll=ui.mosaic_xscroll=0;ui.mosaic_scale=24;ui.mosaic_hscale=1;ui.mosaic_follow=0;
     mosaic_poll(0,&ui,&instrument,&mosaic);
