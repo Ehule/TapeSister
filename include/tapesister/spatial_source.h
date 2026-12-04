@@ -13,6 +13,18 @@ typedef struct {
     uint32_t speaker_mask;
     TsNativeLayout layout;
 } TsNativeAudio;
+/* Metadata-only preflight for supported native RIFF WAVs. No samples allocated
+   or read. Call before legacy mono/stereo decoding, independently of the import
+   destination. The data header is checked, not the complete audio payload.
+   Unknown or unmarked multichannel layouts remain unknown. */
+typedef struct {
+    size_t frames;
+    unsigned rate, channels, bits;
+    uint32_t speaker_mask;
+    TsNativeLayout layout;
+} TsNativeWavInfo;
+int ts_native_wav_probe(FILE *file, TsNativeWavInfo *info);
+
 /* Returns planned channel count, zero for unresolved layouts or invalid choices.
    Mono and stereo never change under a multichannel-only playback default. */
 unsigned ts_native_playback_channels(unsigned channels, TsNativeLayout layout, TsNativePlayback mode);
