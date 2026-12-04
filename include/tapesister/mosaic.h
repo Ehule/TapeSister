@@ -2,6 +2,7 @@
 #define TAPESISTER_MOSAIC_H
 
 #include "tapesister/audition.h"
+#include "tapesister/foa_asset.h"
 #include "tapesister/pattern_card.h"
 #include "tapesister/source_route.h"
 
@@ -78,6 +79,8 @@ typedef enum {
    source allocation, collection, project IO and editor work stay on the UI thread. */
 typedef struct TsMosaicSource {
     TsSample sample,eq_dry;
+    TsNativeAudio foa; /* Immutable native source; sample is its current monitoring proxy. */
+    uint64_t foa_hash;
     char video_path[1024]; /* Immutable file/folder reference; video owns no audio. */
     int video_pool;
     TsPatternCard *pattern;
@@ -273,6 +276,9 @@ TsMosaicEvent *ts_mosaic_find(TsMosaic *m, uint64_t id);
 TsMosaicSource *ts_mosaic_source(TsMosaic *m, const TsSample *sample,
                                 char *error, size_t size);
 TsMosaicSource *ts_mosaic_source_eq(TsMosaic *m,const TsSample *sample,const TsSample *dry,const TsMasterEqControls *eq,char *error,size_t size);
+/* New source with an independently owned native field and mono/stereo proxy.
+   Only confirmed first-order layouts; proxy and field have identical timebase. */
+TsMosaicSource *ts_mosaic_source_foa(TsMosaic *,const TsSample *,const TsNativeAudio *,char *,size_t);
 TsMosaicSource *ts_mosaic_source_document(TsMosaic *m,const TsInstrument *doc,char *error,size_t size);
 int ts_mosaic_import_source(TsInstrument *doc,const TsMosaicSource *source,int loop,size_t first,size_t last,TsLoopMode mode,char *error,size_t size);
 /* UI thread, after publishing under the audio lock. Sources absent from
