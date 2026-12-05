@@ -8,7 +8,7 @@ static void navigation_keys(void)
     e.key.windowID=SDL_GetWindowID(main_window);e.key.keysym.sym=SDLK_e;e.key.keysym.scancode=SDL_SCANCODE_E;
 #define NAV() fx_navigation_event(&e,main_window,0,&audio,&ui,&editor,&pages,&bank)
     ui.mosaic_source_keys=1;assert(!NAV() && !w->visible);ui.mosaic_source_keys=0;
-    ui.mosaic_live_open=1;assert(!NAV());ui.mosaic_live_open=0;
+    ui.mosaic_live_open=1;ui.mosaic_live_keys=1;assert(!NAV());ui.mosaic_live_open=0;
     ui.renaming_bank_slot=0;assert(!NAV());ui.renaming_bank_slot=-1;
     for(int i=0;i<4;++i) {
         e.key.keysym.mod=(SDL_Keymod[]){KMOD_CTRL,KMOD_ALT,KMOD_SHIFT,KMOD_GUI}[i];assert(!NAV());

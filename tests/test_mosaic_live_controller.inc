@@ -123,6 +123,8 @@ static void test_mosaic_live_controller(SDL_Window *window,SDL_AudioDeviceID dev
     for(int i=0;i<1024;++i)assert(first->source->sample.data[i]==0); /* Dry never recaptures running loops. */
     assert(atomic_load(&s->loop_capture.active));
     MosaicController controller={0};controller.ui_epoch=u->mosaic->epoch;
+    live_performance_click(window,device,a,s,u,&instrument,&controller,200,317);
+    assert(u->mosaic_live_keys);
     SDL_Event note;SDL_zero(note);note.type=SDL_KEYDOWN;note.key.windowID=SDL_GetWindowID(window);note.key.keysym.sym=SDLK_z;
     assert(mosaic_event(&note,window,device,a,u,&instrument,&controller,&portal,&sister,&transform,48000));
     assert(ts_note_bank_count(&a->notes)>0); /* Real Mosaic dispatch, not a direct Canvas shortcut. */

@@ -219,6 +219,12 @@ static void mosaic_card(TsFramebuffer *fb,const TsUiState *ui,const TsMosaicEven
     uint32_t border=selected?mosaic_selection_color(ui,e->id==ui->mosaic_selected):hovered?mosaic_hover_color(color):color;
     mosaic_fade_shape(&fades,e,x,(int64_t)top,x+w,(int64_t)bottom,style.focused?border:mosaic_mix_color(color,fill,.30f));
     mosaic_card_edges(&fades,x,(int64_t)top,x+w,(int64_t)bottom,border,style.focused?border:mosaic_mix_color(border,fill,.4f),selected);
+    /* Playback stripe is independent of the selection outline and the
+       card's saved color. The normal card border still means selection. */
+    if(e->live && !dim && w>=10 && h>=7) {
+        uint32_t running=mosaic_live_state_color(ui,e);
+        if(running)mosaic_canvas_rect(fb,ui,x+2,y+2,3,h-4,running);
+    }
     char label[100];
     if(tiny) {
         CanvasTextSurface surface={fb->pixels,TS_UI_WIDTH,151,66,ts_ui_mosaic_canvas_right(ui),TS_MOSAIC_CANVAS_BOTTOM};
@@ -401,7 +407,7 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
     rect(fb,TS_MOSAIC_LIVE_BUTTON_X,TS_MOSAIC_LIVE_BUTTON_Y,TS_MOSAIC_LIVE_BUTTON_W,TS_MOSAIC_LIVE_BUTTON_H,live_ink);
     rect(fb,TS_MOSAIC_LIVE_BUTTON_X+1,TS_MOSAIC_LIVE_BUTTON_Y+1,TS_MOSAIC_LIVE_BUTTON_W-2,TS_MOSAIC_LIVE_BUTTON_H-2,
         ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_BACKGROUND,RGB(12,12,12)));
-    text(fb,TS_MOSAIC_LIVE_BUTTON_X+9,TS_MOSAIC_LIVE_BUTTON_Y+3,"LOOPS",live_ink,1);
+    text(fb,TS_MOSAIC_LIVE_BUTTON_X+6,TS_MOSAIC_LIVE_BUTTON_Y+3,"LOOPER",live_ink,1);
     mosaic_button(fb,118,39,42,ui->mosaic_playing?"PAUSE":"PLAY",ui->mosaic_playing,1);
     mosaic_button(fb,164,39,38,"STOP",ui->mosaic_engine_stopped,1);
     int rec=ui->file_record_state==TS_PERFORMANCE_FILE_RECORDING;
@@ -456,7 +462,7 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
         else if(n<ui->mosaic_source_count)snprintf(label,sizeof(label),"%c%llu",ui->mosaic_source_filter==TS_MOSAIC_BROWSER_LOOPS?'L':'E',(unsigned long long)ui->mosaic_sources[n].event);
         else snprintf(label,sizeof(label),"--");
         if(ui->mosaic_source_filter!=TS_MOSAIC_BROWSER_PATTERNS)text(fb,x+4,y+4,label,sample?color:ts_theme_color(active_palette(), TS_THEME_MOSAIC, TS_COLOR_EDGE, RGB(74,70,82)),1);
-        if(sample && ui->mosaic_live_open && ui->mosaic_live_key_valid &&
+        if(sample && ui->mosaic_live_open && ui->mosaic_live_keys && ui->mosaic_live_key_valid &&
            ui->mosaic_live_key.page==ui->mosaic_sources[n].bank_page &&
            ui->mosaic_live_key.slot==ui->mosaic_sources[n].bank_slot &&
            ui->mosaic_live_key.event==ui->mosaic_sources[n].event)

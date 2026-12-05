@@ -75,13 +75,15 @@ static void test_mosaic_finish(void)
 static void test_mosaic_sequence_storage(void)
 {
     TsMosaic *m=sequence_fixture(),*loaded=ts_mosaic_create();char error[160],header[80];
-    m->events[1].live_order=1;m->events[0].finish_fade=2;
+    m->events[1].live_order=1;m->events[0].finish_fade=TS_MOSAIC_FINISH_FADE_MAX;
     MKDIR("mosaic-sequence-storage");assert(ts_mosaic_sequence_cycle(m));live_render(m,1);
     uint64_t hash=ts_mosaic_hash(m);assert(ts_mosaic_save(m,"mosaic-sequence-storage",error,sizeof(error)));
     FILE *f=fopen("mosaic-sequence-storage/mosaic.tsm","rb");assert(f && fgets(header,sizeof(header),f));fclose(f);
     assert(!strcmp(header,"TAPESISTER_MOSAIC 16\n"));storage_portable_load(loaded,"mosaic-sequence-storage");
     assert(ts_mosaic_hash(loaded)==hash && !loaded->sequence.running && !ts_mosaic_live_count(loaded));
-    assert(loaded->events[0].finish_fade==2 && loaded->events[1].live_order==1 && loaded->events[3].live_order==-1);
+    assert(loaded->events[0].finish_fade==TS_MOSAIC_FINISH_FADE_MAX && loaded->events[1].live_order==1 && loaded->events[3].live_order==-1);
+    m->events[0].finish_fade=TS_MOSAIC_FINISH_FADE_MAX+1;
+    assert(!ts_mosaic_save(m,"mosaic-sequence-storage",error,sizeof(error)));
     m->events[0].finish_fade=NAN;assert(!ts_mosaic_save(m,"mosaic-sequence-storage",error,sizeof(error)));
     storage_portable_load(loaded,"mosaic-sequence-storage");assert(ts_mosaic_hash(loaded)==hash);
     char contents[16384];f=fopen("mosaic-sequence-storage/mosaic.tsm","rb");assert(f);

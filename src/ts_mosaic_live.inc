@@ -25,6 +25,14 @@ int ts_mosaic_live_launch(TsMosaic *m,uint64_t id,int quantize)
     *l=(TsMosaicLive){.id=id,.state=quantize && m->live_master?TS_MOSAIC_LIVE_WAITING:TS_MOSAIC_LIVE_PLAYING};
     m->voices[slot].active=0;m->schedule.valid=0;return 1;
 }
+void ts_mosaic_live_stop_one(TsMosaic *m,uint64_t id)
+{
+    TsMosaicEvent *e=ts_mosaic_find(m,id);
+    if(!e || !e->live)return;
+    int slot=(int)(e-m->events);
+    m->live_reset_ids[slot]=0;
+    mosaic_live_release_slot(m,slot);
+}
 void ts_mosaic_live_stop(TsMosaic *m,uint64_t id)
 {
     if(!m)return;
@@ -118,19 +126,35 @@ void ts_mosaic_live_transport(TsMosaic *m,int command)
         }
     }
 }
-void ts_mosaic_live_finish(TsMosaic *m,uint64_t id)
+static void mosaic_finish_slot(TsMosaic *m,int i)
 {
-    TsMosaicEvent *e=ts_mosaic_find(m,id);if(!e || !e->live)return;
-    int i=(int)(e-m->events);if(ts_mosaic_sequence_owns(m,i))return;
-    TsMosaicLive *l=&m->live[i];if(l->id!=id || !l->state || l->state==TS_MOSAIC_LIVE_RELEASING)return;
+    TsMosaicEvent *e=&m->events[i];
+    TsMosaicLive *l=&m->live[i];if(l->id!=e->id || !l->state || l->state==TS_MOSAIC_LIVE_RELEASING)return;
     if(l->state==TS_MOSAIC_LIVE_WAITING){l->state=0;return;}
     double in,out;ts_mosaic_event_fades(e,&in,&out);
+    if(!e->live_finite && !ts_mosaic_sequence_owns(m,i))out=0;
     l->finish_gain=(float)fmax(0,fmin(1,fmin(in>0?l->elapsed/in:1,out>0?(e->duration-l->elapsed)/out:1)));
     TsMosaicVoice *v=&m->voices[i];
     if(v->attack<v->attack_frames)l->finish_gain*=ts_audition_attack_gain(v->attack,v->attack_frames);
     v->attack=v->attack_frames;
     l->finish_seconds=fmax(.005,e->finish_fade);l->release=0;l->state=TS_MOSAIC_LIVE_RELEASING;
     m->voices[i].control_serial=0;
+}
+void ts_mosaic_live_finish(TsMosaic *m,uint64_t id)
+{
+    if(!m)return;
+    for(int i=0;i<TS_MOSAIC_EVENTS;++i) {
+        if(!m->events[i].id || !m->events[i].live || (id && m->events[i].id!=id))continue;
+        m->live_reset_ids[i]=0;
+        if(m->live_paused)mosaic_live_release_slot(m,i);
+        else mosaic_finish_slot(m,i);
+    }
+    if(!id) {
+        /* Disarm future steps, leaving the players' musical releases intact. */
+        m->live_reset_sequence=m->sequence.running=m->sequence.finishing=0;
+        memset(m->sequence.members,0,sizeof(m->sequence.members));
+    }
+    m->schedule.valid=0;
 }
 void ts_mosaic_live_clock(TsMosaic *m,int enabled,int running,double quarter,double phase)
 {
