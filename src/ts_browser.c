@@ -1,3 +1,6 @@
+#if defined(__linux__) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE
+#endif
 #include "tapesister/browser.h"
 #include "tapesister/visual_media.h"
 
@@ -10,11 +13,15 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <windows.h>
+#include <winnetwk.h>
 #define getcwd _getcwd
 #define ts_browser_mkdir(path) _mkdir(path)
 #else
 #include <dirent.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <mntent.h>
+#endif
 #define ts_browser_mkdir(path) mkdir(path, 0775)
 #endif
 
@@ -286,10 +293,19 @@ int ts_browser_refresh(TsBrowser *browser)
             char path[TS_BROWSER_PATH_MAX];
             if (item->d_name[0] == '.') continue;
             if (!join_path(browser->directory, item->d_name, path, sizeof(path))) continue;
-            if (!ts_browser_path_is_directory(path) && !mode_accepts(browser, item->d_name)) continue;
+            int is_directory;
+#if defined(_DIRENT_HAVE_D_TYPE) && defined(DT_UNKNOWN)
+            /* Network mounts often supply the type in readdir. Follow links
+               and fall back to stat only when the directory entry needs it. */
+            if (item->d_type != DT_UNKNOWN && item->d_type != DT_LNK)
+                is_directory = item->d_type == DT_DIR;
+            else
+#endif
+                is_directory = ts_browser_path_is_directory(path);
+            if (!is_directory && !mode_accepts(browser, item->d_name)) continue;
             entry = &browser->entries[browser->entry_count++];
             snprintf(entry->name, sizeof(entry->name), "%s", item->d_name);
-            entry->is_directory = ts_browser_path_is_directory(path);
+            entry->is_directory = is_directory;
         }
         closedir(directory);
     }
@@ -333,6 +349,7 @@ int ts_browser_open(TsBrowser *browser, TsBrowserMode mode, const char *default_
         !strcmp(browser->directory, browser->visited_directory);
     if (restore)
         snprintf(browser->directory, sizeof(browser->directory), "%s", recent_directory);
+    browser->locations = NULL;
     browser->import_as_raw = 0;
     browser->mode = mode;
     browser->filename_focus = ts_browser_mode_edits_filename(mode);
@@ -362,6 +379,7 @@ int ts_browser_open(TsBrowser *browser, TsBrowserMode mode, const char *default_
 
 void ts_browser_close(TsBrowser *browser)
 {
+    browser->locations = NULL;
     browser->mode = TS_BROWSER_CLOSED;
     browser->action_focus = -1;
     browser->dragging_scrollbar = 0;
@@ -500,24 +518,155 @@ int ts_browser_enter_selected_directory(TsBrowser *browser)
     return change_directory(browser, path);
 }
 
+/* Address input and discovered locations are absolute. Keep relative startup
+   and recovery paths supported by the existing navigation code. */
+static size_t root_length(const char *path)
+{
+#ifdef _WIN32
+    if (isalpha((unsigned char)path[0]) && path[1] == ':' && path[2] == '\\') return 3;
+    if (path[0] == '\\' && path[1] == '\\') {
+        const char *share = strchr(path + 2, '\\');
+        if (!share || share == path + 2 || !share[1] || share[1] == '\\') return 0;
+        const char *end = strchr(share + 1, '\\');
+        return end ? (size_t)(end - path) : strlen(path);
+    }
+    return 0;
+#else
+    return path[0] == '/' ? 1 : 0;
+#endif
+}
+
+int ts_browser_go_to_directory(TsBrowser *browser, const char *path)
+{
+    char target[TS_BROWSER_PATH_MAX];
+    size_t length = strlen(path);
+    if (length >= sizeof(target)) {
+        snprintf(browser->message, sizeof(browser->message), "FOLDER PATH IS TOO LONG");
+        return 0;
+    }
+#ifdef _WIN32
+    /* SDL's address field is UTF-8. The existing file browser and its file
+       operations use the Windows ANSI code page. Reject lossy conversion. */
+    wchar_t wide[TS_BROWSER_PATH_MAX];
+    BOOL substituted = FALSE;
+    UINT cp = GetACP();
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, TS_BROWSER_PATH_MAX) ||
+        !WideCharToMultiByte(cp, cp == CP_UTF8 ? 0 : WC_NO_BEST_FIT_CHARS, wide, -1,
+                             target, sizeof(target), NULL, cp == CP_UTF8 ? NULL : &substituted) ||
+        substituted) {
+        snprintf(browser->message, sizeof(browser->message), "FOLDER PATH CANNOT BE REPRESENTED");
+        return 0;
+    }
+    length = strlen(target);
+    for (char *p = target; *p; ++p) if (*p == '/') *p = '\\';
+    const char separator = '\\';
+#else
+    memcpy(target, path, length + 1);
+    const char separator = '/';
+#endif
+    size_t root = root_length(target);
+    if (!root) {
+        snprintf(browser->message, sizeof(browser->message),
+#ifdef _WIN32
+                 "ENTER A DRIVE PATH OR \\\\SERVER\\SHARE"
+#else
+                 "ENTER AN ABSOLUTE MOUNTED FOLDER PATH"
+#endif
+        );
+        return 0;
+    }
+    while (length > root && target[length - 1] == separator) target[--length] = 0;
+    return change_directory(browser, target);
+}
+
 int ts_browser_parent(TsBrowser *browser)
 {
     char parent[TS_BROWSER_PATH_MAX];
-    char *slash;
-    char *backslash;
     snprintf(parent, sizeof(parent), "%s", browser->directory);
-    if (strcmp(parent, "/") == 0) return 0;
-    if (strlen(parent) == 3 && parent[1] == ':' &&
-        (parent[2] == '/' || parent[2] == '\\')) return 0;
-    slash = strrchr(parent, '/');
-    backslash = strrchr(parent, '\\');
-    if (backslash != NULL && (slash == NULL || backslash > slash)) slash = backslash;
-    if (slash == NULL) snprintf(parent, sizeof(parent), ".");
-    else if (slash == parent) slash[1] = '\0';
-    else if (slash == parent + 2 && parent[1] == ':') slash[1] = '\0';
-    else *slash = '\0';
-    if (!ts_browser_path_is_directory(parent)) return 0;
+#ifdef _WIN32
+    for (char *p = parent; *p; ++p) if (*p == '/') *p = '\\';
+    const char separator = '\\';
+#else
+    const char separator = '/';
+#endif
+    size_t root = root_length(parent), length = strlen(parent);
+    while (length > root && parent[length - 1] == separator) parent[--length] = 0;
+    if (length <= root) return 0;
+    char *slash = strrchr(parent, separator);
+    if (!slash) strcpy(parent, ".");
+    else parent[(size_t)(slash - parent) < root ? root : (size_t)(slash - parent)] = 0;
     return change_directory(browser, parent);
+}
+
+static void add_location(TsBrowserLocations *locations, const char *path)
+{
+    if (!path || !root_length(path) || strlen(path) >= TS_BROWSER_PATH_MAX ||
+        locations->count >= (int)(sizeof(locations->paths) / sizeof(locations->paths[0]))) return;
+    for (int i = 0; i < locations->count; ++i)
+        if (!strcmp(locations->paths[i], path)) return;
+    locations->labels[locations->count][0] = 0;
+    strcpy(locations->paths[locations->count++], path);
+}
+
+#ifdef __linux__
+static void add_gvfs_locations(TsBrowserLocations *locations)
+{
+    char dir[TS_BROWSER_PATH_MAX];
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    if (runtime && runtime[0] == '/') {
+        if (!join_path(runtime, "gvfs", dir, sizeof(dir))) return;
+    } else snprintf(dir, sizeof(dir), "/run/user/%lu/gvfs", (unsigned long)getuid());
+    DIR *gvfs = opendir(dir);
+    if (!gvfs) return;
+    struct dirent *entry;
+    while ((entry = readdir(gvfs)) != NULL) {
+        char path[TS_BROWSER_PATH_MAX];
+        if (entry->d_name[0] != '.' && join_path(dir, entry->d_name, path, sizeof(path)))
+            add_location(locations, path);
+    }
+    closedir(gvfs);
+}
+#endif
+
+void ts_browser_list_locations(TsBrowserLocations *locations)
+{
+    locations->count = locations->first = 0;
+    locations->selected = -1;
+    locations->cursor = locations->select_all = 0;
+    locations->address[0] = locations->message[0] = 0;
+#ifdef _WIN32
+    DWORD drives = GetLogicalDrives();
+    char path[] = "A:\\";
+    for (int i = 0; i < 26; ++i) if (drives & (1UL << i)) {
+        path[0] = (char)('A' + i);
+        add_location(locations, path);
+        char drive[] = { path[0], ':', 0 };
+        char *label = locations->labels[locations->count - 1];
+        DWORD capacity = TS_BROWSER_NAME_MAX - 4;
+        if (WNetGetConnectionA(drive, label + 5, &capacity) == NO_ERROR) {
+            memcpy(label, path, 3);
+            memcpy(label + 3, "  ", 2);
+        }
+    }
+#else
+#ifdef __linux__
+    add_gvfs_locations(locations);
+    FILE *mounts = setmntent("/proc/self/mounts", "r");
+    if (mounts) {
+        struct mntent *m;
+        while ((m = getmntent(mounts)) != NULL) {
+            if (!strcmp(m->mnt_type, "cifs") || !strcmp(m->mnt_type, "smb3") ||
+                !strncmp(m->mnt_type, "nfs", 3) || !strcmp(m->mnt_type, "fuse.sshfs") ||
+                !strcmp(m->mnt_type, "davfs") || !strncmp(m->mnt_dir, "/mnt/", 5) ||
+                !strncmp(m->mnt_dir, "/media/", 7) || !strncmp(m->mnt_dir, "/run/media/", 11))
+                add_location(locations, m->mnt_dir);
+        }
+        endmntent(mounts);
+    }
+#endif
+    add_location(locations, getenv("HOME"));
+    add_location(locations, "/");
+#endif
 }
 
 void ts_browser_set_filename(TsBrowser *browser, const char *filename)

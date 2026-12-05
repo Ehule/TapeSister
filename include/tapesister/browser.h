@@ -40,7 +40,19 @@ typedef struct {
     int is_directory;
 } TsBrowserEntry;
 
+/* The main browser borrows the location picker only while it is open. */
 typedef struct {
+    char paths[128][TS_BROWSER_PATH_MAX];
+    char labels[128][TS_BROWSER_NAME_MAX + 1];
+    int count, selected, first;
+    char address[TS_BROWSER_PATH_MAX];
+    size_t cursor;
+    int select_all;
+    char message[160];
+} TsBrowserLocations;
+
+typedef struct {
+    TsBrowserLocations *locations;
     TsBrowserMode mode;
     char directory[TS_BROWSER_PATH_MAX];
     /* Last successfully displayed path; distinguishes explicit caller navigation
@@ -69,6 +81,8 @@ void ts_browser_init(TsBrowser *browser);
 int ts_browser_open(TsBrowser *browser, TsBrowserMode mode, const char *default_filename);
 void ts_browser_close(TsBrowser *browser);
 int ts_browser_refresh(TsBrowser *browser);
+void ts_browser_list_locations(TsBrowserLocations *locations);
+int ts_browser_go_to_directory(TsBrowser *browser, const char *path);
 int ts_browser_parent(TsBrowser *browser);
 int ts_browser_enter_selected_directory(TsBrowser *browser);
 void ts_browser_move_selection(TsBrowser *browser, int amount);

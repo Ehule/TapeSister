@@ -9278,7 +9278,19 @@ static void browser_action(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
     }
     pending->mode = browser->mode;
     pending->force_raw = browser->mode == TS_BROWSER_LOAD_WAV && browser->import_as_raw;
-    snprintf(pending->path, sizeof(pending->path), "%s", path);
+#ifdef _WIN32
+    /* The embedded module reader takes UTF-8, like SDL file drops. Other
+       browser operations continue using the native path from FindFirstFileA. */
+    if (browser->mode == TS_BROWSER_LOAD_WAV && !pending->force_raw && path_is_module(path)) {
+        wchar_t wide[TS_BROWSER_PATH_MAX];
+        if (!MultiByteToWideChar(CP_ACP, 0, path, -1, wide, TS_BROWSER_PATH_MAX) ||
+            !WideCharToMultiByte(CP_UTF8, 0, wide, -1, pending->path, sizeof(pending->path), NULL, NULL)) {
+            snprintf(browser->message, sizeof(browser->message), "MODULE PATH IS TOO LONG");
+            return;
+        }
+    } else
+#endif
+        snprintf(pending->path, sizeof(pending->path), "%s", path);
     snprintf(pending->filename, sizeof(pending->filename), "%s",
              browser->filename);
     pending->active = 1;
@@ -9686,6 +9698,8 @@ static uint32_t event_window_id(const SDL_Event *event)
     default: return 0u;
     }
 }
+
+#include "main_sdl_browser_locations.inc"
 
 static void sync_sister_ext_consumer(SDL_AudioDeviceID *input_device,
                                      AudioState *audio,
@@ -15188,6 +15202,10 @@ int main(int argc, char **argv)
             if(fx_properties_owns(&event) && matrix_event(&event,window,device,&audio,&ui,&sample_pages,&instrument))continue;
             if(credits_event(&event,window))continue;
             if(project_save_event(&event,window,device,&audio,&ui))continue;
+            if (browser_locations_event(&event, window, device, &audio, &ui, &browser_audition)) {
+                main_paint_invalid = 1;
+                continue;
+            }
             if(ts_audio_session_shortcut(&event))continue;
             if(live_test_input(&event,device,&audio,&ui))continue;
             if (ui.new_project_pending) { main_paint_invalid = 1; break; }
