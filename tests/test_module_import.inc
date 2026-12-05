@@ -105,10 +105,19 @@ static void import_from_browser_location(const char *name)
     assert(browser->locations && SDL_SetClipboardText(folder) == 0);
     e.key.keysym.sym = SDLK_v;
     assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
+    if (strcmp(browser->locations->address, folder))
+        fprintf(stderr, "Location paste: expected [%s], received [%s], message [%s]\n",
+                folder, browser->locations->address, browser->locations->message);
+    assert(!strcmp(browser->locations->address, folder));
     e.key.keysym.mod = KMOD_NONE;
     e.key.keysym.sym = SDLK_RETURN;
     assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
-    assert(!browser->locations && !strcmp(browser->directory, folder));
+    if (browser->locations)
+        fprintf(stderr, "Location open: requested [%s], current [%s], error [%s]\n",
+                folder, browser->directory, browser->locations->message);
+    assert(!browser->locations);
+    /* Use the listed file and real import below as the identity check. Drive
+       capitalization and path separators can vary on Windows. */
     int i = 0;
     while (i < browser->entry_count && strcmp(browser->entries[i].name, name)) ++i;
     assert(i < browser->entry_count);
@@ -120,7 +129,7 @@ static void import_from_browser_location(const char *name)
     size_t before = test_pages->page_count;
     browser_activate_selection(0, test_audio, test_ui, test_bank, &selection,
                                test_pages, NULL, 0, &pending, 0);
-    assert(pending.active && !pending.force_raw && strstr(pending.path, folder));
+    assert(pending.active && !pending.force_raw && !strcmp(path_basename(pending.path), name));
     run_pending_file_operation(0, test_audio, test_ui, test_bank, &selection, &controller,
                                test_pages, NULL, 0, &pending, NULL);
     assert(!pending.active && !controller.worker && test_pages->page_count > before);
