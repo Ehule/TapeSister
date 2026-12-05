@@ -710,6 +710,7 @@ Saving `Name.tsr` creates the movable folder `Name/`. Share or back up that whol
 
 | Control | Action |
 | --- | --- |
+| Locations / Ctrl+L | Choose a drive or mounted share, or type or paste a folder path |
 | Up/Down | Move selection |
 | Page Up/Page Down | Move by page |
 | Home/End | First/last entry |
@@ -717,6 +718,13 @@ Saving `Name.tsr` creates the movable folder `Name/`. Share or back up that whol
 | Space in LOAD's file list | Start/stop auditioning the selected audio file without importing it |
 | Backspace | Parent directory when file list owns focus |
 | Escape | Stop a browser audition/decode first; otherwise cancel the current browser action |
+
+On Windows, choose a mapped drive or enter a UNC folder such as
+`\\server\share\modules`. On Linux, Locations lists mounted SMB and NFS
+shares and desktop mounts opened through a file manager such as Thunar.
+Connect the share in the file manager first if it needs a login, then reopen
+Locations. Double-click the folder or press Enter, then open the MOD or XM
+from the file list. Escape returns to the previous list.
 
 Save and Export append the proper extension. Replacing a file requires a deliberate
 confirmation.

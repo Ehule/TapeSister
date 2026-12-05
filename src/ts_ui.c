@@ -1088,6 +1088,43 @@ static void compact_slider(TsFramebuffer *fb, int x, int y, int w,
     text(fb, x + w - 20, y + 3, shown, active ? PAL_MOUSE : PAL_EFFECT, 1);
 }
 
+static void browser_locations_render(TsFramebuffer *fb, const TsBrowserLocations *places)
+{
+    text(fb, 56, 45, "LOCATIONS", PAL_NOTE, 1);
+    text(fb, 56, 70, "CHOOSE A DRIVE OR MOUNTED FOLDER", PAL_TEXT, 1);
+    char range[40];
+    snprintf(range, sizeof(range), "%d-%d OF %d", places->count ? places->first + 1 : 0,
+             (places->first + TS_BROWSER_VISIBLE_ROWS < places->count ? places->first + TS_BROWSER_VISIBLE_ROWS : places->count), places->count);
+    text(fb, 478, 70, range, PAL_TEXT, 1);
+    rect(fb, TS_BROWSER_LIST_X, TS_BROWSER_LIST_Y, 518, TS_BROWSER_SCROLL_H, ts_theme_color(active_palette(), render_group, TS_COLOR_BACKGROUND, RGB(8, 8, 8)));
+    for (int row = 0; row < TS_BROWSER_VISIBLE_ROWS && places->first + row < places->count; ++row) {
+        int i = places->first + row, y = TS_BROWSER_LIST_Y + row * TS_BROWSER_ROW_H;
+        int selected = places->selected == i;
+        if (selected) rect(fb, TS_BROWSER_LIST_X, y, 518, TS_BROWSER_ROW_H, PAL_BLOCK);
+        const char *path = places->labels[i][0] ? places->labels[i] : places->paths[i];
+        size_t len = strlen(path);
+        text_case(fb, 64, y + 5, path + (len > 83 ? len - 83 : 0),
+                  selected ? PAL_BLOCK_TEXT : PAL_INSTRUMENT, 1);
+    }
+#ifdef _WIN32
+    text(fb, 58, 281, "OR TYPE / PASTE A FOLDER PATH:  Z:\\  OR  \\\\SERVER\\SHARE", PAL_TEXT, 1);
+#else
+    text(fb, 58, 281, "OR TYPE / PASTE A MOUNTED FOLDER PATH", PAL_TEXT, 1);
+#endif
+    size_t offset = places->cursor > 82 ? places->cursor - 82 : 0;
+    char shown[84];
+    snprintf(shown, sizeof(shown), "%.83s", places->address + offset);
+    rect(fb, 58, 294, 518, 24, places->select_all ? PAL_BLOCK : ts_theme_color(active_palette(), render_group, TS_COLOR_BACKGROUND, RGB(8, 8, 8)));
+    text_case(fb, 64, 302, shown, places->select_all ? PAL_BLOCK_TEXT : PAL_TEXT, 1);
+    if (places->selected < 0)
+        rect(fb, 64 + (int)(places->cursor - offset) * 6, 300, 1, 11, PAL_MOUSE);
+    button(fb, 58, 326, 120, "OPEN FOLDER", 1);
+    button(fb, 188, 326, 84, "BACK", 0);
+    char message[89];
+    snprintf(message, sizeof(message), "%.88s", places->message);
+    text(fb, 58, 358, message, PAL_VOLUME, 1);
+}
+
 static void browser_render_themed_impl(TsFramebuffer *fb, const TsBrowser *browser,
                            int cursor_visible, int file_busy,
                            int import_preview_available)
@@ -1099,6 +1136,10 @@ static void browser_render_themed_impl(TsFramebuffer *fb, const TsBrowser *brows
     rect(fb, 0, 32, TS_UI_WIDTH, TS_UI_HEIGHT - 48, ts_theme_color(active_palette(), render_group, TS_COLOR_BACKGROUND, RGB(12, 12, 12)));
     frame(fb, 20, 34, 600, 342, ts_theme_color(active_palette(), render_group, TS_COLOR_PANEL, RGB(36, 33, 37)), PAL_MOUSE);
     rect(fb, 22, 36, 596, 28, ts_theme_color(active_palette(), render_group, TS_COLOR_BACKGROUND, RGB(12, 12, 12)));
+    if (browser->locations) {
+        browser_locations_render(fb, browser->locations);
+        return;
+    }
     if (browser->mode == TS_BROWSER_LOAD_WAV) {
         button(fb, 34, 39, 108, "FILE BROWSER", 1);
         button(fb, 150, 39, 96,
@@ -1111,7 +1152,9 @@ static void browser_render_themed_impl(TsFramebuffer *fb, const TsBrowser *brows
         text(fb,304,45,browser->mode==TS_BROWSER_SAVE_XM?"SCORE + MONO SAMPLES":"COMPLETE TAPESISTER PROJECT",PAL_NOTE,1);
     } else
         text(fb, 56, 45, ts_browser_mode_title(browser->mode), PAL_NOTE, 1);
-    if (directory_length > 73) directory += directory_length - 73;
+    if (!browser->creating_directory)
+        button(fb, TS_BROWSER_LOCATIONS_X, TS_BROWSER_LOCATIONS_Y, TS_BROWSER_LOCATIONS_W, "LOCATIONS", 0);
+    if (directory_length > 68) directory += directory_length - 68;
     text_case(fb, 56, 70, directory, PAL_INSTRUMENT, 1);
 
     rect(fb, TS_BROWSER_LIST_X, TS_BROWSER_LIST_Y, TS_BROWSER_LIST_W,
