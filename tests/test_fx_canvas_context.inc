@@ -155,7 +155,7 @@ static void arrange_large_selection(void)
         fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);
         click(x+140+120*shape,y+66,1);click(x+140,y+108,1);
         if(fx_canvas.arrange_groups)click(x+150,y+196,1);
-        click(x+400,y+240,1);
+        click(x+400,y+282,1);
         a=fx_position(rows[119],0);b=fx_position(rows[0],0);assert(a && b);
         if(shape==FX_LAYOUT_VERTICAL)assert(a->x==b->x && a->y<b->y);
         else assert(a->y==b->y && a->x<b->x);
@@ -163,6 +163,35 @@ static void arrange_large_selection(void)
     }
     fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);edit_wheel(x+200,y+150,1,0);
     key(SDLK_ESCAPE,0);assert(w->history_cursor==history);
+    /* A small, a large, and a medium card get the requested gap between
+       their facing bounds. Coordinates are far from other test objects. */
+    int old_snap=w->layout->canvas_snap,old_ports=w->layout->canvas_snap_ports;
+    w->layout->canvas_snap=w->layout->canvas_snap_ports=1;
+    TsFxCanvasPosition *placed[3];float scales[]={.55f,2,1.1f};
+    for(int i=0;i<3;++i){
+        w->selection[i]=rows[COUNT-1-i];placed[i]=fx_position(w->selection[i],1);
+        placed[i]->scale=scales[i];placed[i]->grid_sized=0;placed[i]->x=4097+i*320;placed[i]->y=8197;
+    }
+    w->selection_count=3;fx_build(&pages,&bank);
+    fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);
+    click(x+388,y+66,1);edit_wheel(x+190,y+235,2,0);assert(fx_canvas.arrange_gap==64);
+    key(SDLK_RETURN,0);fx_build(&pages,&bank);
+    for(int i=1;i<3;++i){
+        assert(placed[i]->x-placed[i-1]->x-fx_card_width(scales[i-1],1)==64);
+        assert(placed[i]->y+fx_card_height(scales[i],1)/2==placed[0]->y+fx_card_height(scales[0],1)/2);
+    }
+    fx_edge_gap_status(w->selection[1],placed[1]);assert(strstr(w->status,"LEFT 64.0 / RIGHT 64.0"));
+    view_codec();key(SDLK_z,KMOD_CTRL);fx_build(&pages,&bank);
+    fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);
+    click(x+260,y+66,1);edit_wheel(x+190,y+235,-4,0);assert(fx_canvas.arrange_gap==0);
+    key(SDLK_RETURN,0);
+    for(int i=1;i<3;++i)assert(placed[i]->y==placed[i-1]->y+fx_card_height(scales[i-1],1));
+    key(SDLK_z,KMOD_CTRL);fx_build(&pages,&bank);
+    fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);
+    click(x+125,y+66,1);edit_wheel(x+190,y+235,1,0);key(SDLK_RETURN,0);
+    assert(placed[1]->x-placed[0]->x-fx_card_width(scales[0],1)==16);
+    assert(placed[2]->y-placed[1]->y-fx_card_height(scales[1],1)==16);
+    key(SDLK_z,KMOD_CTRL);fx_canvas.arrange_gap=32;w->layout->canvas_snap=old_snap;w->layout->canvas_snap_ports=old_ports;
     fx_canvas.arrange_shape=fx_canvas.arrange_sort=fx_canvas.arrange_groups=0;
     fx_clear_selection();for(int i=0;i<COUNT;++i)ts_mosaic_delete(m,rows[i].tile);
     matrix_history_clear();mx_rows(&pages,&bank);fx_build(&pages,&bank);

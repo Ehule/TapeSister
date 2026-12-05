@@ -25,7 +25,7 @@ static void fx_popup_open(int x,int y)
     fx_canvas.place_x=(x-20)/l->canvas_zoom-l->canvas_x;
     fx_canvas.place_y=(y-FX_TOP)/l->canvas_zoom-l->canvas_y;
     if(l->canvas_snap && !(SDL_GetModState()&KMOD_ALT)) {
-        fx_canvas.place_x=fx_snap(fx_canvas.place_x);fx_canvas.place_y=fx_snap_card_y(fx_canvas.place_y,1);
+        fx_canvas.place_x=fx_snap(fx_canvas.place_x);fx_canvas.place_y=fx_snap(fx_canvas.place_y);
     }
     matrix_window.drag=0;
 }
@@ -47,8 +47,9 @@ static void fx_place_new_effect(FxCanvasNode *node)
 {
     TsFxCanvasPosition *p=fx_position(node->row,1);if(!p)return;
     int snap=matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT);
+    p->grid_sized=node->grid_sized=snap;
     float x=snap?fx_snap(fx_canvas.place_x):fx_canvas.place_x;
-    float y=snap?fx_snap_card_y(fx_canvas.place_y,node->scale):fx_canvas.place_y;
+    float y=snap?fx_snap(fx_canvas.place_y):fx_canvas.place_y;
     /* Three columns grow upward near the chain. Include every movement,
        unsaved source positions and the actual size of enlarged cards. */
     for(int row=0;;++row)for(int col=0;col<3;++col) {

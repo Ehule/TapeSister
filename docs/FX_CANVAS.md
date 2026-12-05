@@ -51,9 +51,14 @@ Inherited track-to-tile routing remains inspectable in the Matrix.
   the whole graph. Fit includes all endpoints and can zoom below 20%.
   **G** moves the selected modules with the pointer; **S** resizes each card
   and its lettering. With **SNAP TOP**, the upper-left corner stays on the
-  fixed 32-unit canvas grid as the card grows. Right-click the Snap button for
+  fixed 16-unit canvas grid as the card grows. Right-click the Snap button for
   **SNAP MID** to align the left edge and the main audio ports instead. The
-  same grid is used at every zoom. Each selected card snaps individually.
+  same grid is used at every zoom. Snapped widths span whole cells and heights
+  span an even number, so all four edges, the main ports, and the sidechain
+  port land on grid lines. As you drag one card, the status line measures the
+  nearest facing edges on the left, right, above and below in canvas units.
+  For an existing layout, select the cards and press **G**, then **Enter**
+  to bring their positions and bounds onto the grid in place.
   Left-click Snap to turn it off, or hold Alt for a free move or centered resize.
   Move right/up to enlarge,
   left/down to shrink (25–400% of default size). Click or Enter confirms; Escape
@@ -151,12 +156,18 @@ with an explanation as well.
 
 Right-click the selection and choose **Arrange cards**. Pick Vertical, Horizontal
 or Grid, then Name, Type or Color. In Grid, scroll over Columns or use its plus
-and minus buttons. Click Arrange or press Enter to commit. Escape cancels.
+and minus buttons. Set **Edge gap** with its wheel or −/+ buttons. Each step
+is 16 canvas units and zero places the borders together. In a grid the gap runs
+between adjacent card edges within a row and between the bounds of successive
+rows. With **SNAP MID**, the audio ports share a horizontal line in each row.
+Separate groups also leave room for their rug borders. Click Arrange or press
+Enter to commit. Escape cancels.
 **Group matching cards** creates movable canvas groups for two or more cards
 with the same name, type or displayed color. Cards with unique values stand alone.
 
-Arrangement keeps card sizes and routing, anchors at the selection's top left,
-and leaves enough space for the largest selected card. Unselected objects stay
+Arrangement starts at the selection's top left and uses each card's actual
+width and each row's tallest card. With snapping enabled, legacy free-size
+cards adopt whole-cell bounds when you arrange them. Unselected objects stay
 where they are. Each arrangement is one undo step and saves with the project.
 
 ## Modulation curves

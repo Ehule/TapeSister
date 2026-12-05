@@ -100,20 +100,20 @@ static void fx_arrange_cards(int sort,int shape,int columns,int groups,TsSampleP
     MatrixWindow *w=&matrix_window;if(!mx_editable() || !w->pending)return;
     fx_build(pages,bank);
     FxArrangeCard *cards=calloc((size_t)fx_canvas.count,sizeof(*cards));if(!cards)return;
-    int count=0;float x=1e9f,y=1e9f,width=FX_NODE_W,height=FX_NODE_H;
+    int count=0;float x=1e9f,y=1e9f;
     for(int i=0;i<fx_canvas.count;++i)if(fx_object_selected(&fx_canvas.node[i])) {
         FxCanvasNode *n=&fx_canvas.node[i];uint32_t color=fx_source_color(n->row);
         cards[count++]=(FxArrangeCard){n,fx_node_title(n),
             sort==FX_SORT_COLOR?color:sort==FX_SORT_TYPE?fx_arrange_type(n->row):0,color};
-        x=fminf(x,n->x);y=fminf(y,n->y);width=fmaxf(width,fx_node_w(n));height=fmaxf(height,fx_node_h(n));
+        x=fminf(x,n->x);y=fminf(y,n->y);
     }
     if(count<2){free(cards);snprintf(w->status,sizeof(w->status),"SELECT TWO OR MORE CARDS TO ARRANGE");return;}
     qsort(cards,(size_t)count,sizeof(*cards),fx_arrange_compare);
     if(!columns)columns=(int)ceilf(sqrtf((float)count));
     columns=shape==FX_LAYOUT_VERTICAL?1:shape==FX_LAYOUT_HORIZONTAL?count:SDL_clamp(columns,1,count);
-    float dx=ceilf((width+46)/FX_GRID)*FX_GRID,dy=ceilf((height+34)/FX_GRID)*FX_GRID;
-    int ports=w->layout->canvas_snap && w->layout->canvas_snap_ports;
-    x=fx_snap(x);y=fx_snap(y+(ports?height*.5f:0));
+    int snap=w->layout->canvas_snap,ports=snap && w->layout->canvas_snap_ports;
+    float gap=fx_canvas.arrange_gap;
+    if(snap){x=fx_snap(x);y=fx_snap(y);}
     const char *error=NULL;
     for(int i=0;i<count;++i)if(!fx_position(cards[i].node->row,1)){error="CANVAS POSITION STORAGE FULL";break;}
     if(!error && groups)fx_arrange_detach_groups(w->layout,cards,count);
@@ -128,20 +128,34 @@ static void fx_arrange_cards(int sort,int shape,int columns,int groups,TsSampleP
                 if(!group){error="GROUP LIMIT REACHED";break;}
             }
         }
-        for(int i=start;i<end;++i) {
-            FxCanvasNode *n=cards[i].node;TsFxCanvasPosition *p=fx_position(n->row,0);
-            p->x=x+((i-start)%columns)*dx;p->y=y+((i-start)/columns)*dy-(ports?fx_node_h(n)*.5f:0);
-            if(group)p->group=group->id;
-            TsFxCanvasGroup *g=ts_matrix_layout_group(w->layout,p->group);
-            if(g) {
-                if(group && i==start){g->x=p->x-32;g->y=p->y-48;}
-                float left=fminf(g->x,p->x-32),top=fminf(g->y,p->y-48);
-                g->w=fmaxf(g->x+g->w,p->x+fx_node_w(n)+32)-left;
-                g->h=fmaxf(g->y+g->h,p->y+fx_node_h(n)+32)-top;g->x=left;g->y=top;
+        float row_top=y,row_right=x;
+        for(int first=start;first<end;first+=columns) {
+            int limit=SDL_min(end,first+columns);float row_height=0;
+            for(int i=first;i<limit;++i) {
+                FxCanvasNode *n=cards[i].node;
+                row_height=fmaxf(row_height,fx_card_height(n->scale,snap || n->grid_sized));
             }
+            float left=x;
+            for(int i=first;i<limit;++i) {
+                FxCanvasNode *n=cards[i].node;TsFxCanvasPosition *p=fx_position(n->row,0);
+                p->grid_sized=snap || n->grid_sized;
+                float width=fx_card_width(n->scale,p->grid_sized),height=fx_card_height(n->scale,p->grid_sized);
+                p->x=left;p->y=row_top+(ports?(row_height-height)*.5f:0);
+                if(group)p->group=group->id;
+                TsFxCanvasGroup *g=ts_matrix_layout_group(w->layout,p->group);
+                if(g) {
+                    if(group && i==start){g->x=p->x-32;g->y=p->y-48;}
+                    float gx=fminf(g->x,p->x-32),gy=fminf(g->y,p->y-48);
+                    g->w=fmaxf(g->x+g->w,p->x+width+32)-gx;
+                    g->h=fmaxf(g->y+g->h,p->y+height+32)-gy;g->x=gx;g->y=gy;
+                }
+                row_right=left+width;left=row_right+gap;
+            }
+            row_top+=row_height+gap;
         }
-        if(shape==FX_LAYOUT_HORIZONTAL)x+=(end-start)*dx+64;
-        else y+=((end-start+columns-1)/columns)*dy+96;
+        /* Leave room for the rug padding between separately grouped runs. */
+        if(shape==FX_LAYOUT_HORIZONTAL)x=row_right+gap+64;
+        else y=row_top+80;
         start=end;
     }
     free(cards);
@@ -153,7 +167,7 @@ static void fx_arrange_cards(int sort,int shape,int columns,int groups,TsSampleP
 static void fx_arrange(int sort,TsSamplePages *pages,TsInstrument *bank)
 {fx_arrange_cards(sort,FX_LAYOUT_GRID,0,0,pages,bank);}
 
-enum { FX_ARRANGE_X=376, FX_ARRANGE_Y=258, FX_ARRANGE_W=532, FX_ARRANGE_H=270 };
+enum { FX_ARRANGE_X=376, FX_ARRANGE_Y=258, FX_ARRANGE_W=532, FX_ARRANGE_H=314 };
 static void fx_arrange_paint(void)
 {
     int x=FX_ARRANGE_X,y=FX_ARRANGE_Y;char text[64];
@@ -172,18 +186,23 @@ static void fx_arrange_paint(void)
         mx_text(x+312,y+150,"Wheel to adjust",FX_DIM,1);
     }
     mx_button(x+16,y+180,298,"Group matching cards",fx_canvas.arrange_groups);
-    mx_button(x+168,y+226,148,"Cancel",0);mx_button(x+326,y+226,150,"Arrange",1);
+    mx_text(x+16,y+232,"Edge gap",FX_TEXT,2);
+    mx_button(x+120,y+222,44,"-",0);snprintf(text,sizeof(text),"%d units",fx_canvas.arrange_gap);
+    mx_button(x+170,y+222,142,text,0);mx_button(x+318,y+222,44,"+",0);
+    mx_text(x+374,y+233,"Wheel to adjust",FX_DIM,1);
+    mx_button(x+168,y+270,148,"Cancel",0);mx_button(x+326,y+270,150,"Arrange",1);
 }
 static void fx_arrange_event(SDL_Event *e,int x,int y,int wheel,TsSamplePages *pages,TsInstrument *bank)
 {
     x-=FX_ARRANGE_X;y-=FX_ARRANGE_Y;
-    int apply=0,delta=0;
+    int apply=0,delta=0,gap_delta=0;
     if(e->type==SDL_KEYDOWN) {
         SDL_Keycode key=e->key.keysym.sym;
         if(key==SDLK_ESCAPE){fx_canvas.popup=0;return;}
         if(key==SDLK_RETURN || key==SDLK_KP_ENTER)apply=!e->key.repeat;
         if(key==SDLK_LEFT || key==SDLK_RIGHT)delta=key==SDLK_RIGHT?1:-1;
     } else if(wheel && x>=120 && x<298 && y>=138 && y<168)delta=wheel;
+    else if(wheel && x>=120 && x<362 && y>=222 && y<252)gap_delta=wheel;
     else if(e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT) {
         if(x>=112 && x<508 && (x-112)%132<130) {
             if(y>=54 && y<84)fx_canvas.arrange_shape=(x-112)/132;
@@ -191,13 +210,15 @@ static void fx_arrange_event(SDL_Event *e,int x,int y,int wheel,TsSamplePages *p
         }
         if(y>=138 && y<168){if(x>=120 && x<164)delta=-1;if(x>=254 && x<298)delta=1;}
         if(y>=180 && y<210 && x>=16 && x<314)fx_canvas.arrange_groups^=1;
-        if(y>=226 && y<256){
+        if(y>=222 && y<252){if(x>=120 && x<164)gap_delta=-1;if(x>=318 && x<362)gap_delta=1;}
+        if(y>=270 && y<300){
             if(x>=168 && x<316)fx_canvas.popup=0;
             if(x>=326 && x<476)apply=1;
         }
     }
     if(delta && fx_canvas.arrange_shape==FX_LAYOUT_GRID)
         fx_canvas.arrange_columns=SDL_clamp(fx_canvas.arrange_columns+delta,1,fx_canvas.arrange_count);
+    if(gap_delta)fx_canvas.arrange_gap=(int)SDL_clamp((double)fx_canvas.arrange_gap+(double)gap_delta*FX_GRID,0,100000);
     if(apply) {
         fx_arrange_cards(fx_canvas.arrange_sort,fx_canvas.arrange_shape,fx_canvas.arrange_columns,
             fx_canvas.arrange_groups,pages,bank);

@@ -114,6 +114,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         else if((e->type==SDL_KEYDOWN && (e->key.keysym.sym==SDLK_RETURN || e->key.keysym.sym==SDLK_KP_ENTER)) ||
                 (e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT)) {
             if(e->type==SDL_MOUSEBUTTONDOWN)fx_transform_motion(x,y);
+            else if(w->drag==FX_DRAG_GRAB)fx_transform_motion(fx_canvas.mouse_x,fx_canvas.mouse_y);
             w->drag=0;SDL_CaptureMouse(SDL_FALSE);snprintf(w->status,sizeof(w->status),"CANVAS EDIT PLACED / CTRL+Z: UNDO.");
         } else if(e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_RIGHT)fx_cancel_gesture();
         else if(e->type==SDL_MOUSEMOTION){fx_transform_motion(x,y);fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;}
@@ -215,7 +216,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             for(int i=0;x>=20 && x<fx_right() && y>=FX_TOP && y<FX_BOTTOM && i<fx_canvas.count;++i) {
                 FxCanvasNode *n=&fx_canvas.node[i];int xx=fx_x(n->x),yy=fx_y(n->y+fx_node_h(n)*.5f),dest=n->destination;
                 int sc=dest>=0?ts_matrix_sidechain_for(dest):-1;
-                if(sc>=0 && ts_matrix_destination_active(&w->controls,sc) && abs(y-fx_y(n->y+fx_node_h(n)*.8f))<13 && abs(y-fx_y(n->y+fx_node_h(n)*.8f))<abs(y-yy)){yy=fx_y(n->y+fx_node_h(n)*.8f);dest=sc;}
+                if(sc>=0 && ts_matrix_destination_active(&w->controls,sc) && abs(y-fx_y(fx_port_y(n,1)))<13 && abs(y-fx_y(fx_port_y(n,1)))<abs(y-yy)){yy=fx_y(fx_port_y(n,1));dest=sc;}
                 int body=body_drag && x>=xx && x<=fx_x(n->x+fx_node_w(n)) && y>=fx_y(n->y) && y<=fx_y(n->y+fx_node_h(n));
                 if(at>=0 && dest>=0 && (body || (abs(x-xx)<18 && abs(y-yy)<18))) {
                     if(source.kind==4 && modulation_connect((uint32_t)source.tile,dest,device,audio,ui,pages,bank))break;
@@ -312,7 +313,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         int add_send=(mod&KMOD_ALT) && !(mod&(KMOD_CTRL|KMOD_GUI));
         if(left && ((mod&KMOD_CTRL) || add_send) && (mod&KMOD_SHIFT) && x>=xx-12 && x<=xx+ww+12 && y>=yy && y<=yy+hh) {
             int destination=n->destination,sc=ts_matrix_sidechain_for(destination);
-            int side_y=fx_y(n->y+fx_node_h(n)*.8f),main_y=fx_y(n->y+fx_node_h(n)*.5f);
+            int side_y=fx_y(fx_port_y(n,1)),main_y=fx_y(n->y+fx_node_h(n)*.5f);
             if(abs(x-xx)<18 && abs(y-side_y)<13 && abs(y-side_y)<abs(y-main_y) &&
                ts_matrix_destination_active(&w->controls,sc))destination=sc;
             if(add_send)fx_add_sends(destination,device,audio,ui,pages,bank);

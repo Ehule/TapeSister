@@ -80,7 +80,7 @@ int ts_matrix_layout_valid(const TsMatrixLayout *l)
         const TsFxCanvasPosition *p=&l->canvas[i];
         if(!group_exists(l,p->group) || !memchr(p->name,0,sizeof(p->name)) || (p->color && (p->color>>24)!=255))return 0;
         for(const unsigned char *t=(const unsigned char *)p->name;*t;++t)if(*t<32 || *t>126)return 0;
-        if(p->kind<0 || p->kind>5 || !isfinite(p->x) || !isfinite(p->y) ||
+        if((p->grid_sized!=0 && p->grid_sized!=1) || p->kind<0 || p->kind>5 || !isfinite(p->x) || !isfinite(p->y) ||
            !isfinite(p->scale) || (p->scale!=0 && (p->scale<.25f || p->scale>4.f)) ||
            fabsf(p->x)>1000000 || fabsf(p->y)>1000000 ||
            (p->canvas && p->kind!=3) ||
@@ -148,6 +148,7 @@ int ts_matrix_layout_write(FILE *f,const TsMatrixLayout *l)
             for(const unsigned char *t=(const unsigned char *)p->name;*t;++t)if(fprintf(f,"%02x",*t)<0)return 0;
             if(fputc('\n',f)==EOF)return 0;
         }
+        if(p->grid_sized && fprintf(f,"FxCanvas.GridSize%d=1\n",i)<0)return 0;
         if(p->group && fprintf(f,"FxCanvas.MemberNode%d=%u\n",i,p->group)<0)return 0;
         if(p->canvas && fprintf(f,"FxCanvas.Scene%d=%" PRIu64 "\n",i,p->canvas)<0)return 0;
     }
@@ -262,6 +263,12 @@ int ts_matrix_layout_read(TsMatrixLayout *l,const char *key,const char *value)
             if(v<32 || v>126)return -1;name[j/2]=(char)v;
         }
         l->canvas[i].color=(uint32_t)color;memcpy(l->canvas[i].name,name,sizeof(name));return 1;
+    }
+    if(!strncmp(key,"FxCanvas.GridSize",17)) {
+        s=key+17;
+        if(!layout_number(&s,TS_FX_CANVAS_POSITIONS-1,&i) || *s || i>=(uint64_t)l->canvas_count ||
+           (strcmp(value,"0") && strcmp(value,"1")))return -1;
+        l->canvas[i].grid_sized=value[0]=='1';return 1;
     }
     if(!strncmp(key,"FxCanvas.Scene",14)) {
         s=key+14;

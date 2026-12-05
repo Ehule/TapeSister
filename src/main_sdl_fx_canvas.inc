@@ -3,8 +3,8 @@ static void movement_navigator_open(TsUiState *,TsSamplePages *);
 static void begin_mosaic_layout(TsUiState *);
 /* A spatial view of the Matrix's exact routes. Only the existing Matrix
    transactions may change audio; positions, pan and zoom are view metadata. */
-enum { FX_GRID=32, FX_NODE_W=210, FX_NODE_H=86, FX_RIGHT=1000, FX_DRAG_NODE=100, FX_DRAG_WIRE, FX_DRAG_PAN, FX_DRAG_BOX, FX_DRAG_GRAB, FX_DRAG_SCALE, FX_DRAG_SHIFT_NODE, FX_DRAG_WIRE_BOX, FX_DRAG_DIVIDER, FX_DRAG_CONTROL=120, FX_DRAG_MACRO=140, FX_DRAG_LABEL=151, FX_DRAG_LABEL_GRAB, FX_DRAG_LABEL_SCALE, FX_DRAG_GROUP };
-typedef struct { MatrixRow row; int at,destination,rank,outside_filter; float x,y,scale,level; } FxCanvasNode;
+enum { FX_GRID=16, FX_NODE_W=210, FX_NODE_H=86, FX_RIGHT=1000, FX_DRAG_NODE=100, FX_DRAG_WIRE, FX_DRAG_PAN, FX_DRAG_BOX, FX_DRAG_GRAB, FX_DRAG_SCALE, FX_DRAG_SHIFT_NODE, FX_DRAG_WIRE_BOX, FX_DRAG_DIVIDER, FX_DRAG_CONTROL=120, FX_DRAG_MACRO=140, FX_DRAG_LABEL=151, FX_DRAG_LABEL_GRAB, FX_DRAG_LABEL_SCALE, FX_DRAG_GROUP };
+typedef struct { MatrixRow row; int at,destination,rank,outside_filter; float x,y,scale,level; int grid_sized; } FxCanvasNode;
 typedef struct { MatrixRow source; int destination; uint32_t target_id; } FxCanvasWire;
 typedef struct { FxCanvasWire *items; int count,capacity; } FxWireList;
 static struct {
@@ -22,7 +22,7 @@ static struct {
     TsFxCanvasPosition move[TS_FX_CANVAS_POSITIONS];int move_count;
     MatrixRow before[MATRIX_CAPACITY+TS_MATRIX_DESTINATIONS];int before_count;
     int popup,popup_x,popup_y,popup_category,popup_scroll,popup_selected,confirm_clear;
-    int arrange_shape,arrange_sort,arrange_columns,arrange_count,arrange_groups;
+    int arrange_shape,arrange_sort,arrange_columns,arrange_count,arrange_groups,arrange_gap;
     int context_x,context_y,context_has_card;MatrixRow context_card;
     int inspector_page,inspector_drag;uint64_t inspector_key;float place_x,place_y;
     FxWireList wires,before_wires;
@@ -33,7 +33,7 @@ static struct {
     uint32_t properties_flow_color;
     uint32_t revealed[TS_MATRIX_EFFECT_CAPACITY];
     int box_add,shift_moved;float gesture_zoom;uint64_t movement;int movement_popup,active_view;
-} fx_canvas={.wire=-1,.destination=-1,.label_selected=-1};
+} fx_canvas={.arrange_gap=32,.wire=-1,.destination=-1,.label_selected=-1};
 #define FX_TOP (fx_canvas.meta?116:96)
 #define FX_BOTTOM (fx_canvas.meta?682:MATRIX_H-(fx_canvas.help?144:48))
 enum { FX_TOOL_MATRIX,FX_TOOL_UNDO,FX_TOOL_REDO,FX_TOOL_ADD,FX_TOOL_FIT,
@@ -128,26 +128,33 @@ static TsFxCanvasPosition *fx_position(MatrixRow row,int create)
     TsFxCanvasPosition *p=&l->canvas[l->canvas_count++];memset(p,0,sizeof(*p));p->kind=kind;p->id=id;p->canvas=row.canvas;return fx_position_source(p,row);
 }
 static float fx_snap(float value){return roundf(value/FX_GRID)*FX_GRID;}
-/* The grid origin belongs to the canvas. A port uses the actual middle of the
-   card, including its saved scale. Positions in the project remain top-left. */
-static float fx_grid_anchor_y(float scale)
-{return matrix_window.layout->canvas_snap_ports?FX_NODE_H*(scale?scale:1)*.5f:0;}
-static float fx_snap_card_y(float top,float scale)
+static float fx_card_width(float scale,int grid_sized)
 {
-    float anchor=fx_grid_anchor_y(scale);
-    return fx_snap(top+anchor)-anchor;
+    float raw=FX_NODE_W*(scale?scale:1);
+    return grid_sized?fx_snap(raw):raw;
 }
+static float fx_card_height(float scale,int grid_sized)
+{
+    float raw=FX_NODE_H*(scale?scale:1);
+    /* Even cell counts place the center port on a grid intersection too. */
+    return grid_sized?2*fx_snap(raw*.5f):raw;
+}
+static float fx_grid_anchor_y(float scale,int grid_sized)
+{return matrix_window.layout->canvas_snap_ports?fx_card_height(scale,grid_sized)*.5f:0;}
+static float fx_snap_card_y(float top,float old_scale,int old_grid,float new_scale)
+{return fx_snap(top+fx_grid_anchor_y(old_scale,old_grid))-fx_grid_anchor_y(new_scale,1);}
 /* A newly visible module can enter a column already occupied by a hand-placed
    node. Find an open spot once, then save it with the other world positions. */
 static void fx_store_initial_position(TsFxCanvasPosition *position,float x,float y)
 {
     TsMatrixLayout *layout=matrix_window.layout;
-    if(layout->canvas_snap){x=fx_snap(x);y=fx_snap_card_y(y,1);}
+    position->grid_sized=layout->canvas_snap;
+    if(position->grid_sized){x=fx_snap(x);y=fx_snap(y);}
     for(int i=0;i<layout->canvas_count;) {
         TsFxCanvasPosition *other=&layout->canvas[i++];
         float scale=other->scale?other->scale:1;
-        if(other==position || x+FX_NODE_W+12<=other->x || x>=other->x+FX_NODE_W*scale+12 ||
-           y+FX_NODE_H+12<=other->y || y>=other->y+FX_NODE_H*scale+12)continue;
+        if(other==position || x+fx_card_width(1,position->grid_sized)+12<=other->x || x>=other->x+fx_card_width(scale,other->grid_sized)+12 ||
+           y+fx_card_height(1,position->grid_sized)+12<=other->y || y>=other->y+fx_card_height(scale,other->grid_sized)+12)continue;
         y+=layout->canvas_snap?128.f:120.f;
         i=0;
     }
@@ -302,9 +309,10 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         FxCanvasNode *n=&fx_canvas.node[i];
         if(n->row.kind==0 || n->row.kind==1 || n->row.kind==3) {
             TsFxCanvasPosition *saved=fx_position(n->row,0);
-            n->x=saved?saved->x:-8.f*FX_GRID;
-            n->y=saved?saved->y:source_row*(4.f*FX_GRID);
+            n->x=saved?saved->x:-256.f;
+            n->y=saved?saved->y:source_row*128.f;
             n->scale=saved && saved->scale?saved->scale:1;
+            n->grid_sized=saved?saved->grid_sized:w->layout->canvas_snap;
             ++source_row;
             continue;
         }
@@ -317,11 +325,12 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
             else {
                 /* A project can use every saved position. Give excess nodes
                    deterministic slots that are independent of their wires. */
-                n->x=(n->row.kind==5?7:1+n->row.index%6)*(8.f*FX_GRID);
-                n->y=(1+n->row.index/6)*(4.f*FX_GRID);
+                n->x=(n->row.kind==5?7:1+n->row.index%6)*256.f;
+                n->y=(1+n->row.index/6)*128.f;
             }
         }
         if(p){n->x=p->x;n->y=p->y;n->scale=p->scale?p->scale:1;}
+        n->grid_sized=p?p->grid_sized:w->layout->canvas_snap;
 
     }
     fx_migrate_headings();
@@ -379,9 +388,15 @@ static void fx_select(FxCanvasNode *n,int add)
     else if(add)w->selection[i]=w->selection[--w->selection_count];
     w->selected=n->at;
 }
-static float fx_node_w(const FxCanvasNode *n){return FX_NODE_W*n->scale;}
-static float fx_node_h(const FxCanvasNode *n){return FX_NODE_H*n->scale;}
+static float fx_node_w(const FxCanvasNode *n){return fx_card_width(n->scale,n->grid_sized);}
+static float fx_node_h(const FxCanvasNode *n){return fx_card_height(n->scale,n->grid_sized);}
 
+static float fx_port_y(const FxCanvasNode *n,int sidechain)
+{
+    float h=fx_node_h(n);
+    if(!sidechain)return n->y+h*.5f;
+    return n->y+(n->grid_sized?fmaxf(h*.5f+FX_GRID,fx_snap(h*.8f)):h*.8f);
+}
 static int fx_split(void){return SDL_max(360,MATRIX_W-MATRIX_BASE_W+SDL_clamp(matrix_window.layout->canvas_split,TS_FX_CANVAS_SPLIT_MIN,TS_FX_CANVAS_SPLIT_MAX));}
 static int fx_inspector_hidden(void){return matrix_window.io_config && matrix_window.io_config->fx_inspector_hidden;}
 static int fx_outer_right(void){return fx_inspector_hidden()?MATRIX_W-20:fx_split();}
@@ -774,7 +789,7 @@ static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
                 uint32_t flow_color=selected?MX_YELLOW:custom?custom:delayed?MX_AMBER:sc?0xffbc98ccu:FX_CABLE;
                 uint32_t color=flow_color;
                 if(focus && !related)color=fx_tint(color,FX_BG);
-                float x=fx_xf(n->x+fx_node_w(n)),y=fx_yf(n->y+fx_node_h(n)*.5f),xx=fx_xf(to->x),yy=fx_yf(to->y+fx_node_h(to)*(sc?.8f:.5f));
+                float x=fx_xf(n->x+fx_node_w(n)),y=fx_yf(n->y+fx_node_h(n)*.5f),xx=fx_xf(to->x),yy=fx_yf(fx_port_y(to,sc));
                 fx_navigation_endpoints(n,d,&x,&y,&xx,&yy);
                 float level=w->layout->canvas_flow && w->controls.enabled && mx_destination_available(d)?
                     n->level*fabsf(r.matrix_gain[d]*.001f):0;
@@ -866,7 +881,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
                 fx_draw_port(r,middle,sounding?MX_GREEN:color,modulation?FX_PORT_MODULATION:FX_PORT_AUDIO);
             int sc=n->destination>=0?ts_matrix_sidechain_for(n->destination):-1;
             if(sc>=0 && ts_matrix_destination_active(&w->controls,sc))
-                fx_draw_port(l,fx_yf(n->y+fx_node_h(n)*.8f),color,FX_PORT_SIDECHAIN);
+                fx_draw_port(l,fx_yf(fx_port_y(n,1)),color,FX_PORT_SIDECHAIN);
             if(peak>.0001f && r-l>22 && l>20 && r<fx_right() && b<FX_BOTTOM && t>=FX_TOP)
                 mx_signal((int)lroundf(l)+8,(int)lroundf(b)-3,(int)lroundf(r-l)-16,2,peak,MX_GREEN);
         }
