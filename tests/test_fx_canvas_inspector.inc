@@ -81,11 +81,37 @@ static void inspector_controls(const char *directory)
     w->layout->canvas_snap=1;w->layout->canvas_zoom=.5f;w->layout->canvas_x=17;w->layout->canvas_y=23;
     fx_build(&pages,&bank);fx_canvas.mouse_x=400;fx_canvas.mouse_y=300;
     key(SDLK_g,0);pointer(SDL_MOUSEMOTION,417,319,0,0);key(SDLK_RETURN,0);
-    pos=fx_position(n->row,0);assert(pos->x==32 && pos->y==64);
+    pos=fx_position(n->row,0);assert(pos->x==32 && pos->y==48);
     key(SDLK_z,KMOD_CTRL);pos=fx_position(n->row,0);assert(pos->x==5 && pos->y==11);
     fx_build(&pages,&bank);fx_canvas.mouse_x=400;fx_canvas.mouse_y=300;key(SDLK_g,0);
     SDL_SetModState(KMOD_ALT);pointer(SDL_MOUSEMOTION,417,319,0,0);key(SDLK_RETURN,0);SDL_SetModState(KMOD_NONE);
     pos=fx_position(n->row,0);assert(pos->x==39 && pos->y==49);
+    /* Resize legacy cards of different sizes. Each uses the same world origin,
+       even after a free move and at a fractional zoom with a panned view. */
+    fx_build(&pages,&bank);FxCanvasNode *other=node(TS_MATRIX_EQ);assert(other);fx_select(other,1);
+    TsFxCanvasPosition *second=fx_position(other->row,1);
+    pos->x=-65;pos->y=9;second->x=67;second->y=17;second->scale=.5f;
+    w->layout->canvas_zoom=.73f;fx_build(&pages,&bank);
+    pointer(SDL_MOUSEMOTION,401,301,0,0);key(SDLK_s,0);pointer(SDL_MOUSEMOTION,501,301,0,0);key(SDLK_RETURN,0);
+    assert(pos->x==-64 && pos->y==16 && second->x==64 && second->y==16);
+    assert(pos->scale>1.4f && second->scale<.72f);
+    fx_build(&pages,&bank);FxCanvasNode *scaled=instance(id);
+    assert(pos->grid_sized && second->grid_sized && scaled->grid_sized);
+    assert(fmodf(scaled->x+fx_node_w(scaled),FX_GRID)==0 && fmodf(scaled->y+fx_node_h(scaled),FX_GRID)==0);
+    assert(fmodf(fx_port_y(scaled,0),FX_GRID)==0 && fmodf(fx_port_y(scaled,1),FX_GRID)==0);
+    assert(fx_port_y(scaled,1)>fx_port_y(scaled,0));
+    key(SDLK_g,0);pointer(SDL_MOUSEMOTION,531,331,0,0);key(SDLK_RETURN,0);
+    assert(pos->x==-16 && pos->y==64 && second->x==112 && second->y==64);
+    TsUiRect snap=fx_toolbar_rect(FX_TOOL_SNAP);
+    pointer(SDL_MOUSEBUTTONDOWN,snap.x+12,snap.y+12,SDL_BUTTON_RIGHT,1);
+    assert(w->layout->canvas_snap_ports && w->layout->canvas_snap);view_codec();
+    pos->y=29-fx_card_height(pos->scale,pos->grid_sized)*.5f;second->y=34-fx_card_height(second->scale,second->grid_sized)*.5f;
+    fx_build(&pages,&bank);key(SDLK_g,0);pointer(SDL_MOUSEMOTION,531,355,0,0);key(SDLK_RETURN,0);
+    assert(fabsf(pos->y+fx_card_height(pos->scale,pos->grid_sized)*.5f-64)<.001f);
+    assert(fabsf(second->y+fx_card_height(second->scale,second->grid_sized)*.5f-64)<.001f);
+    key(SDLK_s,0);pointer(SDL_MOUSEMOTION,491,355,0,0);key(SDLK_RETURN,0);
+    assert(fabsf(pos->y+fx_card_height(pos->scale,pos->grid_sized)*.5f-64)<.001f);
+    assert(fabsf(second->y+fx_card_height(second->scale,second->grid_sized)*.5f-64)<.001f);
     toolbar_click(FX_TOOL_SNAP);assert(!w->layout->canvas_snap);view_codec();
     assert(mx_apply(saved,0,&audio,&ui,&pages,&bank));free(saved);matrix_history_clear();
     w->layout=&audio.sister.matrix_layout;w->mosaic=ui.mosaic;w->epoch=ui.mosaic?ui.mosaic->epoch:0;

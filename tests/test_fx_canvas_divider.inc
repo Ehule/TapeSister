@@ -16,6 +16,16 @@ static void divider_controls(const char *dir,uint32_t effect_id)
     assert(!memcmp(l->canvas,saved.canvas,sizeof(l->canvas)));
     FxFontMetrics after=fx_font(2);assert(!memcmp(&font,&after,sizeof(font)));
     assert(audio.sister.matrix_effects.current[mx_effect_slot()]==engine);
+    key(SDLK_i,0);assert(fx_inspector_hidden() && fx_right()==MATRIX_W-20 && l->canvas_split==780);
+    SDL_Event held;SDL_zero(held);held.type=SDL_KEYDOWN;held.key.windowID=w->id;held.key.repeat=1;held.key.keysym.sym=SDLK_i;
+    assert(event(&held) && fx_inspector_hidden());held.type=SDL_KEYUP;assert(event(&held));
+    assert(w->history_count==count && !w->pending && w->effect_open==effect_id);
+    SDL_Surface *expanded=rendered_frame();SDL_FreeSurface(expanded);
+    /* The former inspector is now live graph space, including wheel and pan. */
+    float before_zoom=l->canvas_zoom;edit_wheel(1130,400,-1,0);assert(l->canvas_zoom!=before_zoom);
+    pointer(SDL_MOUSEBUTTONDOWN,1100,400,SDL_BUTTON_MIDDLE,1);assert(w->drag==FX_DRAG_PAN);
+    key(SDLK_ESCAPE,0);l->canvas_x=saved.canvas_x;l->canvas_y=saved.canvas_y;l->canvas_zoom=saved.canvas_zoom;
+    toolbar_click(FX_TOOL_INSPECTOR);assert(!fx_inspector_hidden() && fx_right()==780 && w->effect_open==effect_id);
     view_codec();
     /* Cancelling a graph gesture restores its coordinates without resetting the pane. */
     key(SDLK_g,0);assert(w->drag==FX_DRAG_GRAB);

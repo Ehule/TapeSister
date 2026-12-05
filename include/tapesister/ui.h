@@ -601,6 +601,8 @@ typedef struct {
     uint64_t mosaic_selection_order[TS_MOSAIC_EVENTS], mosaic_selection_serial;
     int mosaic_open, mosaic_playing, mosaic_recording, mosaic_engine_stopped;
     struct TsMosaicGallery *mosaic_gallery; /* Non-owning transport registry. */
+    int gallery_press_view,gallery_press_x,gallery_press_y,gallery_release_action;
+    uint32_t gallery_press_at;
     int mosaic_gallery_open,mosaic_gallery_detached,mosaic_gallery_selected,mosaic_gallery_rename,mosaic_gallery_delete;
     int mosaic_gallery_count,mosaic_gallery_active,mosaic_gallery_fading;
     double mosaic_gallery_fade,mosaic_gallery_progress;
@@ -1031,6 +1033,9 @@ void ts_ui_mosaic_scale_event(const TsMosaicEvent *,TsMosaicEvent *,double delta
 void ts_ui_mosaic_transform_event(const TsUiState *,const TsMosaicEvent *,TsMosaicEvent *);
 double ts_ui_mosaic_volume_y(const TsUiState *ui, double time);
 double ts_ui_mosaic_volume_time(const TsUiState *ui, double y);
+enum { TS_GALLERY_PRESS_MS=220 };
+static inline int ts_ui_gallery_view(const TsUiState *ui)
+{return ui->gallery_sequence_open?3:ui->mosaic_canvas_import_count?2:1;}
 void ts_ui_render_gallery(TsFramebuffer *fb,const TsUiState *ui);
 void ts_ui_render_mosaic_choice(TsFramebuffer *fb, const TsUiState *ui);
 void ts_ui_render(TsFramebuffer *fb, const TsUiState *ui, const TsInstrument *instrument);

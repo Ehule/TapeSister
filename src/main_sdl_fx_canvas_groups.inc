@@ -76,7 +76,7 @@ static void fx_group_create(void)
     float left=1e9f,top=1e9f,right=-1e9f,bottom=-1e9f;int members=0;uint32_t id=1;
     for(int i=0;i<l->group_count;++i)if(l->groups[i].id>=id)id=l->groups[i].id+1;if(!id)return;
     for(int i=0;i<fx_canvas.count;++i){FxCanvasNode *n=&fx_canvas.node[i];if(!fx_chosen(n->row))continue;
-        TsFxCanvasPosition *p=fx_position(n->row,1);if(!p){*l=w->pending->layout;return;}p->x=n->x;p->y=n->y;p->group=id;
+        TsFxCanvasPosition *p=fx_position(n->row,1);if(!p){*l=w->pending->layout;return;}p->x=n->x;p->y=n->y;p->grid_sized=n->grid_sized;p->group=id;
         fx_group_bounds(n->x,n->y,fx_node_w(n),fx_node_h(n),&left,&top,&right,&bottom);++members;}
     for(int i=0;i<fx_label_limit();++i)if(fx_label_chosen(i) && fx_label_visible(i)){
         TsFxCanvasLabel *p=fx_label_at(i);SDL_Rect r=fx_text_object_rect(i);p->group=id;
@@ -99,13 +99,41 @@ static void fx_group_ungroup(void)
         for(int i=0;i<l->group_count;++i)if(l->groups[i].id==id){memmove(l->groups+i,l->groups+i+1,(--l->group_count-i)*sizeof(l->groups[0]));memset(l->groups+l->group_count,0,sizeof(l->groups[0]));break;}}
     fx_canvas.group_selected=0;snprintf(matrix_window.status,sizeof(matrix_window.status),"UNGROUPED %d RUGS / OBJECT POSITIONS RETAINED / CTRL+Z: UNDO",count);
 }
+/* Keep a snapped card on the closest grid line inside its rug. */
+static float fx_group_axis(float value,float low,float high,float anchor,int snap)
+{
+    if(snap){
+        float first=ceilf((low+anchor)/FX_GRID)*FX_GRID-anchor;
+        float last=floorf((high+anchor)/FX_GRID)*FX_GRID-anchor;
+        if(first<=last)return SDL_clamp(fx_snap(value+anchor)-anchor,first,last);
+    }
+    return SDL_clamp(value,low,high);
+}
 static void fx_groups_clamp(void)
 {
     TsMatrixLayout *l=matrix_window.layout;
     for(int i=0;i<l->canvas_count;++i){TsFxCanvasPosition *p=&l->canvas[i];TsFxCanvasGroup *g=fx_group(p->group);if(!g)continue;
-        float maxscale=fminf((g->w-16)/FX_NODE_W,(g->h-40)/FX_NODE_H),scale=p->scale?p->scale:1;
+        float room_w=g->w-16,room_h=g->h-40,scale=p->scale?p->scale:1;
+        if(p->grid_sized){
+            room_w=floorf(room_w/FX_GRID)*FX_GRID;
+            room_h=floorf(room_h/(2*FX_GRID))*(2*FX_GRID);
+        }
+        float maxscale=scale;
+        if(fx_card_width(scale,p->grid_sized)>room_w || fx_card_height(scale,p->grid_sized)>room_h)
+            maxscale=fminf(room_w/FX_NODE_W,room_h/FX_NODE_H);
         if(scale>maxscale)p->scale=scale=fmaxf(.25f,maxscale);
-        p->x=SDL_clamp(p->x,g->x+8,g->x+g->w-8-FX_NODE_W*scale);p->y=SDL_clamp(p->y,g->y+32,g->y+g->h-8-FX_NODE_H*scale);}
+        MatrixRow row={.kind=p->kind,.tile=p->id,.index=(int)p->id,.canvas=p->canvas};
+        int snap=l->canvas_snap && !(SDL_GetModState()&KMOD_ALT) && fx_chosen(row) &&
+            (matrix_window.drag==FX_DRAG_NODE || matrix_window.drag==FX_DRAG_GRAB || matrix_window.drag==FX_DRAG_SCALE);
+        float width=fx_card_width(scale,p->grid_sized),height=fx_card_height(scale,p->grid_sized);
+        if(snap){
+            /* A tightly fitted off-grid rug needs room for one valid anchor. */
+            float first_x=ceilf((g->x+8)/FX_GRID)*FX_GRID,first_y=ceilf((g->y+32)/FX_GRID)*FX_GRID;
+            g->w=fmaxf(g->w,first_x-g->x+width+8);g->h=fmaxf(g->h,first_y-g->y+height+8);
+        }
+        p->x=fx_group_axis(p->x,g->x+8,g->x+g->w-8-width,0,snap);
+        p->y=fx_group_axis(p->y,g->y+32,g->y+g->h-8-height,fx_grid_anchor_y(scale,p->grid_sized),snap);
+    }
     for(int i=0;i<fx_label_limit();++i){TsFxCanvasLabel *p=fx_label_at(i);if(!p)continue;TsFxCanvasGroup *g=fx_group(p->group);if(!g)continue;
         SDL_Rect r=fx_text_object_rect(i);float z=l->canvas_zoom,width=r.w/z,height=r.h/z;
         float fit=fminf(1,fminf((g->w-16)/width,(g->h-40)/height));if(fit<1){p->scale=fmaxf(.25f,p->scale*fit);r=fx_text_object_rect(i);width=r.w/z;height=r.h/z;}
@@ -125,7 +153,7 @@ static int fx_group_drag(SDL_Event *e,int x,int y)
     if(e->type==SDL_MOUSEMOTION || e->type==SDL_MOUSEBUTTONUP){
         TsFxCanvasGroup *g=fx_group(fx_canvas.group_selected),*old=w->pending?ts_matrix_layout_group(&w->pending->layout,fx_canvas.group_selected):NULL;
         if(g && old){float dx=(x-fx_canvas.pointer_x)/w->layout->canvas_zoom,dy=(y-fx_canvas.pointer_y)/w->layout->canvas_zoom;
-            if(w->layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT)){dx=fx_snap(old->x+dx)-old->x;dy=fx_snap(old->y+dy)-old->y;}
+            if(w->layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT)){dx=fx_snap(dx);dy=fx_snap(dy);}
             dx=SDL_clamp(dx,-100000.f-old->x,100000.f-old->x);dy=SDL_clamp(dy,-100000.f-old->y,100000.f-old->y);g->x=old->x+dx;g->y=old->y+dy;
             for(int i=0;i<w->layout->canvas_count;++i){TsFxCanvasPosition *p=&w->layout->canvas[i];if(p->group==g->id){p->x=w->pending->layout.canvas[i].x+dx;p->y=w->pending->layout.canvas[i].y+dy;}}
             for(int i=0;i<w->layout->label_count;++i){TsFxCanvasLabel *p=&w->layout->labels[i];if(p->group==g->id){p->x=w->pending->layout.labels[i].x+dx;p->y=w->pending->layout.labels[i].y+dy;}}
