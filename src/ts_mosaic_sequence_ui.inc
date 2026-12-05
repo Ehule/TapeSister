@@ -26,7 +26,7 @@ static void mosaic_sequence_setup(TsFramebuffer *fb,const TsUiState *ui,const Ts
     mosaic_button(fb,292,240,150,selected && selected->live_finite?"CARD ENDS":"UNTIL STOP",selected && selected->live_finite,1);
     snprintf(line,sizeof(line),"END FADE %.2FS",selected?selected->fade_out:0);mosaic_button(fb,452,240,156,line,0,1);
     snprintf(line,sizeof(line),"FINISH FADE %.2FS",selected?selected->finish_fade:0);mosaic_button(fb,132,268,150,line,0,1);
-    mosaic_button(fb,292,268,150,ui->mosaic_sequence_selection_owned?"USE FINISH PASS":"FINISH LOOP",0,1);
+    mosaic_button(fb,292,268,150,"FINISH LOOP",0,1);
     text(fb,452,273,"WHEEL / RIGHT RESET",dim,1);
     text(fb,132,294,ui->mosaic_sequence_running?"CURRENT STEP LENGTH HELD / STOP SEQUENCE TO REORDER":
         "STEP = BASE-PITCH CYCLES / BG LOOPS PLAY INDEPENDENTLY",dim,1);

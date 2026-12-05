@@ -36,13 +36,15 @@ enum { TS_UI_NEW_X = 214, TS_UI_NEW_W = 28,
        TS_UI_MOSAIC_X = 310, TS_UI_MOSAIC_W = 46 };
 enum { TS_MOSAIC_LIVE_BUTTON_X=106, TS_MOSAIC_LIVE_BUTTON_Y=17,
        TS_MOSAIC_LIVE_BUTTON_W=48, TS_MOSAIC_LIVE_BUTTON_H=13,
-       TS_MOSAIC_LIVE_X=464, TS_MOSAIC_LIVE_Y=80,
-       TS_MOSAIC_LIVE_W=166, TS_MOSAIC_LIVE_H=278,
-       TS_MOSAIC_LIVE_CX=547, TS_MOSAIC_LIVE_CY=166,
+       TS_MOSAIC_LIVE_X=464, TS_MOSAIC_LIVE_Y=66,
+       TS_MOSAIC_LIVE_W=166, TS_MOSAIC_LIVE_H=314,
+       TS_MOSAIC_LIVE_CX=TS_MOSAIC_LIVE_X+83, TS_MOSAIC_LIVE_CY=TS_MOSAIC_LIVE_Y+86,
        TS_MOSAIC_LIVE_RADIUS=44,
        TS_MOSAIC_LIVE_TRANSPORT_Y=183, TS_MOSAIC_LIVE_TRANSPORT_X=8,
        TS_MOSAIC_LIVE_TRANSPORT_STEP=22, TS_MOSAIC_LIVE_TRANSPORT_W=20,
-       TS_MOSAIC_LIVE_TRANSPORT_H=20, TS_MOSAIC_LIVE_TRANSPORT_COUNT=7 };
+       TS_MOSAIC_LIVE_TRANSPORT_H=20, TS_MOSAIC_LIVE_TRANSPORT_COUNT=7,
+       TS_MOSAIC_LIVE_SELECTED_Y=264, TS_MOSAIC_LIVE_FADE_Y=284,
+       TS_MOSAIC_LIVE_FLASH_MS=650 };
 /* The retired native editor fixture has a fixed eight-column drawing layout.
    The embedded TapeHead workspace owns scrolling across all 32 stored tracks. */
 enum { TS_TRACKER_LEGACY_LANES=8, TS_TRACKER_LEN_Y=54, TS_TRACKER_RATIO_Y=64,
@@ -620,6 +622,8 @@ typedef struct {
     int mosaic_source_keys, mosaic_source_key_count; /* Explicit Mosaic QWERTY/MIDI owner. */
     int mosaic_live_drag, mosaic_live_grab_x, mosaic_live_grab_y, mosaic_live_play_all;
     int mosaic_live_drag_before_x, mosaic_live_drag_before_y;
+    int mosaic_live_flash; /* Last Previous/Next action, 1=previous, 5=next. */
+    uint32_t mosaic_live_flash_at;
     int mosaic_live_output_width, mosaic_live_output_height; /* Runtime display aspect, never saved. */
     int mosaic_sequence_running,mosaic_sequence_finishing,mosaic_sequence_index,mosaic_sequence_count;
     int mosaic_sequence_selection_owned;

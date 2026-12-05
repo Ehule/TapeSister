@@ -860,7 +860,7 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
     }
     for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id &&
         (m->events[i].live_order < -1 || m->events[i].live_order>TS_MOSAIC_EVENTS ||
-         !isfinite(m->events[i].finish_fade) || m->events[i].finish_fade<0 || m->events[i].finish_fade>30)) {
+         !isfinite(m->events[i].finish_fade) || m->events[i].finish_fade<0 || m->events[i].finish_fade>TS_MOSAIC_FINISH_FADE_MAX)) {
         snprintf(error,size,"Invalid Mosaic sequence/finish settings");return 0;
     }
     if(m->live_envelope<0 || m->live_envelope>1){snprintf(error,size,"Invalid looper envelope policy");return 0;}
@@ -1057,7 +1057,7 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
         }
         if(version>=16) {
             if(sscanf(line,"STEP %d %lf %c",&e.live_order,&e.finish_fade,&trailing)!=2 ||
-                e.live_order < -1 || e.live_order>TS_MOSAIC_EVENTS || !isfinite(e.finish_fade) || e.finish_fade<0 || e.finish_fade>30 ||
+                e.live_order < -1 || e.live_order>TS_MOSAIC_EVENTS || !isfinite(e.finish_fade) || e.finish_fade<0 || e.finish_fade>TS_MOSAIC_FINISH_FADE_MAX ||
                 !fgets(line,sizeof(line),f))goto failed;
         }
         int pattern_source=0;

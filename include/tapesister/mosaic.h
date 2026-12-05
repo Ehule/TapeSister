@@ -10,6 +10,7 @@ struct TsMatrixEffects;
 void ts_mosaic_recall_capture(struct TsMatrixEffects *effects);
 
 #define TS_MOSAIC_EVENTS 1024
+#define TS_MOSAIC_FINISH_FADE_MAX 300.0
 #define TS_MOSAIC_NOTES 5
 #define TS_MOSAIC_HISTORY 32
 #define TS_MOSAIC_GUTTER 8.0
@@ -246,7 +247,8 @@ void ts_mosaic_live_resume(TsMosaic *); /* Resume pause or restart the armed set
 void ts_mosaic_live_transport(TsMosaic *,int command); /* group: 1 play, 0 pause, 2 Home */
 int ts_mosaic_live_count(const TsMosaic *);
 double ts_mosaic_live_cycle(const TsMosaicEvent *);
-void ts_mosaic_live_finish(TsMosaic *,uint64_t id);
+void ts_mosaic_live_stop_one(TsMosaic *,uint64_t id);
+void ts_mosaic_live_finish(TsMosaic *,uint64_t id); /* id=0 finishes all and disarms sequencing. */
 /* Control-thread operations under normal audio exclusion. Order edits apply
    while stopped; Cycle while running only cancels Finish, preserving phase. */
 int ts_mosaic_sequence_order(const TsMosaic *,int *slots);
