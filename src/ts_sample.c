@@ -10353,7 +10353,7 @@ static int load_tsr15_or_newer(FILE *f, int version, TsInstrument *instrument, i
             }
             if(version>=37) {
                 uint32_t enabled=0,gain=0;
-                if(!get32(f,&enabled) || enabled>1)goto malformed;
+                if(!get32(f,&enabled) || enabled>TS_ROUTE_BUS_AND_SENDS)goto malformed;
                 slot->output_route.matrix_enabled=enabled;
                 for(int d=0;d<(version>=43?TS_MATRIX_DESTINATIONS:version>=41?TS_MATRIX_PRE_IO_DESTINATIONS:version>=40?TS_MATRIX_INSTANCE_DESTINATIONS:version>=39?TS_MATRIX_SHARED_DESTINATIONS:TS_MATRIX_LEGACY_DESTINATIONS);++d) {
                     if(!get32(f,&gain) || gain>2000)goto malformed;

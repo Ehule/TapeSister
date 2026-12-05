@@ -89,7 +89,6 @@ static void fx_navigation_select_bundle(const FxCanvasNode *n,int d,int toggle)
            this destination. See the prepared route snapshot in graph cache. */
         if(fx_navigation_bundle(source,d)!=b || source->at<0)continue;
         TsSourceRoute raw=fx_graph_cache.routes[source->at],route=mx_display_route(raw);
-        if((d==TS_FX_MOSAIC_BUS && source->row.kind==3 && !raw.matrix_enabled) ||
-           (d<TS_MATRIX_DESTINATIONS && route.matrix_gain[d]))fx_select_wire(source->row,d,toggle);
+        if(fx_canvas_route_gain(source->row,d,&raw,&route))fx_select_wire(source->row,d,toggle);
     }
 }

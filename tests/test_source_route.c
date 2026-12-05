@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include "tapesister/clean_output.h"
+#include "tapesister/routing_matrix.h"
 #include "tapesister/note_bank.h"
 #include "tapesister/performance.h"
 #include "tapesister/keyboard_sequence.h"
@@ -23,6 +24,13 @@ static void matrix(void)
     NEAR(audible.l,-.1f);NEAR(audible.r,0);
     NEAR(audible.l+dry.reference.l,input.l);NEAR(audible.r+dry.reference.r,input.r);
     NEAR(dry.tape_input.l,0);NEAR(dry.tape_input.r,0); /* Main pan stays on its serial path. */
+    TsSourceRoute send={.matrix_enabled=TS_ROUTE_BUS_AND_SENDS};
+    send.matrix_gain[TS_MATRIX_EFFECT_BASE]=375;
+    TsSourceRouteVoice parallel={0};TsSourceRouteMix wet={0};
+    ts_source_route_set(&parallel,send,48000);main=ts_source_route_frame(&parallel,input,&wet);
+    NEAR(main.l,input.l);NEAR(main.r,input.r);
+    NEAR(wet.graph[TS_MATRIX_EFFECT_BASE].l,.375f*input.l);NEAR(wet.graph[TS_MATRIX_EFFECT_BASE].r,.375f*input.r);
+    NEAR(wet.reference.l,0);NEAR(wet.tape_input.r,0);
     TsSourceRoute inherit={.mode=TS_SOURCE_INHERIT};
     assert(ts_source_route_resolve(pair,inherit).mode==TS_SOURCE_PAIR);
     assert(ts_source_route_resolve(pair,(TsSourceRoute){0}).mode==TS_SOURCE_MAIN);

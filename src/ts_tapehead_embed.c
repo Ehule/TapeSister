@@ -242,7 +242,7 @@ void ts_tapehead_mix_tile(void *ptr,unsigned offset,unsigned count) {
     if(v->tileLane>=0 && v->tileLane<TS_TRACKER_LANES)
         route=ts_source_route_resolve(route,embed.track_routes[v->tileLane]);
     if(!tapeheadPatternContext)ts_source_route_set(&v->tileRouting,route,embed.rate);
-    if(!tapeheadPatternContext && (v->tileRouting.mask || v->tileRouting.main!=1 || v->tileRouting.remaining || route.pan || route.width))embed.clean_used=1;
+    if(!tapeheadPatternContext && (v->tileRouting.active_count || v->tileRouting.main!=1 || v->tileRouting.remaining || route.pan || route.width))embed.clean_used=1;
     int tap=recall_capture && ts_tapehead_recall_lane((unsigned)v->tileLane) && !embed.track_routes[v->tileLane].matrix_enabled;
     float peak=0;
     for(unsigned i=0;i<count && v->active;++i) {

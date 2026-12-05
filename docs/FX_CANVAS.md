@@ -69,10 +69,15 @@ Inherited track-to-tile routing remains inspectable in the Matrix.
   next press, including FX Canvas. **Ctrl+S** keeps FX Canvas open: the existing
   save browser, overwrite confirmation and progress appear over the graph.
 
+To hear a dry signal alongside reverb, route the reverb output to Main, select
+the dry source cards, then **Alt+Shift-click the reverb**. A Mosaic card using
+the Mosaic bus keeps that bus, including its level and downstream effects.
+Projects saved with a bus plus parallel sends need this build or later to reopen.
+
 ## Consolidate and arrange
 
 Right-click a card, cable, group rug, or empty canvas to open **Canvas actions**.
-The menu offers consolidation, grouping, arrangement by name or type, name/color
+The menu offers consolidation, grouping, arrangement by name, type or color, name/color
 editing, the palette editor, copy/paste, deletion, framing, undo/redo, and the
 effect picker. Available actions show their shortcuts; unavailable actions are
 dimmed. Right-clicking an already selected card keeps the multi-selection.
@@ -93,6 +98,11 @@ Zooming, panning, framing, and resizing the inspector do not enter edit history
 or discard redo. Undo/redo keeps the current zoom and pan while restoring effect
 settings, routing, card positions/sizes, colors, groups, and other edits. Plain
 **Z** frames the selection and **Shift+Z** frames all cards.
+
+**Select input cables** and **Select output cables** select the cables attached
+directly to the selected cards. This includes sidechains and the inherited
+Mosaic bus. The cables can then be recolored, moved, level-adjusted or deleted
+using the usual cable controls.
 
 On a card, **Select input cards** follows every upstream connection, while
 **Select output cards** follows every downstream connection. Both follow branches,
@@ -131,6 +141,12 @@ for those native states or SunVox chains. Pedalboard storage holds up to 20 stag
 Pedalboard stages share a bypass fade time; Meta FX stages use 12 ms fades.
 Selections with incompatible fade times or filter MIDI mappings are rejected
 with an explanation as well.
+
+Right-click the selection and choose **Arrange cards**. Pick Vertical, Horizontal
+or Grid, then Name, Type or Color. In Grid, scroll over Columns or use its plus
+and minus buttons. Click Arrange or press Enter to commit. Escape cancels.
+**Group matching cards** creates movable canvas groups for two or more cards
+with the same name, type or displayed color. Cards with unique values stand alone.
 
 Arrangement keeps card sizes and routing, anchors at the selection's top left,
 and leaves enough space for the largest selected card. Unselected objects stay
@@ -305,6 +321,7 @@ editing gestures apply to the FX workspace; Z, Shift+Z and M follow Mosaic.
 | G / S | Grab / resize selected modules; click or Enter confirms, Escape cancels |
 | Ctrl+C / Ctrl+V | Copy / paste independent effects with settings and internal wiring |
 | Shift+drag a module onto another | Connect/disconnect that route using Matrix validation |
+| Alt+Shift+click destination | Add a unity send from each selected source card. Existing dry paths, sends and their levels are preserved. Clicking an existing connection again keeps its gain. |
 | Ctrl+Shift+click destination | Move selected cables to its input; with only cards selected, connect every selected source. One undo reverses the whole operation |
 | Drag output port to input port | Connect; the lower input port receives sidechain audio |
 | Middle-drag / wheel | Pan / zoom around the pointer, regardless of cable selection |

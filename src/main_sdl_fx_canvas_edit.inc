@@ -212,13 +212,18 @@ static TsSourceRoute *fx_saved_route(MatrixSnapshot *s,MatrixRow row)
     for(int i=0;i<s->count;++i)if(mx_same(s->routes[i].row,row))return &s->routes[i].route;
     return NULL;
 }
+static void fx_disconnect_mosaic_bus(TsSourceRoute *r)
+{
+    if(!r->matrix_enabled)memset(r->matrix_gain,0,sizeof(r->matrix_gain));
+    r->matrix_enabled=TS_ROUTE_MATRIX;
+}
 static int fx_remove_wire(MatrixSnapshot *s,FxCanvasWire wire)
 {
     int slot=fx_control_source(wire.source);
     if(slot>=0){TsModControls *c=&s->controls.effect[slot].modulation;int removed=0;
         for(unsigned i=c->map_count;i-->0;)if(c->map[i].target==wire.target_id){memmove(c->map+i,c->map+i+1,(c->map_count-i-1)*sizeof(c->map[0]));memset(c->map+--c->map_count,0,sizeof(c->map[0]));removed=1;}return removed;}
     TsSourceRoute *r=fx_saved_route(s,wire.source);if(!r)return 0;
-    if(wire.destination==TS_FX_MOSAIC_BUS){*r=(TsSourceRoute){.matrix_enabled=1,.pan=r->pan,.width=r->width};return 1;}
+    if(wire.destination==TS_FX_MOSAIC_BUS){fx_disconnect_mosaic_bus(r);return 1;}
     r->matrix_gain[wire.destination]=0;
     if(wire.source.kind==2 || wire.source.kind==4)s->controls.delayed[wire.source.index]&=~ts_matrix_feedback_bit(wire.destination);
     return 1;

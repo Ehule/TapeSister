@@ -48,6 +48,7 @@ static void fx_toggle_flow(MatrixWindow *w)
 static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int x,int y,int wheel)
 {
     MatrixWindow *w=&matrix_window;TsMatrixLayout *l=w->layout;
+    if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_event(e,x,y,wheel,pages,bank);return 1;}
     if(fx_group_drag(e,x,y))return 1;
     if(fx_canvas.label_editing)return fx_label_edit_event(e);
     if(fx_canvas.properties)return 1;
@@ -303,12 +304,14 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     for(int i=fx_canvas.count-1;i>=0;--i) {
         FxCanvasNode *n=&fx_canvas.node[i];int xx=fx_x(n->x),yy=fx_y(n->y),ww=(int)(fx_node_w(n)*l->canvas_zoom),hh=(int)(fx_node_h(n)*l->canvas_zoom);
         int mod=SDL_GetModState();
-        if(left && (mod&KMOD_CTRL) && (mod&KMOD_SHIFT) && x>=xx-12 && x<=xx+ww+12 && y>=yy && y<=yy+hh) {
+        int add_send=(mod&KMOD_ALT) && !(mod&(KMOD_CTRL|KMOD_GUI));
+        if(left && ((mod&KMOD_CTRL) || add_send) && (mod&KMOD_SHIFT) && x>=xx-12 && x<=xx+ww+12 && y>=yy && y<=yy+hh) {
             int destination=n->destination,sc=ts_matrix_sidechain_for(destination);
             int side_y=fx_y(n->y+fx_node_h(n)*.8f),main_y=fx_y(n->y+fx_node_h(n)*.5f);
             if(abs(x-xx)<18 && abs(y-side_y)<13 && abs(y-side_y)<abs(y-main_y) &&
                ts_matrix_destination_active(&w->controls,sc))destination=sc;
-            if(fx_canvas.wires.count)fx_reroute_wires(destination,device,audio,ui,pages,bank);
+            if(add_send)fx_add_sends(destination,device,audio,ui,pages,bank);
+            else if(fx_canvas.wires.count)fx_reroute_wires(destination,device,audio,ui,pages,bank);
             else fx_connect_selected(destination,device,audio,ui,pages,bank);
             return 1;
         }

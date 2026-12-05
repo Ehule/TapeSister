@@ -1,9 +1,9 @@
 /* One action table serves mouse discovery and keyboard navigation. Context
    commands reuse the same Matrix transactions as their existing shortcuts. */
-enum { FX_CONTEXT_MENU=3,FX_CONTEXT_W=438,FX_CONTEXT_ROW=22,FX_CONTEXT_CAPACITY=32,
+enum { FX_CONTEXT_MENU=3,FX_ARRANGE_MENU,FX_CONTEXT_W=438,FX_CONTEXT_ROW=22,FX_CONTEXT_CAPACITY=32,
     FX_CONTEXT_ADD,FX_CONTEXT_INPUTS,FX_CONTEXT_OUTPUTS,FX_CONTEXT_CONSOLIDATE,
     FX_CONTEXT_WIRE_SOURCES,FX_CONTEXT_WIRE_DESTINATIONS,FX_CONTEXT_WIRE_UPSTREAM,FX_CONTEXT_WIRE_DOWNSTREAM,
-    FX_CONTEXT_GROUP,FX_CONTEXT_UNGROUP,FX_CONTEXT_NAMES,FX_CONTEXT_TYPES,
+    FX_CONTEXT_GROUP,FX_CONTEXT_UNGROUP,FX_CONTEXT_ARRANGE,FX_CONTEXT_IN_CABLES,FX_CONTEXT_OUT_CABLES,
     FX_CONTEXT_PROPERTIES,FX_CONTEXT_PALETTE,FX_CONTEXT_COPY,FX_CONTEXT_PASTE,
     FX_CONTEXT_NETWORK,FX_CONTEXT_FOCUS,FX_CONTEXT_BUNDLE,
     FX_CONTEXT_MUTE,FX_CONTEXT_SOLO,FX_CONTEXT_DELETE,FX_CONTEXT_FIT,FX_CONTEXT_UNDO,FX_CONTEXT_REDO,FX_CONTEXT_FLOW_COLOR };
@@ -21,6 +21,8 @@ static int fx_context_items(FxContextItem items[FX_CONTEXT_CAPACITY])
     ITEM(FX_CONTEXT_ADD,edit,"Add effect...","Ctrl+N");
     ITEM(FX_CONTEXT_INPUTS,fx_canvas.context_has_card,"Select input cards","");
     ITEM(FX_CONTEXT_OUTPUTS,fx_canvas.context_has_card,"Select output cards","");
+    ITEM(FX_CONTEXT_IN_CABLES,objects,"Select input cables","");
+    ITEM(FX_CONTEXT_OUT_CABLES,objects,"Select output cables","");
     ITEM(FX_CONTEXT_WIRE_SOURCES,fx_canvas.wires.count,"Select cable sources","");
     ITEM(FX_CONTEXT_WIRE_DESTINATIONS,fx_canvas.wires.count,"Select cable destinations","");
     ITEM(FX_CONTEXT_WIRE_UPSTREAM,fx_canvas.wires.count,"Trace cables upstream","");
@@ -31,8 +33,7 @@ static int fx_context_items(FxContextItem items[FX_CONTEXT_CAPACITY])
     ITEM(FX_CONTEXT_CONSOLIDATE,edit && effects>=2,"Consolidate...","Ctrl+Shift+P");
     ITEM(FX_CONTEXT_GROUP,edit && (w->selection_count || labels),"Group selection","Ctrl+G");
     ITEM(FX_CONTEXT_UNGROUP,edit && grouped,"Ungroup","Alt+G");
-    ITEM(FX_CONTEXT_NAMES,edit && objects>1,"Arrange by name","Ctrl+R");
-    ITEM(FX_CONTEXT_TYPES,edit && objects>1,"Arrange by type","Ctrl+Shift+R");
+    ITEM(FX_CONTEXT_ARRANGE,edit && objects>1,"Arrange cards...","");
     ITEM(FX_CONTEXT_PROPERTIES,objects || labels || fx_canvas.wires.count || grouped,
         fx_canvas.wires.count?"Cable color...":labels && !objects?"Edit text...":"Name / color...","F2");
     ITEM(FX_CONTEXT_FLOW_COLOR,1,"Flow color...","");
@@ -90,12 +91,9 @@ static void fx_context_trace(int outputs,TsSamplePages *pages,TsInstrument *bank
         FxCanvasNode *node=&fx_canvas.node[i];if(mx_same(node->row,origin))root=i;
         if(node->at<0)continue;
         TsSourceRoute raw=mx_route(node->row,pages,bank),route=mx_display_route(raw);
-        int control=fx_control_source(node->row);
         for(int d=0;d<TS_FX_DESTINATIONS;++d) {
             int to=fx_canvas.dest[d];if(to<0)continue;
-            int connected=control>=0?fx_visible_gain(node->row,d,pages,bank):
-                node->row.kind==3 && !raw.matrix_enabled?d==TS_FX_MOSAIC_BUS:
-                d<TS_MATRIX_DESTINATIONS && route.matrix_gain[d];
+            int connected=fx_canvas_route_gain(node->row,d,&raw,&route);
             if(!connected)continue;
             int target=fx_canvas.node[to].destination;
             if(target<0)target=TS_FX_MOSAIC_BUS;
@@ -141,12 +139,9 @@ static void fx_context_trace_wires(int outputs,int recursive,TsSamplePages *page
         FxCanvasNode *node=&fx_canvas.node[i];
         if(node->at<0)continue;
         TsSourceRoute raw=mx_route(node->row,pages,bank),route=mx_display_route(raw);
-        int control=fx_control_source(node->row);
         for(int d=0;d<TS_FX_DESTINATIONS;++d) {
             int to=fx_canvas.dest[d];if(to<0)continue;
-            int connected=control>=0?fx_visible_gain(node->row,d,pages,bank):
-                node->row.kind==3 && !raw.matrix_enabled?d==TS_FX_MOSAIC_BUS:
-                d<TS_MATRIX_DESTINATIONS && route.matrix_gain[d];
+            int connected=fx_canvas_route_gain(node->row,d,&raw,&route);
             if(!connected)continue;
             int target=fx_canvas.node[to].destination;
             if(target<0)target=TS_FX_MOSAIC_BUS;
@@ -214,6 +209,33 @@ static void fx_context_network(TsSamplePages *pages,TsInstrument *bank)
     for(int i=0;i<fx_canvas.count;++i)if(seen[i])w->selection[w->selection_count++]=fx_canvas.node[i].row;
     free(seen);snprintf(w->status,sizeof(w->status),"SELECTED %d CONNECTED CARDS / Z: FRAME / FOCUS SELECTION IN MENU",w->selection_count);
 }
+static void fx_context_card_cables(int outputs,TsSamplePages *pages,TsInstrument *bank)
+{
+    MatrixWindow *w=&matrix_window;
+    fx_canvas.movement=0;fx_canvas.active_view=0;fx_build(pages,bank);
+    unsigned char *chosen=malloc((size_t)fx_canvas.count);
+    if(!chosen)return;
+    for(int i=0;i<fx_canvas.count;++i)chosen[i]=(unsigned char)fx_object_selected(&fx_canvas.node[i]);
+    FxWireList cables={0};
+    for(int i=0;i<fx_canvas.count;++i) {
+        FxCanvasNode *n=&fx_canvas.node[i];
+        if(n->at<0 || (outputs && !chosen[i]))continue;
+        TsSourceRoute raw=mx_route(n->row,pages,bank),display=mx_display_route(raw);
+        for(int d=0;d<TS_FX_DESTINATIONS;++d) {
+            int target=fx_canvas.dest[d];
+            if(target<0 || (!outputs && !chosen[target]) ||
+               !fx_canvas_route_gain(n->row,d,&raw,&display))continue;
+            if(!fx_wire_reserve(&cables,cables.count+1)) {
+                free(chosen);free(cables.items);snprintf(w->status,sizeof(w->status),"CANNOT ALLOCATE CABLE SELECTION");return;
+            }
+            cables.items[cables.count++]=(FxCanvasWire){n->row,d,fx_wire_target_id(d)};
+        }
+    }
+    free(chosen);
+    if(!cables.count){snprintf(w->status,sizeof(w->status),"NO %s CABLES FOR SELECTED CARDS",outputs?"OUTPUT":"INPUT");return;}
+    fx_clear_selection();free(fx_canvas.wires.items);fx_canvas.wires=cables;fx_primary_wire();
+    w->effect_open=w->compressor_open=0;fx_wire_selection_status();
+}
 static void fx_context_run(int action,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
     MatrixWindow *w=&matrix_window;fx_canvas.popup=0;
@@ -234,7 +256,14 @@ static void fx_context_run(int action,SDL_AudioDeviceID device,AudioState *audio
     case FX_CONTEXT_CONSOLIDATE:fx_consolidate_choose(device,audio,ui,pages,bank);break;
     case FX_CONTEXT_GROUP:fx_group_create();break;
     case FX_CONTEXT_UNGROUP:fx_group_ungroup();break;
-    case FX_CONTEXT_NAMES:case FX_CONTEXT_TYPES:fx_arrange(action==FX_CONTEXT_TYPES,pages,bank);break;
+    case FX_CONTEXT_ARRANGE:
+        fx_canvas.arrange_count=0;
+        for(int i=0;i<fx_canvas.count;++i)fx_canvas.arrange_count+=!!fx_object_selected(&fx_canvas.node[i]);
+        fx_canvas.arrange_columns=(int)ceilf(sqrtf((float)fx_canvas.arrange_count));
+        fx_canvas.popup=FX_ARRANGE_MENU;
+        snprintf(w->status,sizeof(w->status),"ARRANGE SELECTION / ENTER: APPLY / ESC: CANCEL");break;
+    case FX_CONTEXT_IN_CABLES:case FX_CONTEXT_OUT_CABLES:
+        fx_context_card_cables(action==FX_CONTEXT_OUT_CABLES,pages,bank);break;
     case FX_CONTEXT_PROPERTIES:
         if(fx_canvas.group_selected)fx_properties_begin_group(fx_canvas.group_selected);
         else if(fx_canvas.wires.count)fx_properties_begin_cables();

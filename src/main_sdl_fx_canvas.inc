@@ -22,6 +22,7 @@ static struct {
     TsFxCanvasPosition move[TS_FX_CANVAS_POSITIONS];int move_count;
     MatrixRow before[MATRIX_CAPACITY+TS_MATRIX_DESTINATIONS];int before_count;
     int popup,popup_x,popup_y,popup_category,popup_scroll,popup_selected,confirm_clear;
+    int arrange_shape,arrange_sort,arrange_columns,arrange_count,arrange_groups;
     int context_x,context_y,context_has_card;MatrixRow context_card;
     int inspector_page,inspector_drag;uint64_t inspector_key;float place_x,place_y;
     FxWireList wires,before_wires;
@@ -182,11 +183,11 @@ static int fx_movement_destinations(TsSamplePages *pages,TsInstrument *bank,unsi
     MatrixWindow *w=&matrix_window;int bus=0;memset(keep,0,TS_MATRIX_DESTINATIONS);
     for(int i=0;i<w->count;++i)if(fx_filter_source(w->rows[i])) {
         TsSourceRoute raw=mx_route(w->rows[i],pages,bank);
-        if(!raw.matrix_enabled) {
+        if(raw.matrix_enabled!=TS_ROUTE_MATRIX) {
             int root=w->rows[i].kind==3?TS_MATRIX_MOSAIC:w->rows[i].kind==0?TS_MATRIX_TRACKER:TS_MATRIX_TILES;
             bus=1;keep[root]=1;
             for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(w->controls.row[root].matrix_gain[d])keep[d]=1;
-            continue;
+            if(!raw.matrix_enabled)continue;
         }
         TsSourceRoute route=mx_display_route(raw);
         for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(route.matrix_gain[d])keep[d]=1;
@@ -637,14 +638,19 @@ static void fx_meta_paint(TsMatrixEffectControls *c)
 }
 static int fx_control_source(MatrixRow row)
 {int slot=row.kind==4?ts_matrix_effect_index(row.index):-1;return slot>=0 && matrix_window.controls.effect[slot].type==TS_MATRIX_FX_MODULATOR?slot:-1;}
-static int fx_visible_gain(MatrixRow row,int destination,TsSamplePages *pages,TsInstrument *bank)
+static int fx_canvas_route_gain(MatrixRow row,int destination,const TsSourceRoute *raw,const TsSourceRoute *display)
 {
     int slot=fx_control_source(row);
     if(slot>=0){const TsModControls *c=&matrix_window.controls.effect[slot].modulation;
         for(unsigned i=0;i<c->map_count;++i)if(ts_mod_target(&matrix_window.controls,&c->map[i])>=0 && TS_MATRIX_EFFECT_BASE+ts_mod_target(&matrix_window.controls,&c->map[i])==destination)return 1000;return 0;}
-    TsSourceRoute raw=mx_route(row,pages,bank);
-    if(row.kind==3 && !raw.matrix_enabled)return destination==TS_FX_MOSAIC_BUS?1000:0;
-    return destination<TS_MATRIX_DESTINATIONS?mx_display_route(raw).matrix_gain[destination]:0;
+    if(row.kind==3 && destination==TS_FX_MOSAIC_BUS)return raw->matrix_enabled!=TS_ROUTE_MATRIX?1000:0;
+    if(row.kind==3 && !raw->matrix_enabled)return 0;
+    return destination<TS_MATRIX_DESTINATIONS?display->matrix_gain[destination]:0;
+}
+static int fx_visible_gain(MatrixRow row,int destination,TsSamplePages *pages,TsInstrument *bank)
+{
+    TsSourceRoute raw=mx_route(row,pages,bank),display=mx_display_route(raw);
+    return fx_canvas_route_gain(row,destination,&raw,&display);
 }
 #include "main_sdl_fx_inspector.inc"
 static void fx_inspector_paint(TsSamplePages *pages,TsInstrument *bank)
@@ -729,7 +735,7 @@ static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
         for(int i=0;i<fx_canvas.count;++i) {
             FxCanvasNode *n=&fx_canvas.node[i];if(n->at<0)continue;
             TsSourceRoute raw=mx_route(n->row,pages,bank),r=mx_display_route(raw);
-            if(n->row.kind==3 && !raw.matrix_enabled) {
+            if(n->row.kind==3 && raw.matrix_enabled!=TS_ROUTE_MATRIX) {
                 int selected=fx_wire_selected(n->row,TS_FX_MOSAIC_BUS)>=0;uint32_t custom=fx_wire_color(n->row,TS_FX_MOSAIC_BUS);
                 if(bus && layer==(focus && selected)) {
                     uint32_t color=selected?MX_YELLOW:custom?custom:FX_DIM;
@@ -739,7 +745,7 @@ static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
                         fx_cables_add_signal(x,y,xx,yy,ink,0,n->level,color,fx_wire_phase(n->row,TS_FX_MOSAIC_BUS));
                     else fx_cables_add(x,y,xx,yy,ink);
                 }
-                continue;
+                if(!raw.matrix_enabled)continue;
             }
             for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(r.matrix_gain[d] && fx_canvas.dest[d]>=0) {
                 FxCanvasNode *to=&fx_canvas.node[fx_canvas.dest[d]];int sc=d!=to->destination;
@@ -863,7 +869,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
         for(int y=374;y<418;y+=8)mx_rect(fx_split()+3,y,4,4,grip);
         if(fx_canvas.help) {
             mx_text(24,FX_BOTTOM+16,"G: grab / S: resize / Ctrl+Shift-click: connect sources / move cables",FX_TEXT,2);
-            mx_text(24,FX_BOTTOM+44,"Ctrl+R: arrange names / Ctrl+Shift+R: types / Ctrl+Shift+P: consolidate",FX_TEXT,2);
+            mx_text(24,FX_BOTTOM+44,"Right-click: arrange / Alt+Shift-click: parallel send / Ctrl+Shift-click: patch",FX_TEXT,2);
             mx_text(24,FX_BOTTOM+72,"Right-click: actions / F2: name + color / Shift+wheel: gain / Z: frame",FX_TEXT,2);
         }
     }
