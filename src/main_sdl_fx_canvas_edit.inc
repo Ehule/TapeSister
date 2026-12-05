@@ -116,17 +116,16 @@ static void fx_transform_motion(int x,int y)
     float dx=x-fx_canvas.pointer_x,dy=y-fx_canvas.pointer_y;
     float factor=powf(2.f,SDL_clamp((dx-dy)/200.f,-8.f,8.f));
     float move_x=dx/fx_canvas.gesture_zoom,move_y=dy/fx_canvas.gesture_zoom;
-    if(matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT) && fx_canvas.move_count) {
-        /* Snap the group anchor; retain spacing between selected modules. */
-        move_x=fx_snap(fx_canvas.move[0].x+move_x)-fx_canvas.move[0].x;
-        move_y=fx_snap(fx_canvas.move[0].y+move_y)-fx_canvas.move[0].y;
-    }
-    if(!fx_canvas.move_count && matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT))
-        for(int i=0;i<fx_label_limit();++i)if(fx_canvas.moving_labels[i]){move_x=fx_snap(fx_canvas.label_move[i].x+move_x)-fx_canvas.label_move[i].x;move_y=fx_snap(fx_canvas.label_move[i].y+move_y)-fx_canvas.label_move[i].y;break;}
+    int snap=matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT);
+    /* Labels translate together. Cards each use their own world coordinate so
+       one old off-grid card cannot shift the grid for the entire selection. */
+    float label_dx=move_x,label_dy=move_y;
+    if(snap)
+        for(int i=0;i<fx_label_limit();++i)if(fx_canvas.moving_labels[i]){label_dx=fx_snap(fx_canvas.label_move[i].x+move_x)-fx_canvas.label_move[i].x;label_dy=fx_snap(fx_canvas.label_move[i].y+move_y)-fx_canvas.label_move[i].y;break;}
     for(int i=0;i<fx_label_limit();++i)if(fx_canvas.moving_labels[i]) {
         TsFxCanvasLabel *p=fx_label_at(i);const TsFxCanvasLabel *from=&fx_canvas.label_move[i];if(!p)continue;
         if(matrix_window.drag==FX_DRAG_SCALE)p->scale=SDL_clamp(from->scale*factor,.25f,4.f);
-        else {p->x=SDL_clamp(from->x+move_x,-1000000.f,1000000.f);p->y=SDL_clamp(from->y+move_y,-1000000.f,1000000.f);}
+        else {p->x=SDL_clamp(from->x+label_dx,-1000000.f,1000000.f);p->y=SDL_clamp(from->y+label_dy,-1000000.f,1000000.f);}
     }
     for(int i=0;i<fx_canvas.move_count;++i) {
         const TsFxCanvasPosition *from=&fx_canvas.move[i];
@@ -135,11 +134,17 @@ static void fx_transform_motion(int x,int y)
         if(matrix_window.drag==FX_DRAG_SCALE) {
             float old=from->scale?from->scale:1;
             p->scale=SDL_clamp(old*factor,.25f,4.f);
-            p->x=from->x+FX_NODE_W*(old-p->scale)*.5f;
-            p->y=from->y+FX_NODE_H*(old-p->scale)*.5f;
+            if(snap) {
+                p->x=fx_snap(from->x);
+                p->y=fx_snap(from->y+fx_grid_anchor_y(old))-fx_grid_anchor_y(p->scale);
+            } else {
+                p->x=from->x+FX_NODE_W*(old-p->scale)*.5f;
+                p->y=from->y+FX_NODE_H*(old-p->scale)*.5f;
+            }
         } else {
-            p->x=SDL_clamp(from->x+move_x,-100000.f,100000.f);
-            p->y=SDL_clamp(from->y+move_y,-100000.f,100000.f);
+            float left=from->x+move_x,top=from->y+move_y;
+            p->x=SDL_clamp(snap?fx_snap(left):left,-100000.f,100000.f);
+            p->y=SDL_clamp(snap?fx_snap_card_y(top,from->scale):top,-100000.f,100000.f);
         }
     }
     fx_groups_clamp();
@@ -342,12 +347,10 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
     }
     if(s->layout.canvas_count+fx_clipboard.count>TS_FX_CANVAS_POSITIONS){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: CANVAS POSITION STORAGE IS FULL.");return;}
     float dx=40*(fx_clipboard.pastes+1),dy=dx;
-    if(s->layout.canvas_snap && !(SDL_GetModState()&KMOD_ALT)) {
-        dx=fx_snap(fx_clipboard.position[0].x+dx)-fx_clipboard.position[0].x;
-        dy=fx_snap(fx_clipboard.position[0].y+dy)-fx_clipboard.position[0].y;
-    }
+    int snap=s->layout.canvas_snap && !(SDL_GetModState()&KMOD_ALT);
     for(int i=0;i<fx_clipboard.count;++i) {
         TsFxCanvasPosition p=fx_clipboard.position[i];p.id=ids[i];p.x=SDL_clamp(p.x+dx,-100000.f,100000.f);p.y=SDL_clamp(p.y+dy,-100000.f,100000.f);
+        if(snap){p.x=fx_snap(p.x);p.y=fx_snap_card_y(p.y,p.scale);}
         p.group=0;s->layout.canvas[s->layout.canvas_count++]=p;
         mx_append_port(&s->layout,TS_MATRIX_EFFECT_BASE+slots[i]);
         if(fx_clipboard.effect[i].type==TS_MATRIX_FX_COMPRESSOR)mx_append_port(&s->layout,TS_MATRIX_EFFECT_SC_BASE+slots[i]);

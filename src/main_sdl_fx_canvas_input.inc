@@ -91,6 +91,11 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         }
         return 1;
     }
+    if(!fx_canvas.meta && !fx_canvas.popup && !w->drag && e->type==SDL_MOUSEBUTTONDOWN &&
+       e->button.button==SDL_BUTTON_RIGHT && fx_toolbar_hit(FX_TOOL_SNAP,x,y)) {
+        l->canvas_snap_ports=!l->canvas_snap_ports;l->canvas_snap=1;
+        snprintf(w->status,sizeof(w->status),"SNAP %s / RIGHT-CLICK SNAP TO SWITCH ALIGNMENT",l->canvas_snap_ports?"AUDIO PORT MIDLINE":"TOP EDGE");return 1;
+    }
     if(e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT && !fx_modal()) {
         if(fx_toolbar_hit(FX_TOOL_NAVIGATOR,x,y)){movement_navigator_open(ui,pages);return 1;}
         if(fx_toolbar_hit(FX_TOOL_PROJECT,x,y)) {
@@ -274,10 +279,10 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         if(e->type==SDL_MOUSEMOTION && w->drag>=FX_DRAG_MACRO && w->drag<FX_DRAG_MACRO+4 && mx_editable()) {
             int i=w->drag-FX_DRAG_MACRO;ts_meta_macro_set(&meta->meta,i,(x-24-i*310)/286.f);mx_commit_controls(device,audio,ui);}return 1;
     }
-    if(left && w->selection_count && fx_canvas.wire<0 && x>=fx_inspector_x() && x<fx_inspector_x()+fx_inspector_width() && y>=345 && y<373){
+    if(!fx_inspector_hidden() && left && w->selection_count && fx_canvas.wire<0 && x>=fx_inspector_x() && x<fx_inspector_x()+fx_inspector_width() && y>=345 && y<373){
         int kind=w->selection[0].kind,sources=kind==0 || kind==1 || kind==3;for(int i=1;i<w->selection_count;++i)sources&=w->selection[i].kind==kind;
         if(sources){mx_return_bus(device,audio,ui,pages,bank,kind);return 1;}}
-    if(fx_inspector_event(e,x,y,wheel,device,audio,ui))return 1;
+    if(!fx_inspector_hidden() && fx_inspector_event(e,x,y,wheel,device,audio,ui))return 1;
     if(!click)return 1; /* Passive motion needs no graph rebuild or hit test. */
     fx_build(pages,bank);
     if(y<FX_TOP || y>=FX_BOTTOM || x<20 || x>=fx_right())return 1;

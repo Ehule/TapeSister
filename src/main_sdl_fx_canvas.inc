@@ -38,7 +38,7 @@ static struct {
 #define FX_BOTTOM (fx_canvas.meta?682:MATRIX_H-(fx_canvas.help?144:48))
 enum { FX_TOOL_MATRIX,FX_TOOL_UNDO,FX_TOOL_REDO,FX_TOOL_ADD,FX_TOOL_FIT,
        FX_TOOL_CLOSE,FX_TOOL_HELP,FX_TOOL_EDITOR,FX_TOOL_MOVEMENT,
-       FX_TOOL_CURVES,FX_TOOL_SNAP,FX_TOOL_CLEAR,FX_TOOL_CPU,FX_TOOL_NAVIGATOR,FX_TOOL_PROJECT,FX_TOOL_LAYOUT,FX_TOOL_FLOW,FX_TOOL_COUNT };
+       FX_TOOL_CURVES,FX_TOOL_SNAP,FX_TOOL_CLEAR,FX_TOOL_CPU,FX_TOOL_NAVIGATOR,FX_TOOL_PROJECT,FX_TOOL_LAYOUT,FX_TOOL_FLOW,FX_TOOL_INSPECTOR,FX_TOOL_COUNT };
 static TsUiRect fx_toolbar_rect(int tool)
 {
     static const char *labels[]={"MATRIX F9","UNDO","REDO","+ EFFECT","FIT","MOSAIC","HELP","EDITOR"};
@@ -54,6 +54,10 @@ static TsUiRect fx_toolbar_rect(int tool)
     if(tool==FX_TOOL_NAVIGATOR)return ts_ui_control_rect(744,56,"MOVEMENTS",2,0);
     if(tool==FX_TOOL_PROJECT)return ts_ui_control_rect(880,56,"PROJECT",2,0);
     if(tool==FX_TOOL_LAYOUT)return ts_ui_control_rect(992,56,"VIEW SIZES",2,0);
+    if(tool==FX_TOOL_INSPECTOR) {
+        int width=ts_ui_control_width("INSPECTOR +",2,0);
+        return (TsUiRect){MATRIX_W-20-width,16,width,TS_UI_TOOLBAR_HEIGHT};
+    }
     if(tool==FX_TOOL_FLOW)return (TsUiRect){1132,56,128,TS_UI_TOOLBAR_HEIGHT};
     return (TsUiRect){MATRIX_W-200,MATRIX_H-36,180,TS_UI_TOOLBAR_HEIGHT};
 }
@@ -123,12 +127,22 @@ static TsFxCanvasPosition *fx_position(MatrixRow row,int create)
     if(l->canvas_count==TS_FX_CANVAS_POSITIONS)return NULL;
     TsFxCanvasPosition *p=&l->canvas[l->canvas_count++];memset(p,0,sizeof(*p));p->kind=kind;p->id=id;p->canvas=row.canvas;return fx_position_source(p,row);
 }
+static float fx_snap(float value){return roundf(value/FX_GRID)*FX_GRID;}
+/* The grid origin belongs to the canvas. A port uses the actual middle of the
+   card, including its saved scale. Positions in the project remain top-left. */
+static float fx_grid_anchor_y(float scale)
+{return matrix_window.layout->canvas_snap_ports?FX_NODE_H*(scale?scale:1)*.5f:0;}
+static float fx_snap_card_y(float top,float scale)
+{
+    float anchor=fx_grid_anchor_y(scale);
+    return fx_snap(top+anchor)-anchor;
+}
 /* A newly visible module can enter a column already occupied by a hand-placed
    node. Find an open spot once, then save it with the other world positions. */
 static void fx_store_initial_position(TsFxCanvasPosition *position,float x,float y)
 {
     TsMatrixLayout *layout=matrix_window.layout;
-    if(layout->canvas_snap){x=roundf(x/FX_GRID)*FX_GRID;y=roundf(y/FX_GRID)*FX_GRID;}
+    if(layout->canvas_snap){x=fx_snap(x);y=fx_snap_card_y(y,1);}
     for(int i=0;i<layout->canvas_count;) {
         TsFxCanvasPosition *other=&layout->canvas[i++];
         float scale=other->scale?other->scale:1;
@@ -288,8 +302,8 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         FxCanvasNode *n=&fx_canvas.node[i];
         if(n->row.kind==0 || n->row.kind==1 || n->row.kind==3) {
             TsFxCanvasPosition *saved=fx_position(n->row,0);
-            n->x=saved?saved->x:-260.f;
-            n->y=saved?saved->y:source_row*120.f;
+            n->x=saved?saved->x:-8.f*FX_GRID;
+            n->y=saved?saved->y:source_row*(4.f*FX_GRID);
             n->scale=saved && saved->scale?saved->scale:1;
             ++source_row;
             continue;
@@ -303,8 +317,8 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
             else {
                 /* A project can use every saved position. Give excess nodes
                    deterministic slots that are independent of their wires. */
-                n->x=(n->row.kind==5?7:1+n->row.index%6)*260.f;
-                n->y=(1+n->row.index/6)*120.f;
+                n->x=(n->row.kind==5?7:1+n->row.index%6)*(8.f*FX_GRID);
+                n->y=(1+n->row.index/6)*(4.f*FX_GRID);
             }
         }
         if(p){n->x=p->x;n->y=p->y;n->scale=p->scale?p->scale:1;}
@@ -367,9 +381,11 @@ static void fx_select(FxCanvasNode *n,int add)
 }
 static float fx_node_w(const FxCanvasNode *n){return FX_NODE_W*n->scale;}
 static float fx_node_h(const FxCanvasNode *n){return FX_NODE_H*n->scale;}
-static float fx_snap(float value) {return roundf(value/FX_GRID)*FX_GRID;}
+
 static int fx_split(void){return SDL_max(360,MATRIX_W-MATRIX_BASE_W+SDL_clamp(matrix_window.layout->canvas_split,TS_FX_CANVAS_SPLIT_MIN,TS_FX_CANVAS_SPLIT_MAX));}
-static int fx_right(void){return fx_canvas.meta?1260:fx_split();}
+static int fx_inspector_hidden(void){return matrix_window.io_config && matrix_window.io_config->fx_inspector_hidden;}
+static int fx_outer_right(void){return fx_inspector_hidden()?MATRIX_W-20:fx_split();}
+static int fx_right(void){return fx_canvas.meta?1260:fx_outer_right();}
 static int fx_inspector_x(void){return fx_split()+28;}
 static int fx_inspector_width(void){return MATRIX_W-44-fx_inspector_x();}
 static int fx_group_visible(uint32_t id);
@@ -390,7 +406,7 @@ static void fx_fit_selection(int selected)
         if((selected && g->id!=fx_canvas.group_selected) || !fx_group_visible(g->id))continue;
         left=fminf(left,g->x);top=fminf(top,g->y);right=fmaxf(right,g->x+g->w);bottom=fmaxf(bottom,g->y+g->h);++count;}
     fx_canvas.fit=0;if(!count)return;
-    TsMatrixLayout *l=matrix_window.layout;float width=fx_split()-20,height=FX_BOTTOM-FX_TOP;
+    TsMatrixLayout *l=matrix_window.layout;float width=fx_outer_right()-20,height=FX_BOTTOM-FX_TOP;
     l->canvas_zoom=SDL_clamp(fminf((width-48)/(right-left),(height-48)/(bottom-top)),.001f,selected?2.f:1.f);
     l->canvas_x=-left+(width/l->canvas_zoom-(right-left))*.5f;
     l->canvas_y=-top+(height/l->canvas_zoom-(bottom-top))*.5f;l->canvas_view=1;
@@ -862,11 +878,12 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
         if(w->drag==FX_DRAG_BOX || w->drag==FX_DRAG_WIRE_BOX){int ax=SDL_min((int)fx_canvas.pointer_x,fx_canvas.mouse_x),ay=SDL_min((int)fx_canvas.pointer_y,fx_canvas.mouse_y);
             int bx=SDL_max((int)fx_canvas.pointer_x,fx_canvas.mouse_x),by=SDL_max((int)fx_canvas.pointer_y,fx_canvas.mouse_y);
             fx_line(ax,ay,bx,ay,FX_FOCUS);fx_line(bx,ay,bx,by,FX_FOCUS);fx_line(bx,by,ax,by,FX_FOCUS);fx_line(ax,by,ax,ay,FX_FOCUS);}
-        fx_inspector_paint(pages,bank);
-        /* The grip lives between the graph and inspector borders. */
-        uint32_t grip=fx_canvas.divider_hover || w->drag==FX_DRAG_DIVIDER?FX_FOCUS:FX_DIM;
-        mx_rect(fx_split()+4,FX_TOP,2,FX_BOTTOM-FX_TOP,FX_EDGE);
-        for(int y=374;y<418;y+=8)mx_rect(fx_split()+3,y,4,4,grip);
+        if(!fx_inspector_hidden()) {
+            fx_inspector_paint(pages,bank);
+            uint32_t grip=fx_canvas.divider_hover || w->drag==FX_DRAG_DIVIDER?FX_FOCUS:FX_DIM;
+            mx_rect(fx_split()+4,FX_TOP,2,FX_BOTTOM-FX_TOP,FX_EDGE);
+            for(int y=374;y<418;y+=8)mx_rect(fx_split()+3,y,4,4,grip);
+        }
         if(fx_canvas.help) {
             mx_text(24,FX_BOTTOM+16,"G: grab / S: resize / Ctrl+Shift-click: connect sources / move cables",FX_TEXT,2);
             mx_text(24,FX_BOTTOM+44,"Right-click: arrange / Alt+Shift-click: parallel send / Ctrl+Shift-click: patch",FX_TEXT,2);
@@ -882,7 +899,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
         const char *name=fx_canvas.active_view?"CURRENTLY PLAYING":"ALL MOVEMENTS";
         if(w->gallery)for(int c=0;c<w->gallery->count;++c)if(w->gallery->canvas[c].id==fx_canvas.movement)name=w->gallery->canvas[c].name;
         snprintf(label,sizeof(label),"VIEW: %.17s",name);
-        const char *second[]={w->controls.enabled?label:"USE SAVED CHAIN",w->layout->canvas_straight?"STRAIGHT":"SPLINES",w->layout->canvas_snap?"SNAP ON":"SNAP OFF","CLEAR CABLES"};
+        const char *second[]={w->controls.enabled?label:"USE SAVED CHAIN",w->layout->canvas_straight?"STRAIGHT":"SPLINES",!w->layout->canvas_snap?"SNAP OFF":w->layout->canvas_snap_ports?"SNAP MID":"SNAP TOP","CLEAR CABLES"};
         for(int i=FX_TOOL_MOVEMENT;i<=FX_TOOL_CLEAR;++i) {
             TsUiRect r=fx_toolbar_rect(i);fx_button(r.x,r.y,r.w,second[i-FX_TOOL_MOVEMENT],i==FX_TOOL_MOVEMENT?(fx_canvas.movement!=0 || fx_canvas.active_view):i==FX_TOOL_SNAP?w->layout->canvas_snap:0);
         }
@@ -890,6 +907,8 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
     if(!meta) {
         const char *tools[]={"MOVEMENTS","PROJECT","VIEW SIZES"};
         for(int i=0;i<3;++i){TsUiRect r=fx_toolbar_rect(FX_TOOL_NAVIGATOR+i);fx_button(r.x,r.y,r.w,tools[i],0);}
+        TsUiRect inspector=fx_toolbar_rect(FX_TOOL_INSPECTOR);
+        fx_button(inspector.x,inspector.y,inspector.w,fx_inspector_hidden()?"INSPECTOR +":"INSPECTOR -",!fx_inspector_hidden());
         TsUiRect flow=fx_toolbar_rect(FX_TOOL_FLOW);
         fx_button(flow.x,flow.y,flow.w,"FLOW F",w->layout->canvas_flow);
         mx_rect(flow.x+10,flow.y+7,14,14,w->layout->canvas_flow?FX_FOCUS:FX_DIM);

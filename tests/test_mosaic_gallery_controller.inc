@@ -56,6 +56,7 @@ static void native_gallery_click(int index,int x,int y,SDL_AudioDeviceID device,
     SDL_GetWindowSize(w->window,&width,&height);SDL_Event e;SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;
     e.button.windowID=w->id;e.button.button=SDL_BUTTON_LEFT;e.button.x=x*width/crop.w;e.button.y=y*height/(crop.h+32);
     assert(gallery_windows_event(&e,device,a,u,&instrument,c));
+    e.type=SDL_MOUSEBUTTONUP;assert(gallery_windows_event(&e,device,a,u,&instrument,c));
 }
 static void native_gallery_editor_click(int index,int x,int y,SDL_AudioDeviceID device,AudioState *a,TsUiState *u,MosaicController *c)
 {SDL_Rect crop=gallery_window_content(index);native_gallery_click(index,x-crop.x,y-crop.y+32,device,a,u,c);}
@@ -68,7 +69,10 @@ static void test_native_gallery_windows(SDL_AudioDeviceID device,AudioState *a,T
     assert(SDL_GetWindowFlags(gallery_windows[0].window)&SDL_WINDOW_RESIZABLE);
     SDL_SetWindowSize(gallery_windows[0].window,1024,708);
     native_gallery_click(0,50,16,device,a,u,c);assert(gallery_windows[0].top);
-    native_gallery_editor_click(0,500,360,device,a,u,c);assert(gallery_windows[1].visible && !gallery_windows[0].visible && u->gallery_sequence_open);
+    native_gallery_editor_click(0,500,360,device,a,u,c);
+    uint32_t press=ts_theme_color(&u->palette,TS_THEME_MOSAIC,TS_COLOR_DATA2,0xff81cec8);
+    assert(gallery_windows[0].frame->pixels[351*TS_UI_WIDTH+440]==press);
+    assert(gallery_windows[1].visible && !gallery_windows[0].visible && u->gallery_sequence_open);
     const int sizes[][2]={{624,416},{1248,832},{1400,900}};
     for(int i=0;i<3;++i){SDL_SetWindowSize(gallery_windows[1].window,sizes[i][0],sizes[i][1]);int count=g->sequence.length;
         native_gallery_editor_click(1,40,326,device,a,u,c);assert(g->sequence.length==count+1);}
@@ -113,6 +117,13 @@ static void test_mosaic_gallery_controller(SDL_Window *window,SDL_AudioDeviceID 
     /* The gap beside New is not a stretched, invisible New hit target. */
     gallery_pointer(window,device,a,s,u,c,184,327);assert(g->count==1 && !u->mosaic_gallery_rename);
     gallery_pointer(window,device,a,s,u,c,156,330);assert(g->count==2 && g->active==0 && u->mosaic_gallery_selected==1);
+    /* Momentary feedback is visible even when a command has no latched state. */
+    TsFramebuffer *feedback=malloc(sizeof(*feedback));assert(feedback);
+    ts_ui_render_gallery(feedback,u);TsUiRect new_button=ts_ui_gallery_action(TS_GALLERY_NEW);
+    int pixel=(new_button.y+2)*TS_UI_WIDTH+new_button.x+2;uint32_t pressed=feedback->pixels[pixel];
+    assert(pressed==ts_theme_color(&u->palette,TS_THEME_MOSAIC,TS_COLOR_DATA2,0xff81cec8));
+    u->gallery_press_at=SDL_GetTicks()-TS_GALLERY_PRESS_MS;mosaic_poll(device,u,&instrument,c);
+    ts_ui_render_gallery(feedback,u);assert(!u->gallery_press_view && feedback->pixels[pixel]!=pressed);free(feedback);
     gallery_pointer(window,device,a,s,u,c,215,327);assert(u->mosaic_gallery_rename);
     gallery_key(window,device,a,s,u,c,SDLK_a,KMOD_CTRL);
     SDL_Event text;SDL_zero(text);text.type=SDL_TEXTINPUT;snprintf(text.text.text,sizeof(text.text.text),"Blue room");

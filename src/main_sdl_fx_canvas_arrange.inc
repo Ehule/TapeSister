@@ -112,7 +112,8 @@ static void fx_arrange_cards(int sort,int shape,int columns,int groups,TsSampleP
     if(!columns)columns=(int)ceilf(sqrtf((float)count));
     columns=shape==FX_LAYOUT_VERTICAL?1:shape==FX_LAYOUT_HORIZONTAL?count:SDL_clamp(columns,1,count);
     float dx=ceilf((width+46)/FX_GRID)*FX_GRID,dy=ceilf((height+34)/FX_GRID)*FX_GRID;
-    x=roundf(x/FX_GRID)*FX_GRID;y=roundf(y/FX_GRID)*FX_GRID;
+    int ports=w->layout->canvas_snap && w->layout->canvas_snap_ports;
+    x=fx_snap(x);y=fx_snap(y+(ports?height*.5f:0));
     const char *error=NULL;
     for(int i=0;i<count;++i)if(!fx_position(cards[i].node->row,1)){error="CANVAS POSITION STORAGE FULL";break;}
     if(!error && groups)fx_arrange_detach_groups(w->layout,cards,count);
@@ -129,7 +130,7 @@ static void fx_arrange_cards(int sort,int shape,int columns,int groups,TsSampleP
         }
         for(int i=start;i<end;++i) {
             FxCanvasNode *n=cards[i].node;TsFxCanvasPosition *p=fx_position(n->row,0);
-            p->x=x+((i-start)%columns)*dx;p->y=y+((i-start)/columns)*dy;
+            p->x=x+((i-start)%columns)*dx;p->y=y+((i-start)/columns)*dy-(ports?fx_node_h(n)*.5f:0);
             if(group)p->group=group->id;
             TsFxCanvasGroup *g=ts_matrix_layout_group(w->layout,p->group);
             if(g) {

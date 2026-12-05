@@ -40,15 +40,22 @@ Inherited track-to-tile routing remains inspectable in the Matrix.
   compressor sidechain; clicking the card body uses its main input. With cables
   selected, this gesture moves those cables even in a mixed card/cable selection.
   With only source cards selected, it adds connections as before.
-- Select an added effect to reveal the right-hand inspector and its full
-  parameter controls below the canvas. All four Meta FX macros are available in
+- Press **I** or click **INSPECTOR − / +** to hide or show the right-hand
+  inspector. The graph expands into the free space. Reopening restores the
+  divider width, selected card and parameter page.
+- Select an added effect to show its parameters in the inspector. All four Meta FX macros are available in
   the inspector. Sliders release on mouse-up, including outside their controls. Filter also opens its complete editor on double-click. Fixed processors
   retain their existing editors; the Matrix exposes their ordinary routing controls.
 - Drag selected nodes to organize them together. Middle-drag pans; wheel zooms
   around the pointer. **Z** frames selected nodes; **Shift+Z**, FIT or Home frames
   the whole graph. Fit includes all endpoints and can zoom below 20%.
   **G** moves the selected modules with the pointer; **S** resizes each card
-  around its own center, including its lettering. Move right/up to enlarge,
+  and its lettering. With **SNAP TOP**, the upper-left corner stays on the
+  fixed 32-unit canvas grid as the card grows. Right-click the Snap button for
+  **SNAP MID** to align the left edge and the main audio ports instead. The
+  same grid is used at every zoom. Each selected card snaps individually.
+  Left-click Snap to turn it off, or hold Alt for a free move or centered resize.
+  Move right/up to enlarge,
   left/down to shrink (25–400% of default size). Click or Enter confirms; Escape
   or right-click cancels. Losing focus or leaving the canvas cancels an active
   grab/resize. Ports and cables follow the resized geometry.

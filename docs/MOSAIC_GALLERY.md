@@ -10,6 +10,10 @@ press Enter. The asterisk marks the active canvas; selecting a row alone does no
 change playback. **Ctrl+Page Up / Ctrl+Page Down** turns to the previous/next canvas
 using its entry setting. Ordinary Page Up/Down still scrolls the current picture.
 
+Gallery and Sequencer buttons flash when pressed, including controls that are
+already active. Buttons that open or close a view show the pressed state while
+held and switch on release. Transport responds on press.
+
 **RENAME** accepts 1–47 printable ASCII characters. Ctrl+A clears the name for
 replacement, Enter applies it, and Escape cancels. **DELETE** asks for a second
 click and only removes an inactive canvas after a crossfade has finished. The

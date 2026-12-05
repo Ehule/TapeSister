@@ -2,7 +2,7 @@
    The saved project contains no window geometry or transient ownership. */
 typedef struct {
     SDL_Window *window;SDL_Renderer *renderer;SDL_Texture *texture;TsFramebuffer *frame;
-    Uint32 id,painted;int visible,top;
+    Uint32 id,painted,toolbar_press_at;int visible,top,toolbar_press;
 } GalleryWindow;
 static GalleryWindow gallery_windows[2];
 static Uint32 gallery_return_id;
@@ -52,21 +52,36 @@ static void gallery_window_text(GalleryWindow *w,int x,int y,const char *text,ui
     for(;*text;++text,x+=6){const char *g=ts_ui_glyph(*text);
         for(int r=0;r<7;++r)for(int c=0;c<5;++c)if(g[r*5+c]=='1')SDL_RenderDrawPoint(w->renderer,x+c,y+r);}
 }
+static void gallery_paint_window(TsUiState *ui,GalleryWindow *w,int i)
+{
+    SDL_Rect content=gallery_window_content(i),dest={0,32,content.w,content.h};
+    ts_ui_render_gallery(w->frame,ui);
+    SDL_UpdateTexture(w->texture,NULL,w->frame->pixels,TS_UI_WIDTH*sizeof(uint32_t));
+    int width,height;SDL_GetRendererOutputSize(w->renderer,&width,&height);
+    SDL_RenderSetScale(w->renderer,width/(float)content.w,height/(float)(content.h+32));
+    SDL_SetRenderDrawColor(w->renderer,40,32,48,255);SDL_RenderClear(w->renderer);
+    const char *labels[]={w->top?"ON TOP: ON":"ON TOP: OFF",(SDL_GetWindowFlags(w->window)&SDL_WINDOW_MAXIMIZED)?"RESTORE":"MAXIMIZE","FULLSCREEN"};
+    for(int b=0;b<3;++b) {
+        SDL_Rect button={8+b*112,5,104,22};
+        int pressed=w->toolbar_press==b+1 && SDL_GetTicks()-w->toolbar_press_at<TS_GALLERY_PRESS_MS;
+        if(pressed)SDL_SetRenderDrawColor(w->renderer,129,206,200,255);
+        else SDL_SetRenderDrawColor(w->renderer,68,54,77,255);
+        SDL_RenderFillRect(w->renderer,&button);gallery_window_text(w,button.x+8,13,labels[b],pressed?0xff17131c:0xffe5d9e9);
+    }
+    gallery_window_text(w,352,13,"ALT+ENTER: FULLSCREEN",0xffc4adc9);
+    SDL_RenderCopy(w->renderer,w->texture,&content,&dest);SDL_RenderPresent(w->renderer);w->painted=SDL_GetTicks();
+}
+/* Present before an action can raise another editor or hide the window. */
+static void gallery_present_press(Uint32 window_id,TsUiState *ui)
+{
+    int sequence=ui->gallery_sequence_open!=0;GalleryWindow *w=&gallery_windows[sequence];
+    if(w->visible && w->id==window_id)gallery_paint_window(ui,w,sequence);
+}
 static void gallery_windows_paint(TsUiState *ui)
 {
     gallery_windows_sync(ui);
     for(int i=0;i<2;++i){GalleryWindow *w=&gallery_windows[i];
-        if(!w->visible || !window_drawable(w->window) || SDL_GetTicks()-w->painted<33)continue;
-        SDL_Rect content=gallery_window_content(i),dest={0,32,content.w,content.h};
-        ts_ui_render_gallery(w->frame,ui);
-        SDL_UpdateTexture(w->texture,NULL,w->frame->pixels,TS_UI_WIDTH*sizeof(uint32_t));
-        int width,height;SDL_GetRendererOutputSize(w->renderer,&width,&height);
-        SDL_RenderSetScale(w->renderer,width/(float)content.w,height/(float)(content.h+32));
-        SDL_SetRenderDrawColor(w->renderer,40,32,48,255);SDL_RenderClear(w->renderer);
-        const char *labels[]={w->top?"ON TOP: ON":"ON TOP: OFF",(SDL_GetWindowFlags(w->window)&SDL_WINDOW_MAXIMIZED)?"RESTORE":"MAXIMIZE","FULLSCREEN"};
-        for(int b=0;b<3;++b){SDL_Rect button={8+b*112,5,104,22};SDL_SetRenderDrawColor(w->renderer,68,54,77,255);SDL_RenderFillRect(w->renderer,&button);gallery_window_text(w,button.x+8,13,labels[b],0xffe5d9e9);}
-        gallery_window_text(w,352,13,"ALT+ENTER: FULLSCREEN",0xffc4adc9);
-        SDL_RenderCopy(w->renderer,w->texture,&content,&dest);SDL_RenderPresent(w->renderer);w->painted=SDL_GetTicks();
+        if(w->visible && window_drawable(w->window) && SDL_GetTicks()-w->painted>=33)gallery_paint_window(ui,w,i);
     }
 }
 static int gallery_windows_event(const SDL_Event *event,SDL_AudioDeviceID device,AudioState *a,TsUiState *ui,TsInstrument *bank,MosaicController *c)
@@ -76,6 +91,7 @@ static int gallery_windows_event(const SDL_Event *event,SDL_AudioDeviceID device
     if(index<0)return 0;
     GalleryWindow *w=&gallery_windows[index];if(!w->visible)return 1;
     if(event->type==SDL_WINDOWEVENT){
+        if(event->window.event==SDL_WINDOWEVENT_FOCUS_LOST)ui->gallery_release_action=0;
         if(event->window.event==SDL_WINDOWEVENT_CLOSE){
             if(index){ui->gallery_sequence_open=ui->gallery_sequence_edit=0;}
             else {ui->mosaic_gallery_open=ui->mosaic_gallery_rename=0;}
@@ -97,7 +113,11 @@ static int gallery_windows_event(const SDL_Event *event,SDL_AudioDeviceID device
     x=x*content.w/SDL_max(1,width);y=y*(content.h+32)/SDL_max(1,height);
     int pointer=event->type==SDL_MOUSEBUTTONDOWN || event->type==SDL_MOUSEBUTTONUP || event->type==SDL_MOUSEMOTION || event->type==SDL_MOUSEWHEEL;
     if(pointer && y<32){
+        if(event->type==SDL_MOUSEBUTTONUP)ui->gallery_release_action=0;
         if(event->type==SDL_MOUSEBUTTONDOWN && event->button.button==SDL_BUTTON_LEFT && y>=5 && y<27){
+            for(int b=0;b<3;++b)if(x>=8+112*b && x<112+112*b){
+                w->toolbar_press=b+1;w->toolbar_press_at=SDL_GetTicks();gallery_paint_window(ui,w,index);break;
+            }
             if(x>=8 && x<112){w->top=!w->top;SDL_SetWindowAlwaysOnTop(w->window,w->top?SDL_TRUE:SDL_FALSE);}
             if(x>=120 && x<224){if(SDL_GetWindowFlags(w->window)&SDL_WINDOW_MAXIMIZED)SDL_RestoreWindow(w->window);else SDL_MaximizeWindow(w->window);}
             if(x>=232 && x<336)ts_window_fullscreen(w->window,!(SDL_GetWindowFlags(w->window)&SDL_WINDOW_FULLSCREEN));

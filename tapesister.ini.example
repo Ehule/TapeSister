@@ -260,3 +260,5 @@ session_log=1
 [Mosaic]
 ; Shift+V hides the volume editor and expands the canvas. Its envelope stays active.
 mosaic_volume_hidden=0
+; Hide the FX Canvas inspector and expand the graph. I toggles.
+fx_inspector_hidden=0

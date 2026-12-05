@@ -1251,7 +1251,7 @@ static int matrix_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,A
     mx_bind_mosaic(ui,pages);
     w->io_config=&ui->config;
     w->layout=&audio->sister.matrix_layout;
-    if(fx_divider_event(e))return 1;
+    if(fx_divider_event(e,&ui->config))return 1;
     int properties=fx_properties_owns(e);
     int own=w->visible && (event_window_id(e)==w->id || properties);
     if(own && !properties && e->type!=SDL_MOUSEMOTION)w->dirty=1;
