@@ -96,8 +96,10 @@ static void import_from_browser_location(const char *name)
     snprintf(folder, sizeof(folder), "%s", browser->directory);
     browser_open(test_ui, TS_BROWSER_LOAD_WAV);
     assert(ts_browser_parent(browser));
-    SDL_Event e = {0};
+    SDL_Event e;
+    SDL_zero(e);
     e.type = SDL_KEYDOWN;
+    e.key.state = SDL_PRESSED;
     e.key.windowID = SDL_GetWindowID(test_window);
     e.key.keysym.sym = SDLK_l;
     e.key.keysym.mod = KMOD_CTRL;
@@ -111,6 +113,10 @@ static void import_from_browser_location(const char *name)
     assert(!strcmp(browser->locations->address, folder));
     e.key.keysym.mod = KMOD_NONE;
     e.key.keysym.sym = SDLK_RETURN;
+    e.key.repeat = 1;
+    assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
+    assert(browser->locations); /* A held Enter must not accept the dialog. */
+    e.key.repeat = 0;
     assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
     if (browser->locations)
         fprintf(stderr, "Location open: requested [%s], current [%s], error [%s]\n",
