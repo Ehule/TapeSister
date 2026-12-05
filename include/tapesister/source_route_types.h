@@ -7,6 +7,9 @@ typedef struct {uint64_t tile;float source,send;} TsRouteActivity;
 
 enum { TS_SOURCE_MAIN, TS_SOURCE_PAIR, TS_SOURCE_SPEAKER, TS_SOURCE_INHERIT };
 enum { TS_SOURCE_SPEAKERS = 16 };
+/* matrix_enabled is serialized. BUS_AND_SENDS keeps the normal dry source
+   bus and adds explicit destinations to the same voice. */
+enum { TS_ROUTE_DEFAULT, TS_ROUTE_MATRIX, TS_ROUTE_BUS_AND_SENDS };
 enum { TS_SEND_PRISM, TS_SEND_PEDALBOARD, TS_SEND_FALLOUT, TS_SOURCE_SENDS };
 enum { TS_MATRIX_LEGACY_DESTINATIONS = 15, TS_MATRIX_SHARED_DESTINATIONS = 17,
        TS_MATRIX_EFFECT_CAPACITY = 16, TS_MATRIX_INSTANCE_DESTINATIONS = 49,

@@ -27,7 +27,7 @@ static void fx_reroute_wires(int destination,SDL_AudioDeviceID device,AudioState
         }
         if(wire.destination==destination)continue;
         int inherited=wire.destination==TS_FX_MOSAIC_BUS;
-        if(inherited)*r=(TsSourceRoute){.matrix_enabled=1,.pan=r->pan,.width=r->width};
+        if(inherited)fx_disconnect_mosaic_bus(r);
         else if(!visual_pair && wire.source.kind!=2 && wire.source.kind!=4)*r=mx_display_route(*r);
         int gain=inherited?1000:r->matrix_gain[wire.destination];
         if(!gain){error="UNCHANGED: A SELECTED CABLE NO LONGER EXISTS. RESELECT IT AND TRY AGAIN.";break;}

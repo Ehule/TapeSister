@@ -30,6 +30,14 @@ static void context_actions(void)
     for(int i=0;i<4;++i){TsFxCanvasPosition *p=fx_position(instance(ids[i])->row,1);p->x=60+300*(i%3);p->y=80+180*(i/3);}
     fx_build(&pages,&bank);void *engine=audio.sister.matrix_effects.current[1];
     fx_select(instance(ids[0]),0);fx_select(instance(ids[1]),1);context_card(ids[1]);assert(w->selection_count==2);
+    context_action(FX_CONTEXT_OUT_CABLES);
+    assert(!w->selection_count && fx_canvas.wires.count==4);
+    assert(fx_wire_selected(instance(ids[0])->row,base+1)>=0 && fx_wire_selected(instance(ids[1])->row,TS_MATRIX_NODES)>=0);
+    fx_clear_wires();fx_select(instance(ids[2]),0);fx_select(instance(ids[1]),1);
+    context_card(ids[1]);context_action(FX_CONTEXT_IN_CABLES);
+    assert(!w->selection_count && fx_canvas.wires.count==4);
+    assert(fx_wire_selected(instance(ids[3])->row,TS_MATRIX_EFFECT_SC_BASE+2)>=0);
+    fx_clear_wires();fx_select(instance(ids[0]),0);fx_select(instance(ids[1]),1);context_card(ids[1]);
     int history=w->history_cursor;key(SDLK_ESCAPE,0);assert(!fx_canvas.popup && w->selection_count==2 && w->history_cursor==history);
     context_card(ids[1]);SDL_Surface *frame=rendered_frame();assert(frame);SDL_FreeSurface(frame);
     const char *preview=getenv("TS_FX_CONTEXT_PREVIEW");if(preview)screenshot(preview);
@@ -85,7 +93,7 @@ static void context_actions(void)
     context_action(FX_CONTEXT_GROUP);assert(w->layout->group_count==1 && fx_canvas.group_selected && w->history_cursor==history+1);
     context_card(ids[1]);context_action(FX_CONTEXT_UNGROUP);assert(!w->layout->group_count && w->history_cursor==history+2);
     fx_select(instance(ids[0]),0);fx_select(instance(ids[1]),1);context_card(ids[1]);history=w->history_cursor;
-    context_action(FX_CONTEXT_NAMES);assert(w->history_cursor==history+1);key(SDLK_z,KMOD_CTRL);fx_build(&pages,&bank);
+    context_action(FX_CONTEXT_ARRANGE);assert(fx_canvas.popup==FX_ARRANGE_MENU);key(SDLK_RETURN,0);assert(w->history_cursor==history+1);key(SDLK_z,KMOD_CTRL);fx_build(&pages,&bank);
     context_card(ids[1]);context_action(FX_CONTEXT_PALETTE);assert(palette_window.visible);palette_window_hide(&ui,0);palette_window_close();
     context_card(ids[1]);key(SDLK_DOWN,0);key(SDLK_RETURN,0);assert(fx_canvas.popup==1);key(SDLK_ESCAPE,0);
     /* The canvas mouse pan remains available. */
@@ -115,4 +123,47 @@ static void context_actions(void)
     fx_cable_path(&path,123.25f,222,633,444);assert(fx_path_builds==builds+1);w->layout->canvas_straight=!w->layout->canvas_straight;
     fx_clear_selection();fx_clear_wires();fx_canvas.focus_count=fx_canvas.bundles=0;
     free(fixture);assert(mx_apply(saved,0,&audio,&ui,&pages,&bank));free(saved);edit_settle();matrix_history_clear();fx_view(1,&pages,&bank);
+}
+
+static void arrange_large_selection(void)
+{
+    MatrixWindow *w=&matrix_window;TsMosaicGallery *g=pages.gallery;
+    TsMosaic *m=g->canvas[0].scene;char error[128];
+    float data[16]={.25f};TsSample sample={.data=data,.frames=16,.channels=1,.sample_rate=48000};
+    TsMosaicSource *source=ts_mosaic_source(m,&sample,error,sizeof(error));assert(source);
+    enum { COUNT=120 };MatrixRow rows[COUNT];uint64_t ids[COUNT];
+    for(int i=0;i<COUNT;++i) {
+        TsMosaicEvent *e=ts_mosaic_add(m,source,i,40);assert(e);
+        snprintf(e->name,sizeof(e->name),"Loop %d",COUNT-i);
+        e->color=(i%2)?0xff884466u:0xff449999u;ids[i]=e->id;
+    }
+    mx_rows(&pages,&bank);fx_build(&pages,&bank);fx_clear_selection();fx_clear_wires();
+    for(int i=0;i<COUNT;++i)rows[i]=gallery_card(g->canvas[0].id,ids[i]);
+    memcpy(w->selection,rows,sizeof(rows));w->selection_count=COUNT;
+    int history=w->history_cursor,group_count=w->layout->group_count;
+    fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);
+    assert(fx_canvas.arrange_count==COUNT);
+    int x=FX_ARRANGE_X,y=FX_ARRANGE_Y;
+    edit_wheel(x+200,y+150,-3,0);assert(fx_canvas.arrange_columns==8);
+    click(x+400,y+108,1);click(x+150,y+196,1);key(SDLK_RETURN,0);
+    assert(!fx_canvas.popup && w->history_cursor==history+1 && w->layout->group_count==group_count+2);
+    TsFxCanvasPosition *a=fx_position(rows[119],0),*b=fx_position(rows[117],0),*c=fx_position(rows[103],0);
+    assert(a && b && c && a->group && a->group==b->group && a->group!=fx_position(rows[118],0)->group);
+    assert(a->x<b->x && a->y==b->y && a->x==c->x && a->y<c->y);
+    view_codec();key(SDLK_z,KMOD_CTRL);assert(w->layout->group_count==group_count);
+    for(int shape=FX_LAYOUT_VERTICAL;shape<=FX_LAYOUT_HORIZONTAL;++shape) {
+        fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);
+        click(x+140+120*shape,y+66,1);click(x+140,y+108,1);
+        if(fx_canvas.arrange_groups)click(x+150,y+196,1);
+        click(x+400,y+240,1);
+        a=fx_position(rows[119],0);b=fx_position(rows[0],0);assert(a && b);
+        if(shape==FX_LAYOUT_VERTICAL)assert(a->x==b->x && a->y<b->y);
+        else assert(a->y==b->y && a->x<b->x);
+        key(SDLK_z,KMOD_CTRL);
+    }
+    fx_context_open(400,200,NULL);context_action(FX_CONTEXT_ARRANGE);edit_wheel(x+200,y+150,1,0);
+    key(SDLK_ESCAPE,0);assert(w->history_cursor==history);
+    fx_canvas.arrange_shape=fx_canvas.arrange_sort=fx_canvas.arrange_groups=0;
+    fx_clear_selection();for(int i=0;i<COUNT;++i)ts_mosaic_delete(m,rows[i].tile);
+    matrix_history_clear();mx_rows(&pages,&bank);fx_build(&pages,&bank);
 }

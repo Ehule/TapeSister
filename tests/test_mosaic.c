@@ -165,6 +165,13 @@ static void test_card_routes(void)
         assert(fabsf(bus.l+mix.graph[3].l-expected.l)<1e-5f);
         if(i==299)assert(mix.graph[3].l==0 && fabsf(bus.l-expected.l)<1e-6f);
     }
+    m->events[0].output_route.matrix_enabled=TS_ROUTE_BUS_AND_SENDS;
+    m->events[0].output_route.matrix_gain[3]=500;
+    for(int i=0;i<300;++i) {
+        TsSourceRouteMix mix={0};TsStereoFrame bus=ts_mosaic_read_routed(m,48000,&mix),dry=ts_mosaic_read(plain,48000);
+        assert(fabsf(bus.l-dry.l)<1e-6f && fabsf(bus.r-dry.r)<1e-6f);
+        if(i>=240)assert(fabsf(mix.graph[3].l-dry.l*.5f)<1e-6f && fabsf(mix.graph[3].r-dry.r*.5f)<1e-6f);
+    }
     m->events[0].output_route.matrix_enabled=1;m->events[0].output_route.matrix_gain[3]=1000;
     for(int i=0;i<300;++i){TsSourceRouteMix mix={0};ts_mosaic_read_routed(m,48000,&mix);}
     m->playing=0;
@@ -201,6 +208,11 @@ static void test_storage(void)
     assert(loaded->events[0].muted && loaded->events[1].solo);
     assert(loaded->events[0].source==loaded->events[1].source);
     assert(!memcmp(m->events[0].source->sample.data,loaded->events[0].source->sample.data,4096*2*sizeof(float)));
+    m->events[0].output_route.matrix_enabled=TS_ROUTE_BUS_AND_SENDS;
+    assert(ts_mosaic_save(m,dir,error,sizeof(error)) && ts_mosaic_load(loaded,dir,error,sizeof(error)));
+    assert(!memcmp(&m->events[0].output_route,&loaded->events[0].output_route,sizeof(TsSourceRoute)));
+    m->events[0].output_route.matrix_enabled=TS_ROUTE_MATRIX;
+    assert(ts_mosaic_save(m,dir,error,sizeof(error)));
     /* Invalid view data must fail transactionally, preserving the live project. */
     const char *bad_views[]={"VIEW 1 0 0 0 1\n","VIEW 1 nan 0 1 1\n","VIEW 1 0 0 1 inf\n",
         "LOOP nan 3\n","LOOP 2 1\n","LOOP -1 2\n","LOOP 1 1\n","LOOP 0 1000001\n","LOOP 0 inf\n"};

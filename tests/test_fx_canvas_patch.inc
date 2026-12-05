@@ -114,6 +114,21 @@ static void patch_twenty_cards(void)
     mx_commit_controls(0,&audio,&ui);mx_rows(&pages,&bank);fx_build(&pages,&bank);fx_fit();fx_clear_selection();
     for(int i=0;i<20;++i)w->selection[w->selection_count++]=gallery_card(g->canvas[i/10].id,cards[i]->id);
     FxCanvasNode *dest=instance(id);
+    /* One unchanged explicit dry feed and nineteen inherited Mosaic buses. */
+    cards[0]->output_route=(TsSourceRoute){.matrix_enabled=TS_ROUTE_MATRIX};
+    cards[0]->output_route.matrix_gain[TS_MATRIX_MAIN]=730;
+    cards[0]->output_route.matrix_gain[da]=375;
+    int history=w->history_cursor;
+    SDL_SetModState(KMOD_ALT|KMOD_SHIFT);click(fx_x(dest->x+fx_node_w(dest)),fx_y(dest->y+fx_node_h(dest)*.5f),1);SDL_SetModState(0);
+    assert(w->history_cursor==history+1 && cards[0]->output_route.matrix_gain[TS_MATRIX_MAIN]==730 && cards[0]->output_route.matrix_gain[da]==375);
+    for(int i=1;i<20;++i) {
+        assert(cards[i]->output_route.matrix_enabled==TS_ROUTE_BUS_AND_SENDS && cards[i]->output_route.matrix_gain[da]==1000);
+        assert(fx_visible_gain(w->selection[i],TS_FX_MOSAIC_BUS,&pages,&bank)==1000);
+    }
+    SDL_SetModState(KMOD_ALT|KMOD_SHIFT);click(fx_x(dest->x+fx_node_w(dest)),fx_y(dest->y+fx_node_h(dest)*.5f),1);SDL_SetModState(0);
+    assert(w->history_cursor==history+1);
+    key(SDLK_z,KMOD_CTRL);assert(!cards[1]->output_route.matrix_enabled && cards[0]->output_route.matrix_gain[da]==375);
+    cards[0]->output_route=(TsSourceRoute){0};
     SDL_SetModState(KMOD_CTRL|KMOD_SHIFT);click(fx_x(dest->x+fx_node_w(dest)),fx_y(dest->y+fx_node_h(dest)*.5f),1);SDL_SetModState(0);
     for(int i=0;i<20;++i)assert(cards[i]->output_route.matrix_gain[da]==1000);
     key(SDLK_z,KMOD_CTRL);assert(w->selection_count==20);

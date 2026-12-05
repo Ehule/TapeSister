@@ -74,6 +74,51 @@ static void fx_connect_selected(int destination,SDL_AudioDeviceID device,AudioSt
     }
     w->destination=destination;fx_clear_wires();mx_gain(device,audio,ui,pages,bank,1000);
 }
+/* Build the complete parallel patch before publishing any part of it. */
+static void fx_add_sends(int destination,SDL_AudioDeviceID device,AudioState *audio,
+    TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
+{
+    MatrixWindow *w=&matrix_window;
+    if(!mx_editable() || !w->controls.enabled || !w->selection_count ||
+       !ts_matrix_destination_active(&w->controls,destination)) {
+        snprintf(w->status,sizeof(w->status),"SELECT SOURCE CARDS AND AN ACTIVE MATRIX INPUT");return;
+    }
+    MatrixSnapshot *s=mx_snapshot(device,audio,pages,bank);
+    if(!s){snprintf(w->status,sizeof(w->status),"CANNOT ALLOCATE ROUTING SNAPSHOT");return;}
+    const char *error=NULL;
+    int added=0;
+    for(int i=0;i<w->selection_count && !error;++i) {
+        MatrixRow row=w->selection[i];
+        TsSourceRoute *r=fx_saved_route(s,row);
+        if(!r || row.kind==5 || fx_control_source(row)>=0) {
+            error="SELECT CARDS WITH AUDIO OUTPUTS";break;
+        }
+        if(row.kind==2 || row.kind==4) {
+            if(row.index==destination && ts_matrix_is_processor(row.index)){error="CHOOSE A SEPARATE DESTINATION";break;}
+            if(r->matrix_gain[destination])continue;
+            if(ts_matrix_connect(&s->controls,row.index,destination,1000)!=1) {
+                error="PARALLEL ROUTE WOULD CREATE AN INVALID CONNECTION";break;
+            }
+        } else {
+            int visual=row.kind==0 && mx_recall_destination(destination);
+            if(!visual && (r->mode==TS_SOURCE_INHERIT || mx_legacy_direct(*r))) {
+                error="CONVERT INHERITED TRACK OR LEGACY ROUTE IN THE MATRIX FIRST";break;
+            }
+            if(!visual && mx_uses_bus(row,*r)) {
+                /* Keep the dry path through the live bus, including later bus edits. */
+                r->matrix_enabled=TS_ROUTE_BUS_AND_SENDS;
+            } else if(!visual)*r=mx_display_route(*r);
+            if(r->matrix_gain[destination])continue;
+            r->matrix_gain[destination]=1000;
+        }
+        ++added;
+    }
+    if(!error && added && !mx_apply(s,device,audio,ui,pages,bank))error="COULD NOT APPLY PARALLEL ROUTES";
+    free(s);
+    if(error)snprintf(w->status,sizeof(w->status),"%s / NO ROUTES CHANGED",error);
+    else if(added)snprintf(w->status,sizeof(w->status),"ADDED %d PARALLEL SEND%s / CTRL+Z: UNDO",added,added==1?"":"S");
+    else snprintf(w->status,sizeof(w->status),"SELECTED CARDS ALREADY SEND TO THIS INPUT");
+}
 static int fx_replace_effect(int type,const TsSunVoxControls *patch,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable())return 0;
