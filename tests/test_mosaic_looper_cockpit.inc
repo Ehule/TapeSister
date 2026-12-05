@@ -39,19 +39,29 @@ static void test_mosaic_looper_cockpit(SDL_Window *window,SDL_AudioDeviceID devi
     live_performance_click(window,device,a,s,u,&instrument,c,px+30,py+228);assert(u->mosaic_live_play_all);
     live_performance_transport(window,device,a,s,u,&instrument,c,2);audio_callback(a,(Uint8 *)output,sizeof(output));
     assert(ts_mosaic_live_count(u->mosaic)==3 && u->mosaic->voices[one-u->mosaic->events].generation==generation);
-    /* Selected-loop operations never act on the display fallback or ALL scope. */
+    /* Test ALL with no selected card, then repeat in ONE with a different background player. */
     char selected_target[80];
-    assert(ts_ui_midi_target_from_point(u,px+25,py+TS_MOSAIC_LIVE_SELECTED_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.stop"));
-    assert(ts_ui_midi_target_from_point(u,px+110,py+TS_MOSAIC_LIVE_SELECTED_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.finish_loop"));
+    assert(ts_ui_midi_target_from_point(u,px+25,py+TS_MOSAIC_LIVE_SELECTED_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.stop_all"));
+    assert(ts_ui_midi_target_from_point(u,px+110,py+TS_MOSAIC_LIVE_SELECTED_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.finish_all"));
     assert(ts_ui_midi_target_from_point(u,px+80,py+TS_MOSAIC_LIVE_FADE_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.finish_fade"));
+    mosaic_select_only(u,0);
+    one->finish_fade=.25;two->finish_fade=.5;
+    live_performance_click(window,device,a,s,u,&instrument,c,px+110,py+TS_MOSAIC_LIVE_SELECTED_Y+8);
+    assert(u->mosaic->live[one-u->mosaic->events].finish_seconds==.25 && u->mosaic->live[two-u->mosaic->events].finish_seconds==.5);
+    live_performance_click(window,device,a,s,u,&instrument,c,px+25,py+TS_MOSAIC_LIVE_SELECTED_Y+8);
+    for(int n=0;n<4;++n)audio_callback(a,(Uint8 *)output,sizeof(output));
+    assert(!ts_mosaic_live_count(u->mosaic));
+    live_performance_transport(window,device,a,s,u,&instrument,c,2);audio_callback(a,(Uint8 *)output,sizeof(output));
+    assert(ts_mosaic_live_count(u->mosaic)==3);
     mosaic_select_only(u,second);mosaic_poll(device,u,&instrument,c);
     TsFramebuffer *feedback=malloc(sizeof(*feedback));assert(feedback);ts_ui_render(feedback,u,&instrument);
     assert(feedback->pixels[(py+222)*TS_UI_WIDTH+px+45]==0xff62ef9bu); /* Bright ALL. */
+    live_performance_click(window,device,a,s,u,&instrument,c,px+30,py+228);assert(!u->mosaic_live_play_all);
+    assert(ts_ui_midi_target_from_point(u,px+25,py+TS_MOSAIC_LIVE_SELECTED_Y+8,selected_target,sizeof(selected_target)) && !strcmp(selected_target,"mosaic.live.stop_one"));
     live_performance_click(window,device,a,s,u,&instrument,c,px+25,py+TS_MOSAIC_LIVE_SELECTED_Y+8);
     for(int n=0;n<4;++n)audio_callback(a,(Uint8 *)output,sizeof(output));
     assert(!u->mosaic->live[two-u->mosaic->events].state && ts_mosaic_live_count(u->mosaic)==2);
     mosaic_poll(device,u,&instrument,c);
-    live_performance_click(window,device,a,s,u,&instrument,c,px+30,py+228);assert(!u->mosaic_live_play_all);
     ts_ui_render(feedback,u,&instrument);
     assert(feedback->pixels[(py+222)*TS_UI_WIDTH+px+10]==0xff62ef9bu); /* Bright ONE. */
     /* The disc still tracks a sounding background; ONE's Play icon must not. */
@@ -143,6 +153,7 @@ static void test_mosaic_looper_cockpit(SDL_Window *window,SDL_AudioDeviceID devi
     assert(strstr(u->mosaic_live_status,"FORWARD"));
     char folder[160];snprintf(folder,sizeof(folder),"looper-cockpit-%lu",(unsigned long)SDL_GetTicks());SDL_setenv("TAPESISTER_CAPTURES",folder,1);
     u->mosaic->live_capture.source=1;u->mosaic->live_capture.length=0;
+    live_performance_click(window,device,a,s,u,&instrument,c,px+30,py+252);
     live_performance_key(window,device,a,s,u,&instrument,c,SDLK_z,1,KMOD_NONE);
     assert(mosaic_live_command(device,&input,a,s,u,"primary"));
     for(int i=0;i<32;++i)audio_callback(a,(Uint8 *)output,sizeof(output));

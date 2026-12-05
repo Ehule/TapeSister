@@ -97,13 +97,12 @@ resets it. End Fade and Step Length retain their existing wheel/click/reset
 behavior. Fades, mix and routes remain per card. Projects with Finish Fade
 above 30 s require the updated reader; earlier builds reject that value.
 
-The compact looper now exposes **STOP ONE**, **FINISH ONE**, and **FINISH
-FADE** directly. They act on the selected loop, not the player's status disc
-or ONE/ALL scope. A sequence-owned selection instead shows STOP SEQ / SEQ
-OWNS: stop ends that sequence, and Finish Pass remains the musical way to
-finish it. Independent background loops and recording keep running.
-MIDI Learn uses the existing `mosaic.live.stop`, `mosaic.live.finish_loop`
-and `mosaic.live.finish_fade` targets. ONE/ALL has a bright persistent
+The compact looper follows ONE/ALL for Play, Stop and Finish. In ONE, stopping
+or finishing the sounding step allows the sequence to advance. In ALL,
+playback ends across the sequence and background loops. Finish applies each
+card’s own Finish Fade. Finish Pass still plays through the last sequence step.
+MIDI Learn offers the action shown in the current scope. Existing mappings to
+`mosaic.live.stop` retain their sequence-stop behavior. ONE/ALL has a bright persistent
 selection, Previous/Next flash cyan briefly after navigation, and an active
 card stripe is green for playback or amber for waiting, pause and release.
 

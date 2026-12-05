@@ -236,18 +236,19 @@ static void mosaic_live_compact(TsFramebuffer *fb,const TsUiState *ui,
     text(fb,x+16,y+225,"ONE",ui->mosaic_live_play_all?ink:RGB(14,21,25),1);
     text(fb,x+51,y+225,"ALL",ui->mosaic_live_play_all?RGB(14,21,25):ink,1);
     mosaic_button(fb,x+86,y+220,72,selected && selected->source->pattern?"PATTERN":"LOOP EVENT",selected && selected->live,1);
-    mosaic_button(fb,x+8,y+244,72,ui->mosaic_live_keys?"KEYS ON":"EDIT",ui->mosaic_live_keys,1);
+    mosaic_button(fb,x+8,y+244,72,ui->mosaic_live_keys?"KEYS ON":"KEYS OFF",ui->mosaic_live_keys,1);
     mosaic_button(fb,x+86,y+244,72,"ADVANCED",0,1);
     if(selected && selected->live)
         snprintf(line,sizeof(line),"#%llu / %s",(unsigned long long)selected->id,mosaic_live_state_name(ui,selected));
     else snprintf(line,sizeof(line),"SELECT A LOOP EVENT");
     snprintf(short_line,sizeof(short_line),"%.25s",line);
     mosaic_live_center_text(fb,x,y+237,short_line,selected_color?selected_color:dim);
-    int loop=selected && selected->live,owned=loop && ui->mosaic_sequence_selection_owned;
-    mosaic_live_action_button(fb,x+8,y+TS_MOSAIC_LIVE_SELECTED_Y,72,owned?"STOP SEQ":"STOP ONE",
-        RGB(255,123,123),loop && (state || owned),0,panel,dim);
-    mosaic_live_action_button(fb,x+86,y+TS_MOSAIC_LIVE_SELECTED_Y,72,owned?"SEQ OWNS":"FINISH ONE",
-        RGB(255,190,80),loop && !owned && state,state==TS_MOSAIC_LIVE_RELEASING && l && l->finish_seconds>0,panel,dim);
+    int loop=selected && selected->live,all=ui->mosaic_live_play_all;
+    int active=all?(ui->mosaic_live_loops || ui->mosaic_sequence_running):state;
+    mosaic_live_action_button(fb,x+8,y+TS_MOSAIC_LIVE_SELECTED_Y,72,all?"STOP ALL":"STOP ONE",
+        RGB(255,123,123),active,0,panel,dim);
+    mosaic_live_action_button(fb,x+86,y+TS_MOSAIC_LIVE_SELECTED_Y,72,all?"FINISH ALL":"FINISH ONE",
+        RGB(255,190,80),active,!all && state==TS_MOSAIC_LIVE_RELEASING && l->finish_seconds>0,panel,dim);
     if(loop)snprintf(line,sizeof(line),"FINISH FADE %.2FS",selected->finish_fade);
     else snprintf(line,sizeof(line),"FINISH FADE --");
     mosaic_live_action_button(fb,x+8,y+TS_MOSAIC_LIVE_FADE_Y,150,line,RGB(255,190,80),loop,0,panel,dim);
