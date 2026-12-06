@@ -22,10 +22,11 @@ static void test_performance_transport(const char *directory)
     assert(performance_command(1,window,0,&a,&u,&pages,&bank,NULL,48000));assert(m->playing && m->time==3 && ts_tapehead_running());
     assert(performance_command_for(PERF_MOSAIC,0,window,0,&a,&u,&pages,&bank,NULL,48000));assert(!m->playing && ts_tapehead_running());
     TsMosaic *ui_scene=u.mosaic;u.mosaic=m;
-    m->time=3;m->playing=1;uint32_t serial=a.sister.master_clock.reset_serial;
+    m->time=3;m->playing=1;
     mosaic_transport(0,&a,&u,2);
     assert(!m->playing && m->time==3 && !a.engine_stopped && ts_tapehead_running());
     double live_energy[4];render(live_energy);assert(ts_tapehead_running() && !a.engine_was_stopped);
+    uint32_t serial=a.sister.master_clock.reset_serial;
     mosaic_transport(0,&a,&u,1);
     assert(m->time==0 && !a.engine_stopped && ts_tapehead_running() && a.sister.master_clock.reset_serial==serial);
     u.mosaic=ui_scene;
