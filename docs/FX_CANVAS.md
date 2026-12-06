@@ -558,7 +558,7 @@ to FX Canvas when KEYS is off and no text field owns the key. Press E again in t
 outer FX Canvas to return to Mosaic, carrying the card selection back. Holding E
 does not repeatedly switch windows. Both Linux and Windows accept the E letter
 or its physical key position; text editing and modified shortcuts keep their keys.
-In Mosaic, Backspace stops the engine without seeking. Double Backspace within
+In Mosaic, Backspace stops the arrangement at its current position. Double Backspace within
 500 ms also returns to the start. A single Escape navigates back or cancels.
 Two presses within 500 ms stop the engine from any TapeSister window. Space
 pauses with tails in Mosaic.

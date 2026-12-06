@@ -57,9 +57,9 @@ static void test_gallery_sequence_controls(SDL_Window *window,SDL_AudioDeviceID 
     gallery_key(window,device,a,input,u,c,SDLK_ESCAPE,KMOD_NONE);assert(!u->gallery_sequence_open && u->mosaic_gallery_open && g->player.running);
     gallery_key(window,device,a,input,u,c,SDLK_ESCAPE,KMOD_NONE);assert(!u->mosaic_gallery_open && g->player.running);
     mosaic_transport(device,a,u,0);assert(g->player.paused);mosaic_transport(device,a,u,0);assert(!g->player.paused);
-    mosaic_transport(device,a,u,2);assert(!g->player.running && a->engine_stopped);
+    mosaic_transport(device,a,u,2);
+    assert(!g->player.running && !ts_gallery_active(g)->playing && !a->engine_stopped);
     /* Audio switches independently of UI polling, then the editor follows. */
-    a->engine_stopped=0;
     int next=(g->active+1)%g->count;
     g->sequence.step[0]=(TsGalleryStep){.canvas_id=g->canvas[g->active].id,.in_marker=-1,.out_marker=-1,.out_seconds=.01,.repeats=1};
     g->sequence.step[1]=(TsGalleryStep){.canvas_id=g->canvas[next].id,.in_marker=-1,.out_marker=-1,.out_seconds=.05,.repeats=1};

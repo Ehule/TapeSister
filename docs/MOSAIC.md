@@ -169,10 +169,11 @@ are accepted; old appended event-version pages open the separate Events filter.
 | Global tape speed, 0.5×–2× | SPEED slider above canvas |
 | Reset a mix or speed control | Right-click or double-click |
 | Copy / paste at the playhead | Ctrl+C / Ctrl+V |
-| Delete | Delete or Backspace |
+| Delete | Delete |
 | Undo / redo arrangement edits | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y |
 | Play / pause | Space or PLAY/PAUSE |
-| Stop the audio engine at the current position | STOP, Backspace, or double Escape |
+| Stop Mosaic at the current position | STOP or Backspace |
+| Suspend the whole audio engine | Double Escape within 500 ms |
 | Stop and rewind | Double-click STOP or double Backspace |
 | Select a time range | Shift-drag the vertical ruler in either direction |
 | Adjust / clear the time range | Drag either ruler handle / right-click the highlighted range |

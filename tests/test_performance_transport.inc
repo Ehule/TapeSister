@@ -32,7 +32,8 @@ static void test_performance_transport(const char *directory)
     u.mosaic=ui_scene;
     performance_show(&u,&a);
     SDL_Event e;SDL_zero(e);e.type=SDL_KEYDOWN;e.key.windowID=SDL_GetWindowID(window);e.key.keysym.sym=SDLK_F11;
-    int tracker_open=u.tracker_open;u.tracker_open=0;matrix_window.rename=-1;
+    int tracker_open=u.tracker_open;u.tracker_open=0;
+    matrix_hide(); /* This fixture also runs after the Matrix controller tests. */
     assert(!application_fullscreen_event(&e,window,NULL,&u));
     assert(performance_event(&e,window,0,&a,&u,&pages,&bank,NULL,48000));assert(!performance_transport.visible);
     assert(performance_event(&e,window,0,&a,&u,&pages,&bank,NULL,48000));assert(performance_transport.visible);

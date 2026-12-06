@@ -122,6 +122,13 @@ static void mosaic_transport_apply(SDL_AudioDeviceID device,AudioState *audio,Ts
 }
 static void mosaic_transport(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,int stop)
 {mosaic_transport_apply(device,audio,ui,stop,0);}
+
+static void suspend_dsp_engine(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
+{
+    mosaic_transport_apply(device,audio,ui,2,1);
+    snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / RESUME WITH MOSAIC OR CONTROL CENTER PLAY");
+}
+
 /* Pick in screen space. Tiny cards retain an eight-pixel target; exact visible
    bodies win over nearby padding, then distance and the renderer's front order. */
 static double mosaic_card_distance(const TsUiState *ui,const TsMosaicEvent *e,int x,int y)

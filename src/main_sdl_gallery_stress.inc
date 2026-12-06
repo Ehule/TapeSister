@@ -198,7 +198,7 @@ static void live_stress_add(uint64_t ms,int action,int target,float value)
 static void live_test_stress_plan(void)
 {
     live_stress.alignment_job=-1;live_stress.alignment_reason="no_playback_workload";
-    live_test.count=0;live_test_add(0,LT_CHECK,0,0);live_test_add(100,LT_BACKSPACE,0,0);
+    live_test.count=0;live_test_add(0,LT_CHECK,0,0);live_test_add(100,LT_SUSPEND_DSP,0,0);
     live_test_add(8000,LT_ASSERT,2,0);uint64_t t=8100;
     for(int p=0;p<live_test.movements;++p){live_stress_add(t,LT_INVENTORY,p,0);t+=100;}
     if(live_stress.playable) {
@@ -264,7 +264,7 @@ static void live_test_stress_plan(void)
             t+=(uint64_t)milliseconds;live_stress_add(t,LT_STRESS_WAIT,i,0);t+=100;
         }
         live_stress_add(t,LT_STRESS_END,i,0);
-        t+=100;live_stress_add(t,LT_BACKSPACE,0,0);
+        t+=100;live_stress_add(t,LT_SUSPEND_DSP,0,0);
         t+=2100;live_stress_add(t,LT_ASSERT,2,0);t+=100;
     }
     live_stress_add(t,LT_END,0,0);
@@ -465,7 +465,7 @@ static int live_test_stress_action(const LiveTestStep *s,SDL_Window *window,SDL_
     if(s->action==LT_STRESS_STOP) {
         mosaic_transport(device,a,ui,1);
         if(device)SDL_LockAudioDevice(device);
-        int ok=a->engine_stopped && g->outgoing<0 && !g->player.running;
+        int ok=!a->engine_stopped && g->outgoing<0 && !g->player.running && !ts_gallery_active(g)->playing;
         if(device)SDL_UnlockAudioDevice(device);live_stress.stop_verified=ok;return ok;
     }
     if(s->action==LT_STRESS_END) {

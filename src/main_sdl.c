@@ -14476,9 +14476,8 @@ static int engine_escape_tap(EngineEscape *escape,Uint32 time,SDL_AudioDeviceID 
     int close_exit=escape->opened_exit;
     escape->opened_exit=0;
     if(!ts_window_double_escape(&escape->gesture,time))return 0;
-    mosaic_transport_apply(device,audio,ui,2,1);
+    suspend_dsp_engine(device,audio,ui);
     if(close_exit && !ui->exit_for_new && !ui->exit_after_save)ui->exit_confirm_open=0;
-    snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / RESUME WITH MOSAIC OR CONTROL CENTER PLAY");
     return 1;
 }
 
