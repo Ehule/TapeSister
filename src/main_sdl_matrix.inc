@@ -1251,6 +1251,10 @@ static int matrix_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,A
     mx_bind_mosaic(ui,pages);
     w->io_config=&ui->config;
     w->layout=&audio->sister.matrix_layout;
+    /* A global F9 must not be swallowed by the canvas properties popup. */
+    if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_F9 &&
+       !(e->key.keysym.mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI)))
+        return matrix_event_inner(e,main,device,audio,ui,pages,bank);
     if(fx_divider_event(e,&ui->config))return 1;
     int properties=fx_properties_owns(e);
     int own=w->visible && (event_window_id(e)==w->id || properties);

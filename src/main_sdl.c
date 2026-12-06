@@ -14332,6 +14332,26 @@ static int keyboard_sustain_event(const SDL_Event *event,SDL_Window *window,
 #include "main_sdl_canvas_eq.inc"
 #include "main_sdl_palette.inc"
 
+/* Dispatch global workspace keys before any modeless editor can consume
+   them. Keep modified commands (Alt+F11 fullscreen, Ctrl+Shift+F12 marker,
+   etc.) in their original owners. Shift+F9 is the FX Canvas toggle. */
+static int workspace_function_key_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID device,
+    AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,const TsSample *fm,int rate)
+{
+    if(e->type!=SDL_KEYDOWN)return 0;
+    SDL_Keycode key=e->key.keysym.sym;unsigned mod=e->key.keysym.mod;
+    if(key<SDLK_F9 || key>SDLK_F12 || (mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI)) ||
+       (key!=SDLK_F9 && (mod&KMOD_SHIFT)))return 0;
+    if(e->key.repeat)return 1;
+    switch(key){
+    case SDLK_F9:return matrix_event(e,window,device,audio,ui,pages,bank);
+    case SDLK_F10:return tracker_event(e,window,device,audio,ui,pages,bank,rate);
+    case SDLK_F11:return performance_event(e,window,device,audio,ui,pages,bank,fm,rate);
+    case SDLK_F12:return ts_audio_health_event(e,window,audio,ui);
+    default:return 0;
+    }
+}
+
 /* One pointer route for the visible keyboard, regardless of its sound source.
    Releases still arrive after opening a dialog or moving focus within the UI. */
 static int keyboard_pointer_event(const SDL_Event *event, SDL_Window *window,
@@ -14456,7 +14476,7 @@ static int engine_escape_tap(EngineEscape *escape,Uint32 time,SDL_AudioDeviceID 
     int close_exit=escape->opened_exit;
     escape->opened_exit=0;
     if(!ts_window_double_escape(&escape->gesture,time))return 0;
-    mosaic_transport(device,audio,ui,2);
+    mosaic_transport_apply(device,audio,ui,2,1);
     if(close_exit && !ui->exit_for_new && !ui->exit_after_save)ui->exit_confirm_open=0;
     snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / RESUME WITH MOSAIC OR CONTROL CENTER PLAY");
     return 1;
@@ -15178,6 +15198,9 @@ int main(int argc, char **argv)
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
             if(engine_escape_event(&engine_escape,&event,device,&audio,&ui)) {
+                main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
+            }
+            if(workspace_function_key_event(&event,window,device,&audio,&ui,&sample_pages,&instrument,&fm_preview,obtained.freq)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
             }
             if(recall_network_event(&event,window))continue;

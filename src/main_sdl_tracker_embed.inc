@@ -244,6 +244,9 @@ static int load_module_instrument(SDL_AudioDeviceID device,AudioState *audio,TsU
     }
     memcpy(grown,pages->pages,first*sizeof(*grown));
     memcpy(grown+first,staged.pages,staged.page_count*sizeof(*grown));
+    /* The staged module is valid. Capture transport intent before replacing
+       the old score, after any slow file preparation. Stopped stays stopped. */
+    int resume=ts_tapehead_running();
     stop_all_force(device,audio,ui);
     lock_edit(device,audio);
     TsSisterTracker previous=pages->tracker;pages->tracker=staged.tracker;
@@ -259,9 +262,15 @@ static int load_module_instrument(SDL_AudioDeviceID device,AudioState *audio,TsU
     free(staged.pages);staged.pages=NULL;staged.page_count=0;
     matrix_history_clear();ts_tapehead_project_replaced();
     if(!embedded_open(embedded_host.window,device,audio,ui,pages,instrument,rate))return 0;
+    if(resume){
+        ts_tapehead_host_lock();
+        int started=ts_tapehead_locate_locked(0,0) && ts_tapehead_transport_locked(1);
+        ts_tapehead_host_unlock();
+        if(!started)resume=0;
+    }
     ui->tracker_open=1;ui->mosaic_open=0;ui->load_bank_slot=-1;
     ts_ui_reset_parent_view(ui,instrument->parent.frames);
-    snprintf(ui->status,sizeof(ui->status),"IMPORTED %s: %u TRACKS / PAGES %u-%u%s",ts_module_kind_name(ts_module_kind(path)),pages->tracker.channel_count,(unsigned)first+1,(unsigned)total,ts_module_kind(path)==TS_MODULE_IT?" - APPROXIMATE IT CONVERSION":"");
+    snprintf(ui->status,sizeof(ui->status),"IMPORTED %s: %u TRACKS / PAGES %u-%u%s%s",ts_module_kind_name(ts_module_kind(path)),pages->tracker.channel_count,(unsigned)first+1,(unsigned)total,ts_module_kind(path)==TS_MODULE_IT?" - APPROXIMATE IT CONVERSION":"",resume?" / PLAYING":"");
     return 1;
 }
 static int save_xm_song(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,

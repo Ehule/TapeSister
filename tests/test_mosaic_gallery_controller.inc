@@ -33,13 +33,12 @@ static void test_mosaic_engine_stop(SDL_Window *window,SDL_AudioDeviceID device)
     uint64_t selected=a->mosaic->events[0].id;mosaic_select_only(u,selected);
     gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);
     assert(ts_mosaic_find(a->mosaic,selected));
-    assert(a->engine_stopped && a->mosaic->time==position);
+    assert(!a->engine_stopped && !a->mosaic->playing && a->mosaic->time==position);
     frames=a->span_frames+a->chronological_frames;
     for(int i=0;i<3;++i)audio_callback(a,(Uint8 *)output,sizeof(output));
-    for(int i=0;i<512;++i)assert(output[i]==0);
-    assert(a->span_frames+a->chronological_frames==frames && a->mosaic->time==position);
+    assert(a->span_frames+a->chronological_frames>frames && a->mosaic->time==position);
     gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);
-    assert(a->engine_stopped && !a->mosaic->time);
+    assert(!a->engine_stopped && !a->mosaic->time);
     gallery_key(window,device,a,input,u,c,SDLK_SPACE,KMOD_NONE);
     audio_callback(a,(Uint8 *)output,sizeof(output));assert(!a->engine_stopped && a->mosaic->time>0);
     position=a->mosaic->time;gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);

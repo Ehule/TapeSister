@@ -162,6 +162,7 @@ static void module_imports(void) {
     }
     mod_fixture("fixture.mod",32,0,0);
     import_from_browser_location("fixture.mod");
+    assert(!ts_tapehead_running());
     assert(song.numChannels==32 && instr[1]->smp[0].tileData && instr[1]->smp[0].finetune==112);
     startPlaying(PLAYMODE_PATT,0);double energy=0;
     for(unsigned b=0;b<8;++b){const float *p=ts_tapehead_render(256,48000);assert(p);for(unsigned i=0;i<512;++i)energy+=fabs(p[i]);}
@@ -169,8 +170,14 @@ static void module_imports(void) {
     assert(save_xm_song(0,test_audio,test_ui,test_bank,test_pages,0,"converted.xm",test_error,sizeof(test_error)));
     TsSamplePages staged={0};assert(ts_tapehead_module_prepare("converted.xm",&staged,test_error,sizeof(test_error)));
     assert(staged.tracker.channel_count==32 && staged.pages[0]->bank[0].sample.frames==512);ts_sample_pages_free(&staged);
+    startPlaying(PLAYMODE_SONG,0);assert(ts_tapehead_running());
     import_from_browser_location("converted.xm");
-    assert(test_pages->tracker.channel_count == 32);
+    assert(test_pages->tracker.channel_count == 32 && ts_tapehead_running() && song.songPos==0 && song.row==0);
+    /* A second module must also resume at the beginning, not at an old row. */
+    mod_fixture("fixture.mod",4,0,0);
+    import_from_browser_location("fixture.mod");
+    assert(test_pages->tracker.channel_count==4 && ts_tapehead_running() && song.songPos==0 && song.row==0);
+    ts_tapehead_stop();
     mod_fixture("fixture.mod",33,0,0);module_reject("fixture.mod","32 tracks");
     mod_fixture("fixture.mod",4,0,0);module_patch_byte("fixture.mod",42,127);module_reject("fixture.mod","Truncated");
     for(int bits=8;bits<=16;bits+=8)for(int compression=0;compression<=2;++compression) {
