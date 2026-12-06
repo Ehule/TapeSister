@@ -11,6 +11,8 @@ typedef struct {
     int initialized, mode, dual;
     float drive[2];
     float value[2][TS_FERRITE_BANDS][TS_FERRITE_FIELDS];
+    unsigned bypass_bands[2][2]; /* [mode][side], eight bits; zero = all engaged. */
+    int bypass; /* Local audition bypass, independent of host routing. */
 } TsFerriteControls;
 typedef struct {
     float current[5], target[5], step[5], z1,z2;
@@ -22,9 +24,11 @@ typedef struct {
     TsFerriteControls cached;
     unsigned rate, countdown;
     float mix,gain,gain_target,gain_db,drive[2],smooth;
+    float master_wet,band_wet[2][TS_FERRITE_BANDS],bypass_step;
 } TsFerrite;
 void ts_ferrite_default(TsFerriteControls *c);
 int ts_ferrite_valid(const TsFerriteControls *c);
+int ts_ferrite_band_bypassed(const TsFerriteControls *c,int side,int band);
 float ts_ferrite_value(int band,int field,float normalized);
 void ts_ferrite_label(char *s,size_t size,int band,int field,float normalized);
 int ts_ferrite_write(FILE *f,const char *key,const TsFerriteControls *c);

@@ -22,11 +22,18 @@ void ts_ferrite_default(TsFerriteControls *c)
 int ts_ferrite_valid(const TsFerriteControls *c)
 {
     if(!c || c->initialized!=1 || (c->mode!=0 && c->mode!=1) || (c->dual!=0 && c->dual!=1))return 0;
+    if(c->bypass!=0 && c->bypass!=1)return 0;
+    for(int m=0;m<2;++m)for(int ch=0;ch<2;++ch)if(c->bypass_bands[m][ch]>255u)return 0;
     for(int ch=0;ch<2;++ch){
         if(!valid_unit(c->drive[ch]))return 0;
         for(int b=0;b<8;++b)for(int p=0;p<8;++p)if(!valid_unit(c->value[ch][b][p]))return 0;
     }
     return 1;
+}
+int ts_ferrite_band_bypassed(const TsFerriteControls *c,int side,int band)
+{
+    if(!c || band<0 || band>=TS_FERRITE_BANDS)return 0;
+    return !!(c->bypass_bands[c->mode==TS_FERRITE_EXPERIMENTAL][c->dual && side!=0] & (1u<<band));
 }
 float ts_ferrite_value(int band,int field,float x)
 {
@@ -50,24 +57,35 @@ void ts_ferrite_label(char *s,size_t size,int band,int field,float x)
 }
 int ts_ferrite_write(FILE *f,const char *key,const TsFerriteControls *c)
 {
-    if(!ts_ferrite_valid(c) || fprintf(f,"%s=1,%d,%d,%.9g,%.9g",key,c->mode,c->dual,c->drive[0],c->drive[1])<0)return 0;
+    if(!ts_ferrite_valid(c) || fprintf(f,"%s=2,%d,%d,%.9g,%.9g",key,c->mode,c->dual,c->drive[0],c->drive[1])<0)return 0;
     for(int ch=0;ch<2;++ch)for(int b=0;b<8;++b)for(int p=0;p<8;++p)
         if(fprintf(f,",%.9g",c->value[ch][b][p])<0)return 0;
-    return fputc('\n',f)!=EOF;
+    return fprintf(f,",%u,%u,%u,%u,%d\n",c->bypass_bands[0][0],c->bypass_bands[0][1],
+                   c->bypass_bands[1][0],c->bypass_bands[1][1],c->bypass)>=0;
 }
 int ts_ferrite_read(TsFerriteControls *c,const char *s)
 {
     if(!c || !s)return 0;TsFerriteControls next;ts_ferrite_default(&next);
-    enum { N=5+2*8*8 };double v[N];
-    for(int i=0;i<N;++i){char *end;errno=0;v[i]=strtod(s,&end);
-        if(errno || end==s || !isfinite(v[i]) || (i<N-1?*end!=',':*end!='\0'))return 0;
-        s=end+(i<N-1);
+    enum { N=5+2*8*8 };double v[N+5];char *end;
+    errno=0;v[0]=strtod(s,&end);
+    if(errno || end==s || *end!=',' || (v[0]!=1 && v[0]!=2))return 0;
+    int count=N+(v[0]==2?5:0);s=end+1;
+    for(int i=1;i<count;++i){errno=0;v[i]=strtod(s,&end);
+        if(errno || end==s || !isfinite(v[i]) || (i<count-1?*end!=',':*end!='\0'))return 0;
+        s=end+(i<count-1);
     }
-    if(v[0]!=1 || (v[1]!=0 && v[1]!=1) || (v[2]!=0 && v[2]!=1))return 0;
+    if((v[1]!=0 && v[1]!=1) || (v[2]!=0 && v[2]!=1))return 0;
     next.mode=(int)v[1];next.dual=(int)v[2];
     for(int i=3;i<N;++i)if(v[i]<0 || v[i]>1)return 0;
     next.drive[0]=(float)v[3];next.drive[1]=(float)v[4];
     int n=5;for(int ch=0;ch<2;++ch)for(int b=0;b<8;++b)for(int p=0;p<8;++p)next.value[ch][b][p]=(float)v[n++];
+    if(v[0]==2){
+        for(int m=0;m<2;++m)for(int ch=0;ch<2;++ch){
+            if(v[n]<0 || v[n]>255 || floor(v[n])!=v[n])return 0;
+            next.bypass_bands[m][ch]=(unsigned)v[n++];
+        }
+        if(v[n]!=0 && v[n]!=1)return 0;next.bypass=(int)v[n];
+    }
     if(!ts_ferrite_valid(&next))return 0;*c=next;return 1;
 }
 /* Bilinear-transform peaking sections (minimum phase). Unity is explicit.
@@ -93,6 +111,8 @@ void ts_ferrite_init(TsFerrite *f,unsigned rate)
 {
     memset(f,0,sizeof(*f));f->rate=rate>=1000 && rate<=384000?rate:48000;
     f->gain=f->gain_target=1;f->smooth=1-expf(-1.f/(.020f*f->rate));
+    f->bypass_step=1.f/fmaxf(1.f,f->rate*.0125f);f->master_wet=1;
+    for(int ch=0;ch<2;++ch)for(int b=0;b<8;++b)f->band_wet[ch][b]=1;
     for(int ch=0;ch<2;++ch)for(int i=0;i<16;++i){
         TsFerriteSection *s=&f->filter[ch][i];s->current[0]=s->target[0]=1;s->flat=1;
     }
@@ -127,6 +147,12 @@ static float tick(TsFerriteSection *s,float x)
     s->z1=fabsf(z1)<1e-25f?0:z1;s->z2=fabsf(z2)<1e-25f?0:z2;
     return y;
 }
+/* Exact endpoints, bounded 12.5 ms transitions. The filters continue to
+   receive audio while bypassed, so re-engaging keeps their histories warm. */
+static float bypass_ramp(float x,int bypass,float step)
+{
+    return bypass?fmaxf(0,x-step):fminf(1,x+step);
+}
 void ts_ferrite_process(TsFerrite *f,const TsFerriteControls *c,float *l,float *r,
                        float mix,float gain_db,float gate,float *dry)
 {
@@ -135,29 +161,42 @@ void ts_ferrite_process(TsFerrite *f,const TsFerriteControls *c,float *l,float *
         if(ts_ferrite_valid(c)){
             int cold=!f->cached.initialized;prepare(f,c);
             if(cold || f->gain_db!=gain_db){f->gain_db=gain_db;f->gain_target=powf(10,.05f*fmaxf(-12,fminf(12,gain_db)));}
-            if(cold){f->mix=unit(mix);f->gain=f->gain_target;for(int ch=0;ch<2;++ch)f->drive[ch]=c->drive[c->dual?ch:0];}
+            if(cold){
+                f->mix=unit(mix);f->gain=f->gain_target;f->master_wet=c->bypass?0:1;
+                for(int ch=0;ch<2;++ch){
+                    f->drive[ch]=c->drive[c->dual?ch:0];
+                    for(int b=0;b<8;++b)f->band_wet[ch][b]=ts_ferrite_band_bypassed(c,ch,b)?0:1;
+                }
+            }
         }
         f->countdown=32;
     }
     --f->countdown;
     f->mix+=(unit(mix)-f->mix)*f->smooth;f->gain+=(f->gain_target-f->gain)*f->smooth;
-    float amount=unit(gate)*f->mix;float *sample[2]={l,r};
+    f->master_wet=bypass_ramp(f->master_wet,f->cached.bypass,f->bypass_step);
+    float amount=unit(gate)*f->mix*f->master_wet;float *sample[2]={l,r};
     if(dry)*dry=1-amount;
     for(int ch=0;ch<2;++ch){
         float input=isfinite(*sample[ch])?*sample[ch]:0, x=input;
-        for(int i=0;i<16;++i)x=tick(&f->filter[ch][i],x);
+        for(int b=0;b<8;++b){
+            float before=x;
+            float wet=tick(&f->filter[ch][2*b+1],tick(&f->filter[ch][2*b],before));
+            float k=f->band_wet[ch][b]=bypass_ramp(f->band_wet[ch][b],ts_ferrite_band_bypassed(&f->cached,ch,b),f->bypass_step);
+            x=k==0?before:k==1?wet:before+(wet-before)*k;
+        }
         float target=f->cached.drive[f->cached.dual?ch:0];f->drive[ch]+=(target-f->drive[ch])*f->smooth;
         /* Optional soft saturation, unity small-signal gain. Not a measured
            hysteresis/transformer model. Zero drive is truly linear. */
         if(f->drive[ch]>1e-6f){float d=4*f->drive[ch];x=tanhf(x*d)/d;}
-        float y=input+(x*f->gain-input)*amount;*sample[ch]=isfinite(y)?y:0;
+        float y=amount==0?input:input+(x*f->gain-input)*amount;*sample[ch]=isfinite(y)?y:0;
     }
 }
 float ts_ferrite_response_db(const TsFerriteControls *c,int side,unsigned rate,float hz)
 {
-    if(!ts_ferrite_valid(c) || rate<1000 || !isfinite(hz) || hz<0 || hz>=rate*.5f)return 0;
+    if(!ts_ferrite_valid(c) || c->bypass || rate<1000 || !isfinite(hz) || hz<0 || hz>=rate*.5f)return 0;
     double w=6.2831853071795864769*hz/rate,cr=cos(w),si=-sin(w),cr2=cos(2*w),si2=-sin(2*w),sum=0;
-    for(int i=0;i<16;++i){float b[5];band_coeff(b,c,side!=0,i,rate);
+    for(int i=0;i<16;++i){if(ts_ferrite_band_bypassed(c,side,i/2))continue;
+        float b[5];band_coeff(b,c,side!=0,i,rate);
         double nr=b[0]+b[1]*cr+b[2]*cr2,ni=b[1]*si+b[2]*si2,dr=1+b[3]*cr+b[4]*cr2,di=b[3]*si+b[4]*si2;
         sum+=10*log10(fmax(1e-30,(nr*nr+ni*ni)/fmax(1e-30,dr*dr+di*di)));
     }

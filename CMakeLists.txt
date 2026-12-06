@@ -959,6 +959,11 @@ add_executable(tapesister_matrix_blocks_tests tests/test_matrix_blocks.c)
 target_link_libraries(tapesister_matrix_blocks_tests PRIVATE tapesister_core)
 add_test(NAME matrix_blocks_exact COMMAND tapesister_matrix_blocks_tests)
 set_tests_properties(matrix_blocks_exact PROPERTIES TIMEOUT 120)
+# Matrix controls contain value-owned nested pedalboards; keep the same
+# Windows stack reserve as the other graph fixtures.
+if(MINGW)
+  target_link_options(tapesister_matrix_blocks_tests PRIVATE "-Wl,--stack,16777216")
+endif()
 add_executable(tapesister_matrix_spans_tests tests/test_matrix_spans.c)
 target_link_libraries(tapesister_matrix_spans_tests PRIVATE tapesister_core)
 add_test(NAME matrix_spans_exact COMMAND tapesister_matrix_spans_tests)

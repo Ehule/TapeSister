@@ -129,8 +129,13 @@ static int ferrite_editor_event(const SDL_Event *e,SDL_AudioDeviceID device,Audi
             if(v->mode){next.value[side][b][TS_FE_BOOST_GAIN]=0;next.value[side][b][TS_FE_CUT_GAIN]=0;}
             else next.value[side][b][TS_FE_OG_GAIN]=.5f;
         }changed=1;}
+    }else if(left && x>=498 && x<631 && y>=29 && y<46){
+        next.bypass=!next.bypass;changed=1;
+    }else if(left && x>=10 && x<46 && y>=140 && y<356 && (y-140)%27<23){
+        int band=(y-140)/27;next.bypass_bands[v->mode][side]^=1u<<band;changed=1;
     }else if(left && v->dual && x>=12 && x<133 && y>=365 && y<388){
-        memcpy(next.value[1],next.value[0],sizeof(next.value[1]));next.drive[1]=next.drive[0];changed=1;
+        memcpy(next.value[1],next.value[0],sizeof(next.value[1]));next.drive[1]=next.drive[0];
+        for(int m=0;m<2;++m)next.bypass_bands[m][1]=next.bypass_bands[m][0];changed=1;
     }else{
         if(motion)field=ferrite_editor.drag;
         else if(x>=362 && x<630 && y>=365 && y<388)field=64;
