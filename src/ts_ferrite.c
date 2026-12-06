@@ -191,14 +191,49 @@ void ts_ferrite_process(TsFerrite *f,const TsFerriteControls *c,float *l,float *
         float y=amount==0?input:input+(x*f->gain-input)*amount;*sample[ch]=isfinite(y)?y:0;
     }
 }
+static double section_db(const float b[5],double cr,double si,double cr2,double si2)
+{
+    double nr=b[0]+b[1]*cr+b[2]*cr2,ni=b[1]*si+b[2]*si2;
+    double dr=1+b[3]*cr+b[4]*cr2,di=b[3]*si+b[4]*si2;
+    return 10*log10(fmax(1e-30,(nr*nr+ni*ni)/fmax(1e-30,dr*dr+di*di)));
+}
 float ts_ferrite_response_db(const TsFerriteControls *c,int side,unsigned rate,float hz)
 {
     if(!ts_ferrite_valid(c) || c->bypass || rate<1000 || !isfinite(hz) || hz<0 || hz>=rate*.5f)return 0;
-    double w=6.2831853071795864769*hz/rate,cr=cos(w),si=-sin(w),cr2=cos(2*w),si2=-sin(2*w),sum=0;
-    for(int i=0;i<16;++i){if(ts_ferrite_band_bypassed(c,side,i/2))continue;
+    double w=6.2831853071795864769*hz/rate,cr=cos(w),si=-sin(w),cr2=cos(2*w),si2=sin(2*-w),sum=0;
+    for(int i=0;i<16;++i){
+        if(ts_ferrite_band_bypassed(c,side,i/2))continue;
         float b[5];band_coeff(b,c,side!=0,i,rate);
-        double nr=b[0]+b[1]*cr+b[2]*cr2,ni=b[1]*si+b[2]*si2,dr=1+b[3]*cr+b[4]*cr2,di=b[3]*si+b[4]*si2;
-        sum+=10*log10(fmax(1e-30,(nr*nr+ni*ni)/fmax(1e-30,dr*dr+di*di)));
+        sum+=section_db(b,cr,si,cr2,si2);
     }
     return (float)sum;
+}
+void ts_ferrite_response_plot(const TsFerriteControls *c,int side,unsigned rate,float lo,float hi,
+                              float *total,float *boost,float *cut,unsigned count)
+{
+    if(!count)return;
+    int valid=ts_ferrite_valid(c) && !c->bypass && rate>=1000 &&
+              isfinite(lo) && isfinite(hi) && lo>0 && hi>=lo && hi<rate*.5f;
+    float coeff[16][5];unsigned active=0,positive=0;
+    if(valid)for(int i=0;i<16;++i){
+        if(ts_ferrite_band_bypassed(c,side,i/2))continue;
+        band_coeff(coeff[i],c,side!=0,i,rate);
+        if(coeff[i][0]==1 && coeff[i][1]==0)continue;
+        active|=1u<<i;
+        if(c->mode==TS_FERRITE_EXPERIMENTAL?!(i%2):c->value[c->dual && side!=0][i/2][TS_FE_OG_GAIN]>.5f)positive|=1u<<i;
+    }
+    for(unsigned j=0;j<count;++j){
+        double p=0,n=0;
+        if(active){
+            double hz=lo*pow((double)hi/lo,count>1?(double)j/(count-1):0);
+            double w=6.2831853071795864769*hz/rate,cr=cos(w),si=-sin(w),cr2=cos(2*w),si2=-sin(2*w);
+            for(int i=0;i<16;++i)if(active&(1u<<i)){
+                double v=section_db(coeff[i],cr,si,cr2,si2);
+                if(positive&(1u<<i))p+=v;else n+=v;
+            }
+        }
+        if(total)total[j]=(float)(p+n);
+        if(boost)boost[j]=(float)p;
+        if(cut)cut[j]=(float)n;
+    }
 }

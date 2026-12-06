@@ -39,4 +39,8 @@ void ts_ferrite_init(TsFerrite *f,unsigned rate);
 void ts_ferrite_process(TsFerrite *f,const TsFerriteControls *c,float *l,float *r,
                         float mix,float gain_db,float gate,float *dry);
 float ts_ferrite_response_db(const TsFerriteControls *c,int side,unsigned rate,float hz);
+/* Log-spaced linear response. Optional positive/negative section sums use
+   the actual digital coefficients, not a curve fitted to UI controls. */
+void ts_ferrite_response_plot(const TsFerriteControls *c,int side,unsigned rate,float lo,float hi,
+                              float *total,float *boost,float *cut,unsigned count);
 #endif

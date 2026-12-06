@@ -32,12 +32,22 @@ int main(void)
     CHECK(fabs(measured(&f,&c,0,800))<.1);
     c.value[0][3][TS_FE_CUT_FREQ]=.8f;
     CHECK(fabs(ts_ferrite_response_db(&c,0,48000,800))>.5);
+    float total[31],positive[31],negative[31];
+    ts_ferrite_response_plot(&c,0,48000,20,20000,total,positive,negative,31);
+    for(int i=0;i<31;++i){
+        float at=20*powf(1000,i/30.f);
+        CHECK(fabs(total[i]-ts_ferrite_response_db(&c,0,48000,at))<.02);
+        CHECK(fabs(total[i]-positive[i]-negative[i])<.001);
+        CHECK(positive[i]>=-.01f && negative[i]<=.01f);
+    }
     CHECK(fabs(measured(&f,&c,0,800)-ts_ferrite_response_db(&c,0,48000,800))<.1);
     /* Toggle a band without altering gain or frequency; both sections of
        Experimental disappear, other bands and the other channel remain. */
     c.bypass_bands[1][0]=1u<<3;
     CHECK(ts_ferrite_band_bypassed(&c,0,3) && !ts_ferrite_band_bypassed(&c,1,3));
     CHECK(ts_ferrite_response_db(&c,0,48000,800)==0);
+    ts_ferrite_response_plot(&c,0,48000,20,20000,total,positive,negative,31);
+    for(int i=0;i<31;++i)CHECK(total[i]==0 && positive[i]==0 && negative[i]==0);
     CHECK(fabs(measured(&f,&c,0,800))<.05);
     CHECK(c.value[0][3][TS_FE_BOOST_GAIN]==.5f && c.value[0][3][TS_FE_CUT_FREQ]==.8f);
     c.bypass_bands[1][0]=0;CHECK(fabs(measured(&f,&c,0,800)-ts_ferrite_response_db(&c,0,48000,800))<.1);
