@@ -278,6 +278,7 @@ static TsSisterFxSlotControls slot_controls(
     ts_character_filter_default(&slot.filter);
     ts_autopan_settings_default(&slot.autopan);
     ts_master_eq_default(&slot.eq);slot.eq.enabled=1;
+    ts_ferrite_default(&slot.ferrite);
     return slot;
 }
 
@@ -2120,6 +2121,7 @@ void ts_sister_single_fx_set(TsSisterSingleFx *f,const TsSisterFxSlotControls *c
 {
     if(!f || !c || c->type!=f->controls.type)return;
     f->controls=*c;
+    if(c->type==TS_SISTER_FX_FERRITE && !ts_ferrite_valid(&f->controls.ferrite))ts_ferrite_default(&f->controls.ferrite);
     if(c->type==TS_SISTER_FX_AUTOPAN)ts_autopan_configure(&f->state.autopan,&c->autopan,c->parameter_a,c->parameter_b,c->parameter_c,c->mix,c->gain_db);
     ts_character_filter_sanitize(&f->controls.filter);f->controls.gain_db=clampf(c->gain_db,-12,12);
     f->controls.parameter_a=clampf(c->parameter_a,0,1);f->controls.parameter_b=clampf(c->parameter_b,0,1);
