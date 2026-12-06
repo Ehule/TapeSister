@@ -85,6 +85,63 @@ static void module_reject(const char *path,const char *message) {
     assert(strstr(test_error,message) && !staged.pages);
     assert(ts_sister_tracker_hash(&test_pages->tracker)==hash && test_pages->page_count==pages);
 }
+/* Drive the same address field and queued OPEN used by TrackSister. */
+static void import_from_browser_location(const char *name)
+{
+    TsBrowser *browser = &test_ui->browser;
+    BrowserAudition audition = {0};
+    test_ui->tracker_open = 0;
+    ts_browser_init(browser);
+    char folder[TS_BROWSER_PATH_MAX];
+    snprintf(folder, sizeof(folder), "%s", browser->directory);
+    browser_open(test_ui, TS_BROWSER_LOAD_WAV);
+    assert(ts_browser_parent(browser));
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_KEYDOWN;
+    e.key.state = SDL_PRESSED;
+    e.key.windowID = SDL_GetWindowID(test_window);
+    e.key.keysym.sym = SDLK_l;
+    e.key.keysym.mod = KMOD_CTRL;
+    assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
+    assert(browser->locations && SDL_SetClipboardText(folder) == 0);
+    e.key.keysym.sym = SDLK_v;
+    assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
+    if (strcmp(browser->locations->address, folder))
+        fprintf(stderr, "Location paste: expected [%s], received [%s], message [%s]\n",
+                folder, browser->locations->address, browser->locations->message);
+    assert(!strcmp(browser->locations->address, folder));
+    e.key.keysym.mod = KMOD_NONE;
+    e.key.keysym.sym = SDLK_RETURN;
+    e.key.repeat = 1;
+    assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
+    assert(browser->locations); /* A held Enter must not accept the dialog. */
+    e.key.repeat = 0;
+    assert(browser_locations_event(&e, test_window, 0, test_audio, test_ui, &audition));
+    if (browser->locations)
+        fprintf(stderr, "Location open: requested [%s], current [%s], error [%s]\n",
+                folder, browser->directory, browser->locations->message);
+    assert(!browser->locations);
+    /* Use the listed file and real import below as the identity check. Drive
+       capitalization and path separators can vary on Windows. */
+    int i = 0;
+    while (i < browser->entry_count && strcmp(browser->entries[i].name, name)) ++i;
+    assert(i < browser->entry_count);
+    ts_browser_select(browser, i);
+    PendingFileOperation pending = {0};
+    TsSample selection = {0};
+    ImportController controller;
+    import_controller_init(&controller);
+    size_t before = test_pages->page_count;
+    browser_activate_selection(0, test_audio, test_ui, test_bank, &selection,
+                               test_pages, NULL, 0, &pending, 0);
+    assert(pending.active && !pending.force_raw && !strcmp(path_basename(pending.path), name));
+    run_pending_file_operation(0, test_audio, test_ui, test_bank, &selection, &controller,
+                               test_pages, NULL, 0, &pending, NULL);
+    assert(!pending.active && !controller.worker && test_pages->page_count > before);
+    assert(browser->mode == TS_BROWSER_CLOSED && test_pages->tracker.pattern_count > 0);
+}
+
 static void module_imports(void) {
     assert(ts_module_kind("MOD.Amiga tune")==TS_MODULE_MOD);
     assert(ts_module_kind("c:\\music\\UPPER.IT")==TS_MODULE_IT);
@@ -104,7 +161,7 @@ static void module_imports(void) {
         ts_sample_pages_free(&staged);
     }
     mod_fixture("fixture.mod",32,0,0);
-    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"fixture.mod"));
+    import_from_browser_location("fixture.mod");
     assert(song.numChannels==32 && instr[1]->smp[0].tileData && instr[1]->smp[0].finetune==112);
     startPlaying(PLAYMODE_PATT,0);double energy=0;
     for(unsigned b=0;b<8;++b){const float *p=ts_tapehead_render(256,48000);assert(p);for(unsigned i=0;i<512;++i)energy+=fabs(p[i]);}
@@ -112,6 +169,8 @@ static void module_imports(void) {
     assert(save_xm_song(0,test_audio,test_ui,test_bank,test_pages,0,"converted.xm",test_error,sizeof(test_error)));
     TsSamplePages staged={0};assert(ts_tapehead_module_prepare("converted.xm",&staged,test_error,sizeof(test_error)));
     assert(staged.tracker.channel_count==32 && staged.pages[0]->bank[0].sample.frames==512);ts_sample_pages_free(&staged);
+    import_from_browser_location("converted.xm");
+    assert(test_pages->tracker.channel_count == 32);
     mod_fixture("fixture.mod",33,0,0);module_reject("fixture.mod","32 tracks");
     mod_fixture("fixture.mod",4,0,0);module_patch_byte("fixture.mod",42,127);module_reject("fixture.mod","Truncated");
     for(int bits=8;bits<=16;bits+=8)for(int compression=0;compression<=2;++compression) {

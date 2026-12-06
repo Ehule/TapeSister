@@ -1,3 +1,6 @@
+#if defined(__linux__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -40,6 +43,50 @@ static void child(TsBrowser *b,const char *name)
 }
 static void file_at(const char *path)
 {FILE *f=fopen(path,"wb");assert(f);assert(!fclose(f));}
+
+static void test_locations(TsBrowser *browser, const char *cwd, const char *fixture)
+{
+    TsBrowserLocations *places = calloc(1, sizeof(*places));
+    assert(places);
+    char folder[TS_BROWSER_PATH_MAX];
+    snprintf(folder, sizeof(folder), "%s/%s", cwd, fixture);
+#ifdef __linux__
+    char gvfs[TS_BROWSER_PATH_MAX], share[TS_BROWSER_PATH_MAX];
+    assert(snprintf(gvfs, sizeof(gvfs), "%s/gvfs", folder) < (int)sizeof(gvfs));
+    assert(snprintf(share, sizeof(share), "%s/smb-share:server=nas,share=music archive", gvfs) < (int)sizeof(share));
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    char *previous = runtime ? strdup(runtime) : NULL;
+    assert(!make_dir(gvfs) && !make_dir(share) && !setenv("XDG_RUNTIME_DIR", folder, 1));
+    ts_browser_list_locations(places);
+    int at = 0;
+    while (at < places->count && strcmp(places->paths[at], share)) ++at;
+    assert(at < places->count && ts_browser_go_to_directory(browser, places->paths[at]));
+    assert(same_folder(browser->directory, share));
+    assert(ts_browser_parent(browser) && same_folder(browser->directory, gvfs));
+    assert(!remove_dir(share));
+    assert(!ts_browser_go_to_directory(browser, places->paths[at]));
+    assert(same_folder(browser->directory, gvfs));
+    ts_browser_list_locations(places);
+    for (int i = 0; i < places->count; ++i) assert(strcmp(places->paths[i], share));
+    if (previous) { assert(!setenv("XDG_RUNTIME_DIR", previous, 1)); free(previous); }
+    else assert(!unsetenv("XDG_RUNTIME_DIR"));
+#elif defined(_WIN32)
+    ts_browser_list_locations(places);
+    int at = 0;
+    while (at < places->count && _strnicmp(places->paths[at], cwd, 2)) ++at;
+    assert(at < places->count && ts_browser_go_to_directory(browser, places->paths[at]));
+    assert(!ts_browser_parent(browser));
+    strcpy(browser->directory, "//nas/share/");
+    assert(!ts_browser_parent(browser)); /* Never probe a bare network host. */
+    assert(!ts_browser_go_to_directory(browser, "//nas"));
+#endif
+    assert(ts_browser_go_to_directory(browser, folder) && same_folder(browser->directory, fixture));
+    assert(!ts_browser_go_to_directory(browser, "relative") && same_folder(browser->directory, fixture));
+#ifdef __linux__
+    assert(!remove_dir(gvfs));
+#endif
+    free(places);
+}
 
 int main(void)
 {
@@ -101,6 +148,7 @@ int main(void)
     assert(!strcmp(one->filename,"take.wav"));ts_browser_close(one);
     assert(getcwd(file,sizeof(file)) && same_folder(file,cwd));
 
+    test_locations(two, cwd, fixture);
     snprintf(file,sizeof(file),"%s/drum.wav",a);assert(!remove(file));
     snprintf(file,sizeof(file),"%s/patch.sunsynth",b);assert(!remove(file));
     assert(!remove_dir(a) && !remove_dir(b) && !remove_dir(config) && !remove_dir(fixture));
