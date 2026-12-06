@@ -50,8 +50,16 @@ static void test_mosaic_live_performance_mode(SDL_Window *window,SDL_AudioDevice
     u->mosaic->live_capture.source=1;u->mosaic->live_capture.length=0;u->mosaic->live_capture.continuous=0;
     mosaic_poll(device,u,bank,c);
     /* Header button is contained in the logo row, with no transport/ruler overlap. */
+    u->mosaic_gallery_open=u->mosaic_gallery_detached=1;
     live_performance_click(window,device,a,s,u,bank,c,TS_MOSAIC_LIVE_BUTTON_X+10,TS_MOSAIC_LIVE_BUTTON_Y+5);
-    assert(u->mosaic_live_open && !u->mosaic_live_advanced && u->mosaic_live_keys);
+    assert(u->mosaic_live_open && !u->mosaic_live_advanced && !u->mosaic_live_keys);
+    u->mosaic_gallery_open=u->mosaic_gallery_detached=0;
+    live_performance_click(window,device,a,s,u,bank,c,20,85);
+    live_performance_key(window,device,a,s,u,bank,c,SDLK_z,1,KMOD_NONE);
+    assert(!ts_note_bank_count(&a->notes));
+    live_performance_key(window,device,a,s,u,bank,c,SDLK_z,0,KMOD_NONE);
+    live_performance_click(window,device,a,s,u,bank,c,TS_MOSAIC_LIVE_X+30,TS_MOSAIC_LIVE_Y+252);
+    assert(u->mosaic_live_keys);
     assert(!ts_ui_mosaic_live_contains(u,150,100) && ts_ui_mosaic_live_contains(u,600,100));
     assert(ts_ui_midi_target_from_point(u,TS_MOSAIC_LIVE_CX,TS_MOSAIC_LIVE_CY,target,sizeof(target)) && !strcmp(target,"mosaic.live.primary"));
     u->midi_learn_active=1;SDL_Event learn;SDL_zero(learn);learn.type=SDL_MOUSEBUTTONDOWN;

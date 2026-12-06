@@ -83,7 +83,7 @@ IDs remain tracked in [MOSAIC_LOOP_ID_PLAN.md](MOSAIC_LOOP_ID_PLAN.md).
 
 ### Playing source tiles with QWERTY
 
-Simple starts with **QWERTY ON**. Without a source choice, new notes use the
+Opening the looper leaves Mosaic editing active by default. Click **KEYS OFF** in the compact panel to turn looper **KEYS ON**. Without a source choice, new notes use the
 selected Canvas instrument's Current/Parent choice and existing performance
 group/routing behavior. Click an audio source tile in Mosaic to choose it for
 new QWERTY notes. A gold **K** and BANK/TILE (or CARD) label identify that source,
@@ -230,6 +230,14 @@ and actual interface measurements. The usable stage here includes independent
 playback, manual/automatic successive capture, MIDI control and persistence.
 
 ## MIDI Learn and persistence
+
+The ONE/ALL selector sets the scope for Play, Stop and Finish. STOP ONE and
+FINISH ONE act on the selected loop. STOP ALL stops every loop player.
+FINISH ALL ends sequencing and releases each sounding loop with its own Finish
+Fade. Recording continues across these playback commands.
+Finish Fade is adjustable to 300 seconds; click for presets, wheel to adjust,
+right-click to reset. The ONE/ALL selector is brightly highlighted and
+Previous/Next briefly flash when triggered.
 
 Enable the usual MIDI Learn and click the large central button for the stable
 continuous-layer action (`mosaic.live.primary`). The existing selected-card

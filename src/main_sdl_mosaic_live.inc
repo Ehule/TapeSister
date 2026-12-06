@@ -156,7 +156,16 @@ static int mosaic_live_command(SDL_AudioDeviceID output,SDL_AudioDeviceID *input
         snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"%s",m->sequence.running?"FINISHING THIS PASS / BACKGROUND LOOPS KEEP PLAYING":"SEQUENCE STOPPED / CYCLE STARTS AT THE FIRST STEP");
     } else if(!strcmp(command,"sequence_stop"))ts_mosaic_sequence_stop(m);
     else if(!strncmp(command,"sequence_",9))mosaic_sequence_edit(ui,command);
-    else if(!strcmp(command,"finish_loop"))ts_mosaic_live_finish(m,id);
+    else if(!strcmp(command,"finish_all")) {
+        ts_mosaic_live_finish(m,0);
+        snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"FINISH ALL / EACH LOOP USES ITS FINISH FADE");
+    } else if(!strcmp(command,"finish_loop")) {
+        if(!e || !e->live)snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"SELECT A LOOP EVENT");
+        else {
+            ts_mosaic_live_finish(m,id);
+            snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"FINISH SELECTED CARD #%llu / OTHER LOOPS UNAFFECTED",(unsigned long long)id);
+        }
+    }
     else if(!strcmp(command,"role")) {
         if(!e || e->source->pattern || e->source->video_path[0])snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"SELECT AN AUDIO CARD / PATTERN LOOP EVENTS NEED THEIR OWN PLAYERS");
         else if(!e->live && (ts_loop_base_mode(e->mode)!=TS_LOOP_FORWARD || (ts_loop_starts_at_sample(e->mode) && e->first)))
@@ -183,7 +192,12 @@ static int mosaic_live_command(SDL_AudioDeviceID output,SDL_AudioDeviceID *input
             !strcmp(command,"previous_loop")?(id?(before?before:first):last):(id?(after?after:last):first);
         if(id){TsMosaicEvent *target=ts_mosaic_find(m,id);int was_owned=ts_mosaic_sequence_owns(m,(int)(target-m->events));ts_mosaic_sequence_stop(m);
             mosaic_select_only(ui,id);e=ts_mosaic_find(m,id);
-            if(was_owned)ts_mosaic_live_restart(m,id);else (void)ts_mosaic_live_launch(m,id,m->live_capture.quantize);reveal=1;}
+            if(was_owned)ts_mosaic_live_restart(m,id);else (void)ts_mosaic_live_launch(m,id,m->live_capture.quantize);
+            if(!strcmp(command,"previous_loop") || !strcmp(command,"next_loop")){
+                ui->mosaic_live_flash=!strcmp(command,"previous_loop")?1:5;
+                ui->mosaic_live_flash_at=SDL_GetTicks();
+            }
+            reveal=1;}
         else snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"NO LOOP EVENTS / SELECT AN AUDIO CARD AND ENABLE LOOP EVENT");
     } else if(!strcmp(command,"play")) {
         if(m->live_paused || ts_mosaic_live_ready(m))ts_mosaic_live_resume(m);
@@ -195,7 +209,13 @@ static int mosaic_live_command(SDL_AudioDeviceID output,SDL_AudioDeviceID *input
     } else if(!strcmp(command,"stop_all") || !strcmp(command,"halt"))ts_mosaic_live_stop(m,0);
     else if(e && e->live) {
         if(!strcmp(command,"restart"))ts_mosaic_live_restart(m,id);
-        else if(!strcmp(command,"stop"))ts_mosaic_live_stop(m,id);
+        else if(!strcmp(command,"stop_one"))ts_mosaic_live_stop_one(m,id);
+        else if(!strcmp(command,"stop")) {
+            int owned=ts_mosaic_sequence_owns(m,(int)(e-m->events));
+            ts_mosaic_live_stop(m,id);
+            if(owned)snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"SEQUENCE STOPPED / BACKGROUND LOOPS KEEP PLAYING");
+            else snprintf(ui->mosaic_live_status,sizeof(ui->mosaic_live_status),"STOPPED SELECTED CARD #%llu / OTHER LOOPS UNAFFECTED",(unsigned long long)id);
+        }
         else if(!strcmp(command,"launch"))(void)ts_mosaic_live_launch(m,id,m->live_capture.quantize);
         else if(named_toggle || !strcmp(command,"toggle")) {
             if(m->live[e-m->events].state)ts_mosaic_live_stop(m,id);
@@ -289,7 +309,7 @@ static void mosaic_live_poll(SDL_AudioDeviceID output,SDL_AudioDeviceID *input_d
 static int mosaic_live_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDeviceID output,
     SDL_AudioDeviceID *input_device,AudioState *a,ExternalInputState *s,TsUiState *ui)
 {
-    if(ui->mosaic_gallery_open || ui->mosaic_grab)return 0;
+    if(ui->mosaic_grab)return 0;
     Uint32 window_id=SDL_GetWindowID(window);
     SDL_GetWindowSize(window,&ui->mosaic_live_output_width,&ui->mosaic_live_output_height);
     if(ui->mosaic_live_drag) {
@@ -308,7 +328,7 @@ static int mosaic_live_event(const SDL_Event *event,SDL_Window *window,SDL_Audio
             ui->config.mosaic_looper_y=SDL_clamp(y-ui->mosaic_live_grab_y,32,TS_UI_HEIGHT-TS_MOSAIC_LIVE_H);return 1;
         }
     }
-    if(!ui->mosaic_open || ui->mosaic_editing || ui->file_busy || ui_dialog_open(ui) || !ui->mosaic)return 0;
+    if(!ui->mosaic_open || ui->mosaic_editing || ts_ui_foreground_panel_open(ui) || ui_dialog_open(ui) || !ui->mosaic)return 0;
     if(ui->midi_learn_active)return 0; /* Global learner owns clicks and Escape. */
     if(event->type==SDL_KEYDOWN && event->key.windowID==SDL_GetWindowID(window) && !event->key.repeat) {
         if(event->key.keysym.sym==SDLK_l && (event->key.keysym.mod&KMOD_CTRL)) {ui->mosaic_live_open^=1;ui->mosaic_live_drag=0;SDL_CaptureMouse(SDL_FALSE);return 1;}
@@ -345,6 +365,10 @@ static int mosaic_live_event(const SDL_Event *event,SDL_Window *window,SDL_Audio
         if(command){mosaic_live_command(output,input_device,a,s,ui,command);return 1;}
     }
     if(!ui->mosaic_live_advanced) {
+        const char *command=ts_ui_mosaic_live_command_at(ui,x,y);
+        if(command && !strcmp(command,"finish_fade") && (wheel || (down && event->button.button==SDL_BUTTON_RIGHT))) {
+            mosaic_sequence_parameter(output,ui,command,wheel?wheel_event_delta(event,0):0,!wheel);return 1;
+        }
         if(down && event->button.button==SDL_BUTTON_LEFT) {
             if(x>=px+144 && x<px+158 && y>=py+4 && y<py+20)ui->mosaic_live_open=0;
             else if(y>=py+244 && y<py+260) {

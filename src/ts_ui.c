@@ -760,7 +760,13 @@ const char *ts_ui_mosaic_live_help(const char *command)
     if(!strcmp(command,"play"))return "PLAY SELECTED / ALL";
     if(!strcmp(command,"stop_capture"))return "PAUSE / STOP RECORDING";
     if(!strcmp(command,"halt"))return "STOP RECORDING + ALL LOOPS";
-    if(!strcmp(command,"scope"))return "PLAY SCOPE: ONE / ALL";
+    if(!strcmp(command,"scope"))return "PLAY / STOP / FINISH SCOPE";
+    if(!strcmp(command,"stop_all"))return "STOP ALL LOOP PLAYERS";
+    if(!strcmp(command,"finish_all"))return "FADE ALL LOOP PLAYERS";
+    if(!strcmp(command,"stop_one"))return "STOP SELECTED LOOP";
+    if(!strcmp(command,"stop"))return "STOP SELECTED / SEQ IF OWNED";
+    if(!strcmp(command,"finish_loop"))return "FADE SELECTED LOOP";
+    if(!strcmp(command,"finish_fade"))return "FADE CLICK / WHEEL / RESET";
     if(!strcmp(command,"role"))return "TIMELINE / LOOP EVENT";
     return "LOOPER PERFORMANCE CONTROL";
 }
@@ -790,6 +796,12 @@ const char *ts_ui_mosaic_live_command_at(const TsUiState *ui,int x,int y)
             if(x>=8 && x<80)return "scope";
             if(x>=86 && x<158)return "role";
         }
+        if(y>=TS_MOSAIC_LIVE_SELECTED_Y && y<TS_MOSAIC_LIVE_SELECTED_Y+16) {
+            if(x>=8 && x<80)return ui->mosaic_live_play_all?"stop_all":"stop_one";
+            if(x>=86 && x<158)return ui->mosaic_live_play_all?"finish_all":"finish_loop";
+        }
+        if(y>=TS_MOSAIC_LIVE_FADE_Y && y<TS_MOSAIC_LIVE_FADE_Y+16 && x>=8 && x<158)
+            return "finish_fade";
     } else if(ui->mosaic_live_advanced==2) {
         if(y>=84 && y<100 && x>=500 && x<608)return "capture_setup";
         if(y>=106 && y<122) {
@@ -848,10 +860,12 @@ static void main_midi_learn_overlay(TsFramebuffer *fb, const TsUiState *ui)
                 snprintf(target,sizeof(target),"mosaic.live.primary");
                 state=midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,target);
                 midi_learn_tint(fb,px+83-rx,py+86-ry,2*rx+1,2*ry+1,state);
-                static const struct {int x,y,w,h;const char *command;} controls[]={
-                    {8,220,72,16,"scope"},{86,220,72,16,"role"}};
+                static const struct {int x,y,w,h;} controls[]={
+                    {8,220,72,16},{86,220,72,16},
+                    {8,TS_MOSAIC_LIVE_SELECTED_Y,72,16},{86,TS_MOSAIC_LIVE_SELECTED_Y,72,16},
+                    {8,TS_MOSAIC_LIVE_FADE_Y,150,16}};
                 for(size_t i=0;i<sizeof(controls)/sizeof(controls[0]);++i) {
-                    snprintf(target,sizeof(target),"mosaic.live.%s",controls[i].command);
+                    snprintf(target,sizeof(target),"mosaic.live.%s",ts_ui_mosaic_live_command_at(ui,px+controls[i].x,py+controls[i].y));
                     state=midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,target);
                     midi_learn_tint(fb,px+controls[i].x,py+controls[i].y,controls[i].w,controls[i].h,state);
                 }
@@ -2156,7 +2170,6 @@ void ts_ui_init(TsUiState *ui)
 {
     memset(ui, 0, sizeof(*ui));
     ui->audio_cpu_percent=-1;
-    ui->mosaic_live_keys=1;
     ui->play_on_select = 1;
     ts_portal_ui_init(&ui->portal);
     ts_raw_import_settings_default(&ui->import_raw_settings);
