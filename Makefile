@@ -30,6 +30,8 @@ MIDI_LDFLAGS =
 TAPESISTER_LDFLAGS =
 LIVE_LINK_LDFLAGS = $(if $(filter Linux,$(shell uname -s 2>/dev/null)),-lrt,)
 ifeq ($(OS),Windows_NT)
+# CORE is used directly by the standalone browser consumers as well as the app.
+CORE += $(shell $(CC) -print-file-name=libmpr.a)
 TAPESISTER_LDFLAGS += -Wl,--stack,16777216
 MIDI_CPP_OBJS = third_party/rtmidi/RtMidi.o third_party/rtmidi/rtmidi_c.o
 MIDI_CPPFLAGS = -DTAPESISTER_HAS_MIDI -D__WINDOWS_MM__
