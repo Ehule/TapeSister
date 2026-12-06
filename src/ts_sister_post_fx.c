@@ -245,6 +245,7 @@ const char *ts_sister_fx_type_name(TsSisterFxType type)
     case TS_SISTER_FX_RESONATOR: return "RESONATOR";
     case TS_SISTER_FX_SUNVOX: return "SUNVOX";
     case TS_SISTER_FX_EQ: return "EQ";
+    case TS_SISTER_FX_FERRITE: return "FERRITE";
     case TS_SISTER_FX_AUTOPAN: return "AUTO PAN";
     default: return "EMPTY";
     }
@@ -502,6 +503,7 @@ void ts_sister_fx_controls_sanitize(TsSisterFxControls *controls)
         TsSisterFxSlotControls *slot = &controls->slot[i];
         if ((int)i >= controls->slot_count) *slot = ts_sister_fx_empty_slot();
         slot->parameter_locks &= 31u;
+        if(slot->type==TS_SISTER_FX_FERRITE && !ts_ferrite_valid(&slot->ferrite))ts_ferrite_default(&slot->ferrite);
         if(slot->type==TS_SISTER_FX_EQ && !ts_eq_curve_valid(&slot->eq)){ts_master_eq_default(&slot->eq);slot->eq.enabled=1;}
         if(slot->type==TS_SISTER_FX_AUTOPAN && !ts_autopan_settings_valid(&slot->autopan))ts_autopan_settings_default(&slot->autopan);
         ts_character_filter_sanitize(&slot->filter);
@@ -851,6 +853,7 @@ int ts_sister_post_fx_init(TsSisterPostFxEngine *engine,
                 return 0;
             }
             ts_character_filter_init(&next.filter[slot][location],sample_rate);
+            ts_ferrite_init(&next.ferrite[slot][location],sample_rate);
             ts_dispersion_init(&next.dispersion[slot][location],sample_rate);
             ts_transient_init(&next.transient[slot][location].dsp, sample_rate);
             next.transient[slot][location].response_cached = .5f;
@@ -964,8 +967,9 @@ void ts_sister_post_fx_set_controls(TsSisterPostFxEngine *engine,
                     (v->active.type && v->active.id==engine->processor_id[j]) ||
                     (v->has_pending && v->pending.type && v->pending.id==engine->processor_id[j]);}
             if(!used){engine->processor_id[j]=next.slot[i].id;
-                for(int location=0;location<TS_SISTER_FX_LOCATION_COUNT;++location)
+                for(int location=0;location<TS_SISTER_FX_LOCATION_COUNT;++location){
                     ts_effect_eq_init(&engine->eq[j][location],engine->sample_rate);
+                    ts_ferrite_init(&engine->ferrite[j][location],engine->sample_rate);}
                 break;}
         }
     }
@@ -1055,6 +1059,7 @@ int ts_sister_post_fx_sync_controls(TsSisterPostFxEngine *engine,
         for (size_t location = 0u;
              location < TS_SISTER_FX_LOCATION_COUNT; ++location) {
             ts_effect_eq_init(&engine->eq[slot][location],engine->sample_rate);
+            ts_ferrite_init(&engine->ferrite[slot][location],engine->sample_rate);
             ts_autopan_init(&engine->autopan[slot][location],engine->sample_rate,control->id+(uint32_t)location*0x9e3779b9u);
             TsSisterReverbState *reverb = &engine->reverb[slot][location];
             TsSisterDelayState *delay = &engine->delay[slot][location];
@@ -1719,6 +1724,13 @@ static TsStereoFrame slot_effect_process(TsSisterPostFxEngine *engine,
         engine->resonator[slot][location].mix = 0;
     }
     switch (control->type) {
+    case TS_SISTER_FX_FERRITE: {
+        TsFerrite *f=&engine->ferrite[slot][location];
+        if(f->rate!=engine->sample_rate)ts_ferrite_init(f,engine->sample_rate);
+        if(dry_insertion)f->mix=0;
+        ts_ferrite_process(f,&control->ferrite,&input.l,&input.r,control->mix,control->gain_db,gate,direct);
+        return input;
+    }
     case TS_SISTER_FX_EQ: {
         TsEffectEq *q=&engine->eq[slot][location];
         if(q->dsp.sample_rate!=engine->timing.sample_rate)ts_effect_eq_init(q,engine->timing.sample_rate);
@@ -1830,7 +1842,7 @@ static TsStereoFrame process_location(TsSisterPostFxEngine *engine,
         direct *= slot_direct;
         if(engine->eq_spectrum)observe_eq_location(engine,slot,location,output);
         if(measured){const TsSisterFxSlotControls *v=&state->active;
-            TsProfileEffectIdentity id={.generation=engine->profile_generation,.id=v->id,.type=v->type==TS_SISTER_FX_EQ?TS_MATRIX_FX_EQ:v->type==TS_SISTER_FX_AUTOPAN?TS_MATRIX_FX_AUTOPAN:v->type==TS_SISTER_FX_SUNVOX?TS_MATRIX_FX_SUNVOX:v->type>=TS_SISTER_FX_FILTER?v->type+1:v->type,.patch=v->sunvox.patch,.quantum=v->type==TS_SISTER_FX_SUNVOX?ts_sunvox_quantum(&v->sunvox):0};
+            TsProfileEffectIdentity id={.generation=engine->profile_generation,.id=v->id,.type=v->type==TS_SISTER_FX_FERRITE?TS_MATRIX_FX_FERRITE:v->type==TS_SISTER_FX_EQ?TS_MATRIX_FX_EQ:v->type==TS_SISTER_FX_AUTOPAN?TS_MATRIX_FX_AUTOPAN:v->type==TS_SISTER_FX_SUNVOX?TS_MATRIX_FX_SUNVOX:v->type>=TS_SISTER_FX_FILTER?v->type+1:v->type,.patch=v->sunvox.patch,.quantum=v->type==TS_SISTER_FX_SUNVOX?ts_sunvox_quantum(&v->sunvox):0};
             ts_profile_child_end(0,(unsigned)slot,0,&id,measured,state->has_pending);
         }
     }
@@ -1925,6 +1937,8 @@ TsSisterFxView ts_sister_post_fx_view(const TsSisterPostFxEngine *engine)
                     y=.5f+(float)t->dsp.sustain_db/48;
                     wet=t->mix_current*fmaxf(fabsf(2*x-1),fabsf(2*y-1));break;
                 }
+                case TS_SISTER_FX_FERRITE:
+                    wet=engine->ferrite[slot][loc].mix;break;
                 case TS_SISTER_FX_FILTER:
                     wet=engine->filter[slot][loc].mix;
                     x=engine->filter[slot][loc].smooth[TS_CF_L_CUT];y=engine->filter[slot][loc].smooth[TS_CF_L_RES];break;
@@ -2057,6 +2071,7 @@ struct TsSisterSingleFx {
         TsDispersion dispersion;
         TsAutoPan autopan;
         TsEffectEq eq;
+        TsFerrite ferrite;
         TsResonator resonator;
     } state;
 };
@@ -2072,6 +2087,7 @@ TsSisterSingleFx *ts_sister_single_fx_new(TsSisterFxType type,unsigned rate,uint
     f->controls=(TsSisterFxSlotControls){type,1,TS_SISTER_FX_PLACE_POST,0,.5f,.5f,.5f,1,0};
     int ok=1;
     switch(type) {
+    case TS_SISTER_FX_FERRITE:ts_ferrite_init(&f->state.ferrite,rate);ts_ferrite_default(&f->controls.ferrite);break;
     case TS_SISTER_FX_EQ:ts_effect_eq_init(&f->state.eq,rate);ts_master_eq_default(&f->controls.eq);f->controls.eq.enabled=1;break;
     case TS_SISTER_FX_AUTOPAN:ts_autopan_init(&f->state.autopan,rate,seed);ts_autopan_settings_default(&f->controls.autopan);break;
     case TS_SISTER_FX_DISPERSION:ts_dispersion_init(&f->state.dispersion,rate);break;
@@ -2118,6 +2134,7 @@ TsStereoFrame ts_sister_single_fx_process(TsSisterSingleFx *f,TsStereoFrame inpu
 {
     if(!f)return input;float direct=1;
     switch(f->controls.type) {
+    case TS_SISTER_FX_FERRITE:ts_ferrite_process(&f->state.ferrite,&f->controls.ferrite,&input.l,&input.r,f->controls.mix,f->controls.gain_db,gate,&direct);return input;
     case TS_SISTER_FX_EQ:return ts_effect_eq_process(&f->state.eq,&f->controls.eq,input,f->controls.mix,f->controls.gain_db,gate,&direct);
     case TS_SISTER_FX_AUTOPAN:return ts_autopan_process(&f->state.autopan,input,gate,&direct);
     case TS_SISTER_FX_REVERB:return reverb_process(&f->timing,&f->state.reverb,&f->controls,input,gate,&direct,1);
@@ -2136,6 +2153,7 @@ void ts_sister_single_fx_process_span(TsSisterSingleFx *f,const TsStereoFrame *i
 {
     if(!f){memcpy(output,input,frames*sizeof(*output));return;}
     switch(f->controls.type) {
+    case TS_SISTER_FX_FERRITE:
     case TS_SISTER_FX_EQ:for(unsigned j=0;j<frames;++j)output[j]=ts_sister_single_fx_process(f,input[j],gate[j]);break;
     case TS_SISTER_FX_AUTOPAN:for(unsigned j=0;j<frames;++j)output[j]=ts_autopan_process(&f->state.autopan,input[j],gate[j],NULL);break;
     case TS_SISTER_FX_REVERB:for(unsigned j=0;j<frames;++j){float direct=1;output[j]=reverb_process(&f->timing,&f->state.reverb,&f->controls,input[j],gate[j],&direct,1);}break;

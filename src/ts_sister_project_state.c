@@ -307,6 +307,7 @@ static int write_parameters(FILE *file, const TsSisterParameters *p)
         if (fprintf(file, "Slot%dLocks=%u\n", index + 1, (unsigned)slot->parameter_locks) < 0) return 0;
         char transient_key[40];snprintf(transient_key,sizeof(transient_key),"Slot%dTransient",index+1);
         if(!ts_transient_states_write(file,transient_key,slot->transient_power,&slot->transient_states))return 0;
+        if(slot->type==TS_SISTER_FX_FERRITE){snprintf(transient_key,sizeof(transient_key),"Slot%dFerrite",index+1);if(!ts_ferrite_write(file,transient_key,&slot->ferrite))return 0;}
         if(slot->type==TS_SISTER_FX_EQ){snprintf(transient_key,sizeof(transient_key),"Slot%dEq",index+1);if(!ts_eq_curve_write(file,transient_key,&slot->eq))return 0;}
         if(slot->type==TS_SISTER_FX_AUTOPAN){snprintf(transient_key,sizeof(transient_key),"Slot%dAutoPan",index+1);if(!ts_autopan_write(file,transient_key,&slot->autopan))return 0;}
         if(slot->type==TS_SISTER_FX_FILTER || slot->filter.captured){snprintf(transient_key,sizeof(transient_key),"Slot%dFilter",index+1);if(!ts_character_filter_write(file,transient_key,&slot->filter))return 0;}
@@ -541,6 +542,7 @@ static int assign_parameter(TsSisterParameters *p, const char *key,
         if (slot_number > p->fx.slot_count) p->fx.slot_count = slot_number;
         TsSisterFxSlotControls *slot = &p->fx.slot[slot_number - 1];
         if(!strcmp(slot_field,"Id")){if(!parse_int_value(value,&integer) || integer<0)return 0;slot->id=(uint32_t)integer;return 1;}
+        if(!strcmp(slot_field,"Ferrite"))return ts_ferrite_read(&slot->ferrite,value);
         if(!strcmp(slot_field,"Eq"))return ts_eq_curve_read(&slot->eq,value);
         if(!strcmp(slot_field,"AutoPan"))return ts_autopan_read(&slot->autopan,value);
         if(!strncmp(slot_field,"SunVox.",7))return ts_sunvox_read(&slot->sunvox,slot_field+7,value)==1;
