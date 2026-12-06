@@ -335,7 +335,9 @@ static int sister_board_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioS
                 changed=1;
             }break;}
         case TS_SISTER_UI_ACTION_SUNVOX_EDIT:open_sunvox=row;break;
-        case TS_SISTER_UI_ACTION_EQ_EDIT:eq_editor_open(device,audio,ui,s->board_id?2:0,s->board_id,fx->slot[row].id,s->window_id);break;
+        case TS_SISTER_UI_ACTION_EQ_EDIT:
+            if(fx->slot[row].type==TS_SISTER_FX_FERRITE)ferrite_editor_open(audio,ui,s->board_id?2:0,s->board_id,fx->slot[row].id,s->window_id);
+            else eq_editor_open(device,audio,ui,s->board_id?2:0,s->board_id,fx->slot[row].id,s->window_id);break;
         case TS_SISTER_UI_ACTION_AUTOPAN_EDIT:autopan_open(audio,s->board_id?2:0,s->board_id,fx->slot[row].id,0);break;
         case TS_SISTER_UI_ACTION_FILTER_EDIT:
             if(s->board_id){character_filter_matrix_open(s->board_id);character_filter_window.source=2;character_filter_window.slot=row;character_filter_window.child=fx->slot[row].id;}

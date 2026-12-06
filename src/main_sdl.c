@@ -9588,6 +9588,7 @@ typedef struct {
 static void character_filter_open(SisterWindow *,int);
 static void autopan_open(AudioState *,int,uint32_t,uint32_t,int);
 static void eq_editor_open(SDL_AudioDeviceID,AudioState *,TsUiState *,int,uint32_t,uint32_t,Uint32);
+static void ferrite_editor_open(AudioState *,TsUiState *,int,uint32_t,uint32_t,Uint32);
 static int sister_stage_fx(SDL_AudioDeviceID device,AudioState *audio,TsSisterFxControls *c,TsSisterSunVoxPlan *plan)
 {
     ts_sister_fx_controls_sanitize(c);
@@ -11454,6 +11455,7 @@ static void sister_fx_slot_select_type(TsSisterFxSlotControls *slot,
     int adding = slot->type == TS_SISTER_FX_EMPTY && type != TS_SISTER_FX_EMPTY;
     slot->type = type;
     switch (type) {
+    case TS_SISTER_FX_FERRITE:ts_ferrite_default(&slot->ferrite);break;
     case TS_SISTER_FX_EQ:ts_master_eq_default(&slot->eq);slot->eq.enabled=1;break;
     case TS_SISTER_FX_AUTOPAN:
         ts_autopan_settings_default(&slot->autopan);slot->parameter_a=ts_autopan_default_rate();slot->parameter_b=1;slot->parameter_c=.5f;break;
@@ -12497,6 +12499,7 @@ static int recall_network_activity(void);
 #include "main_sdl_modulation.inc"
 #include "main_sdl_board_instances.inc"
 #include "main_sdl_eq_editor.inc"
+#include "main_sdl_ferrite.inc"
 
 static int midi_sister_hit_from_target(const char *target, float normalized,
                                        TsSisterUiHit *hit)
@@ -15340,6 +15343,7 @@ int main(int argc, char **argv)
             if(meta_fx_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(gallery_windows_event(&event,device,&audio,&ui,&instrument,&mosaic))continue;
             if(modulation_event(&event,device,&audio,&ui,&sample_pages,&instrument))continue;
+            if(ferrite_editor_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(eq_editor_event(&event,window,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(autopan_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(character_filter_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
@@ -19378,6 +19382,7 @@ int main(int argc, char **argv)
         canvas_eq_poll(device,&audio,&ui,&instrument);
         character_filter_paint(&audio,&ui,&sister_window);
         eq_editor_paint(device,&audio,&ui);
+        ferrite_editor_paint(&audio,&ui);
         autopan_paint(&ui,&sister_window);
         meta_fx_paint(&ui);
         gallery_windows_paint(&ui);
@@ -19537,7 +19542,7 @@ int main(int argc, char **argv)
     }
     if (sister_window.texture) SDL_DestroyTexture(sister_window.texture);
     if (sister_window.renderer) SDL_DestroyRenderer(sister_window.renderer);
-    character_filter_close();autopan_close();eq_editor_destroy();
+    character_filter_close();autopan_close();eq_editor_destroy();ferrite_editor_destroy();
     meta_fx_close();
     gallery_windows_close();
     modulation_close();

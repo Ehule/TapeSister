@@ -684,7 +684,7 @@ TsSisterUiHit ts_sister_ui_hit_test_model(const TsSisterUiModel *model,
             }
             if (model->parameters.fx.slot[row].type != TS_SISTER_FX_EMPTY) {
                 for (int field = 0; field < field_count; ++field) {
-                    if(model->parameters.fx.slot[row].type==TS_SISTER_FX_EQ && field>0 && field<4)continue;
+                    if((model->parameters.fx.slot[row].type==TS_SISTER_FX_EQ || model->parameters.fx.slot[row].type==TS_SISTER_FX_FERRITE) && field>0 && field<4)continue;
                     int left = 156 + field * field_step;
                     if (contains(x, y, left, top, field_width, 18)) {
                         hit.action = TS_SISTER_UI_ACTION_PARAMETER;
@@ -697,7 +697,7 @@ TsSisterUiHit ts_sister_ui_hit_test_model(const TsSisterUiModel *model,
                 }
             }
             if(model->parameters.fx.slot[row].type==TS_SISTER_FX_SUNVOX && contains(x,y,330,top+22,80,18)){hit.action=TS_SISTER_UI_ACTION_SUNVOX_EDIT;hit.index=row;return hit;}
-            if(model->parameters.fx.slot[row].type==TS_SISTER_FX_EQ && contains(x,y,330,top+22,80,18)){hit.action=TS_SISTER_UI_ACTION_EQ_EDIT;hit.index=row;return hit;}
+            if((model->parameters.fx.slot[row].type==TS_SISTER_FX_EQ || model->parameters.fx.slot[row].type==TS_SISTER_FX_FERRITE) && contains(x,y,330,top+22,80,18)){hit.action=TS_SISTER_UI_ACTION_EQ_EDIT;hit.index=row;return hit;}
             if(model->parameters.fx.slot[row].type==TS_SISTER_FX_AUTOPAN && contains(x,y,330,top+22,80,18)){hit.action=TS_SISTER_UI_ACTION_AUTOPAN_EDIT;hit.index=row;return hit;}
             if(model->parameters.fx.slot[row].type==TS_SISTER_FX_FILTER && contains(x,y,330,top+22,80,18)){hit.action=TS_SISTER_UI_ACTION_FILTER_EDIT;hit.index=row;return hit;}
             if(model->parameters.fx.slot[row].type==TS_SISTER_FX_TRANSIENT && contains(x,y,320,top+22,66,18)) {
