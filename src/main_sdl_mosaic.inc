@@ -125,8 +125,25 @@ static void mosaic_transport(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
 
 static void suspend_dsp_engine(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
-    mosaic_transport_apply(device,audio,ui,2,1);
-    snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / RESUME WITH MOSAIC OR CONTROL CENTER PLAY");
+    mosaic_transport_apply(device,audio,ui,1,1);
+    snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / MOSAIC AT START / SPACE OR CONTROL CENTER PLAY");
+}
+
+/* Call only after the focused workspace gives editors and gestures priority. */
+static int mosaic_transport_shortcut(const SDL_Event *event)
+{
+    if(event->type!=SDL_KEYDOWN && event->type!=SDL_KEYUP)return 0;
+    int mod=event->key.keysym.mod&(KMOD_CTRL|KMOD_SHIFT|KMOD_ALT|KMOD_GUI);
+    return (event->key.keysym.sym==SDLK_SPACE && !mod) ||
+           (event->key.keysym.sym==SDLK_BACKSPACE && (mod&KMOD_SHIFT) && !(mod&~KMOD_SHIFT));
+}
+static int mosaic_transport_key(const SDL_Event *event,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
+{
+    if(!mosaic_transport_shortcut(event))return 0;
+    if(event->type!=SDL_KEYDOWN || event->key.repeat || ui->midi_learn_active || ui_dialog_open(ui))return 1;
+    if(event->key.keysym.sym==SDLK_SPACE)mosaic_transport(device,audio,ui,0);
+    else suspend_dsp_engine(device,audio,ui);
+    return 1;
 }
 
 /* Pick in screen space. Tiny cards retain an eight-pixel target; exact visible
@@ -593,7 +610,6 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
     double horizontal=ui->mosaic_hscale>0?ui->mosaic_hscale:1;
     int down=event->type==SDL_MOUSEBUTTONDOWN,up=event->type==SDL_MOUSEBUTTONUP;
     int motion=event->type==SDL_MOUSEMOTION,key=event->type==SDL_KEYDOWN;
-    if(down || (key && event->key.keysym.sym!=SDLK_BACKSPACE))c->stop_armed=0;
     int x=0,y=0;
     if(down || up)logical_mouse(window,event->button.x,event->button.y,&x,&y);
     if(motion)logical_mouse(window,event->motion.x,event->motion.y,&x,&y);
@@ -776,21 +792,18 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
             int resizing=c->drag==2 || c->drag==6;
             mosaic_drag_end(ui,c);if(!resizing)mosaic_select_only(ui,0);return 1;
         }
+        if(mosaic_transport_shortcut(event) && (c->drag || c->mix_drag || c->volume_drag ||
+           c->pan_active || ui->mosaic_loop_drag || ui->mosaic_marker_drag || ui->mosaic_live_drag))return 1;
         mosaic_drag_end(ui,c);
         SDL_Keycode k=event->key.keysym.sym;
         if(k==SDLK_F11 || k==SDLK_TAB || k==SDLK_BACKQUOTE ||
            (k==SDLK_p && (mod&(KMOD_CTRL|KMOD_SHIFT))==(KMOD_CTRL|KMOD_SHIFT)))return 0;
         if(k==SDLK_u && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))){mosaic_pattern_notices(ui,instrument,c,1);return 1;}
-        if(k!=SDLK_BACKSPACE)c->stop_armed=0;
-        if(k==SDLK_SPACE){mosaic_transport(device,audio,ui,0);return 1;}
-        if(k==SDLK_ESCAPE)return 1; /* Navigation/cancel only. */
-        if(k==SDLK_BACKSPACE && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI|KMOD_SHIFT))){
-            Uint32 now=SDL_GetTicks();int home=c->stop_armed && now-c->stop_ms<=500;
-            mosaic_transport(device,audio,ui,home?1:2);
-            c->stop_ms=now;c->stop_armed=!home;
-            snprintf(ui->status,sizeof(ui->status),home?"MOSAIC STOPPED / PLAYHEAD AT START / SPACE RESUMES":"MOSAIC STOPPED / SPACE RESUMES / DOUBLE BACKSPACE RETURNS TO START");
+        if(mosaic_transport_shortcut(event)) {
+            if(!ui->tracker_open && !ui->master_eq_open)mosaic_transport_key(event,device,audio,ui);
             return 1;
         }
+        if(k==SDLK_ESCAPE || k==SDLK_BACKSPACE)return 1; /* No plain Backspace transport. */
         if(k==SDLK_s && (mod&KMOD_CTRL))return 0; /* Save overlays the current workspace. */
         if(k==SDLK_s && (mod&KMOD_SHIFT) && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI)))return 0; /* Sustain. */
         if(k==SDLK_f && (mod&(KMOD_CTRL|KMOD_SHIFT))==(KMOD_CTRL|KMOD_SHIFT)) {
@@ -885,8 +898,8 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
         }
         /* Source tabs share this vertical band; only transport owns x >= 118. */
         if(x>=118 && y>=39 && y<58) {
-            if(x>=118 && x<160){c->stop_armed=0;mosaic_transport(device,audio,ui,0);}
-            else if(x>=164 && x<202){c->stop_armed=0;mosaic_transport(device,audio,ui,event->button.clicks>=2?1:2);}
+            if(x>=118 && x<160)mosaic_transport(device,audio,ui,0);
+            else if(x>=164 && x<202)mosaic_transport(device,audio,ui,event->button.clicks>=2?1:2);
             else if(x>=206 && x<270)main_file_capture_toggle(audio,ui,sister,(uint32_t)rate);
             else if(x>=274 && x<318)mosaic_loop_toggle(device,ui);
             else if(x>=TS_MOSAIC_FOLLOW_X && x<TS_MOSAIC_FOLLOW_X+TS_MOSAIC_FOLLOW_W)ui->mosaic_follow=!ui->mosaic_follow;

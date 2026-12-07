@@ -12484,6 +12484,9 @@ static int canvas_eq_handling,effect_eq_handling;
 #include "main_sdl_master_eq.inc"
 #include "main_sdl_spatial.inc"
 #include "main_sdl_source_route.inc"
+/* Only the transport-owning workspaces dispatch these keys. */
+static int mosaic_transport_shortcut(const SDL_Event *event);
+static int mosaic_transport_key(const SDL_Event *event,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui);
 #include "main_sdl_router.inc"
 #include "main_sdl_speakers.inc"
 static const char *ts_native_channel_name(int capture,unsigned channel);
@@ -14465,43 +14468,28 @@ static int keyboard_note_key_event(const SDL_Event *event, SDL_Window *window,
 
 #include "main_sdl_recall_send.inc"
 
-typedef struct {
-    TsDoubleEscape gesture;
-    int opened_exit;
-} EngineEscape;
-
-static int engine_escape_tap(EngineEscape *escape,Uint32 time,SDL_AudioDeviceID device,
-    AudioState *audio,TsUiState *ui)
+/* MIDI Learn owns Escape before any individual workspace. */
+static int midi_learn_escape_event(const SDL_Event *event,TsUiState *ui,SisterWindow *sister)
 {
-    int close_exit=escape->opened_exit;
-    escape->opened_exit=0;
-    if(!ts_window_double_escape(&escape->gesture,time))return 0;
-    suspend_dsp_engine(device,audio,ui);
-    if(close_exit && !ui->exit_for_new && !ui->exit_after_save)ui->exit_confirm_open=0;
+    if(!ui->midi_learn_active || event->type!=SDL_KEYDOWN || event->key.keysym.sym!=SDLK_ESCAPE)return 0;
+    if(!event->key.repeat) {
+        Uint32 now=event->key.timestamp?event->key.timestamp:SDL_GetTicks();
+        midi_learn_escape(ui,sister,now?now:1u);
+    }
     return 1;
 }
 
-static int engine_escape_projector(EngineEscape *escape,SDL_AudioDeviceID device,
-    AudioState *audio,TsUiState *ui)
+/* SDL2 can send a native main-window close without SDL_QUIT. */
+static int main_exit_requested(const SDL_Event *event,SDL_Window *window,const TsUiState *ui)
 {
-    uint32_t time;
-    int stopped=0;
-    while(ts_mandala_take_escape(&time))stopped|=engine_escape_tap(escape,time,device,audio,ui);
-    return stopped;
-}
-
-static int engine_escape_event(EngineEscape *escape,const SDL_Event *event,
-    SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
-{
-    if(ts_window_escape_tap(event)) {
-        engine_escape_projector(escape,device,audio,ui);
-        return engine_escape_tap(escape,ts_window_escape_time(event),device,audio,ui);
-    }
-    if((event->type==SDL_KEYDOWN && !event->key.repeat) || event->type==SDL_MOUSEBUTTONDOWN ||
-       event->type==SDL_QUIT ||
-       (event->type==SDL_WINDOWEVENT && event->window.event==SDL_WINDOWEVENT_CLOSE))
-        *escape=(EngineEscape){0};
-    return 0;
+    if(event->type==SDL_QUIT)return 1;
+    if(event->type==SDL_WINDOWEVENT)return event->window.event==SDL_WINDOWEVENT_CLOSE &&
+        event->window.windowID==SDL_GetWindowID(window);
+    if(event->type!=SDL_MOUSEBUTTONDOWN || event->button.button!=SDL_BUTTON_LEFT ||
+       event->button.windowID!=SDL_GetWindowID(window) || ui_dialog_open(ui) ||
+       ui->tracker_open || ui->router_open || ui->master_eq_open || ui->midi_learn_active)return 0;
+    int x,y;logical_mouse(window,event->button.x,event->button.y,&x,&y);
+    return y>=4 && y<28 && x>=TS_UI_EXIT_X && x<TS_UI_EXIT_X+TS_UI_EXIT_W;
 }
 
 int main(int argc, char **argv)
@@ -15086,7 +15074,6 @@ int main(int argc, char **argv)
     recall_network_sender=&recall_sender;
     recall_sender_init(&recall_sender);
     int recall_last_indicator=0;
-    EngineEscape engine_escape={0};
     while (running) {
         recall_send_poll(&recall_sender,device,&audio);
         int recall_indicator=recall_network_activity();
@@ -15196,7 +15183,41 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
-            if(engine_escape_event(&engine_escape,&event,device,&audio,&ui)) {
+            if(main_exit_requested(&event,window,&ui)) {
+                main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();
+                if(ui.exit_confirm_open || ui.exit_after_save)continue;
+                if(mosaic.active && !mosaic_leave(device,&audio,&ui,&instrument,&mosaic)) {
+                    if(ui.mosaic_edit_choice) {
+                        mosaic.resume_exit=1;SDL_zero(mosaic.exit_event);mosaic.exit_event.type=SDL_QUIT;
+                    }
+                    continue;
+                }
+                if(ui.portal.open)portal_close(device,&audio,&ui,&portal);
+                if(ui.midi_learn_active)midi_learn_set_active(&ui,&sister_window,0);
+                if (ui.amplitude_gesture.active)
+                    end_amplitude_draw(device, &audio, &ui, &instrument, 1);
+                if (ui.material_macro_gesture.active)
+                    end_material_macro_gesture(
+                        device, &audio, &ui, &instrument, 1);
+                if (ui.smear_gesture.active)
+                    end_smear_gesture(device, &audio, &ui, &instrument, 1);
+                if (ui.warp_gesture.active)
+                    end_warp_gesture(device, &audio, &ui, &instrument, 1);
+                if (ui.tear_gesture.active)
+                    end_tear_gesture(device, &audio, &ui, &instrument, 1);
+                if (ui.stretch_gesture.active)
+                    end_stretch_gesture(device, &audio, &ui, &instrument, 1);
+                if (ui.canvas_gesture.active)
+                    end_canvas_gesture(window, device, &audio, &ui, &instrument, 1);
+                /* The shared exit dialog lives in the main Canvas renderer. */
+                ui.mosaic_open=ui.tracker_open=0;
+                ui.router_open=ui.router_drag=ui.insert_open=ui.insert_drag=0;
+                ui.master_eq_open=ui.master_eq_drag=0;
+                begin_exit_confirmation(device,&audio,&ui,&instrument,&sample_pages,parked_instrument,record_bank_active);
+                SDL_RaiseWindow(window);
+                continue;
+            }
+            if(midi_learn_escape_event(&event,&ui,&sister_window)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
             }
             if(workspace_function_key_event(&event,window,device,&audio,&ui,&sample_pages,&instrument,&fm_preview,obtained.freq)) {
@@ -15414,12 +15435,6 @@ int main(int argc, char **argv)
             if(event_id==SDL_GetWindowID(window) &&
                mosaic_event(&event,window,device,&audio,&ui,&instrument,&mosaic,
                             &portal,&sister_window,&transform,obtained.freq))continue;
-            if((event.type==SDL_QUIT || (event.type==SDL_WINDOWEVENT &&
-                event.window.event==SDL_WINDOWEVENT_CLOSE && event_id==SDL_GetWindowID(window))) && mosaic.active)
-                if(!mosaic_leave(device,&audio,&ui,&instrument,&mosaic)) {
-                    if(ui.mosaic_edit_choice){mosaic.resume_exit=1;mosaic.exit_event=event;}
-                    continue;
-                }
             if (keyboard_sustain_event(&event,window,device,&audio,&ui,&sister_window,&instrument))continue;
             if (keyboard_sequence_event(&event,window,device,&audio,&ui,&instrument,&fm_preview,obtained.freq))continue;
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
@@ -15450,10 +15465,6 @@ int main(int argc, char **argv)
                         (global_mod & KMOD_SHIFT) != 0) && !modal_key_owner) {
                     midi_learn_set_active(&ui, &sister_window,
                                           !ui.midi_learn_active);
-                    continue;
-                }
-                if (global_key == SDLK_ESCAPE && ui.midi_learn_active) {
-                    midi_learn_escape(&ui, &sister_window, SDL_GetTicks());
                     continue;
                 }
                 if (workspace_tab_event(&event,window,&sister_window,&ui))continue;
@@ -15803,26 +15814,6 @@ int main(int argc, char **argv)
                 end_warp_gesture(device, &audio, &ui, &instrument, 1);
                 SDL_free(event.drop.file);
                 continue;
-            } else if (event.type == SDL_QUIT) {
-                if (ui.amplitude_gesture.active)
-                    end_amplitude_draw(device, &audio, &ui, &instrument, 1);
-                if (ui.material_macro_gesture.active)
-                    end_material_macro_gesture(
-                        device, &audio, &ui, &instrument, 1);
-                if (ui.smear_gesture.active)
-                    end_smear_gesture(device, &audio, &ui, &instrument, 1);
-                if (ui.warp_gesture.active)
-                    end_warp_gesture(device, &audio, &ui, &instrument, 1);
-                if (ui.tear_gesture.active)
-                    end_tear_gesture(device, &audio, &ui, &instrument, 1);
-                if (ui.stretch_gesture.active)
-                    end_stretch_gesture(device, &audio, &ui, &instrument, 1);
-                if (ui.canvas_gesture.active)
-                    end_canvas_gesture(window, device, &audio, &ui, &instrument, 1);
-                if (!ui.exit_confirm_open)
-                    begin_exit_confirmation(device, &audio, &ui, &instrument,
-                                            &sample_pages, parked_instrument,
-                                            record_bank_active);
             }
             else if (event.type == SDL_DROPFILE &&
                      (ui.renaming_bank_slot >= 0 || ui.renaming_recipe_slot >= 0 ||
@@ -16623,12 +16614,8 @@ int main(int argc, char **argv)
                         ui.has_stretch_readout = 0;
                         snprintf(ui.status, sizeof(ui.status),
                                  "SELECTION CLEARED - PLAYHEAD AT START");
-                    } else {
-                        begin_exit_confirmation(device, &audio, &ui, &instrument,
-                                                &sample_pages, parked_instrument,
-                                                record_bank_active);
-                        engine_escape.opened_exit=ts_window_escape_tap(&event);
                     }
+                    /* Escape only cancels local edits or navigation. */
                 } else if (key == SDLK_SPACE) {
                     ui.bank_clear_armed = 0;
                     if (record_bank_active &&
@@ -17978,7 +17965,7 @@ int main(int argc, char **argv)
                 } else if (y >= 4 && y < 28 && x >= 360 && x < 398) {
                     if(ui.show_ingredients && !ui.mosaic_open)browser_open(&ui,TS_BROWSER_SAVE_PRESET);
                     else begin_project_menu(&ui);
-                } else if (y >= 4 && y < 28 && x >= 402 && x < 460) {
+                } else if (y >= 4 && y < 28 && x >= TS_UI_EXPORT_X && x < TS_UI_EXPORT_X+TS_UI_EXPORT_W) {
                     begin_export_choice(&ui);
                 } else if (x >= 240 && x < 302 && y >= 42 && y < 64) {
                     ui.config.tile_fade_ms = ts_ui_tile_fade_ms(
@@ -19396,7 +19383,9 @@ int main(int argc, char **argv)
         uint64_t profile_aux = ts_profile_begin(TS_PROF_AUX_UI);
         TsMandalaPreferences visual_prefs={ui.config.visual_quality,ui.config.visual_display,ui.config.visual_fullscreen};
         mosaic_video_follow(device,&audio,&ui);
-        if(engine_escape_projector(&engine_escape,device,&audio,&ui))main_paint_invalid=1;
+        /* Visual Escape stays local; drain its legacy IPC without stopping audio. */
+        uint32_t projector_escape_time;
+        while(ts_mandala_take_escape(&projector_escape_time)) {}
         ts_mandala_poll(&audio.sister.mandala,&visual_prefs);
         ui.config.visual_quality=visual_prefs.quality;ui.config.visual_display=visual_prefs.display;ui.config.visual_fullscreen=visual_prefs.fullscreen;
         spatial_window_update(&ui);

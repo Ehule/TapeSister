@@ -590,6 +590,27 @@ int main(int argc,char **argv)
     assert(ts_matrix_effects_restore(&audio.sister.matrix_effects,&c,48000));assert(ts_matrix_set(&audio.sister.matrix,&c,48000));ui.config.matrix=c;
     TsMatrixEffectNode *history=audio.sister.matrix_effects.current[rev];
     key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.visible && matrix_window.canvas);assert(audio.sister.matrix_effects.current[rev]==history);
+    /* Focused routing views own transport, but text fields retain Backspace. */
+    ui.mosaic->playing=1;ui.mosaic->time=2.5;audio.tracker.running=1;
+    key(SDLK_SPACE,0);assert(!ui.mosaic->playing && ui.mosaic->time==2.5 && audio.tracker.running);
+    fx_label_begin(-1);assert(fx_canvas.label_editing);
+    snprintf(fx_canvas.label_text,sizeof(fx_canvas.label_text),"abcd");
+    fx_canvas.label_all=0;fx_canvas.label_cursor=4;
+    key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(!strcmp(fx_canvas.label_text,"a") && !audio.engine_stopped && audio.tracker.running);
+    key(SDLK_ESCAPE,0);assert(!fx_canvas.label_editing && !audio.engine_stopped);
+    key(SDLK_BACKSPACE,KMOD_SHIFT);assert(audio.engine_stopped && ui.mosaic->time==0 && audio.tracker.running);
+    key(SDLK_SPACE,0);assert(!audio.engine_stopped);
+    key(SDLK_F9,0);assert(matrix_window.visible && !matrix_window.canvas);
+    matrix_window.rename=0;snprintf(matrix_window.name,sizeof(matrix_window.name),"abc");
+    key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(!strcmp(matrix_window.name,"a") && !audio.engine_stopped);
+    key(SDLK_ESCAPE,0);assert(matrix_window.rename<0);
+    ui.mosaic->time=2.5;ui.mosaic->playing=1;key(SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(audio.engine_stopped && ui.mosaic->time==0 && audio.tracker.running);
+    key(SDLK_SPACE,0);assert(!audio.engine_stopped);
+    ui.mosaic->playing=0;audio.tracker.running=0;
+    key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.visible && matrix_window.canvas);
     fx_build(&pages,&bank);fx_fit();assert(node(TS_MATRIX_MOSAIC) && instance(c.effect[meta].id));
     assert(fx_canvas.dest[TS_MATRIX_EFFECT_SC_BASE+rev]==-1);
     assert(fx_canvas.dest[TS_MATRIX_EFFECT_SC_BASE+comp]>=0);

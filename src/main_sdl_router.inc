@@ -34,12 +34,12 @@ static int router_event(const SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID 
         SDL_Keycode k=e->key.keysym.sym;
         if(k==SDLK_ESCAPE){if(ui->insert_open){ui->insert_open=ui->insert_drag=0;return 1;}if(ui->router_drag)ui->router_drag=0;else if(ui->router_performance_open)ui->router_performance_open=0;else ui->router_open=0;return 1;}
         if(k==SDLK_TAB || k==SDLK_BACKQUOTE){ui->router_open=ui->router_drag=ui->insert_open=ui->insert_drag=0;return 0;}
-        if(k==SDLK_SPACE){if(!e->key.repeat) {
-            if(device)SDL_LockAudioDevice(device);
-            ts_router_takeover(&audio->sister.router);router_sync(audio,ui);
-            if(device)SDL_UnlockAudioDevice(device);
-            stop_all(device,audio,ui);
-        }return 1;}
+        if(mosaic_transport_shortcut(e)) {
+            if(!ui->insert_open && !ui->router_drag && !ui->router_performance_open)
+                mosaic_transport_key(e,device,audio,ui);
+            return 1;
+        }
+        if(k==SDLK_BACKSPACE)return 1;
         if(e->key.keysym.mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))return 0;
         if(note_for_key(k)>=0 || (k>=SDLK_F1 && k<=SDLK_F8) || k==SDLK_F11)return 0;
         return 1;
