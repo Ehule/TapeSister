@@ -6,7 +6,7 @@
 #endif
 enum { LT_OFF, LT_ARMED, LT_PENDING, LT_RUNNING, LT_DONE, LT_ABORTED, LT_PREPARING };
 enum { LT_CHECK, LT_FX, LT_MATRIX, LT_CLOSE, LT_MIX, LT_GRAIN, LT_MUTE,
-       LT_SOLO, LT_BYPASS, LT_TRACKER, LT_MOSAIC, LT_HEALTH, LT_GALLERY, LT_END, LT_SPACE, LT_BACKSPACE, LT_SEEK, LT_FOLLOW, LT_ASSERT, LT_INVENTORY, LT_SUSPEND_DSP,
+       LT_SOLO, LT_BYPASS, LT_TRACKER, LT_MOSAIC, LT_HEALTH, LT_GALLERY, LT_END, LT_SPACE, LT_LOCAL_STOP, LT_PANIC, LT_SEEK, LT_FOLLOW, LT_ASSERT, LT_INVENTORY, LT_SUSPEND_DSP,
        LT_STRESS_BEGIN,LT_STRESS_WAIT,LT_STRESS_PAUSE,LT_STRESS_PAUSED,LT_STRESS_BUSY,LT_STRESS_STOP,LT_STRESS_END };
 typedef struct { unsigned ms; int action,target; float value; } LiveTestStep;
 static struct {
@@ -270,14 +270,18 @@ static int live_test_action(const LiveTestStep *s,SDL_Window *window,SDL_AudioDe
         if(device)SDL_UnlockAudioDevice(device);
         return ok;
     }
-    if(s->action==LT_SPACE || s->action==LT_BACKSPACE) {
+    if(s->action==LT_LOCAL_STOP || s->action==LT_SPACE || s->action==LT_PANIC) {
         ui->mosaic_open=1;ui->tracker_open=0;
-        SDL_Event e=live_test_key(window,s->action==LT_SPACE?SDLK_SPACE:SDLK_BACKSPACE,KMOD_NONE);
-        if(!mosaic_event(&e,window,device,a,ui,bank,mosaic,portal,sister,transform,a->output_rate))return 0;
+        if(s->action==LT_LOCAL_STOP)mosaic_transport(device,a,ui,2);
+        else {
+            SDL_Event e=live_test_key(window,s->action==LT_SPACE?SDLK_SPACE:SDLK_BACKSPACE,
+                s->action==LT_PANIC?KMOD_SHIFT:KMOD_NONE);
+            if(!mosaic_event(&e,window,device,a,ui,bank,mosaic,portal,sister,transform,a->output_rate))return 0;
+        }
         if(device)SDL_LockAudioDevice(device);
         live_test.parked_time=ui->mosaic->time;
         int ok=s->action==LT_SPACE?(!a->engine_stopped && ui->mosaic->playing==s->target):
-            (!ui->mosaic->playing && (!s->target || ui->mosaic->time==0));
+            (!ui->mosaic->playing && (s->action!=LT_PANIC || (a->engine_stopped && ui->mosaic->time==0)));
         if(device)SDL_UnlockAudioDevice(device);return ok;
     }
     if(s->action==LT_ASSERT) {

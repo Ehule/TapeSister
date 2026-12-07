@@ -124,9 +124,9 @@ For ten nonempty movements with markers, the estimate is **13:08**.
 
 Each populated movement samples the beginning, midpoint and late timeline,
 opens/closes FX Canvas, and jumps to an existing marker when available. It
-checks that Backspace stops Mosaic, measures playback and Space-paused tails,
-and suspends DSP explicitly for the idle measurements. It also verifies the
-double-Backspace return to zero. Empty movements are identified in
+checks the local Mosaic Stop command, measures playback and Space-paused tails,
+and suspends DSP explicitly for the idle measurements. It also verifies that
+Shift+Backspace suspends DSP and returns Mosaic to zero. Empty movements are identified in
 the log and get a stopped-engine check without playback assertions. The report
 inventories sample, pattern, live and video cards, missing source references,
 markers, duration, saved speed, and the project's Matrix effect count.

@@ -172,9 +172,9 @@ are accepted; old appended event-version pages open the separate Events filter.
 | Delete | Delete |
 | Undo / redo arrangement edits | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y |
 | Play / pause | Space or PLAY/PAUSE |
-| Stop Mosaic at the current position | STOP or Backspace |
-| Suspend the whole audio engine | Double Escape within 500 ms |
-| Stop and rewind | Double-click STOP or double Backspace |
+| Stop Mosaic at the current position | STOP |
+| Suspend the whole audio engine and return to start | Shift+Backspace (Mosaic, FX Canvas, or routing matrix; no text editor or modal active) |
+| Stop and rewind Mosaic only | Double-click STOP |
 | Select a time range | Shift-drag the vertical ruler in either direction |
 | Adjust / clear the time range | Drag either ruler handle / right-click the highlighted range |
 | Set range from selected cards | Shift+L |
