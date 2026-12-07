@@ -31,8 +31,9 @@ static const char *live_test_action_name(int a)
 {
     static const char *names[]={"checkpoint","fx_canvas","routing_matrix","close_matrix",
         "effect_mix","grain_size","mute","solo","bypass","tracker","mosaic",
-        "health_window","gallery","finish","space","backspace","seek","follow","verify_state","movement_inventory","suspend_dsp",
+        "health_window","gallery","finish","space","local_stop","panic","seek","follow","verify_state","movement_inventory","suspend_dsp",
         "stress_begin","stress_wait","stress_pause","stress_paused","stress_busy","stress_stop","stress_end"};
+    _Static_assert(sizeof(names)/sizeof(names[0])==LT_STRESS_END+1,"Every live-test action needs a log name");
     return a>=0 && a<=LT_STRESS_END?names[a]:"invalid";
 }
 static const char *live_test_label(void)

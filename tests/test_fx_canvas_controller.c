@@ -572,7 +572,9 @@ int main(int argc,char **argv)
     assert(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER));
     main_window=SDL_CreateWindow("Mosaic",0,0,1280,800,0);assert(main_window);
     ts_ui_init(&ui);ts_instrument_init(&bank);char error[256];assert(ts_sample_pages_init(&pages,error,sizeof(error)));
-    ui.mosaic=pages.mosaic;ui.mosaic_open=1;ts_sister_runtime_init(&audio.sister);audio.output_rate=48000;audio.output_device_channels=2;
+    TsMosaic *root=ts_mosaic_create();assert(root);
+    audio.mosaic=ui.mosaic=pages.mosaic=root;
+    ui.mosaic_open=1;ts_sister_runtime_init(&audio.sister);audio.output_rate=48000;audio.output_device_channels=2;
     navigation_keys();
     TsMatrixControls c=audio.sister.matrix.controls;c.enabled=1;
     int rev=ts_matrix_effect_add(&c,TS_SISTER_FX_REVERB),trans=ts_matrix_effect_add(&c,TS_SISTER_FX_TRANSIENT),
@@ -704,6 +706,6 @@ int main(int argc,char **argv)
     new_effect_placement();
     key(SDLK_BACKQUOTE,KMOD_NONE);assert(!matrix_window.visible && ui.mosaic_open && !ui.tracker_open);
 finish:
-    matrix_close();meta_fx_close();ts_sister_runtime_free(&audio.sister);ts_sample_pages_free(&pages);ts_instrument_free(&bank);SDL_DestroyWindow(main_window);SDL_Quit();
+    matrix_close();meta_fx_close();ts_sister_runtime_free(&audio.sister);ts_sample_pages_free(&pages);ts_mosaic_free(root);ts_instrument_free(&bank);SDL_DestroyWindow(main_window);SDL_Quit();
     puts("FX Canvas controller passed, including single-cable disconnect, alternative path, silent clear, undo and project recall.");return 0;
 }
