@@ -489,6 +489,7 @@ static void mosaic_keyboard_select(SDL_AudioDeviceID device,AudioState *a,TsUiSt
 #include "main_sdl_mosaic_volume.inc"
 #include "main_sdl_mosaic_gallery.inc"
 #include "main_sdl_mosaic_video.inc"
+#include "main_sdl_reaper_preview.inc"
 
 static void mosaic_properties_open(AudioState *audio,TsUiState *ui,MosaicController *c,TsInstrument *bank)
 {
@@ -550,6 +551,11 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
     AudioState *audio,TsUiState *ui,TsInstrument *instrument,MosaicController *c,
     PortalController *portal,SisterWindow *sister,TransformController *transform,int rate)
 {
+    if(event->type==SDL_DROPFILE && ui->mosaic_open && event->drop.windowID==SDL_GetWindowID(window) &&
+       rpp_preview_extension(event->drop.file)) {
+        rpp_preview_drop(window,device,audio,ui,instrument,c,event->drop.file);
+        SDL_free(event->drop.file);return 1;
+    }
     if(event->type==SDL_MOUSEMOTION || event->type==SDL_MOUSEWHEEL) {
         ui->mosaic_source_hover[0]=0;ui->mosaic_hover_event=0;
     }
@@ -703,6 +709,13 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
     }
     if(mosaic_pitch_wheel(event,device,ui,c,x,y,mod))return 1;
     if(mosaic_volume_visibility_event(event,ui,c,x,y,mod))return 1;
+    /* Shift+Z is a navigation command even in QWERTY performance mode.
+       Plain Z still belongs to the keyboard when source/live keys are on.
+       Earlier modal handlers retain priority. */
+    if(key && event->key.keysym.sym==SDLK_z && (mod&KMOD_SHIFT) &&
+       !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
+        return mosaic_navigation_event(event,device,ui,c,x,y,mod);
+    }
     /* The performance panel gives QWERTY an explicit owner. Use the same
        current/parent instrument, tuning, groups and routes as the Canvas;
        browser source selection continues to belong to card placement. */
