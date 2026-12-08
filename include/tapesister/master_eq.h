@@ -20,8 +20,8 @@ typedef struct {
     int loop;
     double seconds;
 } TsEqMorph;
-/* Program EQ uses two fixed insertion sections and four user-controlled filters. */
-enum { TS_MASTER_EQ_STAGES = TS_MASTER_EQ_BANDS + 1 };
+/* Program EQ uses two insertion sections, a coupled bass section and two treble sections. */
+enum { TS_MASTER_EQ_STAGES = TS_MASTER_EQ_BANDS };
 typedef struct {
     /* controls is the last explicit edit, live is the audible curve. Keeping
        them separate prevents the automation clock from dirtying the project. */

@@ -168,6 +168,8 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
     int bottom=ui->canvas_eq_open?233:201,mid=ui->canvas_eq_open?155:140;
     float db_scale=ui->canvas_eq_open?4.5f:3.5f;
     int height=bottom-79;
+    int program=c->mode==TS_EQ_PROGRAM;
+    if(program)db_scale=(mid-79)/24.0f;
     frame(fb,10,38,620,341,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(29,27,32)),PAL_BUTTON);
     text(fb,20,48,ui->effect_eq_open?"EFFECT EQ":ui->canvas_eq_open?(ui->mosaic_editing?"MOSAIC INSTANCE EQ":"CANVAS TILE EQ"):"MASTER / ROOM EQ",amber,1);
     if(!ui->canvas_eq_open)button(fb,128,44,88,c->mode==TS_EQ_PROGRAM?"PROGRAM EQ":"FIVE BAND",c->mode==TS_EQ_PROGRAM);
@@ -203,17 +205,19 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
             text(fb,x-6,bottom+4,label,muted,1);
         }
     }
-    for(int db=-12;db<=12;db+=6) {
+    int grid_limit=program?18:12;
+    for(int db=-grid_limit;db<=grid_limit;db+=6) {
         int y=mid-(int)(db*db_scale);
         rect(fb,44,y,552,1,db==0?ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_EDGE, RGB(81,76,70)):ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(38,37,42)));
         snprintf(label,sizeof(label),"%+d",db);text(fb,18,y-3,label,muted,1);
     }
     TsMasterEqControls curve=*c;curve.enabled=1;
     int previous=mid;
+    double limit=program?24:17;
     for(int x=0;x<552;++x) {
         double f=20*pow(ts_master_eq_max_hz(rate)/20.,x/551.);
         double db=ts_master_eq_response_db(&curve,rate,f);
-        int y=mid-(int)lrint(fmax(-17,fmin(17,db))*db_scale);
+        int y=mid-(int)lrint(fmax(-limit,fmin(limit,db))*db_scale);
         if(x)ui_line(fb,43+x,previous,44+x,y,c->enabled?amber:ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_GRID, RGB(95,91,83)));
         previous=y;
     }

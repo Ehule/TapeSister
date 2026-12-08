@@ -166,8 +166,7 @@ TsEqCoefficients ts_master_eq_coefficients(TsEqBand b,unsigned rate)
     }
     return (TsEqCoefficients){b0/a0,b1/a0,b2/a0,a1/a0,a2/a0};
 }
-/* LiNTEC all-zero sweep. A two-pole high-pass fits the curved sub-bass knee.
-   The four user-controlled filters are independent of both insertion stages. */
+/* LiNTEC all-zero sweep. A two-pole high-pass fits the curved sub-bass knee. */
 static TsEqCoefficients program_subsonic(unsigned rate)
 {
     double k=tan(3.141592653589793*fmin(5.4,.45*rate)/rate), k2=k*k;
@@ -196,43 +195,79 @@ static TsEqCoefficients program_tilt(unsigned rate)
     double lb0=gain*(1+k*low)/(1+k), lb1=gain*(k*low-1)/(1+k), la1=(k-1)/(k+1);
     return (TsEqCoefficients){lb0*hb0,lb0*hb1+lb1*hb0,lb1*hb1,la1+ha1,la1*ha1};
 }
+/* Reduced passive bass network. Model the boost and cut pots as two arms
+   of the same divider. Their joint RC terms move the dip as either pot moves.
+   Effective resistances, tapers and time constants are fitted to the EQP-1A
+   Audio Precision plots (see MASTER_EQ.md), relative to a unit shunt and
+   a 10-unit series resistance. The 150 Hz position extends the 100 Hz fit. */
+static TsEqCoefficients program_bass(const float *p,unsigned rate)
+{
+    static const double time_scale[] = {4.1, 2.0, 1.0, .58, .58*100/150};
+    int position=(int)program_value(TS_PROGRAM_LOW_FREQ,p[TS_PROGRAM_LOW_FREQ]);
+    double boost=p[TS_PROGRAM_LOW_BOOST]*.1, cut=p[TS_PROGRAM_LOW_ATTEN]*.1;
+    double rb=14.3*boost*boost, rc=99.1*cut*cut*sqrt(cut);
+    if(rb+rc<1e-12)return (TsEqCoefficients){1,0,0,0,0};
+
+    /* Substitute s = 2 Fs (1-z^-1)/(1+z^-1) in the analog transfer.
+       Constant, linear and quadratic terms are named by polynomial degree. */
+    double scale=2.0*rate*time_scale[position];
+    double tb=rb*.000448*scale, tc=rc*.0000196*scale;
+    double n0=11*(1+rb), d0=11+rb+rc;
+    double n1=11*(tb+(1+rb)*tc), d1=(11+rb)*tc+(11+1.5*rc)*tb;
+    double joint=22*tb*tc;
+    if(joint < 1e-12*(d0+d1)) {
+        /* With either pot off the network has one pole. Avoid adding a
+           cancelling pole at Nyquist when one resistance approaches zero. */
+        double norm=1/(d0+d1);
+        return (TsEqCoefficients){(n0+n1)*norm,(n0-n1)*norm,0,(d0-d1)*norm,0};
+    }
+    double norm=1/(d0+d1+joint);
+    return (TsEqCoefficients){(n0+n1+joint)*norm,2*(n0-joint)*norm,
+        (n0-n1+joint)*norm,2*(d0-joint)*norm,(d0-d1+joint)*norm};
+}
+
+static TsEqCoefficients program_high_boost(const float *p,unsigned rate)
+{
+    double amount=.1*p[TS_PROGRAM_HIGH_BOOST], width=.1*p[TS_PROGRAM_BANDWIDTH];
+    if(amount==0)return (TsEqCoefficients){1,0,0,0,0};
+    double hz=program_frequency(TS_PROGRAM_HIGH_FREQ,p[TS_PROGRAM_HIGH_FREQ]);
+    double w=6.283185307179586*fmin(hz,.45*rate)/rate;
+    /* The measured sharp setting peaks about 9 dB above the broad setting. */
+    double gain=pow(10,(20-9*width)*amount/40);
+    double q=2.6*pow(.17,width), alpha=sin(w)/(2*q);
+    double norm=1/(1+alpha/gain), a1=-2*cos(w)*norm;
+    return (TsEqCoefficients){(1+alpha*gain)*norm,a1,(1-alpha*gain)*norm,
+        a1,(1-alpha/gain)*norm};
+}
+
+static TsEqCoefficients program_high_atten(const float *p,unsigned rate)
+{
+    double amount=.1*p[TS_PROGRAM_HIGH_ATTEN];
+    if(amount==0)return (TsEqCoefficients){1,0,0,0,0};
+    double selector=program_frequency(TS_PROGRAM_ATTEN_FREQ,p[TS_PROGRAM_ATTEN_FREQ]);
+    double gain=pow(10,-21*amount/20), mid=.43*selector;
+    double corner=mid*sqrt(gain), nyquist=.5*rate;
+    /* Match the analog shelf at DC, an in-band frequency, and Nyquist. */
+    double anchor=fmin(mid,.5*nyquist);
+    double low=anchor*anchor/(corner*corner+anchor*anchor);
+    double high=nyquist*nyquist/(corner*corner+nyquist*nyquist);
+    double pole=sqrt(low/(high-low))/tan(3.141592653589793*anchor/rate);
+    double zero=pole*sqrt(1+(gain*gain-1)*high);
+    double norm=1/(1+pole);
+    return (TsEqCoefficients){(1+zero)*norm,(1-zero)*norm,0,(1-pole)*norm,0};
+}
+
 static TsEqCoefficients stage_coefficients(const TsMasterEqControls *c,int stage,unsigned rate)
 {
-    const TsEqCoefficients identity={1,0,0,0,0};
-    if(!rate)return identity;
-    if(c->mode!=TS_EQ_PROGRAM) {
-        if(stage>=TS_MASTER_EQ_BANDS)return identity;
-        return ts_master_eq_coefficients(active_band(c,stage),rate);
-    }
-    if(stage==TS_MASTER_EQ_BANDS)return program_tilt(rate);
-    const float *p=c->program;
-    TsEqBand b={1,TS_EQ_BELL,1000,0,.70710678f};
+    if(!rate)return (TsEqCoefficients){1,0,0,0,0};
+    if(c->mode!=TS_EQ_PROGRAM)return ts_master_eq_coefficients(active_band(c,stage),rate);
     switch(stage) {
     case 0: return program_subsonic(rate);
-    case 1:
-        b.type=TS_EQ_LOW_SHELF;
-        b.frequency=program_frequency(TS_PROGRAM_LOW_FREQ,p[TS_PROGRAM_LOW_FREQ]);
-        b.gain_db=1.2f*p[TS_PROGRAM_LOW_BOOST];
-        break;
-    case 2:
-        /* Overlapping shelves with different turnover and depth give the
-           LF pair its bass rise and a shallow dip further up the spectrum. */
-        b.type=TS_EQ_LOW_SHELF;
-        b.frequency=2.2f*program_frequency(TS_PROGRAM_LOW_FREQ,p[TS_PROGRAM_LOW_FREQ]);
-        b.gain_db=-.8f*p[TS_PROGRAM_LOW_ATTEN];
-        break;
-    case 3:
-        b.frequency=program_frequency(TS_PROGRAM_HIGH_FREQ,p[TS_PROGRAM_HIGH_FREQ]);
-        b.gain_db=1.2f*p[TS_PROGRAM_HIGH_BOOST];
-        b.q=3.0f*powf(0.16f,p[TS_PROGRAM_BANDWIDTH]*0.1f);
-        break;
-    default:
-        b.type=TS_EQ_HIGH_SHELF;
-        b.frequency=program_frequency(TS_PROGRAM_ATTEN_FREQ,p[TS_PROGRAM_ATTEN_FREQ]);
-        b.gain_db=-1.2f*p[TS_PROGRAM_HIGH_ATTEN];
-        break;
+    case 1: return program_bass(c->program,rate);
+    case 2: return program_high_boost(c->program,rate);
+    case 3: return program_high_atten(c->program,rate);
+    default: return program_tilt(rate);
     }
-    return ts_master_eq_coefficients(b,rate);
 }
 void ts_master_eq_init(TsMasterEq *eq)
 { memset(eq,0,sizeof(*eq));ts_master_eq_default(&eq->controls);eq->live=eq->controls;ts_eq_morph_default(&eq->morph); }

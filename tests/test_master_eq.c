@@ -85,17 +85,38 @@ static void program_response_tests(void)
         }
     }
     ts_master_eq_prepare(&eq,48000);
-    c.program[TS_PROGRAM_LOW_FREQ]=3; /* 100 Hz */
-    c.program[TS_PROGRAM_LOW_BOOST]=c.program[TS_PROGRAM_LOW_ATTEN]=5;
+    TsMasterEqControls insertion=c;
+    /* Sound On Sound's Audio Precision sweeps, relative to zero gains. */
+    const double dip_hz[]={250,500,1050,1900};
+    c.program[TS_PROGRAM_LOW_BOOST]=c.program[TS_PROGRAM_LOW_ATTEN]=2.5f;
+    for(int i=0;i<4;++i) {
+        c.program[TS_PROGRAM_LOW_FREQ]=(float)i;
+        ts_master_eq_set(&eq,&c);
+        double bass=measure(&eq,48000,25)-ts_master_eq_response_db(&insertion,48000,25);
+        double dip=measure(&eq,48000,dip_hz[i])-ts_master_eq_response_db(&insertion,48000,dip_hz[i]);
+        assert(fabs(bass-2.8)<.35 && fabs(dip+2)<.3);
+    }
+    c.program[TS_PROGRAM_LOW_FREQ]=2; /* 60 Hz */
+    c.program[TS_PROGRAM_LOW_BOOST]=10;c.program[TS_PROGRAM_LOW_ATTEN]=0;
     ts_master_eq_set(&eq,&c);
-    assert(measure(&eq,48000,40)>1);
-    assert(measure(&eq,48000,180)<-1);
-    c.program[TS_PROGRAM_HIGH_BOOST]=7;
+    double neutral=ts_master_eq_response_db(&insertion,48000,150);
+    assert(fabs(measure(&eq,48000,150)-neutral-8.1)<.35);
+    c.program[TS_PROGRAM_LOW_BOOST]=0;c.program[TS_PROGRAM_LOW_ATTEN]=10;
+    ts_master_eq_set(&eq,&c);
+    assert(fabs(measure(&eq,48000,150)-neutral+13.7)<.35);
+    /* Both treble controls remain active above the engaged bass network. */
+    c.program[TS_PROGRAM_LOW_BOOST]=c.program[TS_PROGRAM_LOW_ATTEN]=2.5f;
+    c.program[TS_PROGRAM_HIGH_BOOST]=10;
     c.program[TS_PROGRAM_HIGH_FREQ]=6; /* 8 kHz on the faceplate */
     c.program[TS_PROGRAM_BANDWIDTH]=0;
-    double narrow=ts_master_eq_response_db(&c,48000,4000);
+    ts_master_eq_set(&eq,&c);
+    double sharp=measure(&eq,48000,8000);
+    double shoulder=ts_master_eq_response_db(&c,48000,4000);
     c.program[TS_PROGRAM_BANDWIDTH]=10;
-    assert(ts_master_eq_response_db(&c,48000,4000)>narrow+1);
+    ts_master_eq_set(&eq,&c);
+    double broad=measure(&eq,48000,8000);
+    assert(fabs(sharp-broad-9)<.02);
+    assert(ts_master_eq_response_db(&c,48000,4000)>shoulder+1);
     double before=ts_master_eq_response_db(&c,48000,12000);
     c.program[TS_PROGRAM_ATTEN_FREQ]=0;c.program[TS_PROGRAM_HIGH_ATTEN]=6;
     assert(ts_master_eq_response_db(&c,48000,12000)<before-5);
