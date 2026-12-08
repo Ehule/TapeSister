@@ -9938,13 +9938,16 @@ static int main_waveform_detail_allowed(const TsUiState *ui)
     return !ui_blocking_dialog_open_except_fm(ui) && !ui->fm_bank_choice_open && !ui->fm_full_choice_open;
 }
 
-static void native_waveform_prepare(SDL_Renderer *renderer, TsUiWaveformDetail details[2], int enabled)
+enum { NATIVE_DETAIL_OFF, NATIVE_DETAIL_WAVEFORM, NATIVE_DETAIL_EQ };
+static void native_waveform_prepare(SDL_Renderer *renderer, TsUiWaveformDetail details[2], int mode)
 {
     int width=0,height=0;
     details[0].valid=details[1].valid=0;
     ts_ui_waveform_detail_begin(NULL);
-    if(enabled && SDL_GetRendererOutputSize(renderer,&width,&height)==0)
-        ts_ui_waveform_details_begin(details,width,height);
+    if(mode!=NATIVE_DETAIL_OFF && SDL_GetRendererOutputSize(renderer,&width,&height)==0) {
+        if(mode==NATIVE_DETAIL_EQ)ts_ui_eq_details_begin(details,width,height);
+        else ts_ui_waveform_details_begin(details,width,height);
+    }
 }
 
 static void native_waveform_copy(SDL_Renderer *renderer, SDL_Texture *textures[2],
@@ -19326,7 +19329,8 @@ int main(int argc, char **argv)
             last_main_paint=schedule_now;main_paint_invalid=0;
             uint64_t profile_paint = ts_profile_begin(TS_PROF_RENDER);
             SDL_GetWindowSize(window,&ui.mosaic_live_output_width,&ui.mosaic_live_output_height);
-            native_waveform_prepare(renderer,waveform_details,main_waveform_detail_allowed(&ui));
+            native_waveform_prepare(renderer,waveform_details,ts_ui_master_eq_visible(&ui)?
+                NATIVE_DETAIL_EQ:main_waveform_detail_allowed(&ui));
             ts_ui_render(&framebuffer, &ui, &instrument);
             int circle_changed=native_looper_prepare(renderer,&looper_circle,&ui);
             ts_profile_end(TS_PROF_RENDER, profile_paint);
