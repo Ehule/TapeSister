@@ -6,11 +6,11 @@ static void eq_editor_feed(int slot,unsigned bin)
         ts_matrix_effects_process_span(&audio.sister.matrix_effects,slot,in,key,out,64,1);
     }
 }
-static void eq_spectrum_button(void)
+static void eq_editor_click_at(int x,int y)
 {
     int w,h;SDL_GetWindowSize(eq_editor.window,&w,&h);
     SDL_Event e;SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=eq_editor.id;
-    e.button.button=SDL_BUTTON_LEFT;e.button.x=340*w/640;e.button.y=55*h/400;
+    e.button.button=SDL_BUTTON_LEFT;e.button.x=x*w/640;e.button.y=y*h/400;
     assert(eq_editor_event(&e,NULL,0,&audio,&ui,&sister,&pages,&bank));
     e.type=SDL_MOUSEBUTTONUP;assert(eq_editor_event(&e,NULL,0,&audio,&ui,&sister,&pages,&bank));
 }
@@ -29,16 +29,27 @@ static void eq_live_spectrum_ui(void)
     matrix_window.controls=c;
     eq_editor_open(0,&audio,&ui,1,c.effect[first].id,0,sister.window_id);
     assert(eq_editor.visible && !eq_editor.model->master_eq_spectrum_off);
+    eq_editor_click_at(166,55);
+    eq_editor_click_at(91,261);
+    assert(audio.sister.matrix.controls.effect[first].eq.mode==TS_EQ_PROGRAM);
+    assert(audio.sister.matrix.controls.effect[first].eq.program[TS_PROGRAM_LOW_BOOST]>4);
+    assert(audio.sister.matrix.controls.effect[other].eq.mode==TS_EQ_FIVE_BAND);
+    assert(audio.sister.master_eq.live.mode==TS_EQ_FIVE_BAND);
+    eq_editor_click_at(166,55);
+    eq_editor_click_at(166,55);
+    assert(audio.sister.matrix.controls.effect[first].eq.program[TS_PROGRAM_LOW_BOOST]>4);
+    eq_editor_click_at(250,55);
+    assert(audio.sister.matrix.controls.effect[first].eq.program[TS_PROGRAM_LOW_BOOST]==0);
     eq_editor_spectrum(0,&audio,&ui,1,1000);assert(atomic_load(&audio.sister.effect_eq_spectrum[0].request)&1u);
     eq_editor_feed(first,85);eq_editor_feed(other,341);eq_editor_spectrum(0,&audio,&ui,1,1100);
     TsEqSpectrumView *view=&eq_editor.model->master_eq_spectrum;assert(view->valid);
     int peak=0;for(int i=1;i<TS_EQ_SPECTRUM_POINTS;++i)if(view->db[i]>view->db[peak])peak=i;
     double hz=20*pow(ts_master_eq_max_hz(48000)/20.,peak/(double)(TS_EQ_SPECTRUM_POINTS-1));assert(hz>950 && hz<1050);
     int history=matrix_window.history_cursor;
-    eq_spectrum_button();eq_editor_spectrum(0,&audio,&ui,1,1200);
+    eq_editor_click_at(340,55);eq_editor_spectrum(0,&audio,&ui,1,1200);
     assert(eq_editor.model->master_eq_spectrum_off && !view->valid && !(atomic_load(&audio.sister.effect_eq_spectrum[0].request)&1u));
     assert(matrix_window.history_cursor==history);
-    eq_spectrum_button();eq_editor_spectrum(0,&audio,&ui,1,1300);eq_editor_feed(first,85);eq_editor_spectrum(0,&audio,&ui,1,1400);assert(view->valid);
+    eq_editor_click_at(340,55);eq_editor_spectrum(0,&audio,&ui,1,1300);eq_editor_feed(first,85);eq_editor_spectrum(0,&audio,&ui,1,1400);assert(view->valid);
     SDL_HideWindow(eq_editor.window);eq_editor_spectrum(0,&audio,&ui,1,1500);
     assert(!view->valid && !(atomic_load(&audio.sister.effect_eq_spectrum[0].request)&1u));
     SDL_ShowWindow(eq_editor.window);eq_editor_spectrum(0,&audio,&ui,0,1600); /* Independent of the main window. */

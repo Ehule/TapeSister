@@ -67,7 +67,7 @@ static void eq_editor_open(SDL_AudioDeviceID device,AudioState *audio,TsUiState 
     TsMasterEqControls *curve=eq_editor_curve(audio,ui);if(curve)model->config.master_eq=*curve;
     if(device)SDL_UnlockAudioDevice(device);
     if(!curve)return;
-    if(source>=0)snprintf(model->status,sizeof(model->status),"FIVE BANDS / PRESETS / CTRL-CLICK BAND: SOLO / ESC: CLOSE");
+    if(source>=0)snprintf(model->status,sizeof(model->status),"CLICK THE EQ MODE TO SWITCH / ESC: CLOSE");
     SDL_SetWindowTitle(eq_editor.window,source<0?"TapeSister / Master EQ":"TapeSister / Effect EQ");
     eq_editor.visible=1;eq_editor.painted=0;SDL_ShowWindow(eq_editor.window);
     if(SDL_GetWindowFlags(eq_editor.window)&SDL_WINDOW_MINIMIZED)SDL_RestoreWindow(eq_editor.window);
@@ -137,7 +137,7 @@ static int eq_editor_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID devic
             model->midi_learn_active=1;
             if(e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT) {
                 int node=ts_ui_master_eq_node(model,x,y);
-                if(y>=252 && y<276 && x>=20 && x<448 && (x-20)%88<76)node=(x-20)/88;
+                if(model->config.master_eq.mode==TS_EQ_FIVE_BAND && y>=252 && y<276 && x>=20 && x<448 && (x-20)%88<76)node=(x-20)/88;
                 if(node>=0)model->master_eq_band=node;
                 else {char target[TS_MIDI_TARGET_ID_MAX]={0};
                     ts_ui_master_eq_midi_target(model,x,y,target,sizeof(target));midi_learn_click(ui,sister,target);

@@ -12589,6 +12589,8 @@ static float midi_target_current_value(const char *target,
             return meta_fx_get(&ui->config.matrix.effect[i],meta_field);
     int sp=spatial_midi_index(target);
     if(sp>=0)return ui->config.spatial.value[sp];
+    int dial=master_eq_midi_program(target);
+    if(dial>=0)return ui->config.master_eq.program[dial]/ts_program_eq_max(dial);
     int eq_band,eq_control;
     if(master_eq_midi_band(target,&eq_band,&eq_control))
         return ts_master_eq_normalized(&ui->config.master_eq.band[eq_band-1],eq_control,ui->master_eq_rate);
@@ -12645,7 +12647,8 @@ static int midi_apply_target(SDL_AudioDeviceID device, AudioState *audio,
     if(!strcmp(target,"mosaic.marker_loop")){mosaic_marker_loop_toggle(device,ui);return 1;}
     int slot,eq_band,eq_control;
     TsSisterUiHit hit;
-    if(!strcmp(target,"main.eq.bypass") || master_eq_midi_band(target,&eq_band,&eq_control)) {
+    int program_dial=master_eq_midi_program(target);
+    if(program_dial>=0 || !strcmp(target,"main.eq.bypass") || master_eq_midi_band(target,&eq_band,&eq_control)) {
         if(device)SDL_LockAudioDevice(device);
         master_eq_snapshot(audio,ui);
         if(device)SDL_UnlockAudioDevice(device);
@@ -12653,7 +12656,15 @@ static int midi_apply_target(SDL_AudioDeviceID device, AudioState *audio,
     if(!strcmp(target,"main.eq.bypass")) {
         ui->config.master_eq.enabled=!ui->config.master_eq.enabled;master_eq_commit(device,audio,ui);return 1;
     }
+    if(program_dial>=0) {
+        if(ui->config.master_eq.mode==TS_EQ_PROGRAM) {
+            ts_program_eq_set(&ui->config.master_eq,program_dial,normalized*ts_program_eq_max(program_dial));
+            master_eq_commit(device,audio,ui);
+        }
+        return 1;
+    }
     if(master_eq_midi_band(target,&eq_band,&eq_control)) {
+        if(ui->config.master_eq.mode!=TS_EQ_FIVE_BAND)return 1;
         ts_master_eq_set_normalized(&ui->config.master_eq.band[eq_band-1],eq_control,normalized,sample_rate);
         master_eq_commit(device,audio,ui);return 1;
     }

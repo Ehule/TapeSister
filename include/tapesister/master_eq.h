@@ -20,6 +20,8 @@ typedef struct {
     int loop;
     double seconds;
 } TsEqMorph;
+/* Program EQ uses two insertion sections, a coupled bass section and two treble sections. */
+enum { TS_MASTER_EQ_STAGES = TS_MASTER_EQ_BANDS };
 typedef struct {
     /* controls is the last explicit edit, live is the audible curve. Keeping
        them separate prevents the automation clock from dirtying the project. */
@@ -32,7 +34,7 @@ typedef struct {
     double morph_position, morph_duration;
     uint64_t morph_frames, morph_total_frames;
     unsigned morph_tick;
-    TsEqStage stage[TS_MASTER_EQ_BANDS];
+    TsEqStage stage[TS_MASTER_EQ_STAGES];
     unsigned sample_rate, fade_frames, active_stages;
     double mix;
 } TsMasterEq;
@@ -45,6 +47,10 @@ const char *ts_master_eq_preset_name(int preset);
 int ts_master_eq_preset(TsMasterEqControls *c, int preset);
 /* Matches band settings, independently of global bypass or temporary solo. */
 int ts_master_eq_preset_match(const TsMasterEqControls *c);
+int ts_program_eq_detents(int control);
+float ts_program_eq_max(int control);
+void ts_program_eq_label(char *label, size_t size, int control, float value);
+void ts_program_eq_set(TsMasterEqControls *c, int control, float value);
 void ts_master_eq_sanitize(TsMasterEqControls *c);
 /* Capture comparison excludes temporary band solo and structure padding. */
 int ts_master_eq_matches(const TsMasterEqControls *a, const TsMasterEqControls *b);

@@ -77,6 +77,67 @@ mode, preset loading is inactive.
 
 ![EQ preset picker](images/master-eq-presets.png)
 
+## Program EQ mode
+
+Click **FIVE BAND** at the top of the Master EQ or an effect EQ editor to switch
+to **PROGRAM EQ**. Each instance remembers both sets of controls. The existing
+EQ ON / EQ BYPASS switch controls the complete response. For a first listening
+pass, click **ZERO GAINS**, play a passage, and compare EQ ON with EQ BYPASS.
+ZERO GAINS retains the frequency selections and bandwidth.
+
+The model follows the front panel of the solid-state Lindell LiNTEC. Its four
+gain dials read from 0 to 10. Drag or wheel a dial, Shift-wheel for finer
+changes, or right-click to zero it. Click a frequency switch to advance one
+position. Right-click goes back. The wheel also steps through frequencies.
+
+| Control | Settings or effect |
+| --- | --- |
+| LF boost and LF attenuation | Separate dials on one coupled bass filter, with a shared 20, 30, 60, 100 or 150 Hz selector. Their balance sets the bass lift and the depth and position of the dip above it. |
+| HF boost | Bell at 1, 1.5, 2, 3, 4, 5, 8, 10, 12, 14 or 16 kHz. |
+| HF width | 0 is sharp and 10 is broad. At maximum boost the sharp peak is about 9 dB higher. |
+| HF attenuation | Independent shelf at 4, 8, 12, 16 or 20 kHz. |
+
+The amber graph includes the insertion response with the four gains at zero.
+The calibration follows the green trace in a Plugin Doctor screenshot of the
+engaged LiNTEC. Read against the displayed 0 dB line, the trace is about
+−5 dB at 5 Hz, −1.1 dB at 10 Hz, −0.5 dB at 20 Hz and −0.2 dB through
+the mids. It reaches approximately 0 dB at 10 kHz and +0.3 dB at 20 kHz.
+The quick descent above approximately 21.5 kHz coincides with the end of the
+displayed measurement band. Its origin is uncertain, so the fit uses the smooth
+response through 20 kHz. The screenshot gives magnitude only.
+The filter is linear and uses the same coefficients for the graph and stereo
+audio. Transformer saturation and level-dependent harmonics are outside this
+model.
+
+To hear the bass interaction, select **60 Hz** and set **LF BOOST** and
+**LF ATTEN** to **2.5** each. At 48 kHz this adds about 2.8 dB at 60 Hz
+and removes about 2 dB near 1.1 kHz, relative to ZERO GAINS. Lower just
+LF ATTEN to hear how the dip fills in. The HF boost, width, and independent
+HF attenuation can all be used while the bass pair is active.
+
+The active controls use the Audio Precision plots in Hugh Robjohns’ review of
+the [Pulse Techniques EQP-1A](https://www.soundonsound.com/reviews/pulse-techniques-eqp-1a).
+The bass filter is fitted to the separate maximum boost and cut sweeps and
+the combined 2.5/2.5 sweep. Both dials enter its coefficients. The 150 Hz
+LiNTEC position extends the 100 Hz fit proportionally. The HF peak and shelf
+approximate the published sharp, broad, and full attenuation sweeps.
+Intermediate dial positions use modeled tapers. These measurements describe
+the Pulse Techniques hardware. The LiNTEC screenshot supplies the zero-gain
+response, and UA’s documentation supplies a control-behavior reference.
+
+Master A/B captures store the mode and its controls. Between two Program
+captures, dial amounts interpolate and frequency switches step through their
+positions. Between modes the topology switches at the midpoint with the usual
+short filter fade. Master and pedalboard Program dials support MIDI Learn.
+
+Hardware references include Lindell's [product page and front-panel photograph](https://lindellaudio.com/en/products/lintec),
+the [owner's manual](https://rad.imgix.net/5a414aa8-4cf5-453e-a96d-9239800a8725/LindellAudio-LiNTEC-OwnersManual.pdf)
+and [Social Club Sound’s hardware sweep starting at 5:58](https://www.youtube.com/watch?v=Xv5FxEXUpPw&t=358s).
+The hardware photograph shows 8 kHz where the written specification lists
+6 kHz. [Universal Audio’s EQP-1A manual](https://help.uaudio.com/hc/en-us/articles/7183176266260-Pultec-Passive-EQ-Collection-Manual)
+documents the classic boost/attenuation interaction. Its model-specific
+insertion gain is separate from the LiNTEC reference.
+
 ## Signal order
 
 **Master → EQ → Limiter → Output**

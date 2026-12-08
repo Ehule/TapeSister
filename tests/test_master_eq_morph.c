@@ -64,6 +64,24 @@ static void timeline(void)
     assert(!ts_master_eq_morph_start(&empty) && !ts_master_eq_morph_recall(&empty,0));
     ts_master_eq_morph_capture(&empty,0);assert(!ts_master_eq_morph_start(&empty));
 }
+static void program_morph(void)
+{
+    TsMasterEq e;setup(&e,48000,1);
+    TsMasterEqControls c=e.live;c.mode=TS_EQ_PROGRAM;
+    ts_master_eq_set(&e,&c);ts_master_eq_morph_capture(&e,0);
+    c.program[TS_PROGRAM_HIGH_BOOST]=8;c.program[TS_PROGRAM_HIGH_FREQ]=10;
+    ts_master_eq_set(&e,&c);ts_master_eq_morph_capture(&e,1);
+    assert(ts_master_eq_morph_start(&e));
+    frames(&e,24200);
+    assert(fabsf(e.live.program[TS_PROGRAM_HIGH_BOOST]-4)<.1f);
+    assert(e.live.program[TS_PROGRAM_HIGH_FREQ]==5);
+    frames(&e,23800);
+    assert(!memcmp(&e.live,&e.morph.state[1],sizeof(e.live)));
+    c.mode=TS_EQ_FIVE_BAND;ts_master_eq_set(&e,&c);ts_master_eq_morph_capture(&e,0);
+    assert(ts_master_eq_morph_start(&e));
+    frames(&e,22000);assert(e.live.mode==TS_EQ_FIVE_BAND);
+    frames(&e,26000);assert(!memcmp(&e.live,&e.morph.state[1],sizeof(e.live)));
+}
 static void continuous_sweep(void)
 {
     TsMasterEq e;setup(&e,48000,240);
@@ -163,4 +181,4 @@ static void persistence(void)
     assert(ts_eq_morph_read(&e.morph,"EqMorph.Captured","4")<0);
     assert(ts_eq_morph_read(&e.morph,"EqMorph.A.Band.1","1,0,nan,0,1")<0);
 }
-int main(void){timeline();continuous_sweep();capture_workflow();persistence();puts("EQ A/B morph tests passed");return 0;}
+int main(void){timeline();program_morph();continuous_sweep();capture_workflow();persistence();puts("EQ A/B morph tests passed");return 0;}

@@ -10,7 +10,8 @@ static TsUiRect fx_inspector_replace_rect(void)
 enum { FX_CONTROL_AUTOPAN,FX_CONTROL_EFFECT, FX_CONTROL_MACRO, FX_CONTROL_SUNVOX, FX_CONTROL_FILTER,
     FX_CONTROL_POWER, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
     FX_CONTROL_LIMITER, FX_CONTROL_COMPRESSOR, FX_CONTROL_PARAMETER,
-    FX_CONTROL_INTEGER, FX_CONTROL_BYTE, FX_CONTROL_HEADROOM, FX_CONTROL_BOARD_MODE };
+    FX_CONTROL_INTEGER, FX_CONTROL_BYTE, FX_CONTROL_HEADROOM, FX_CONTROL_BOARD_MODE,
+    FX_CONTROL_EQ_MODE, FX_CONTROL_PROGRAM_DIAL };
 typedef struct {
     int kind,index,field,steps;size_t offset;
     float value,reset;char label[192];
@@ -22,6 +23,19 @@ static FxInspectorControl *fx_control(int kind,int index,int field,float value,f
     FxInspectorControl *c=&fx_inspector.control[fx_inspector.count++];
     *c=(FxInspectorControl){.kind=kind,.index=index,.field=field,.value=SDL_clamp(value,0,1),.reset=reset,.steps=steps};
     snprintf(c->label,sizeof(c->label),"%s",label);return c;
+}
+static void fx_eq_mode_controls(const TsMasterEqControls *c,int slot)
+{
+    fx_control(FX_CONTROL_EQ_MODE,slot,0,c->mode,0,1,
+        c->mode==TS_EQ_PROGRAM?"MODE PROGRAM EQ":"MODE FIVE BAND");
+    if(c->mode!=TS_EQ_PROGRAM)return;
+    for(int i=0;i<TS_PROGRAM_COUNT;++i) {
+        char label[40];
+        int count=ts_program_eq_detents(i);
+        ts_program_eq_label(label,sizeof(label),i,c->program[i]);
+        fx_control(FX_CONTROL_PROGRAM_DIAL,slot,i,c->program[i]/ts_program_eq_max(i),
+            0,count?count-1:0,label);
+    }
 }
 static void fx_integer(const TsSisterParameters *p,const TsSisterParameters *defaults,size_t offset,int maximum,const char *name)
 {
@@ -97,6 +111,7 @@ static int fx_inspector_build(void)
             mx_effect_label(label,sizeof(label),c,i);
             fx_control(FX_CONTROL_EFFECT,slot,i,mx_effect_value(c,i),mx_effect_value(&defaults,i),0,label);
         }
+        if(c->type==TS_MATRIX_FX_EQ)fx_eq_mode_controls(&c->eq,slot);
         if(c->type==TS_MATRIX_FX_COMPRESSOR)fx_control(FX_CONTROL_EXTERNAL,slot,0,c->compressor.external,0,1,c->compressor.external?"SIDECHAIN EXTERNAL":"SIDECHAIN INTERNAL");
         if(c->type==TS_SISTER_FX_TRANSIENT) {
             snprintf(label,sizeof(label),"POWER %uX",1+c->transient_power);
@@ -107,20 +122,23 @@ static int fx_inspector_build(void)
         static TsSisterParameters defaults;static unsigned defaults_rate;
         if(defaults_rate!=w->sample_rate){ts_sister_parameters_default(&defaults,w->sample_rate);defaults_rate=w->sample_rate;}
         if(node==TS_MATRIX_EQ) {
-            TsMasterEqControls flat;ts_master_eq_default(&flat);
+            if(w->live_eq.mode==TS_EQ_FIVE_BAND) {
+                TsMasterEqControls flat;ts_master_eq_default(&flat);
 
-            for(int b=0;b<TS_MASTER_EQ_BANDS;++b)for(int k=0;k<5;++k) {
-                const TsEqBand *q=&w->live_eq.band[b];float v=k==0?q->enabled:k==1?q->type/(float)(TS_EQ_TYPE_COUNT-1):ts_master_eq_normalized(q,k-2,w->sample_rate);
-                float reset=k==0?flat.band[b].enabled:k==1?flat.band[b].type/(float)(TS_EQ_TYPE_COUNT-1):ts_master_eq_normalized(&flat.band[b],k-2,w->sample_rate);
-                if(k==0)snprintf(label,sizeof(label),"BAND %d %s",b+1,q->enabled?"ON":"OFF");
-                else if(k==1)snprintf(label,sizeof(label),"BAND %d %s",b+1,ts_master_eq_type_name(q->type));
-                else if(k==2)snprintf(label,sizeof(label),"BAND %d FREQ %.0f HZ",b+1,q->frequency);
-                else if(k==3)snprintf(label,sizeof(label),"BAND %d GAIN %+.1f DB",b+1,q->gain_db);
-                else snprintf(label,sizeof(label),"BAND %d Q %.2f",b+1,q->q);
-                fx_control(FX_CONTROL_EQ,b,k,v,reset,k==0?1:k==1?TS_EQ_TYPE_COUNT-1:0,label);
+                for(int b=0;b<TS_MASTER_EQ_BANDS;++b)for(int k=0;k<5;++k) {
+                    const TsEqBand *q=&w->live_eq.band[b];float v=k==0?q->enabled:k==1?q->type/(float)(TS_EQ_TYPE_COUNT-1):ts_master_eq_normalized(q,k-2,w->sample_rate);
+                    float reset=k==0?flat.band[b].enabled:k==1?flat.band[b].type/(float)(TS_EQ_TYPE_COUNT-1):ts_master_eq_normalized(&flat.band[b],k-2,w->sample_rate);
+                    if(k==0)snprintf(label,sizeof(label),"BAND %d %s",b+1,q->enabled?"ON":"OFF");
+                    else if(k==1)snprintf(label,sizeof(label),"BAND %d %s",b+1,ts_master_eq_type_name(q->type));
+                    else if(k==2)snprintf(label,sizeof(label),"BAND %d FREQ %.0f HZ",b+1,q->frequency);
+                    else if(k==3)snprintf(label,sizeof(label),"BAND %d GAIN %+.1f DB",b+1,q->gain_db);
+                    else snprintf(label,sizeof(label),"BAND %d Q %.2f",b+1,q->q);
+                    fx_control(FX_CONTROL_EQ,b,k,v,reset,k==0?1:k==1?TS_EQ_TYPE_COUNT-1:0,label);
+                }
+                snprintf(label,sizeof(label),"SOLO BAND %d (0 = ALL)",w->live_eq.solo_band);
+                fx_control(FX_CONTROL_EQ_SOLO,0,0,w->live_eq.solo_band/(float)TS_MASTER_EQ_BANDS,0,TS_MASTER_EQ_BANDS,label);
             }
-            snprintf(label,sizeof(label),"SOLO BAND %d (0 = ALL)",w->live_eq.solo_band);
-            fx_control(FX_CONTROL_EQ_SOLO,0,0,w->live_eq.solo_band/(float)TS_MASTER_EQ_BANDS,0,TS_MASTER_EQ_BANDS,label);
+            fx_eq_mode_controls(&w->live_eq,-1);
         } else if(node==TS_MATRIX_LIMITER) {
             snprintf(label,sizeof(label),"CEILING %+.1f DB",f->ceiling);fx_control(FX_CONTROL_LIMITER,0,0,(f->ceiling+12)/12,11.f/12,0,label);
             snprintf(label,sizeof(label),"LOOKAHEAD %.2f MS",f->lookahead);fx_control(FX_CONTROL_LIMITER,0,1,logf(f->lookahead/.1f)/logf(100),.5f,0,label);
@@ -231,9 +249,14 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
         if(kind==FX_CONTROL_HEADROOM)w->controls.main_headroom=(int)lroundf(v*2);else w->controls.board_insert=v>=.5f;
         mx_commit_controls(device,audio,ui);return;
     }
-    if(kind<=FX_CONTROL_EXTERNAL && at>=0) {
+    int program_edit=kind==FX_CONTROL_EQ_MODE || kind==FX_CONTROL_PROGRAM_DIAL;
+    if((kind<=FX_CONTROL_EXTERNAL || program_edit) && at>=0) {
         TsMatrixEffectControls *c=&w->controls.effect[at];
-        if(kind==FX_CONTROL_EFFECT)mx_effect_value_set(c,k,v);
+        if(program_edit) {
+            if(c->type!=TS_MATRIX_FX_EQ)return;
+            if(kind==FX_CONTROL_EQ_MODE)c->eq.mode=(int)lroundf(v);
+            else ts_program_eq_set(&c->eq,k,v*ts_program_eq_max(k));
+        } else if(kind==FX_CONTROL_EFFECT)mx_effect_value_set(c,k,v);
         else if(kind==FX_CONTROL_MACRO)ts_meta_macro_set(&c->meta,k,v);
         else if(kind==FX_CONTROL_SUNVOX)c->sunvox.value[k]=reset?-1:(int)lroundf(v*32768);
         else if(kind==FX_CONTROL_AUTOPAN)c->autopan.value[k-3]=v;
@@ -244,11 +267,13 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
     }
     if(device)SDL_LockAudioDevice(device);
     FxProcessorState next;mx_processor_read(audio,&next);
-    if((kind==FX_CONTROL_EQ || kind==FX_CONTROL_EQ_SOLO) && w->eq_morph_owned) {
+    if((kind==FX_CONTROL_EQ || kind==FX_CONTROL_EQ_SOLO || program_edit) && w->eq_morph_owned) {
         if(device)SDL_UnlockAudioDevice(device);
         snprintf(w->status,sizeof(w->status),"EQ MORPH OWNS THIS CURVE / CLICK STOP MORPH TO HOLD IT AND EDIT.");return;
     }
-    if(kind==FX_CONTROL_EQ) {
+    if(kind==FX_CONTROL_EQ_MODE)next.eq.mode=(int)lroundf(v);
+    else if(kind==FX_CONTROL_PROGRAM_DIAL)ts_program_eq_set(&next.eq,k,v*ts_program_eq_max(k));
+    else if(kind==FX_CONTROL_EQ) {
         TsEqBand *b=&next.eq.band[at];
         if(k==0)b->enabled=v>=.5f;else if(k==1)b->type=(int)lroundf(v*(TS_EQ_TYPE_COUNT-1));
         else ts_master_eq_set_normalized(b,k-2,v,w->sample_rate);
