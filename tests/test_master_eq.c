@@ -70,14 +70,18 @@ static void program_response_tests(void)
     for(size_t r=0;r<sizeof(rates)/sizeof(*rates);++r) {
         unsigned rate=rates[r];
         ts_master_eq_set(&eq,&c);ts_master_eq_prepare(&eq,rate);
-        double high=fmin(16000,rate*.4);
-        const double hz[]={20,1000,high};
-        for(int i=0;i<3;++i) {
-            double expected=ts_master_eq_response_db(&c,rate,hz[i]);
-            assert(fabs(measure(&eq,rate,hz[i])-expected)<.025);
-            if(i==0)assert(expected<-.5 && expected>-1.5);
-            if(i==1)assert(fabs(expected)<.1);
-            if(i==2 && rate>=44100)assert(expected>.5 && expected<1.0);
+        /* Digitized all-zero trace in dB relative to the graph's zero line.
+           The first few displayed LF points are visibly joined by straight lines. */
+        static const struct {double hz, db, tolerance;} trace[]={
+            {5,-5.0,.3},{10,-1.10,.12},{20,-.49,.08},{50,-.24,.06},
+            {100,-.19,.05},{1000,-.17,.04},{5000,-.12,.05},
+            {10000,-.02,.05},{16000,.16,.05},{20000,.28,.05}
+        };
+        for(size_t i=0;i<sizeof(trace)/sizeof(*trace);++i) {
+            if(trace[i].hz>=rate*.49)continue;
+            double expected=ts_master_eq_response_db(&c,rate,trace[i].hz);
+            assert(fabs(expected-trace[i].db)<trace[i].tolerance);
+            assert(fabs(measure(&eq,rate,trace[i].hz)-expected)<.025);
         }
     }
     ts_master_eq_prepare(&eq,48000);
@@ -101,6 +105,12 @@ static void program_response_tests(void)
     TsStereoFrame x={.1f,-.03f},y;
     for(int i=0;i<3000;++i)y=ts_master_eq_process(&eq,x);
     assert(!memcmp(&x,&y,sizeof(x)));
+    c.enabled=1;c.mode=TS_EQ_PROGRAM;ts_master_eq_set(&eq,&c);
+    for(int i=0;i<4800;++i)y=ts_master_eq_process(&eq,x);
+    assert(fabs(y.l-x.l)>.01);
+    ts_master_eq_default(&c);c.enabled=1;ts_master_eq_set(&eq,&c);
+    for(int i=0;i<4800;++i)y=ts_master_eq_process(&eq,x);
+    assert(eq.active_stages==0 && !memcmp(&x,&y,sizeof(x)));
 }
 static void program_codec_tests(void)
 {

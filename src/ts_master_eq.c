@@ -166,26 +166,49 @@ TsEqCoefficients ts_master_eq_coefficients(TsEqBand b,unsigned rate)
     }
     return (TsEqCoefficients){b0/a0,b1/a0,b2/a0,a1/a0,a2/a0};
 }
-/* Linear, small-signal listening model. Combine the always-in first-order bass
-   roll-off and treble shelf in one biquad, leaving four stages for the dials.
-   These insertion corners and gains are voicing targets, not bench data. */
-static TsEqCoefficients program_insertion(unsigned rate)
+/* LiNTEC all-zero sweep. A two-pole high-pass fits the curved sub-bass knee.
+   The four user-controlled filters are independent of both insertion stages. */
+static TsEqCoefficients program_subsonic(unsigned rate)
 {
-    if(!rate)return (TsEqCoefficients){1,0,0,0,0};
-    double low=tan(3.141592653589793*10.0/rate);
-    double high=tan(3.141592653589793*fmin(7000.0,0.45*rate)/rate);
-    double top=pow(10.0,0.8/20.0);
-    double a=(low-1)/(low+1), b=(high-1)/(high+1);
-    double scale=1/((1+low)*(1+high));
-    return (TsEqCoefficients){(high+top)*scale,-2*top*scale,(top-high)*scale,a+b,a*b};
+    double k=tan(3.141592653589793*fmin(5.4,.45*rate)/rate), k2=k*k;
+    double damping=k/.647, norm=1/(1+damping+k2);
+    return (TsEqCoefficients){norm,-2*norm,norm,2*(k2-1)*norm,(1-damping+k2)*norm};
+}
+
+/* Small residual tilt from the same trace. Fit a first-order treble shelf at
+   two in-band frequencies so warping near Nyquist doesn't move the lift down
+   into the mids at 44.1/48 kHz. The steep measurement-band edge is excluded. */
+static TsEqCoefficients program_tilt(unsigned rate)
+{
+    const double pi=3.141592653589793;
+    double f2=fmin(20000,.45*rate), f1=.5*f2;
+    double u1=tan(pi*f1/rate), u2=tan(pi*f2/rate);
+    /* Analog shelf's excess power gain over unity at each anchor. */
+    const double rise=pow(10.0,1.69/10.0)-1, corner2=37000.0*37000.0;
+    double g1=rise*f1*f1/(corner2+f1*f1), g2=rise*f2*f2/(corner2+f2*f2);
+    /* Solve |H|^2 = (1 + z^2 u^2)/(1 + p^2 u^2), where u=tan(pi*f/rate). */
+    double pole2=(g1/(u1*u1)-g2/(u2*u2))/(g2-g1);
+    double pole=sqrt(pole2), zero=sqrt(g1/(u1*u1)+(1+g1)*pole2);
+    double hb0=(1+zero)/(1+pole), hb1=(1-zero)/(1+pole), ha1=(1-pole)/(1+pole);
+
+    /* A shallow LF shoulder and the measured midband insertion level. */
+    double k=tan(pi*fmin(44.4,.45*rate)/rate), low=pow(10.0,-.174/20), gain=pow(10.0,-.16/20);
+    double lb0=gain*(1+k*low)/(1+k), lb1=gain*(k*low-1)/(1+k), la1=(k-1)/(k+1);
+    return (TsEqCoefficients){lb0*hb0,lb0*hb1+lb1*hb0,lb1*hb1,la1+ha1,la1*ha1};
 }
 static TsEqCoefficients stage_coefficients(const TsMasterEqControls *c,int stage,unsigned rate)
 {
-    if(c->mode!=TS_EQ_PROGRAM)return ts_master_eq_coefficients(active_band(c,stage),rate);
+    const TsEqCoefficients identity={1,0,0,0,0};
+    if(!rate)return identity;
+    if(c->mode!=TS_EQ_PROGRAM) {
+        if(stage>=TS_MASTER_EQ_BANDS)return identity;
+        return ts_master_eq_coefficients(active_band(c,stage),rate);
+    }
+    if(stage==TS_MASTER_EQ_BANDS)return program_tilt(rate);
     const float *p=c->program;
     TsEqBand b={1,TS_EQ_BELL,1000,0,.70710678f};
     switch(stage) {
-    case 0: return program_insertion(rate);
+    case 0: return program_subsonic(rate);
     case 1:
         b.type=TS_EQ_LOW_SHELF;
         b.frequency=program_frequency(TS_PROGRAM_LOW_FREQ,p[TS_PROGRAM_LOW_FREQ]);
@@ -228,21 +251,21 @@ void ts_master_eq_prepare(TsMasterEq *eq,unsigned rate)
         eq->morph_frames=(uint64_t)llround((eq->morph_reverse?1-eq->morph_position:eq->morph_position)*eq->morph_total_frames);
     }
     memset(eq->stage,0,sizeof(eq->stage));eq->active_stages=0;
-    for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
+    for(int i=0;i<TS_MASTER_EQ_STAGES;++i) {
         eq->stage[i].current.c=eq->stage[i].pending=stage_coefficients(&eq->live,i,rate);
         if(!identity_filter(&eq->stage[i].current))eq->active_stages|=1u<<i;
     }
 }
 static void eq_apply(TsMasterEq *eq,const TsMasterEqControls *controls,int morph)
 {
-    for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
+    for(int i=0;i<TS_MASTER_EQ_STAGES;++i) {
         TsEqStage *s=&eq->stage[i];
         TsEqCoefficients c=stage_coefficients(controls,i,eq->sample_rate);
         if(memcmp(&s->pending,&c,sizeof(c))) {
             /* Keep the filter warm during small continuous sweeps; resetting
                its memory at every control tick would modulate low frequencies. */
             s->warm=(!s->dirty || s->warm) && morph && eq->live.mode==controls->mode &&
-                (controls->mode==TS_EQ_PROGRAM || (eq->live.band[i].type==controls->band[i].type &&
+                (controls->mode==TS_EQ_PROGRAM || (i<TS_MASTER_EQ_BANDS && eq->live.band[i].type==controls->band[i].type &&
                  ts_master_eq_band_active(&eq->live,i)==ts_master_eq_band_active(controls,i)));
             s->pending=c;s->dirty=1;eq->active_stages|=1u<<i;
         }
@@ -369,7 +392,7 @@ TsStereoFrame ts_master_eq_process(TsMasterEq *eq,TsStereoFrame input)
     if(!eq || !eq->sample_rate)return input;
     eq_morph_tick(eq);
     double v[2]={input.l,input.r};
-    for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
+    for(int i=0;i<TS_MASTER_EQ_STAGES;++i) {
         if (!(eq->active_stages & (1u<<i))) continue;
         TsEqStage *s=&eq->stage[i];
         if(!s->fade && s->dirty) {
@@ -397,7 +420,7 @@ double ts_master_eq_response_db(const TsMasterEqControls *c,unsigned rate,double
 {
     if(!c->enabled || !rate)return 0;
     double w=6.283185307179586*fmin(hz,.499*rate)/rate,cs=cos(w),sn=sin(w),c2=cos(2*w),s2=sin(2*w),db=0;
-    for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
+    for(int i=0;i<TS_MASTER_EQ_STAGES;++i) {
         TsEqCoefficients k=stage_coefficients(c,i,rate);
         double nr=k.b0+k.b1*cs+k.b2*c2,ni=-k.b1*sn-k.b2*s2;
         double dr=1+k.a1*cs+k.a2*c2,di=-k.a1*sn-k.a2*s2;

@@ -98,8 +98,13 @@ position. Right-click goes back. The wheel also steps through frequencies.
 | HF attenuation | Independent shelf at 4, 8, 12, 16 or 20 kHz. |
 
 The amber graph includes the insertion response with the four gains at zero.
-At 48 kHz the initial voicing is approximately −1 dB at 20 Hz, 0 dB at
-1 kHz and +0.75 dB at 16 kHz. These are TapeSister listening targets.
+The calibration follows the green trace in a Plugin Doctor screenshot of the
+engaged LiNTEC. Read against the displayed 0 dB line, the trace is about
+−5 dB at 5 Hz, −1.1 dB at 10 Hz, −0.5 dB at 20 Hz and −0.2 dB through
+the mids. It reaches approximately 0 dB at 10 kHz and +0.3 dB at 20 kHz.
+The quick descent above approximately 21.5 kHz coincides with the end of the
+displayed measurement band. Its origin is uncertain, so the fit uses the smooth
+response through 20 kHz. The screenshot gives magnitude only.
 The filter is linear and uses the same coefficients for the graph and stereo
 audio. Transformer saturation and level-dependent harmonics are outside this
 model. With LF at 100 Hz, set LF boost and attenuation to 5 to hear the
