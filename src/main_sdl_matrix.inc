@@ -1092,6 +1092,12 @@ static int matrix_event_inner(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID de
         return 1;
     }
     if(w->canvas && (e->type==SDL_KEYDOWN || e->type==SDL_KEYUP))return fx_event(e,main,device,audio,ui,pages,bank,0,0,0);
+    if(mosaic_transport_shortcut(e)) {
+        if(!w->drag && !w->effect_menu && !w->effect_open && !w->compressor_open)
+            mosaic_transport_key(e,device,audio,ui);
+        return 1;
+    }
+    if((e->type==SDL_KEYDOWN || e->type==SDL_KEYUP) && e->key.keysym.sym==SDLK_BACKSPACE)return 1;
     if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_ESCAPE){
         if(w->effect_menu || w->effect_open){w->effect_menu=0;w->effect_open=0;w->drag=0;w->dirty=1;}else matrix_hide();return 1;
     }
@@ -1260,7 +1266,7 @@ static int matrix_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,A
     int own=w->visible && (event_window_id(e)==w->id || properties);
     if(own && !properties && e->type!=SDL_MOUSEMOTION)w->dirty=1;
     int edit=properties?(fx_canvas.properties && fx_properties_apply_event(e)):own && ((w->canvas && fx_canvas.confirm_delete && e->type==SDL_KEYDOWN) || (w->canvas && fx_canvas.label_editing && e->type==SDL_KEYDOWN && (e->key.keysym.sym==SDLK_RETURN || e->key.keysym.sym==SDLK_KP_ENTER)) || (w->canvas && fx_canvas.popup && e->type==SDL_KEYDOWN && (e->key.keysym.sym==SDLK_RETURN || e->key.keysym.sym==SDLK_KP_ENTER)) || ((sunvox_editor.node || sunvox_editor.child) && (e->type==SDL_DROPFILE || (e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_RETURN))) || e->type==SDL_MOUSEBUTTONDOWN || e->type==SDL_MOUSEWHEEL ||
-        (w->canvas && e->type==SDL_KEYDOWN && (fx_canvas_key(e->key.keysym.sym) || fx_arrange_or_consolidate_key(e->key.keysym.sym,e->key.keysym.mod) || ((e->key.keysym.mod&KMOD_CTRL) && e->key.keysym.sym==SDLK_v))) ||
+        (w->canvas && e->type==SDL_KEYDOWN && !mosaic_transport_shortcut(e) && (fx_canvas_key(e->key.keysym.sym) || fx_arrange_or_consolidate_key(e->key.keysym.sym,e->key.keysym.mod) || ((e->key.keysym.mod&KMOD_CTRL) && e->key.keysym.sym==SDLK_v))) ||
         (w->rename>=0 && e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_RETURN) ||
         (w->rename<0 && e->type==SDL_KEYDOWN && mx_layout_key(e)));
     if(edit || w->drag)++mx_activity_epoch;

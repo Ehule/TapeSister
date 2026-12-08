@@ -30,22 +30,34 @@ static void test_mosaic_engine_stop(SDL_Window *window,SDL_AudioDeviceID device)
     audio_callback(a,(Uint8 *)output,sizeof(output));assert(a->mosaic->time==position && a->span_frames+a->chronological_frames>frames);
     gallery_key(window,device,a,input,u,c,SDLK_ESCAPE,KMOD_NONE);
     assert(!a->engine_stopped && a->mosaic->time==position);
+
+    /* Plain Backspace does not change playback, selection, or callback state,
+       even when pressed repeatedly during playback. */
     uint64_t selected=a->mosaic->events[0].id;mosaic_select_only(u,selected);
+    gallery_key(window,device,a,input,u,c,SDLK_SPACE,KMOD_NONE);
+    assert(a->mosaic->playing && !a->engine_stopped);
+    gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);
     gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);
     assert(ts_mosaic_find(a->mosaic,selected));
-    assert(!a->engine_stopped && !a->mosaic->playing && a->mosaic->time==position);
+    assert(!a->engine_stopped && a->mosaic->playing && a->mosaic->time==position);
     frames=a->span_frames+a->chronological_frames;
     for(int i=0;i<3;++i)audio_callback(a,(Uint8 *)output,sizeof(output));
-    assert(a->span_frames+a->chronological_frames>frames && a->mosaic->time==position);
-    gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);
-    assert(!a->engine_stopped && !a->mosaic->time);
+    assert(a->span_frames+a->chronological_frames>frames && a->mosaic->time>position);
+
+    gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(a->engine_stopped && u->mosaic_engine_stopped && !a->mosaic->playing && a->mosaic->time==0);
+    for(int i=0;i<3;++i)audio_callback(a,(Uint8 *)output,sizeof(output));
+    assert(a->engine_stopped && a->engine_was_stopped && a->mosaic->time==0);
     gallery_key(window,device,a,input,u,c,SDLK_SPACE,KMOD_NONE);
-    audio_callback(a,(Uint8 *)output,sizeof(output));assert(!a->engine_stopped && a->mosaic->time>0);
-    position=a->mosaic->time;gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);
-    c->stop_ms=SDL_GetTicks()-501;
-    gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_NONE);assert(a->mosaic->time==position);
+    audio_callback(a,(Uint8 *)output,sizeof(output));assert(!a->engine_stopped && a->mosaic->playing && a->mosaic->time>0);
+
+    /* The existing on-screen Stop remains local; panic is a separate chord. */
+    position=a->mosaic->time;gallery_pointer(window,device,a,input,u,c,180,47);
+    assert(!a->engine_stopped && !a->mosaic->playing && a->mosaic->time==position);
+    gallery_key(window,device,a,input,u,c,SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(a->engine_stopped && a->mosaic->time==0);
     a->mosaic->playing=1; /* MIDI/automation transport starts resume the engine too. */
-    audio_callback(a,(Uint8 *)output,sizeof(output));assert(!a->engine_stopped && a->mosaic->time>position);
+    audio_callback(a,(Uint8 *)output,sizeof(output));assert(!a->engine_stopped && a->mosaic->time>0);
     ts_external_recorder_free(&input->recorder);free(input);free(u);mosaic_controller_free(c);free(c);routing_free(a);
 }
 #include "test_gallery_sequence_controller.inc"

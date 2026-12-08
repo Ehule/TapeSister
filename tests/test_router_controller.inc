@@ -78,7 +78,9 @@ static void test_router_controller(void)
         assert(strstr(ui.performance_tooltip,"DRAG"));ui.performance_tooltip[0]=0;
         if(route==3)router_shot("TS_TEST_ROUTER_PPM");
         key.key.keysym.sym=SDLK_SPACE;
-        assert(router_event(&key,window,device,&audio,&ui,&router_panel));assert(!voices() && !audio.keyboard_sequence.running);
+        assert(router_event(&key,window,device,&audio,&ui,&router_panel));
+        assert(voices()==1 && audio.keyboard_sequence.running); /* Mosaic Space is not global Stop. */
+        stop_all(device,&audio,&ui);
         key.key.keysym.sym=SDLK_F9;assert(router_event(&key,window,device,&audio,&ui,&router_panel) && !ui.router_open);
     }
     /* Browser text and modal confirmations retain F9/Space ownership. */
@@ -181,7 +183,11 @@ static void test_router_performance_controller(void)
         assert(router_event(&e,window,device,&audio,&ui,&router_panel));assert(!ui.router_open && audio.sister.router.transport.running);
         assert(router_event(&e,window,device,&audio,&ui,&router_panel));
         e.key.keysym.sym=SDLK_SPACE;assert(router_event(&e,window,device,&audio,&ui,&router_panel));
-        assert(!voices() && !audio.sister.router.transport.running && !audio.sister.router.transport.timer_mask);
+        assert(voices()==1 && audio.sister.router.transport.running);
+        if(device)SDL_LockAudioDevice(device);
+        ts_router_takeover(&audio.sister.router);router_sync(&audio,&ui);
+        if(device)SDL_UnlockAudioDevice(device);
+        stop_all(device,&audio,&ui);
         ui.router_open=ui.router_performance_open=0;
     }
     /* MIDI learn uses the existing target discovery, trigger filtering, and

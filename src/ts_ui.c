@@ -960,7 +960,7 @@ static void frame(TsFramebuffer *fb, int x, int y, int w, int h, uint32_t fill, 
                 desktop_dark);
 }
 
-static void button(TsFramebuffer *fb, int x, int y, int w, const char *label, int active)
+static void button_with_inset(TsFramebuffer *fb, int x, int y, int w, const char *label, int active,int inset)
 {
     uint32_t fill = active ? PAL_BLOCK : PAL_BUTTON;
     uint32_t light = contrast_color(
@@ -968,8 +968,12 @@ static void button(TsFramebuffer *fb, int x, int y, int w, const char *label, in
     uint32_t dark = contrast_color(
         PAL_BUTTON, active_palette()->buttons_contrast, 0.5f);
     bevel_frame(fb, x, y, w, 23, fill, light, dark);
-    text(fb, x + 6, y + 8, label, active ? PAL_BLOCK_TEXT : ts_theme_color(active_palette(), render_group, TS_COLOR_TEXT, RGB(245, 242, 235)), 1);
+    text(fb, x + inset, y + 8, label, active ? PAL_BLOCK_TEXT : ts_theme_color(active_palette(), render_group, TS_COLOR_TEXT, RGB(245, 242, 235)), 1);
 }
+static void button(TsFramebuffer *fb,int x,int y,int w,const char *label,int active)
+{button_with_inset(fb,x,y,w,label,active,6);}
+static void compact_toolbar_button(TsFramebuffer *fb,int x,int w,const char *label)
+{button_with_inset(fb,x,4,w,label,0,(w-(int)strlen(label)*6+1)/2);}
 
 static void sister_portal_render(TsFramebuffer *fb, const TsUiState *ui)
 {
@@ -3437,8 +3441,9 @@ void ts_ui_render(TsFramebuffer *fb, const TsUiState *ui, const TsInstrument *in
     button(fb, TS_UI_FT2_X, 4, TS_UI_FT2_W, "FT2", ui->exchange_dialog != TS_UI_EXCHANGE_NONE);
     button(fb, TS_UI_MOSAIC_X, 4, TS_UI_MOSAIC_W, ui->mosaic_editing?"BACK":"MOSAIC", ui->mosaic_editing != 0 || ui->mosaic_playing);
     button(fb, 360, 4, 38, "SAVE", 0);
-    button(fb, 402, 4, 58, "EXPORT", 0);
-    button(fb, 464, 4, 28, "CDP", 0);
+    compact_toolbar_button(fb,TS_UI_EXPORT_X,TS_UI_EXPORT_W,"EXPORT");
+    compact_toolbar_button(fb,TS_UI_EXIT_X,TS_UI_EXIT_W,"EXIT");
+    compact_toolbar_button(fb,TS_UI_CDP_X,TS_UI_CDP_W,"CDP");
 
     frame(fb, 10, 40, 620, 164, ts_theme_color(active_palette(), render_group, TS_COLOR_PANEL, RGB(42, 39, 42)), ts_theme_color(active_palette(), render_group, TS_COLOR_DIM, RGB(105, 98, 105)));
     if (sample->frames) {

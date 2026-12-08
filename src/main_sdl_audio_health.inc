@@ -765,7 +765,7 @@ static void ts_audio_profile_draw(TsFramebuffer *fb, uint32_t ink, uint32_t dim)
         }
         if(!row)cfg_text(fb,20,92,"WAITING FOR SAMPLED MATRIX EFFECT PROCESSING",dim);
         cfg_text(fb,20,320,!strcmp(ts_audio_activity,"FX RUNNING")?
-            "TRANSPORT STOPPED; FX MAY PROCESS TAILS / LIVE SOURCES. DOUBLE BACKSPACE: IDLE.":
+            "TRANSPORT STOPPED; FX MAY PROCESS TAILS / LIVE SOURCES. SHIFT+BACKSPACE: DSP PANIC (MOSAIC/FX/ROUTING).":
             "CPU%: RECENT ~1S; OTHER COLUMNS: SINCE PROFILE START / RESET.",dim);
         snprintf(line,sizeof(line),"ROWS %d-%d / %d / WHEEL OR PGUP/PGDN / COPY & SAVE: ALL ROWS",total?ts_health.profile_scroll+1:0,ts_health.profile_scroll+row,total);
         cfg_text(fb,20,332,line,dim);

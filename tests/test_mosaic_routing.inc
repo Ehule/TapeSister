@@ -40,7 +40,9 @@ static void test_workspace_playback(SDL_Window *window)
     key(window,SDLK_ESCAPE,KMOD_NONE);
     assert(scene->playing && ts_note_bank_count(&audio.notes)==2);
     key(window,SDLK_BACKSPACE,KMOD_NONE);
-    assert(!scene->playing && ts_note_bank_count(&audio.notes)==2);
+    assert(scene->playing && ts_note_bank_count(&audio.notes)==2);
+    key(window,SDLK_SPACE,KMOD_NONE);
+    assert(!scene->playing && ts_note_bank_count(&audio.notes)==2 && !audio.engine_stopped);
     /* A key released over the arrangement must reach its original sample/FM voice. */
     SDL_Event up;SDL_zero(up);up.type=SDL_KEYUP;up.key.windowID=SDL_GetWindowID(window);up.key.keysym.sym=SDLK_z;
     assert(dispatch(&up,window) && ts_note_bank_count(&audio.notes)==1);

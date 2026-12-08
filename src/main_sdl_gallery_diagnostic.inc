@@ -21,7 +21,7 @@ static int live_test_gallery_scan(const TsSamplePages *pages)
 static void live_test_gallery_plan(void)
 {
     live_test.count=0;live_test_add(0,LT_CHECK,0,0);
-    live_test_add(100,LT_BACKSPACE,0,0);
+    live_test_add(100,LT_LOCAL_STOP,0,0);
     live_test_add(200,LT_SUSPEND_DSP,0,0);live_test_add(8000,LT_ASSERT,2,0);
     unsigned t=8100;
     for(int p=0;p<live_test.movements;++p) {
@@ -54,8 +54,7 @@ static void live_test_gallery_plan(void)
         live_test_add(t+57000,LT_ASSERT,2,0);
         live_test_add(t+58000,LT_CLOSE,0,0);
         live_test_add(t+66000,LT_ASSERT,2,0);
-        live_test_add(t+66050,LT_BACKSPACE,0,0);
-        live_test_add(t+66100,LT_BACKSPACE,1,0);
+        live_test_add(t+66100,LT_PANIC,0,0);
         live_test_add(t+66200,LT_ASSERT,3,0);
         t+=67000;
     }

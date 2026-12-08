@@ -13,8 +13,7 @@ static void gallery_view(void)
     char error[256];MatrixWindow *w=&matrix_window;
     matrix_history_clear();
     assert(!pages.gallery);
-    if(!pages.mosaic)pages.mosaic=ts_mosaic_create();
-    pages.gallery=ts_gallery_create(pages.mosaic);assert(pages.gallery);
+    assert(ts_sample_pages_enable_gallery(&pages,error,sizeof(error)));
     assert(ts_gallery_add(pages.gallery,error,sizeof(error)));
     TsMosaicGallery *g=pages.gallery;
     float samples[16];for(int i=0;i<16;++i)samples[i]=.1f;

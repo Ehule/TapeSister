@@ -1147,7 +1147,7 @@ static int portal_event(SDL_Event *event,SDL_Window *window,SDL_AudioDeviceID de
     int shortcut=event->type==SDL_KEYDOWN && !event->key.repeat && event->key.keysym.sym==SDLK_p &&
         (event->key.keysym.mod & KMOD_CTRL) && (event->key.keysym.mod & KMOD_SHIFT);
     int open_button=event->type==SDL_MOUSEBUTTONDOWN && event->button.button==SDL_BUTTON_LEFT &&
-        ((x>=464 && x<492 && y>=4 && y<30) ||
+        ((x>=TS_UI_CDP_X && x<TS_UI_CDP_X+TS_UI_CDP_W && y>=4 && y<30) ||
          (ui->show_recipes && x>=114 && x<178 && y>=312 && y<328));
     if(!p->open) {
         if(portal_create_event(event,x,y,device,audio,ui,instrument,c,transform))return 1;

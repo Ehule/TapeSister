@@ -572,7 +572,9 @@ int main(int argc,char **argv)
     assert(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER));
     main_window=SDL_CreateWindow("Mosaic",0,0,1280,800,0);assert(main_window);
     ts_ui_init(&ui);ts_instrument_init(&bank);char error[256];assert(ts_sample_pages_init(&pages,error,sizeof(error)));
-    ui.mosaic=pages.mosaic;ui.mosaic_open=1;ts_sister_runtime_init(&audio.sister);audio.output_rate=48000;audio.output_device_channels=2;
+    TsMosaic *root=ts_mosaic_create();assert(root);
+    audio.mosaic=ui.mosaic=pages.mosaic=root;
+    ui.mosaic_open=1;ts_sister_runtime_init(&audio.sister);audio.output_rate=48000;audio.output_device_channels=2;
     navigation_keys();
     TsMatrixControls c=audio.sister.matrix.controls;c.enabled=1;
     int rev=ts_matrix_effect_add(&c,TS_SISTER_FX_REVERB),trans=ts_matrix_effect_add(&c,TS_SISTER_FX_TRANSIENT),
@@ -590,6 +592,27 @@ int main(int argc,char **argv)
     assert(ts_matrix_effects_restore(&audio.sister.matrix_effects,&c,48000));assert(ts_matrix_set(&audio.sister.matrix,&c,48000));ui.config.matrix=c;
     TsMatrixEffectNode *history=audio.sister.matrix_effects.current[rev];
     key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.visible && matrix_window.canvas);assert(audio.sister.matrix_effects.current[rev]==history);
+    /* Focused routing views own transport, but text fields retain Backspace. */
+    ui.mosaic->playing=1;ui.mosaic->time=2.5;audio.tracker.running=1;
+    key(SDLK_SPACE,0);assert(!ui.mosaic->playing && ui.mosaic->time==2.5 && audio.tracker.running);
+    fx_label_begin(-1);assert(fx_canvas.label_editing);
+    snprintf(fx_canvas.label_text,sizeof(fx_canvas.label_text),"abcd");
+    fx_canvas.label_all=0;fx_canvas.label_cursor=4;
+    key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(!strcmp(fx_canvas.label_text,"a") && !audio.engine_stopped && audio.tracker.running);
+    key(SDLK_ESCAPE,0);assert(!fx_canvas.label_editing && !audio.engine_stopped);
+    key(SDLK_BACKSPACE,KMOD_SHIFT);assert(audio.engine_stopped && ui.mosaic->time==0 && audio.tracker.running);
+    key(SDLK_SPACE,0);assert(!audio.engine_stopped);
+    key(SDLK_F9,0);assert(matrix_window.visible && !matrix_window.canvas);
+    matrix_window.rename=0;snprintf(matrix_window.name,sizeof(matrix_window.name),"abc");
+    key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(!strcmp(matrix_window.name,"a") && !audio.engine_stopped);
+    key(SDLK_ESCAPE,0);assert(matrix_window.rename<0);
+    ui.mosaic->time=2.5;ui.mosaic->playing=1;key(SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(audio.engine_stopped && ui.mosaic->time==0 && audio.tracker.running);
+    key(SDLK_SPACE,0);assert(!audio.engine_stopped);
+    ui.mosaic->playing=0;audio.tracker.running=0;
+    key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.visible && matrix_window.canvas);
     fx_build(&pages,&bank);fx_fit();assert(node(TS_MATRIX_MOSAIC) && instance(c.effect[meta].id));
     assert(fx_canvas.dest[TS_MATRIX_EFFECT_SC_BASE+rev]==-1);
     assert(fx_canvas.dest[TS_MATRIX_EFFECT_SC_BASE+comp]>=0);
@@ -683,6 +706,6 @@ int main(int argc,char **argv)
     new_effect_placement();
     key(SDLK_BACKQUOTE,KMOD_NONE);assert(!matrix_window.visible && ui.mosaic_open && !ui.tracker_open);
 finish:
-    matrix_close();meta_fx_close();ts_sister_runtime_free(&audio.sister);ts_sample_pages_free(&pages);ts_instrument_free(&bank);SDL_DestroyWindow(main_window);SDL_Quit();
+    matrix_close();meta_fx_close();ts_sister_runtime_free(&audio.sister);ts_sample_pages_free(&pages);ts_mosaic_free(root);ts_instrument_free(&bank);SDL_DestroyWindow(main_window);SDL_Quit();
     puts("FX Canvas controller passed, including single-cable disconnect, alternative path, silent clear, undo and project recall.");return 0;
 }

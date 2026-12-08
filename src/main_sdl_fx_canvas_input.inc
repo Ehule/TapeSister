@@ -67,7 +67,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     }
     if(fx_label_drag_event(e,x,y))return 1;
     if(!fx_label_visible(fx_canvas.label_selected))fx_canvas.label_selected=-1;
-    if(e->type==SDL_KEYUP){if(fx_flow_key(e->key.keysym) || fx_canvas_key(e->key.keysym.sym) || fx_arrange_or_consolidate_key(e->key.keysym.sym,e->key.keysym.mod) || ((e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.sym==SDLK_a || e->key.keysym.sym==SDLK_n || e->key.keysym.sym==SDLK_c || e->key.keysym.sym==SDLK_v)))return 1;
+    if(e->type==SDL_KEYUP){if(mosaic_transport_shortcut(e) || fx_flow_key(e->key.keysym) || fx_canvas_key(e->key.keysym.sym) || fx_arrange_or_consolidate_key(e->key.keysym.sym,e->key.keysym.mod) || ((e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.sym==SDLK_a || e->key.keysym.sym==SDLK_n || e->key.keysym.sym==SDLK_c || e->key.keysym.sym==SDLK_v)))return 1;
         e->key.windowID=SDL_GetWindowID(main);return 0;}
     if(fx_canvas.movement_popup) {
         if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_ESCAPE)fx_canvas.movement_popup=0;
@@ -122,6 +122,10 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     }
     if(e->type==SDL_KEYDOWN) {
         SDL_Keycode key=e->key.keysym.sym;int mod=e->key.keysym.mod;
+        if(mosaic_transport_shortcut(e)) {
+            if(!w->drag && !fx_canvas.inspector_drag)mosaic_transport_key(e,device,audio,ui);
+            return 1;
+        }
         if(fx_flow_key(e->key.keysym)){if(!e->key.repeat)fx_toggle_flow(w);return 1;}
         if(e->key.repeat && (fx_canvas_key(key) || (mod&KMOD_CTRL)))return 1;
         if(key==SDLK_s && (mod&KMOD_CTRL) && !(mod&KMOD_GUI)) {

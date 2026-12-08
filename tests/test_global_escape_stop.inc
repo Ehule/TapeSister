@@ -1,71 +1,62 @@
+/* Historical test entry point now checks the replacement keyboard policy. */
 static void test_global_escape_stop(SDL_Window *window,SDL_AudioDeviceID device)
 {
-    /* The first Escape may close an auxiliary window and transfer focus. */
     char error[160];
     TsMosaicSource *source=ts_mosaic_source(ui.mosaic,&instrument.current,error,sizeof(error));
-    assert(source);
-    TsMosaicEvent *card=ts_mosaic_add(ui.mosaic,source,0,0);
+    assert(source);TsMosaicEvent *card=ts_mosaic_add(ui.mosaic,source,0,0);
     assert(card);card->duration=8;
-    ui.mosaic_open=0;
-    ui.mosaic->playing=1;
-    ui.mosaic->time=2.5;
-    performance_show(&ui,&audio);
-    assert(performance_transport.visible);
-    EngineEscape escape={0};
+    ui.mosaic_open=1;ui.mosaic->playing=1;ui.mosaic->time=2.5;
+    audio.tracker.running=1;
     SDL_Event tap;SDL_zero(tap);tap.type=SDL_KEYDOWN;
-    tap.key.windowID=performance_transport.id;
-    tap.key.keysym.sym=SDLK_ESCAPE;
-    assert(!engine_escape_event(&escape,&tap,device,&audio,&ui));
-    assert(performance_event(&tap,window,device,&audio,&ui,NULL,&instrument,NULL,48000));
-    assert(!performance_transport.visible && ui.mosaic->playing && !audio.engine_stopped);
-
-    SDL_Event focus;SDL_zero(focus);focus.type=SDL_WINDOWEVENT;
-    focus.window.windowID=SDL_GetWindowID(window);
-    focus.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;
-    assert(!engine_escape_event(&escape,&focus,device,&audio,&ui));
-    tap.key.windowID=focus.window.windowID;
-    tap.key.repeat=1;
-    assert(!engine_escape_event(&escape,&tap,device,&audio,&ui));
-    assert(!audio.engine_stopped && escape.gesture.armed);
-    tap.key.repeat=0;
-    assert(engine_escape_event(&escape,&tap,device,&audio,&ui));
-    assert(audio.engine_stopped && ui.mosaic_engine_stopped && !ui.mosaic->playing);
-    assert(ui.mosaic->time==2.5 && strstr(ui.status,"DSP ENGINE STOPPED"));
-
-    audio.engine_last[0]=.4f;audio.engine_last[1]=.3f;
-    float out[512*2];
-    audio_callback(&audio,(Uint8 *)out,sizeof(out));
-    assert(audio.engine_was_stopped && out[0]>.3f && out[2*240]==0 && out[1023]==0);
-    assert(ui.mosaic->time==2.5);
-
-    /* An explicit Control Center toggle wakes a stopped DSP engine even if a
-       selected player or master clock still advertises a running state. */
-    audio.sister.clock_controls.enabled=1;
-    audio.sister.master_clock.running=1;
-    audio.sister.performance_transport=0;
-    assert(performance_command(-1,window,device,&audio,&ui,NULL,&instrument,NULL,48000));
-    assert(!audio.engine_stopped && !ui.mosaic_engine_stopped);
-    audio.sister.clock_controls.enabled=0;
-    audio.sister.performance_transport=PERF_MOSAIC;
-    assert(performance_command(-1,window,device,&audio,&ui,NULL,&instrument,NULL,48000));
+    tap.key.windowID=SDL_GetWindowID(window);tap.key.keysym.sym=SDLK_ESCAPE;
+    midi_learn_set_active(&ui,&sister,1);
+    tap.key.timestamp=1000;assert(midi_learn_escape_event(&tap,&ui,&sister));
+    tap.key.repeat=1;assert(midi_learn_escape_event(&tap,&ui,&sister) && ui.midi_learn_active);
+    tap.key.repeat=0;tap.key.timestamp=1250;assert(midi_learn_escape_event(&tap,&ui,&sister));
+    assert(!ui.midi_learn_active && !audio.engine_stopped && audio.tracker.running);
     assert(ui.mosaic->playing && ui.mosaic->time==2.5);
-
-    /* Separate or modified key presses pass through to normal navigation. */
-    assert(!engine_escape_tap(&escape,1000,device,&audio,&ui));
-    assert(!engine_escape_tap(&escape,1501,device,&audio,&ui));
-    tap.key.keysym.mod=KMOD_SHIFT;
-    assert(!engine_escape_event(&escape,&tap,device,&audio,&ui));
-    assert(!escape.gesture.armed && !audio.engine_stopped);
-
-    /* The same tap handler receives projector input. An incidental exit
-       question closes on a double tap; a New Project confirmation remains. */
-    assert(!engine_escape_tap(&escape,2000,device,&audio,&ui));
-    escape.opened_exit=ui.exit_confirm_open=1;
-    assert(engine_escape_tap(&escape,2500,device,&audio,&ui));
-    assert(!ui.exit_confirm_open && audio.engine_stopped && ui.mosaic->time==2.5);
-    assert(!engine_escape_tap(&escape,UINT32_MAX-100,device,&audio,&ui));
-    escape.opened_exit=ui.exit_confirm_open=ui.exit_for_new=1;
-    assert(engine_escape_tap(&escape,250,device,&audio,&ui));
-    assert(ui.exit_confirm_open);
-    performance_close();
+    assert(dispatch(&tap,window));assert(dispatch(&tap,window));
+    assert(!ui.exit_confirm_open && !audio.engine_stopped && ui.mosaic->playing);
+    tap.key.keysym.sym=SDLK_BACKSPACE;
+    assert(dispatch(&tap,window));assert(dispatch(&tap,window));
+    tap.key.repeat=1;assert(dispatch(&tap,window));tap.key.repeat=0;
+    assert(!audio.engine_stopped && ui.mosaic->playing && ui.mosaic->time==2.5);
+    tap.key.keysym.sym=SDLK_SPACE;
+    assert(dispatch(&tap,window));assert(!ui.mosaic->playing && ui.mosaic->time==2.5);
+    assert(audio.tracker.running && !audio.engine_stopped);
+    assert(dispatch(&tap,window));assert(ui.mosaic->playing && ui.mosaic->time==2.5);
+    tap.key.keysym.sym=SDLK_BACKSPACE;tap.key.keysym.mod=KMOD_LSHIFT;
+    ui.browser.mode=TS_BROWSER_LOAD_WAV;
+    assert(mosaic_transport_key(&tap,device,&audio,&ui));
+    assert(!audio.engine_stopped && ui.mosaic->playing);ts_browser_close(&ui.browser);
+    ui.mosaic_open=0;ui.tracker_open=1;
+    (void)mosaic_event(&tap,window,device,&audio,&ui,&instrument,&mosaic,&portal,&sister,&transform,48000);
+    assert(!audio.engine_stopped && audio.tracker.running);
+    ui.tracker_open=0;ui.mosaic_open=1;
+    tap.key.repeat=1;assert(dispatch(&tap,window));assert(!audio.engine_stopped);
+    tap.key.repeat=0;tap.key.keysym.mod=KMOD_LSHIFT|KMOD_LCTRL;
+    (void)dispatch(&tap,window);assert(!audio.engine_stopped);
+    tap.key.keysym.mod=KMOD_LSHIFT;assert(dispatch(&tap,window));
+    assert(audio.engine_stopped && ui.mosaic_engine_stopped && !ui.mosaic->playing);
+    assert(ui.mosaic->time==0 && audio.tracker.running && strstr(ui.status,"DSP ENGINE STOPPED"));
+    audio.engine_last[0]=.4f;audio.engine_last[1]=.3f;
+    float out[512*2];audio_callback(&audio,(Uint8 *)out,sizeof(out));
+    assert(audio.engine_was_stopped && out[0]>.3f && out[2*240]==0 && out[1023]==0);
+    assert(ui.mosaic->time==0);
+    audio.tracker.running=0;
+    tap.key.keysym.sym=SDLK_SPACE;tap.key.keysym.mod=0;assert(dispatch(&tap,window));
+    assert(!audio.engine_stopped && !ui.mosaic_engine_stopped && ui.mosaic->playing && ui.mosaic->time==0);
+    SDL_Event close;SDL_zero(close);close.type=SDL_WINDOWEVENT;
+    close.window.event=SDL_WINDOWEVENT_CLOSE;close.window.windowID=SDL_GetWindowID(window);
+    assert(main_exit_requested(&close,window,&ui));
+    close.window.windowID=SDL_GetWindowID(window)+1u;assert(!main_exit_requested(&close,window,&ui));
+    close.type=SDL_QUIT;assert(main_exit_requested(&close,window,&ui));
+    SDL_zero(close);close.type=SDL_MOUSEBUTTONDOWN;close.button.button=SDL_BUTTON_LEFT;
+    close.button.windowID=SDL_GetWindowID(window);close.button.x=TS_UI_EXIT_X+TS_UI_EXIT_W/2;close.button.y=15;
+    assert(main_exit_requested(&close,window,&ui));
+    ui.browser.mode=TS_BROWSER_LOAD_WAV;assert(!main_exit_requested(&close,window,&ui));ts_browser_close(&ui.browser);
+    close.button.x=TS_UI_EXPORT_X+TS_UI_EXPORT_W/2;assert(!main_exit_requested(&close,window,&ui));
+    close.button.x=TS_UI_CDP_X+TS_UI_CDP_W/2;assert(!main_exit_requested(&close,window,&ui));
+    tap.key.keysym.sym=SDLK_ESCAPE;assert(!main_exit_requested(&tap,window,&ui));
+    puts("Mosaic transport ownership, MIDI Learn Escape, panic and main exit requests passed.");
 }
