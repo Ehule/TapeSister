@@ -863,7 +863,7 @@ visually at the C4 reference speed, while the chord voices follow their own rate
 | Undo / redo arrangement changes | Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z |
 | Cancel a move or copy drag | Escape |
 | Play / pause with effect tails | Space or PLAY/PAUSE |
-| Stop engine at the current position | STOP or Backspace when no gesture is active |
+| Stop Mosaic at the current position | STOP or Backspace when no gesture is active |
 | Stop and return to the start | Double-click STOP or double Backspace within 500 ms |
 | Seek / return to the beginning | Middle-click canvas or click time ruler / Home |
 | Scroll time / scroll sideways / zoom | Wheel / Shift+wheel / Ctrl+wheel |
@@ -1054,20 +1054,17 @@ describes the full background-render behavior.
 Opening Mosaic or parking FM with the workspace shortcuts preserves playing
 keyboard notes, FM latches, and tile launches. Mosaic Play adds the arrangement to
 those sources. Space pauses the arrangement while effect tails continue. STOP or
-Backspace in idle Mosaic suspends the whole audio engine, including other sources,
-without moving the playhead; its STOP button stays highlighted. Space, PLAY, or
-F11 Play resumes processing. Physical key releases still
+Backspace stops Mosaic at the playhead. TrackSister and other sources keep playing. Physical key releases still
 reach notes started in the previous view. Opening or closing an event's sample
 editor can still stop its audition when the underlying sample document is replaced.
 
 Active dialogs retain focus until resolved. Portal uses Tab for source/result A-B
 audition. Workspace navigation leaves the arrangement playing; the MOSAIC toolbar
 button stays highlighted during background playback. Stopping an editor audition
-can report **AUDITION STOPPED - MOSAIC CONTINUES**. Use Mosaic's STOP or Backspace in
-the arrangement to stop the engine at its current position. Double Backspace within
-500 ms also returns the playhead to the start. Active gestures and dialogs consume
-Escape first. The engine uses a 5 ms output ramp to avoid a sudden cut; after that
-there is no source or DSP advancement. The device remains open, and running output
+can report **AUDITION STOPPED - MOSAIC CONTINUES**. Double Backspace within
+500 ms also returns the Mosaic playhead to the start. Double Escape within
+500 ms suspends the whole audio engine from any window. The engine ramps the
+output down over 5 ms and waits for Mosaic Play or Control Center Play. The device remains open, and running output
 recorders receive silence. Effect histories remain in memory for resumption.
 
 ### Shared effects, recording, and saving
@@ -2347,7 +2344,7 @@ the current sound becomes the source for the first new stroke.
 ### Immediate safety actions
 
 - Space controls the current audition; in Mosaic it plays or pauses the arrangement.
-- Mosaic's STOP or Backspace stops the engine at its current position. Double Backspace returns to the start. Escape remains navigation/cancel.
+- Mosaic's STOP or Backspace stops the arrangement at its current position. Double Backspace returns to the start. Double Escape suspends the whole audio engine.
 - Escape cancels an active gesture/dialog first. From an event editor it returns to
   Mosaic; from Sister it restores the main application window. The ordinary main
   canvas retains its exit confirmation.

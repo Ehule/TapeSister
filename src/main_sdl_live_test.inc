@@ -6,7 +6,7 @@
 #endif
 enum { LT_OFF, LT_ARMED, LT_PENDING, LT_RUNNING, LT_DONE, LT_ABORTED, LT_PREPARING };
 enum { LT_CHECK, LT_FX, LT_MATRIX, LT_CLOSE, LT_MIX, LT_GRAIN, LT_MUTE,
-       LT_SOLO, LT_BYPASS, LT_TRACKER, LT_MOSAIC, LT_HEALTH, LT_GALLERY, LT_END, LT_SPACE, LT_BACKSPACE, LT_SEEK, LT_FOLLOW, LT_ASSERT, LT_INVENTORY,
+       LT_SOLO, LT_BYPASS, LT_TRACKER, LT_MOSAIC, LT_HEALTH, LT_GALLERY, LT_END, LT_SPACE, LT_BACKSPACE, LT_SEEK, LT_FOLLOW, LT_ASSERT, LT_INVENTORY, LT_SUSPEND_DSP,
        LT_STRESS_BEGIN,LT_STRESS_WAIT,LT_STRESS_PAUSE,LT_STRESS_PAUSED,LT_STRESS_BUSY,LT_STRESS_STOP,LT_STRESS_END };
 typedef struct { unsigned ms; int action,target; float value; } LiveTestStep;
 static struct {
@@ -31,7 +31,7 @@ static const char *live_test_action_name(int a)
 {
     static const char *names[]={"checkpoint","fx_canvas","routing_matrix","close_matrix",
         "effect_mix","grain_size","mute","solo","bypass","tracker","mosaic",
-        "health_window","gallery","finish","space","backspace","seek","follow","verify_state","movement_inventory",
+        "health_window","gallery","finish","space","backspace","seek","follow","verify_state","movement_inventory","suspend_dsp",
         "stress_begin","stress_wait","stress_pause","stress_paused","stress_busy","stress_stop","stress_end"};
     return a>=0 && a<=LT_STRESS_END?names[a]:"invalid";
 }
@@ -261,6 +261,15 @@ static int live_test_action(const LiveTestStep *s,SDL_Window *window,SDL_AudioDe
         live_test_gallery_inventory(pages,&a->sister.matrix.controls,s->target);
         mosaic_fit_all(ui,mosaic);return 1;
     }
+    if(s->action==LT_SUSPEND_DSP) {
+        suspend_dsp_engine(device,a,ui);
+        if(device)SDL_LockAudioDevice(device);
+        TsMosaic *active=ts_gallery_active(pages->gallery);
+        live_test.parked_time=active->time;
+        int ok=a->engine_stopped && !active->playing;
+        if(device)SDL_UnlockAudioDevice(device);
+        return ok;
+    }
     if(s->action==LT_SPACE || s->action==LT_BACKSPACE) {
         ui->mosaic_open=1;ui->tracker_open=0;
         SDL_Event e=live_test_key(window,s->action==LT_SPACE?SDLK_SPACE:SDLK_BACKSPACE,KMOD_NONE);
@@ -268,7 +277,7 @@ static int live_test_action(const LiveTestStep *s,SDL_Window *window,SDL_AudioDe
         if(device)SDL_LockAudioDevice(device);
         live_test.parked_time=ui->mosaic->time;
         int ok=s->action==LT_SPACE?(!a->engine_stopped && ui->mosaic->playing==s->target):
-            (a->engine_stopped && !ui->mosaic->playing && (!s->target || ui->mosaic->time==0));
+            (!ui->mosaic->playing && (!s->target || ui->mosaic->time==0));
         if(device)SDL_UnlockAudioDevice(device);return ok;
     }
     if(s->action==LT_ASSERT) {

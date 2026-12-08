@@ -36,7 +36,7 @@ For explanations and complete workflows, see the [User Manual](USER_MANUAL.md).
 | `Ctrl+Shift+M` | Enter or leave MIDI Learn in either window |
 | `Ctrl+Shift+I` in TrackSister | Note interpolation preview; Enter applies, Escape cancels |
 | `E` | Open/focus FX Canvas when Mosaic KEYS is off |
-| `Backspace` in Mosaic | Stop engine; double Backspace returns to start |
+| `Backspace` in Mosaic | Stop Mosaic at its current position. Double Backspace returns to the start. |
 | `Escape` | Cancel active gesture/dialog first; event editor → Mosaic, Sister → previous workspace, FX Canvas → Mosaic, ordinary main canvas → exit question |
 | `Escape` twice within 500 ms | Stop the audio engine from any TapeSister window and retain the playhead. Resume with Mosaic Play or Control Center Play. |
 
@@ -141,7 +141,7 @@ does not switch the main bank. See the [Mosaic chapter](USER_MANUAL.md#mosaic).
 | Undo / redo arrangement edit | Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z |
 | Cancel move/copy drag | Escape |
 | Play / pause, preserving effect tails | Space or PLAY/PAUSE |
-| Stop the audio engine, retaining position | STOP or Backspace when no gesture is active |
+| Stop Mosaic at the current position | STOP or Backspace when no gesture is active |
 | Stop and return to start | Double-click STOP or double Backspace within 500 ms |
 | Seek | Middle-click canvas or click time ruler |
 | Return to beginning | Home |
@@ -743,7 +743,7 @@ characters where needed. You can edit the suggested name before saving.
 ## Safety
 
 - Space controls the active audition; in Mosaic it plays/pauses the arrangement.
-- Mosaic STOP or Backspace stops the audio engine at the current position. Double Backspace within 500 ms returns to the start; Space resumes.
+- Mosaic STOP or Backspace stops the arrangement at the current position. Double Backspace within 500 ms returns to the start. Double Escape suspends the whole audio engine.
 - Escape cancels the active gesture or dialog.
 - Keep the limiter on during feedback and Extreme exploration.
 - Lower Sister/FX/Fallout levels before the limiter when GR is excessive.

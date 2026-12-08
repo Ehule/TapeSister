@@ -5871,8 +5871,8 @@ void ts_sister_ui_render(TsFramebuffer *fb, const TsSisterUiModel *model,
                         else snprintf(label,sizeof(label),"--");
                         sister_value_parameter_state(fb,156+field_step*(k+1),top+4,field_width,label,value,color,ts_sister_ui_parameter_locked(model,parameter+k+1));}
                     sister_percent_parameter_state(fb,156+field_step*4,top+4,field_width,"MIX",slot->mix,100,color,ts_sister_ui_parameter_locked(model,parameter+4));
-                } else if(slot->type==TS_SISTER_FX_EQ) {
-                    text(fb,244,top+10,"FIVE-BAND PARAMETRIC EQ",color,1);
+                } else if(slot->type==TS_SISTER_FX_EQ || slot->type==TS_SISTER_FX_FERRITE) {
+                    text(fb,244,top+10,slot->type==TS_SISTER_FX_EQ?"FIVE-BAND PARAMETRIC EQ":slot->ferrite.mode?"FERRITE EXPERIMENTAL":"FERRITE OG",color,1);
                     sister_percent_parameter_state(fb,156+field_step*4,top+4,field_width,"MIX",slot->mix,100,color,ts_sister_ui_parameter_locked(model,parameter+4));
                 } else if(slot->type==TS_SISTER_FX_AUTOPAN) {
                     for(int k=0;k<3;++k){float v=k==0?slot->parameter_a:k==1?slot->parameter_b:slot->parameter_c;char label[48];
@@ -5963,8 +5963,8 @@ void ts_sister_ui_render(TsFramebuffer *fb, const TsSisterUiModel *model,
             if(slot->type==TS_SISTER_FX_TRANSIENT) {
                 char power[16];snprintf(power,sizeof(power),"PWR %uX",1u+slot->transient_power);
                 button(fb,320,top+26,66,power,slot->transient_power!=0);
-            } else if(slot->type==TS_SISTER_FX_EQ) {
-                sister_compact_button(fb,330,top+26,80,"EDIT EQ",1);
+            } else if(slot->type==TS_SISTER_FX_EQ || slot->type==TS_SISTER_FX_FERRITE) {
+                sister_compact_button(fb,330,top+26,80,slot->type==TS_SISTER_FX_EQ?"EDIT EQ":"EDIT FERRITE",1);
             } else if(slot->type==TS_SISTER_FX_AUTOPAN) {
                 sister_compact_button(fb,330,top+26,80,"EDIT PAN",0);
             } else if(slot->type==TS_SISTER_FX_SUNVOX) {
@@ -6509,3 +6509,5 @@ void ts_ui_render_eq(TsFramebuffer *fb,const TsUiState *ui)
     text(fb,20,16,ui->effect_eq_open?"TAPESISTER / EFFECT EQ":"TAPESISTER / MASTER EQ",PAL_TEXT,1);
     master_eq_render(fb,ui);text(fb,20,386,ui->status,PAL_TEXT,1);
 }
+
+#include "ts_ferrite_ui.inc"

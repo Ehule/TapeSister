@@ -86,15 +86,18 @@ static void mosaic_poll(SDL_AudioDeviceID device,TsUiState *ui,
     }
     mosaic_hover(ui,c);
 }
-static void mosaic_transport(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,int stop)
+/* Mosaic's transport is local. Only the explicit global panic freezes the
+   complete callback. A local Stop/Home must not reset another player's clock. */
+static void mosaic_transport_apply(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,int stop,int panic)
 {
     if(device)SDL_LockAudioDevice(device);
-    if(stop==1)++audio->sister.master_clock.reset_serial;
+    if(panic)audio->engine_stopped=1;
+    else if(!stop)audio->engine_stopped=0;
+    ui->mosaic_engine_stopped=audio->engine_stopped;
     if(audio->gallery && audio->gallery->player.running) {
         TsMosaicGallery *g=audio->gallery;
         if(stop){ts_gallery_sequence_stop(g);if(stop==1)ts_mosaic_seek(ts_gallery_active(g),g->player.start);}
         else ts_gallery_sequence_pause(g,!g->player.paused);
-        ui->mosaic_engine_stopped=audio->engine_stopped=stop!=0;
         if(device)SDL_UnlockAudioDevice(device);
         live_test_transport(ui,!stop && !g->player.paused);return;
     }
@@ -103,8 +106,7 @@ static void mosaic_transport(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     TsMosaic *scene=stop && audio->mosaic ? audio->mosaic : ui->mosaic;
     TsMosaicGallery *gallery=audio->gallery ? audio->gallery : ui->mosaic_gallery;
     TsMosaic *scenes[]={scene,gallery && ts_gallery_active(gallery)==scene?ts_gallery_outgoing(gallery):NULL};
-    int playing=scene && (audio->engine_stopped || !scene->playing);
-    ui->mosaic_engine_stopped=audio->engine_stopped=stop!=0;
+    int playing=scene && !scene->playing;
     for(int i=0;i<2;++i) {
         TsMosaic *m=scenes[i];if(!m)continue;
         if(stop){ts_mosaic_audition(m,0);m->playing=0;if(stop==1){ts_mosaic_seek(m,0);ui->mosaic_scroll=0;}}
@@ -118,6 +120,15 @@ static void mosaic_transport(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     if(device)SDL_UnlockAudioDevice(device);
     live_test_transport(ui,!stop && playing);
 }
+static void mosaic_transport(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,int stop)
+{mosaic_transport_apply(device,audio,ui,stop,0);}
+
+static void suspend_dsp_engine(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
+{
+    mosaic_transport_apply(device,audio,ui,2,1);
+    snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / RESUME WITH MOSAIC OR CONTROL CENTER PLAY");
+}
+
 /* Pick in screen space. Tiny cards retain an eight-pixel target; exact visible
    bodies win over nearby padding, then distance and the renderer's front order. */
 static double mosaic_card_distance(const TsUiState *ui,const TsMosaicEvent *e,int x,int y)
@@ -790,7 +801,7 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
             Uint32 now=SDL_GetTicks();int home=c->stop_armed && now-c->stop_ms<=500;
             mosaic_transport(device,audio,ui,home?1:2);
             c->stop_ms=now;c->stop_armed=!home;
-            snprintf(ui->status,sizeof(ui->status),home?"ENGINE STOPPED / PLAYHEAD AT START / SPACE RESUMES":"ENGINE STOPPED / SPACE RESUMES / DOUBLE BACKSPACE RETURNS TO START");
+            snprintf(ui->status,sizeof(ui->status),home?"MOSAIC STOPPED / PLAYHEAD AT START / SPACE RESUMES":"MOSAIC STOPPED / SPACE RESUMES / DOUBLE BACKSPACE RETURNS TO START");
             return 1;
         }
         if(k==SDLK_s && (mod&KMOD_CTRL))return 0; /* Save overlays the current workspace. */

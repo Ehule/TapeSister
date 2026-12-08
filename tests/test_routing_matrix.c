@@ -212,8 +212,8 @@ static void main_headroom(void)
     float last=.8f;
     for(int i=0;i<12000;++i) {
         if(i==20){
-            TsMatrixControls pan=r.matrix.controls;pan.row[TS_MATRIX_FM].pan=17;
-            float mix=r.matrix.main_clip_current;assert(ts_matrix_set(&r.matrix,&pan,48000));
+            c.row[TS_MATRIX_FM].pan=17;
+            float mix=r.matrix.main_clip_current;assert(ts_matrix_set(&r.matrix,&c,48000));
             assert(r.matrix.main_clip_current==mix); /* Other edits cannot snap an active fade. */
         }
         f=ts_sister_runtime_process_frame(&r,&s);
@@ -222,10 +222,11 @@ static void main_headroom(void)
     }
     assert(last==1.2f && r.matrix.main_clip_current==0);
     assert(r.matrix.controls.serial_mask==original);
-    TsMatrixControls invalid=r.matrix.controls;invalid.row[TS_MATRIX_MAIN].matrix_gain[TS_MATRIX_MAIN]=1000;
-    TsMatrixControls before=r.matrix.controls;assert(!ts_matrix_set_live(&r.matrix,&invalid,48000));
-    assert(!memcmp(&before,&r.matrix.controls,sizeof(before)) && r.matrix.main_clip_current==0);
-    c=r.matrix.controls;c.main_headroom=TS_MATRIX_HEADROOM_CLIP;
+    TsMatrixControls candidate=r.matrix.controls;
+    candidate.row[TS_MATRIX_MAIN].matrix_gain[TS_MATRIX_MAIN]=1000;
+    assert(!ts_matrix_set_live(&r.matrix,&candidate,48000));
+    assert(!memcmp(&c,&r.matrix.controls,sizeof(c)) && r.matrix.main_clip_current==0);
+    c.main_headroom=TS_MATRIX_HEADROOM_CLIP;
     assert(ts_matrix_set_live(&r.matrix,&c,48000));assert(r.matrix.main_clip_current==0);
     last=1.2f;
     for(int i=0;i<12000;++i){f=ts_sister_runtime_process_frame(&r,&s);
@@ -236,9 +237,9 @@ static void main_headroom(void)
     for(int clip=0;clip<2;++clip){
         c.main_headroom=clip?TS_MATRIX_HEADROOM_CLIP:TS_MATRIX_HEADROOM_FLOAT;
         FILE *file=tmpfile();assert(file && ts_matrix_write(file,&c));rewind(file);
-        TsMatrixControls read;ts_matrix_default(&read);char line[2048];
-        while(fgets(line,sizeof(line),file)){char *v=strchr(line,'=');assert(v);*v++=0;v[strcspn(v,"\r\n")]=0;assert(ts_matrix_read(&read,line,v)==1);}fclose(file);
-        assert(!memcmp(&c,&read,sizeof(c)) && ts_matrix_set(&r.matrix,&read,48000));
+        ts_matrix_default(&candidate);char line[2048];
+        while(fgets(line,sizeof(line),file)){char *v=strchr(line,'=');assert(v);*v++=0;v[strcspn(v,"\r\n")]=0;assert(ts_matrix_read(&candidate,line,v)==1);}fclose(file);
+        assert(!memcmp(&c,&candidate,sizeof(c)) && ts_matrix_set(&r.matrix,&candidate,48000));
         assert(r.matrix.main_clip_current==(float)clip);
         f=ts_sister_runtime_process_frame(&r,&s);assert(f.monitor_return.l==(clip?.8f:1.2f));
         s.preview=(TsStereoFrame){.4f,-.3f};f=ts_sister_runtime_process_frame(&r,&s);
@@ -248,17 +249,17 @@ static void main_headroom(void)
         assert(ts_sister_project_state_save_file(state,"headroom-project.ini",error,sizeof(error)));
         int present=0;assert(ts_sister_project_state_load_file(loaded,"headroom-project.ini",48000,&present,error,sizeof(error)) && present);
         assert(loaded->matrix.main_headroom==c.main_headroom && loaded->matrix.serial_mask==original);
-        TsMatrixControls opposite=read;opposite.main_headroom=clip?TS_MATRIX_HEADROOM_FLOAT:TS_MATRIX_HEADROOM_CLIP;
-        assert(ts_matrix_set(&r.matrix,&opposite,48000) && ts_matrix_set_live(&r.matrix,&read,48000));
+        candidate.main_headroom=clip?TS_MATRIX_HEADROOM_FLOAT:TS_MATRIX_HEADROOM_CLIP;
+        assert(ts_matrix_set(&r.matrix,&candidate,48000) && ts_matrix_set_live(&r.matrix,&c,48000));
         ts_sister_runtime_process_frame(&r,&s);
         assert(r.matrix.main_clip_remaining>0 && r.matrix.main_clip_current!=(float)clip);
         assert(ts_sister_project_state_apply(loaded,&r,NULL));
         assert(r.matrix.main_clip_current==(float)clip && !r.matrix.main_clip_remaining);
         assert(!remove("headroom-project.ini"));free(state);free(loaded);
     }
-    TsMatrixControls saved=r.matrix.controls;
+    c=r.matrix.controls;
     assert(ts_matrix_read(&r.matrix.controls,"Matrix.MainHeadroom","3")==-1);
-    assert(!memcmp(&saved,&r.matrix.controls,sizeof(saved)));
+    assert(!memcmp(&c,&r.matrix.controls,sizeof(c)));
     assert(ts_matrix_read(&r.matrix.controls,"Matrix.MainHeadroom","-1")==-1);
     c.main_headroom=TS_MATRIX_HEADROOM_AUTO;assert(ts_matrix_main_clip(&c));
     assert(ts_matrix_set(&r.matrix,&c,48000) && r.matrix.main_clip_current==1);

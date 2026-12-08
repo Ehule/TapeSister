@@ -152,6 +152,14 @@ static void performance_close(void)
     if(performance_transport.window)SDL_DestroyWindow(performance_transport.window);
     memset(&performance_transport,0,sizeof(performance_transport));
 }
+static void performance_hide(AudioState *audio)
+{
+    performance_transport.drag=performance_transport.input_drag=0;SDL_CaptureMouse(SDL_FALSE);
+    performance_transport.pressed=performance_transport.flash=performance_transport.tuner_on=0;
+    ts_performance_inputs_tuner(audio->performance_inputs,0,0);
+    performance_transport.visible=0;
+    if(performance_transport.window)SDL_HideWindow(performance_transport.window);
+}
 static void performance_show(TsUiState *ui,AudioState *audio)
 {
     performance_transport.inputs=audio->performance_inputs;
@@ -251,6 +259,15 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
     int key=e->type==SDL_KEYDOWN,mod=key?e->key.keysym.mod:0;
     int shortcut=key && e->key.keysym.sym==SDLK_SPACE && (mod&KMOD_SHIFT) && !(mod&(KMOD_ALT|KMOD_GUI));
     int openkey=key && e->key.keysym.sym==SDLK_F11 && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI|KMOD_SHIFT));
+    /* F11 is a window toggle, not a transport gesture; it works from every
+       registered window, even when a local editor owns the other keys. */
+    if(openkey){
+        if(!e->key.repeat){
+            if(performance_transport.visible)performance_hide(audio);
+            else performance_show(ui,audio);
+        }
+        return 1;
+    }
     if(!own && !sister_performance_keys_allowed(ui)) {
         if(ui->config_open && e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT && event_window_id(e)==SDL_GetWindowID(window)) {
             int x,y;logical_mouse(window,e->button.x,e->button.y,&x,&y);
@@ -258,10 +275,10 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         }
         return 0;
     }
-    if((shortcut || openkey) && !ui->midi_learn_active && matrix_window.rename<0 &&
+    if(shortcut && !ui->midi_learn_active && matrix_window.rename<0 &&
        (!ui->tracker_open || ts_tapehead_transport_keys_allowed())) {
         if(!e->key.repeat) {
-            if(openkey || (mod&KMOD_CTRL))performance_show(ui,audio);
+            if(mod&KMOD_CTRL)performance_show(ui,audio);
             else performance_command(-1,window,device,audio,ui,pages,bank,fm,rate);
         }
         return 1;
@@ -271,10 +288,7 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         performance_transport.drag=performance_transport.input_drag=0;SDL_CaptureMouse(SDL_FALSE);
     }
     if((e->type==SDL_WINDOWEVENT && e->window.event==SDL_WINDOWEVENT_CLOSE) || (key && e->key.keysym.sym==SDLK_ESCAPE)) {
-        performance_transport.drag=performance_transport.input_drag=0;SDL_CaptureMouse(SDL_FALSE);
-        performance_transport.pressed=performance_transport.flash=performance_transport.tuner_on=0;
-        ts_performance_inputs_tuner(audio->performance_inputs,0,0);
-        performance_transport.visible=0;SDL_HideWindow(performance_transport.window);return 1;
+        performance_hide(audio);return 1;
     }
     if(key && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
         if(e->key.keysym.sym==SDLK_TAB) {

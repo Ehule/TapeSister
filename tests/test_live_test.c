@@ -135,9 +135,12 @@ int main(int argc,char **argv)
     unsigned scheduled=live_test.steps[1].ms;
     poll_at(window,origin+(Uint64)((scheduled+25)*live_test.frequency/1000));
     assert(live_test.next==2 && live_test.started==origin && live_test.steps[1].ms==scheduled);
+    assert(live_test.state==LT_RUNNING && !u.mosaic->playing && !a.engine_stopped);
     live_log_drain();
     SDL_Event escape=live_test_key(window,SDLK_ESCAPE,KMOD_NONE);
-    assert(live_test_input(&escape,0,&a,&u) && live_test.state==LT_ABORTED && !u.mosaic->playing && ts_profile_enabled());
+    assert(live_test_input(&escape,0,&a,&u));
+    assert(live_test.state==LT_ABORTED && !u.mosaic->playing && !a.engine_stopped);
+    assert(ts_profile_enabled());
     mosaic_transport(0,&a,&u,0);assert(live_test.state==LT_ABORTED);mosaic_transport(0,&a,&u,1);
     /* Saving a diagnostic edit must stop before allocating/writing a journal. */
     assert(!project_save_start(0,&a,&u,&pages,&bank,NULL,NULL,"must-not-exist.tsr",error,sizeof(error)));

@@ -9588,6 +9588,7 @@ typedef struct {
 static void character_filter_open(SisterWindow *,int);
 static void autopan_open(AudioState *,int,uint32_t,uint32_t,int);
 static void eq_editor_open(SDL_AudioDeviceID,AudioState *,TsUiState *,int,uint32_t,uint32_t,Uint32);
+static void ferrite_editor_open(AudioState *,TsUiState *,int,uint32_t,uint32_t,Uint32);
 static int sister_stage_fx(SDL_AudioDeviceID device,AudioState *audio,TsSisterFxControls *c,TsSisterSunVoxPlan *plan)
 {
     ts_sister_fx_controls_sanitize(c);
@@ -11454,6 +11455,7 @@ static void sister_fx_slot_select_type(TsSisterFxSlotControls *slot,
     int adding = slot->type == TS_SISTER_FX_EMPTY && type != TS_SISTER_FX_EMPTY;
     slot->type = type;
     switch (type) {
+    case TS_SISTER_FX_FERRITE:ts_ferrite_default(&slot->ferrite);break;
     case TS_SISTER_FX_EQ:ts_master_eq_default(&slot->eq);slot->eq.enabled=1;break;
     case TS_SISTER_FX_AUTOPAN:
         ts_autopan_settings_default(&slot->autopan);slot->parameter_a=ts_autopan_default_rate();slot->parameter_b=1;slot->parameter_c=.5f;break;
@@ -12497,6 +12499,7 @@ static int recall_network_activity(void);
 #include "main_sdl_modulation.inc"
 #include "main_sdl_board_instances.inc"
 #include "main_sdl_eq_editor.inc"
+#include "main_sdl_ferrite.inc"
 
 static int midi_sister_hit_from_target(const char *target, float normalized,
                                        TsSisterUiHit *hit)
@@ -14329,6 +14332,26 @@ static int keyboard_sustain_event(const SDL_Event *event,SDL_Window *window,
 #include "main_sdl_canvas_eq.inc"
 #include "main_sdl_palette.inc"
 
+/* Dispatch global workspace keys before any modeless editor can consume
+   them. Keep modified commands (Alt+F11 fullscreen, Ctrl+Shift+F12 marker,
+   etc.) in their original owners. Shift+F9 is the FX Canvas toggle. */
+static int workspace_function_key_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID device,
+    AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,const TsSample *fm,int rate)
+{
+    if(e->type!=SDL_KEYDOWN)return 0;
+    SDL_Keycode key=e->key.keysym.sym;unsigned mod=e->key.keysym.mod;
+    if(key<SDLK_F9 || key>SDLK_F12 || (mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI)) ||
+       (key!=SDLK_F9 && (mod&KMOD_SHIFT)))return 0;
+    if(e->key.repeat)return 1;
+    switch(key){
+    case SDLK_F9:return matrix_event(e,window,device,audio,ui,pages,bank);
+    case SDLK_F10:return tracker_event(e,window,device,audio,ui,pages,bank,rate);
+    case SDLK_F11:return performance_event(e,window,device,audio,ui,pages,bank,fm,rate);
+    case SDLK_F12:return ts_audio_health_event(e,window,audio,ui);
+    default:return 0;
+    }
+}
+
 /* One pointer route for the visible keyboard, regardless of its sound source.
    Releases still arrive after opening a dialog or moving focus within the UI. */
 static int keyboard_pointer_event(const SDL_Event *event, SDL_Window *window,
@@ -14453,9 +14476,8 @@ static int engine_escape_tap(EngineEscape *escape,Uint32 time,SDL_AudioDeviceID 
     int close_exit=escape->opened_exit;
     escape->opened_exit=0;
     if(!ts_window_double_escape(&escape->gesture,time))return 0;
-    mosaic_transport(device,audio,ui,2);
+    suspend_dsp_engine(device,audio,ui);
     if(close_exit && !ui->exit_for_new && !ui->exit_after_save)ui->exit_confirm_open=0;
-    snprintf(ui->status,sizeof(ui->status),"DSP ENGINE STOPPED / RESUME WITH MOSAIC OR CONTROL CENTER PLAY");
     return 1;
 }
 
@@ -15177,6 +15199,9 @@ int main(int argc, char **argv)
             if(engine_escape_event(&engine_escape,&event,device,&audio,&ui)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
             }
+            if(workspace_function_key_event(&event,window,device,&audio,&ui,&sample_pages,&instrument,&fm_preview,obtained.freq)) {
+                main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
+            }
             if(recall_network_event(&event,window))continue;
             gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
             if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
@@ -15340,6 +15365,7 @@ int main(int argc, char **argv)
             if(meta_fx_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(gallery_windows_event(&event,device,&audio,&ui,&instrument,&mosaic))continue;
             if(modulation_event(&event,device,&audio,&ui,&sample_pages,&instrument))continue;
+            if(ferrite_editor_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(eq_editor_event(&event,window,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(autopan_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
             if(character_filter_event(&event,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
@@ -19378,6 +19404,7 @@ int main(int argc, char **argv)
         canvas_eq_poll(device,&audio,&ui,&instrument);
         character_filter_paint(&audio,&ui,&sister_window);
         eq_editor_paint(device,&audio,&ui);
+        ferrite_editor_paint(&audio,&ui);
         autopan_paint(&ui,&sister_window);
         meta_fx_paint(&ui);
         gallery_windows_paint(&ui);
@@ -19537,7 +19564,7 @@ int main(int argc, char **argv)
     }
     if (sister_window.texture) SDL_DestroyTexture(sister_window.texture);
     if (sister_window.renderer) SDL_DestroyRenderer(sister_window.renderer);
-    character_filter_close();autopan_close();eq_editor_destroy();
+    character_filter_close();autopan_close();eq_editor_destroy();ferrite_editor_destroy();
     meta_fx_close();
     gallery_windows_close();
     modulation_close();

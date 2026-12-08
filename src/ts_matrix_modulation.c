@@ -29,7 +29,7 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
     if(!child && c->type==TS_MATRIX_FX_META)return field>=TS_MOD_MACRO && field<TS_MOD_MORPH;
     if(!child && c->type==TS_MATRIX_FX_COMPRESSOR)return field>=TS_MOD_COMP && field<TS_MOD_COMP+5;
     if(type==TS_SISTER_FX_FILTER)return field>=TS_MOD_FILTER && field<TS_MOD_FILTER+TS_CF_COUNT && filter_field(field-TS_MOD_FILTER);
-    if(type==TS_SISTER_FX_SUNVOX || !type)return 0; /* Host Mix/Output only; no arbitrary SDK buffer edits. */
+    if(type==TS_SISTER_FX_SUNVOX || type==TS_SISTER_FX_FERRITE || !type)return 0; /* Host Mix/Output only; no arbitrary SDK buffer edits. */
     return field<3 && *ts_meta_parameter_name(type,field);
 }
 int ts_mod_target(const TsMatrixControls *c,const TsModMap *m)

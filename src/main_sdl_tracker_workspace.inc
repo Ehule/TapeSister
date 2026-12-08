@@ -16,6 +16,6 @@ static void tracker_workspace_leave(TsUiState *ui)
 static int tracker_workspace_event_source(const SDL_Event *e,SDL_Window *main)
 {
     Uint32 id=event_window_id(e);
-    return id==SDL_GetWindowID(main) || (matrix_window.visible && id==matrix_window.id &&
+    return id==SDL_GetWindowID(main) || (id && SDL_GetWindowFromID(id) &&
         e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_F10);
 }

@@ -5,6 +5,7 @@
 #include "tapesister/transient.h"
 #include "tapesister/autopan.h"
 #include "tapesister/master_eq.h"
+#include "tapesister/ferrite.h"
 #include "tapesister/eq_spectrum.h"
 #include "tapesister/texture_fx.h"
 #include "tapesister/character_filter.h"
@@ -37,6 +38,7 @@ typedef enum {
     TS_SISTER_FX_SUNVOX,
     TS_SISTER_FX_AUTOPAN,
     TS_SISTER_FX_EQ,
+    TS_SISTER_FX_FERRITE,
     TS_SISTER_FX_TYPE_COUNT
 } TsSisterFxType;
 
@@ -90,6 +92,7 @@ typedef struct {
     TsSunVoxControls sunvox;
     TsAutoPanSettings autopan;
     TsMasterEqControls eq;
+    TsFerriteControls ferrite;
 } TsSisterFxSlotControls;
 
 typedef struct {
@@ -374,6 +377,7 @@ typedef struct {
         transient[TS_SISTER_FX_SLOT_COUNT][TS_SISTER_FX_LOCATION_COUNT];
     TsCharacterFilter filter[TS_SISTER_FX_SLOT_COUNT][TS_SISTER_FX_LOCATION_COUNT];
     TsEffectEq eq[TS_SISTER_FX_SLOT_COUNT][TS_SISTER_FX_LOCATION_COUNT];
+    TsFerrite ferrite[TS_SISTER_FX_SLOT_COUNT][TS_SISTER_FX_LOCATION_COUNT];
     TsAutoPan autopan[TS_SISTER_FX_SLOT_COUNT][TS_SISTER_FX_LOCATION_COUNT];
     TsDispersion dispersion[TS_SISTER_FX_SLOT_COUNT][TS_SISTER_FX_LOCATION_COUNT];
     TsResonator resonator[TS_SISTER_FX_SLOT_COUNT][TS_SISTER_FX_LOCATION_COUNT];
