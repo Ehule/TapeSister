@@ -1,8 +1,12 @@
 #include "tapesister/eq_spectrum.h"
-#include "tapesister/master_eq.h"
 #include <math.h>
 #include <string.h>
 
+double ts_eq_spectrum_frequency(unsigned rate,int point)
+{
+    return rate/(double)TS_EQ_SPECTRUM_FRAMES*
+        pow(TS_EQ_SPECTRUM_FRAMES/2.0,point/(double)(TS_EQ_SPECTRUM_POINTS-1));
+}
 void ts_eq_spectrum_init(TsEqSpectrum *s)
 {
     memset(s,0,sizeof(*s));atomic_init(&s->request,0);atomic_init(&s->ready,0);
@@ -93,10 +97,12 @@ int ts_eq_spectrum_poll(TsEqSpectrum *s,TsEqSpectrumView *v,unsigned rate,float 
         for(int i=1;i<=TS_EQ_SPECTRUM_FRAMES/2;++i)
             power[i]+=.5*scale*scale*((double)re[i]*re[i]+(double)im[i]*im[i]);
     }
+    /* Nyquist has no mirrored bin in the one-sided FFT. */
+    power[TS_EQ_SPECTRUM_FRAMES/2]*=.25;
     /* Combine channel power, never mono-sum: opposite-phase stereo must show. */
-    double step=log(ts_master_eq_max_hz(rate)/20.)/(TS_EQ_SPECTRUM_POINTS-1);
+    double step=log(TS_EQ_SPECTRUM_FRAMES/2.0)/(TS_EQ_SPECTRUM_POINTS-1);
     for(int i=0;i<TS_EQ_SPECTRUM_POINTS;++i) {
-        double center=20*exp(step*i)*TS_EQ_SPECTRUM_FRAMES/rate;
+        double center=exp(step*i);
         int lo=(int)ceil(center*exp(-step*.5)),hi=(int)floor(center*exp(step*.5));
         double peak=0;
         if(lo>hi)lo=hi=(int)floor(center+.5);

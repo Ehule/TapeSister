@@ -451,17 +451,36 @@ TsStereoFrame ts_master_eq_process(TsMasterEq *eq,TsStereoFrame input)
     return ts_stereo_frame_sanitize((TsStereoFrame){
         (float)(input.l+(v[0]-input.l)*eq->mix),(float)(input.r+(v[1]-input.r)*eq->mix)});
 }
-double ts_master_eq_response_db(const TsMasterEqControls *c,unsigned rate,double hz)
+static double response_at(const TsEqCoefficients stages[TS_MASTER_EQ_STAGES],unsigned rate,double hz)
 {
-    if(!c->enabled || !rate)return 0;
-    double w=6.283185307179586*fmin(hz,.499*rate)/rate,cs=cos(w),sn=sin(w),c2=cos(2*w),s2=sin(2*w),db=0;
+    double w=6.283185307179586*fmin(hz,.5*rate)/rate,cs=cos(w),sn=sin(w),c2=cos(2*w),s2=sin(2*w),db=0;
     for(int i=0;i<TS_MASTER_EQ_STAGES;++i) {
-        TsEqCoefficients k=stage_coefficients(c,i,rate);
+        TsEqCoefficients k=stages[i];
         double nr=k.b0+k.b1*cs+k.b2*c2,ni=-k.b1*sn-k.b2*s2;
         double dr=1+k.a1*cs+k.a2*c2,di=-k.a1*sn-k.a2*s2;
         db+=10*log10(fmax(1e-24,(nr*nr+ni*ni)/fmax(1e-24,dr*dr+di*di)));
     }
     return db;
+}
+double ts_master_eq_response_db(const TsMasterEqControls *c,unsigned rate,double hz)
+{
+    if(!c->enabled || !rate)return 0;
+    TsEqCoefficients stages[TS_MASTER_EQ_STAGES];
+    for(int i=0;i<TS_MASTER_EQ_STAGES;++i)stages[i]=stage_coefficients(c,i,rate);
+    return response_at(stages,rate,hz);
+}
+
+/* Sample the same transfer function as the single-frequency readout. The
+   filter coefficients only depend on controls and rate, not on plot column. */
+void ts_master_eq_response_plot(const TsMasterEqControls *c,unsigned rate,double low,double high,
+                                float *db,int count)
+{
+    if(count<=0)return;
+    if(!c->enabled || !rate){memset(db,0,(size_t)count*sizeof(*db));return;}
+    TsEqCoefficients stages[TS_MASTER_EQ_STAGES];
+    for(int i=0;i<TS_MASTER_EQ_STAGES;++i)stages[i]=stage_coefficients(c,i,rate);
+    double step=count>1?exp(log(high/low)/(count-1)):1, hz=low;
+    for(int i=0;i<count;++i,hz*=step)db[i]=(float)response_at(stages,rate,hz);
 }
 float ts_master_eq_normalized(const TsEqBand *b,int control,unsigned rate)
 {

@@ -84,6 +84,12 @@ static void program_response_tests(void)
             assert(fabs(measure(&eq,rate,trace[i].hz)-expected)<.025);
         }
     }
+    float plotted[129];
+    ts_master_eq_response_plot(&c,48000,3,24000,plotted,129);
+    for(int i=0;i<129;++i) {
+        double hz=3*pow(24000./3,i/128.);
+        assert(fabs(plotted[i]-ts_master_eq_response_db(&c,48000,hz))<.001);
+    }
     ts_master_eq_prepare(&eq,48000);
     TsMasterEqControls insertion=c;
     /* Sound On Sound's Audio Precision sweeps, relative to zero gains. */
@@ -347,7 +353,7 @@ static void spectrum_tests(void)
         assert(!memcmp(&s.samples[1],&first,sizeof(first))); /* Full mailbox never overwritten. */
         assert(ts_eq_spectrum_poll(&s,&v,rates[r],.1f) && v.valid);
         int peak=0;for(int i=1;i<TS_EQ_SPECTRUM_POINTS;++i)if(v.db[i]>v.db[peak])peak=i;
-        double hz=20*pow(ts_master_eq_max_hz(rates[r])/20.,peak/(double)(TS_EQ_SPECTRUM_POINTS-1));
+        double hz=ts_eq_spectrum_frequency(rates[r],peak);
         assert(fabs(hz/(85.*rates[r]/TS_EQ_SPECTRUM_FRAMES)-1)<.025);
         assert(fabs(v.db[peak]-(phase==2?-9.0309:-6.0206))<.05);
         float level=v.db[peak];
@@ -358,6 +364,20 @@ static void spectrum_tests(void)
         ts_eq_spectrum_enable(&s,0);ts_eq_spectrum_poll(&s,&v,rates[r],.1f);assert(!v.valid);
     }
     /* Reopen and rate changes discard queued/partial captures from the old epoch. */
+    /* Exercise the newly visible ultrasonic band and the unpaired Nyquist bin. */
+    ts_eq_spectrum_enable(&s,1);ts_eq_spectrum_clear(&v,96000);
+    spectrum_tone(&s,96000,1280,1); /* 30 kHz */
+    assert(ts_eq_spectrum_poll(&s,&v,96000,.1f));
+    int peak=0;
+    for(int i=1;i<TS_EQ_SPECTRUM_POINTS;++i)if(v.db[i]>v.db[peak])peak=i;
+    assert(fabs(ts_eq_spectrum_frequency(96000,peak)/30000.-1)<.025);
+    ts_eq_spectrum_clear(&v,96000);
+    for(int i=0;i<TS_EQ_SPECTRUM_FRAMES;++i) {
+        float x=(i&1)?-.5f:.5f;
+        ts_eq_spectrum_push(&s,(TsStereoFrame){x,x},96000);
+    }
+    assert(ts_eq_spectrum_poll(&s,&v,96000,.1f));
+    assert(fabs(v.db[TS_EQ_SPECTRUM_POINTS-1]+6.0206)<.05);
     ts_eq_spectrum_enable(&s,1);spectrum_tone(&s,48000,85,1);
     ts_eq_spectrum_enable(&s,0);ts_eq_spectrum_enable(&s,1);
     assert(!ts_eq_spectrum_poll(&s,&v,48000,.1f) && !v.valid && !atomic_load(&s.ready));

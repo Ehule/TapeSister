@@ -2,6 +2,7 @@
    an editor never redirects an old curve onto a replacement processor. */
 static struct {
     SDL_Window *window;SDL_Renderer *renderer;SDL_Texture *texture;TsFramebuffer fb;
+    TsUiWaveformDetail details[2];SDL_Texture *detail_textures[2];
     TsUiState *model;Uint32 id,return_id,painted;int visible,source;
     uint32_t node,child;TsMosaic *context;uint64_t epoch;
     MatrixSnapshot *before;
@@ -17,6 +18,10 @@ static void eq_editor_hide(void)
 static void eq_editor_destroy(void)
 {
     eq_editor_hide();free(eq_editor.model);
+    for(int i=0;i<2;++i) {
+        ts_ui_waveform_detail_free(&eq_editor.details[i]);
+        if(eq_editor.detail_textures[i])SDL_DestroyTexture(eq_editor.detail_textures[i]);
+    }
     if(eq_editor.texture)SDL_DestroyTexture(eq_editor.texture);
     if(eq_editor.renderer)SDL_DestroyRenderer(eq_editor.renderer);
     if(eq_editor.window)SDL_DestroyWindow(eq_editor.window);
@@ -48,6 +53,7 @@ static void eq_editor_open(SDL_AudioDeviceID device,AudioState *audio,TsUiState 
         if(eq_editor.renderer)eq_editor.texture=SDL_CreateTexture(eq_editor.renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,640,400);
         eq_editor.model=calloc(1,sizeof(*eq_editor.model));
         if(!eq_editor.texture || !eq_editor.model){eq_editor_destroy();return;}
+        SDL_SetTextureScaleMode(eq_editor.texture,SDL_ScaleModeNearest);
         eq_editor.id=SDL_GetWindowID(eq_editor.window);
     }
     eq_editor_hide();eq_editor.source=source;eq_editor.node=node;eq_editor.child=child;eq_editor.return_id=origin;
@@ -224,7 +230,10 @@ static void eq_editor_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     model->midi_learn_active=ui->midi_learn_active;
     model->config.midi_map=ui->config.midi_map;
     snprintf(model->midi_learn_pending,sizeof(model->midi_learn_pending),"%s",ui->midi_learn_pending);
+    native_waveform_prepare(eq_editor.renderer,eq_editor.details,NATIVE_DETAIL_EQ);
     ts_ui_render_eq(&eq_editor.fb,model);
     SDL_UpdateTexture(eq_editor.texture,NULL,eq_editor.fb.pixels,640*sizeof(uint32_t));
-    SDL_RenderClear(eq_editor.renderer);SDL_RenderCopy(eq_editor.renderer,eq_editor.texture,NULL,NULL);SDL_RenderPresent(eq_editor.renderer);
+    SDL_RenderClear(eq_editor.renderer);SDL_RenderCopy(eq_editor.renderer,eq_editor.texture,NULL,NULL);
+    native_waveform_copy(eq_editor.renderer,eq_editor.detail_textures,eq_editor.details,&eq_editor.fb);
+    SDL_RenderPresent(eq_editor.renderer);
 }

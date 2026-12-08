@@ -434,6 +434,7 @@ int ts_ui_waveform_detail_resize(TsUiWaveformDetail *detail, int width, int heig
 void ts_ui_waveform_detail_begin(TsUiWaveformDetail *detail);
 /* Up to two independently cached regions in one native window. */
 void ts_ui_waveform_details_begin(TsUiWaveformDetail details[2], int output_width, int output_height);
+void ts_ui_eq_details_begin(TsUiWaveformDetail details[2], int output_width, int output_height);
 int ts_ui_waveform_detail_finish(TsUiWaveformDetail *detail, const TsFramebuffer *frame);
 void ts_ui_waveform_detail_free(TsUiWaveformDetail *detail);
 
@@ -555,7 +556,7 @@ typedef struct {
     int mosaic_context_open,mosaic_context_x,mosaic_context_y;
     int effect_eq_open;
     uint32_t effect_eq_midi_board, effect_eq_midi_child;
-    int master_eq_open, master_eq_band, master_eq_drag, master_eq_reset_pending;
+    int master_eq_open, master_eq_band, master_eq_drag, master_eq_reset_pending, master_eq_probe_x;
     unsigned master_eq_rate;
     int master_eq_presets_open, master_eq_spectrum_off;
     int eq_morph_running, eq_morph_reverse;
