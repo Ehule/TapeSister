@@ -64,6 +64,7 @@ static void fx_place_new_effect(FxCanvasNode *node)
 #include "main_sdl_fx_canvas_context.inc"
 static void fx_popup_paint(void)
 {
+    if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_paint();return;}
     if(fx_canvas.popup==FX_CONTEXT_MENU){fx_context_paint();return;}
     int x=fx_canvas.popup_x,y=fx_canvas.popup_y,h=fx_canvas.popup==2?FX_POPUP_SUNVOX_H:40+TS_MATRIX_FX_TYPES*30;
     mx_rect(x,y,FX_POPUP_W,h,FX_CABLE);mx_rect(x+2,y+2,FX_POPUP_W-4,h-4,FX_PANEL);

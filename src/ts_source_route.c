@@ -14,7 +14,8 @@ void ts_source_route_mix_init(TsSourceRouteMix *to,const TsSourceRouteMix *map)
 
 int ts_source_route_valid(const TsSourceRoute *r, int inherit)
 {
-    if(!r || r->matrix_enabled<0 || r->matrix_enabled>1)return 0;
+    if(!r || r->matrix_enabled<0 || r->matrix_enabled>TS_ROUTE_BUS_AND_SENDS)return 0;
+    if(r->matrix_enabled==TS_ROUTE_BUS_AND_SENDS && (r->mode!=TS_SOURCE_MAIN || r->mix_enabled))return 0;
     for(int i=0;i<TS_MATRIX_DESTINATIONS;++i)if(r->matrix_gain[i]<0 || r->matrix_gain[i]>2000)return 0;
     if(r->mix_enabled<0 || r->mix_enabled>1 || r->clean_level<0 || r->clean_level>100 ||
        (r->mix_enabled && r->mode==TS_SOURCE_MAIN))return 0;
@@ -47,7 +48,7 @@ void ts_source_route_set(TsSourceRouteVoice *v, TsSourceRoute r, unsigned rate)
 {
     if(!ts_source_route_valid(&r,0))r=(TsSourceRoute){0};
     if(v->ready && !memcmp(&r,&v->route,sizeof(r)) && v->rate==rate)return;
-    v->route=r;v->rate=rate;v->target_main=!r.matrix_enabled && r.mode==TS_SOURCE_MAIN?1.f:0.f;
+    v->route=r;v->rate=rate;v->target_main=r.matrix_enabled!=TS_ROUTE_MATRIX && r.mode==TS_SOURCE_MAIN?1.f:0.f;
     float width=1.f+r.width*.01f;
     float left=r.pan>0?1.f-r.pan*.01f:1.f;
     float right=r.pan<0?1.f+r.pan*.01f:1.f;

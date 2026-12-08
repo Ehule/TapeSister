@@ -678,7 +678,7 @@ int main(int argc,char **argv)
     SDL_SetWindowSize(matrix_window.window,1001,701);fx_paint(&audio,&pages,&bank);
     inspector_controls(getenv("TS_FX_PREVIEW"));edit_controls();canvas_gestures(c.effect[dist].id);disconnect_main_prism();routing_preferences();sunvox_browser(getenv("TS_FX_PREVIEW"));
     gallery_view();text_labels();grouped_text_selection();patch_workflow();patch_twenty_cards();control_and_bus_wires();movement_heading_objects();rug_groups();
-    consolidate_and_arrange();context_actions();autopan_controller();edit_history_without_navigation();save_in_fx_canvas();
+    consolidate_and_arrange();context_actions();arrange_large_selection();autopan_controller();edit_history_without_navigation();save_in_fx_canvas();
     new_effect_placement();
     key(SDLK_BACKQUOTE,KMOD_NONE);assert(!matrix_window.visible && ui.mosaic_open && !ui.tracker_open);
 finish:

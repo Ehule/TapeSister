@@ -118,7 +118,7 @@ int ts_matrix_valid(const TsMatrixControls *c)
         for(int j=0;j<i;++j)if(c->effect[i].id && c->effect[i].id==c->effect[j].id)return 0;
     }
     for(int s=0;s<TS_MATRIX_ROWS;++s) {
-        if(!ts_source_route_valid(&c->row[s],0) || !c->row[s].matrix_enabled)return 0;
+        if(!ts_source_route_valid(&c->row[s],0) || c->row[s].matrix_enabled!=TS_ROUTE_MATRIX)return 0;
         for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_MODULATOR) {
             if(c->row[s].matrix_gain[TS_MATRIX_EFFECT_BASE+i])return 0;
             if(s==TS_MATRIX_EFFECT_BASE+i)for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(c->row[s].matrix_gain[d])return 0;
