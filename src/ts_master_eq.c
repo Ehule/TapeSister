@@ -18,9 +18,57 @@ void ts_master_eq_default(TsMasterEqControls *c)
     memset(c,0,sizeof(*c));
     for(int i=0;i<TS_MASTER_EQ_BANDS;++i)c->band[i]=(TsEqBand){1,TS_EQ_BELL,hz[i],0,.70710678f};
 }
+/* Frequency switch positions printed on the LiNTEC hardware faceplate. */
+static const int program_low_hz[] = {20,30,60,100,150};
+static const int program_high_hz[] = {1000,1500,2000,3000,4000,5000,8000,10000,12000,14000,16000};
+static const int program_atten_hz[] = {4000,8000,12000,16000,20000};
+
+int ts_program_eq_detents(int control)
+{
+    switch(control) {
+    case TS_PROGRAM_LOW_FREQ: return sizeof(program_low_hz)/sizeof(*program_low_hz);
+    case TS_PROGRAM_HIGH_FREQ: return sizeof(program_high_hz)/sizeof(*program_high_hz);
+    case TS_PROGRAM_ATTEN_FREQ: return sizeof(program_atten_hz)/sizeof(*program_atten_hz);
+    default: return 0;
+    }
+}
+float ts_program_eq_max(int control)
+{
+    int count=ts_program_eq_detents(control);
+    return count ? count-1 : 10;
+}
+static float program_value(int control, float value)
+{
+    int count=ts_program_eq_detents(control);
+    return count ? (float)round(clamp(value,0,count-1,0)) : (float)clamp(value,0,10,0);
+}
+void ts_program_eq_set(TsMasterEqControls *c,int control,float value)
+{
+    if(control>=0 && control<TS_PROGRAM_COUNT)c->program[control]=program_value(control,value);
+}
+static int program_frequency(int control,float value)
+{
+    int i=(int)program_value(control,value);
+    if(control==TS_PROGRAM_LOW_FREQ)return program_low_hz[i];
+    if(control==TS_PROGRAM_HIGH_FREQ)return program_high_hz[i];
+    return program_atten_hz[i];
+}
+void ts_program_eq_label(char *label,size_t size,int control,float value)
+{
+    static const char *const names[]={"LF BOOST","LF ATTEN","HF BOOST","HF ATTEN",
+        "LOW FREQ","HF WIDTH","BOOST FREQ","ATTEN FREQ"};
+    if(control<0 || control>=TS_PROGRAM_COUNT){snprintf(label,size,"?");return;}
+    if(ts_program_eq_detents(control)) {
+        int hz=program_frequency(control,value);
+        if(hz>=1000)snprintf(label,size,"%s %g KHZ",names[control],hz/1000.0);
+        else snprintf(label,size,"%s %d HZ",names[control],hz);
+    } else snprintf(label,size,"%s %.1f",names[control],value);
+}
 void ts_master_eq_sanitize(TsMasterEqControls *c)
 {
     c->enabled=c->enabled!=0;
+    c->mode=c->mode==TS_EQ_PROGRAM ? TS_EQ_PROGRAM : TS_EQ_FIVE_BAND;
+    for(int i=0;i<TS_PROGRAM_COUNT;++i)ts_program_eq_set(c,i,c->program[i]);
     if(c->solo_band<0 || c->solo_band>TS_MASTER_EQ_BANDS)c->solo_band=0;
     for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
         TsEqBand *b=&c->band[i]; b->enabled=b->enabled!=0;
@@ -69,6 +117,7 @@ int ts_master_eq_preset(TsMasterEqControls *c,int p)
 }
 int ts_master_eq_preset_match(const TsMasterEqControls *c)
 {
+    if(c->mode==TS_EQ_PROGRAM)return -1;
     for(int p=0;p<TS_EQ_PRESET_COUNT;++p) {
         TsMasterEqControls preset;ts_master_eq_preset(&preset,p);
         if(!memcmp(c->band,preset.band,sizeof(c->band)))return p;
@@ -117,6 +166,51 @@ TsEqCoefficients ts_master_eq_coefficients(TsEqBand b,unsigned rate)
     }
     return (TsEqCoefficients){b0/a0,b1/a0,b2/a0,a1/a0,a2/a0};
 }
+/* Linear, small-signal listening model. Combine the always-in first-order bass
+   roll-off and treble shelf in one biquad, leaving four stages for the dials.
+   These insertion corners and gains are voicing targets, not bench data. */
+static TsEqCoefficients program_insertion(unsigned rate)
+{
+    if(!rate)return (TsEqCoefficients){1,0,0,0,0};
+    double low=tan(3.141592653589793*10.0/rate);
+    double high=tan(3.141592653589793*fmin(7000.0,0.45*rate)/rate);
+    double top=pow(10.0,0.8/20.0);
+    double a=(low-1)/(low+1), b=(high-1)/(high+1);
+    double scale=1/((1+low)*(1+high));
+    return (TsEqCoefficients){(high+top)*scale,-2*top*scale,(top-high)*scale,a+b,a*b};
+}
+static TsEqCoefficients stage_coefficients(const TsMasterEqControls *c,int stage,unsigned rate)
+{
+    if(c->mode!=TS_EQ_PROGRAM)return ts_master_eq_coefficients(active_band(c,stage),rate);
+    const float *p=c->program;
+    TsEqBand b={1,TS_EQ_BELL,1000,0,.70710678f};
+    switch(stage) {
+    case 0: return program_insertion(rate);
+    case 1:
+        b.type=TS_EQ_LOW_SHELF;
+        b.frequency=program_frequency(TS_PROGRAM_LOW_FREQ,p[TS_PROGRAM_LOW_FREQ]);
+        b.gain_db=1.2f*p[TS_PROGRAM_LOW_BOOST];
+        break;
+    case 2:
+        /* Overlapping shelves with different turnover and depth give the
+           LF pair its bass rise and a shallow dip further up the spectrum. */
+        b.type=TS_EQ_LOW_SHELF;
+        b.frequency=2.2f*program_frequency(TS_PROGRAM_LOW_FREQ,p[TS_PROGRAM_LOW_FREQ]);
+        b.gain_db=-.8f*p[TS_PROGRAM_LOW_ATTEN];
+        break;
+    case 3:
+        b.frequency=program_frequency(TS_PROGRAM_HIGH_FREQ,p[TS_PROGRAM_HIGH_FREQ]);
+        b.gain_db=1.2f*p[TS_PROGRAM_HIGH_BOOST];
+        b.q=3.0f*powf(0.16f,p[TS_PROGRAM_BANDWIDTH]*0.1f);
+        break;
+    default:
+        b.type=TS_EQ_HIGH_SHELF;
+        b.frequency=program_frequency(TS_PROGRAM_ATTEN_FREQ,p[TS_PROGRAM_ATTEN_FREQ]);
+        b.gain_db=-1.2f*p[TS_PROGRAM_HIGH_ATTEN];
+        break;
+    }
+    return ts_master_eq_coefficients(b,rate);
+}
 void ts_master_eq_init(TsMasterEq *eq)
 { memset(eq,0,sizeof(*eq));ts_master_eq_default(&eq->controls);eq->live=eq->controls;ts_eq_morph_default(&eq->morph); }
 static int identity_filter(const TsEqFilter *f)
@@ -135,7 +229,7 @@ void ts_master_eq_prepare(TsMasterEq *eq,unsigned rate)
     }
     memset(eq->stage,0,sizeof(eq->stage));eq->active_stages=0;
     for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
-        eq->stage[i].current.c=eq->stage[i].pending=ts_master_eq_coefficients(active_band(&eq->live,i),rate);
+        eq->stage[i].current.c=eq->stage[i].pending=stage_coefficients(&eq->live,i,rate);
         if(!identity_filter(&eq->stage[i].current))eq->active_stages|=1u<<i;
     }
 }
@@ -143,12 +237,13 @@ static void eq_apply(TsMasterEq *eq,const TsMasterEqControls *controls,int morph
 {
     for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
         TsEqStage *s=&eq->stage[i];
-        TsEqCoefficients c=ts_master_eq_coefficients(active_band(controls,i),eq->sample_rate);
+        TsEqCoefficients c=stage_coefficients(controls,i,eq->sample_rate);
         if(memcmp(&s->pending,&c,sizeof(c))) {
             /* Keep the filter warm during small continuous sweeps; resetting
                its memory at every control tick would modulate low frequencies. */
-            s->warm=(!s->dirty || s->warm) && morph && eq->live.band[i].type==controls->band[i].type &&
-                ts_master_eq_band_active(&eq->live,i)==ts_master_eq_band_active(controls,i);
+            s->warm=(!s->dirty || s->warm) && morph && eq->live.mode==controls->mode &&
+                (controls->mode==TS_EQ_PROGRAM || (eq->live.band[i].type==controls->band[i].type &&
+                 ts_master_eq_band_active(&eq->live,i)==ts_master_eq_band_active(controls,i)));
             s->pending=c;s->dirty=1;eq->active_stages|=1u<<i;
         }
     }
@@ -163,7 +258,8 @@ void ts_master_eq_set(TsMasterEq *eq,const TsMasterEqControls *controls)
 }
 int ts_master_eq_matches(const TsMasterEqControls *a,const TsMasterEqControls *b)
 {
-    if(a->enabled!=b->enabled)return 0;
+    if(a->enabled!=b->enabled || a->mode!=b->mode)return 0;
+    if(a->mode==TS_EQ_PROGRAM)return !memcmp(a->program,b->program,sizeof(a->program));
     for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
         const TsEqBand *x=&a->band[i],*y=&b->band[i];
         if(x->enabled!=y->enabled || x->type!=y->type || x->frequency!=y->frequency ||
@@ -235,10 +331,12 @@ static void eq_morph_tick(TsMasterEq *eq)
         double t=eq->morph_position;
         const TsMasterEqControls *a=&eq->morph.state[0],*b=&eq->morph.state[1];
         TsMasterEqControls c=t<.5?*a:*b;c.solo_band=0;
-        for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
-            if(t==0)c.band[i]=a->band[i];
-            else if(t==1)c.band[i]=b->band[i];
-            else {
+        if(a->mode==TS_EQ_PROGRAM && b->mode==TS_EQ_PROGRAM && t>0 && t<1) {
+            for(int i=0;i<TS_PROGRAM_COUNT;++i)
+                ts_program_eq_set(&c,i,(float)(a->program[i]+(b->program[i]-a->program[i])*t));
+        }
+        if(a->mode==TS_EQ_FIVE_BAND && b->mode==TS_EQ_FIVE_BAND && t>0 && t<1) {
+            for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
                 c.band[i].frequency=(float)(a->band[i].frequency*pow(b->band[i].frequency/a->band[i].frequency,t));
                 c.band[i].q=(float)(a->band[i].q*pow(b->band[i].q/a->band[i].q,t));
                 c.band[i].gain_db=(float)(a->band[i].gain_db+(b->band[i].gain_db-a->band[i].gain_db)*t);
@@ -300,7 +398,7 @@ double ts_master_eq_response_db(const TsMasterEqControls *c,unsigned rate,double
     if(!c->enabled || !rate)return 0;
     double w=6.283185307179586*fmin(hz,.499*rate)/rate,cs=cos(w),sn=sin(w),c2=cos(2*w),s2=sin(2*w),db=0;
     for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
-        TsEqCoefficients k=ts_master_eq_coefficients(active_band(c,i),rate);
+        TsEqCoefficients k=stage_coefficients(c,i,rate);
         double nr=k.b0+k.b1*cs+k.b2*c2,ni=-k.b1*sn-k.b2*s2;
         double dr=1+k.a1*cs+k.a2*c2,di=-k.a1*sn-k.a2*s2;
         db+=10*log10(fmax(1e-24,(nr*nr+ni*ni)/fmax(1e-24,dr*dr+di*di)));
@@ -320,6 +418,39 @@ void ts_master_eq_set_normalized(TsEqBand *b,int control,float v,unsigned rate)
     else if(control==1)b->gain_db=24*v-12;
     else b->q=.3f*powf(8/.3f,v);
 }
+static int program_valid(const TsMasterEqControls *c)
+{
+    if(c->mode!=TS_EQ_FIVE_BAND && c->mode!=TS_EQ_PROGRAM)return 0;
+    for(int i=0;i<TS_PROGRAM_COUNT;++i)
+        if(c->program[i]!=program_value(i,c->program[i]))return 0;
+    return 1;
+}
+static int has_program_settings(const TsMasterEqControls *c)
+{
+    if(c->mode==TS_EQ_PROGRAM)return 1;
+    for(int i=0;i<TS_PROGRAM_COUNT;++i)if(c->program[i]!=0)return 1;
+    return 0;
+}
+static int write_program(FILE *file,const char *prefix,const TsMasterEqControls *c)
+{
+    if(fprintf(file,"%s%d",prefix,c->mode)<0)return 0;
+    for(int i=0;i<TS_PROGRAM_COUNT;++i)if(fprintf(file,",%.9g",c->program[i])<0)return 0;
+    return 1;
+}
+static int read_program(TsMasterEqControls *c,const char *text)
+{
+    TsMasterEqControls next=*c;
+    int used=0;
+    if(sscanf(text,"%d%n",&next.mode,&used)!=1)return 0;
+    text+=used;
+    for(int i=0;i<TS_PROGRAM_COUNT;++i) {
+        if(sscanf(text,",%f%n",&next.program[i],&used)!=1)return 0;
+        text+=used;
+    }
+    if(*text || !program_valid(&next))return 0;
+    *c=next;
+    return 1;
+}
 int ts_master_eq_write(FILE *file,const TsMasterEqControls *controls)
 {
     TsMasterEqControls c=*controls;ts_master_eq_sanitize(&c);
@@ -328,7 +459,8 @@ int ts_master_eq_write(FILE *file,const TsMasterEqControls *controls)
         TsEqBand b=c.band[i];
         if(fprintf(file,"MasterEq.Band.%d=%d,%d,%.9g,%.9g,%.9g\n",i+1,b.enabled,b.type,b.frequency,b.gain_db,b.q)<0)return 0;
     }
-    return 1;
+    return !has_program_settings(&c) ||
+        (write_program(file,"MasterEq.Program=",&c) && fputc('\n',file)!=EOF);
 }
 int ts_master_eq_read(TsMasterEqControls *c,const char *key,const char *value)
 {
@@ -338,6 +470,7 @@ int ts_master_eq_read(TsMasterEqControls *c,const char *key,const char *value)
         if(sscanf(value,"%d %c",&n,&extra)!=1 || (n!=0 && n!=1))return -1;
         c->enabled=n;return 1;
     }
+    if(!strcmp(key,"MasterEq.Program"))return read_program(c,value)?1:-1;
     if(!strcmp(key,"MasterEq.SoloBand")) {
         if(sscanf(value,"%d %c",&n,&extra)!=1 || n<0 || n>TS_MASTER_EQ_BANDS)return -1;
         c->solo_band=n;return 1;
@@ -354,6 +487,10 @@ int ts_eq_morph_write(FILE *f,const TsEqMorph *settings)
     TsEqMorph m=*settings;ts_eq_morph_sanitize(&m);
     if(fprintf(f,"EqMorph.Captured=%u\nEqMorph.Loop=%d\nEqMorph.Seconds=%.17g\n",m.captured,m.loop,m.seconds)<0)return 0;
     for(int s=0;s<2;++s) {
+        if(has_program_settings(&m.state[s])) {
+            const char *key=s ? "EqMorph.B.Program=" : "EqMorph.A.Program=";
+            if(!write_program(f,key,&m.state[s]) || fputc('\n',f)==EOF)return 0;
+        }
         if(fprintf(f,"EqMorph.%c.Enabled=%d\n",'A'+s,m.state[s].enabled)<0)return 0;
         for(int i=0;i<TS_MASTER_EQ_BANDS;++i) {
             TsEqBand b=m.state[s].band[i];
@@ -381,7 +518,7 @@ int ts_eq_morph_read(TsEqMorph *m,const char *key,const char *value)
         m->seconds=d;return 1;
     }
     if((key[8]=='A' || key[8]=='B') && key[9]=='.' &&
-       (!strcmp(key+10,"Enabled") || !strncmp(key+10,"Band.",5))) {
+       (!strcmp(key+10,"Enabled") || !strcmp(key+10,"Program") || !strncmp(key+10,"Band.",5))) {
         char band_key[64];snprintf(band_key,sizeof(band_key),"MasterEq.%s",key+10);
         return ts_master_eq_read(&m->state[key[8]-'A'],band_key,value);
     }
@@ -405,7 +542,7 @@ TsStereoFrame ts_effect_eq_process(TsEffectEq *e,const TsMasterEqControls *c,TsS
 }
 int ts_eq_curve_valid(const TsMasterEqControls *c)
 {
-    if(!c || (c->enabled!=0 && c->enabled!=1) || c->solo_band<0 || c->solo_band>5)return 0;
+    if(!c || !program_valid(c) || (c->enabled!=0 && c->enabled!=1) || c->solo_band<0 || c->solo_band>5)return 0;
     for(int i=0;i<5;++i){const TsEqBand *b=&c->band[i];
         if((b->enabled!=0 && b->enabled!=1) || b->type<0 || b->type>=TS_EQ_TYPE_COUNT ||
            !isfinite(b->frequency) || b->frequency<20 || b->frequency>20000 ||
@@ -417,7 +554,7 @@ int ts_eq_curve_write(FILE *f,const char *key,const TsMasterEqControls *c)
 {
     if(!ts_eq_curve_valid(c) || fprintf(f,"%s=%d,%d",key,c->enabled,c->solo_band)<0)return 0;
     for(int i=0;i<5;++i){TsEqBand b=c->band[i];if(fprintf(f,",%d,%d,%.9g,%.9g,%.9g",b.enabled,b.type,b.frequency,b.gain_db,b.q)<0)return 0;}
-    return fputc('\n',f)!=EOF;
+    return (!has_program_settings(c) || write_program(f,",P1,",c)) && fputc('\n',f)!=EOF;
 }
 int ts_eq_curve_read(TsMasterEqControls *c,const char *text)
 {
@@ -425,5 +562,8 @@ int ts_eq_curve_read(TsMasterEqControls *c,const char *text)
     if(sscanf(text,"%d,%d%n",&next.enabled,&next.solo_band,&used)!=2)return 0;text+=used;
     for(int i=0;i<5;++i){TsEqBand *b=&next.band[i];used=0;
         if(sscanf(text,",%d,%d,%f,%f,%f%n",&b->enabled,&b->type,&b->frequency,&b->gain_db,&b->q,&used)!=5)return 0;text+=used;}
-    if(*text || !ts_eq_curve_valid(&next))return 0;*c=next;return 1;
+    if(*text && (strncmp(text,",P1,",4) || !read_program(&next,text+4)))return 0;
+    if(!ts_eq_curve_valid(&next))return 0;
+    *c=next;
+    return 1;
 }

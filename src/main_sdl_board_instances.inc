@@ -375,7 +375,7 @@ static int sister_board_target(const char *target,uint32_t *board,uint32_t *chil
         if(f!=0 && f!=400 && f!=511 && !(f>=500 && f<500+TS_GRAIN_STATES))return 0;
     } else if(!(f<=4 || (f>=100 && f<100+TS_SUNVOX_CONTROLS) ||
         (f>=603 && f<600+TS_AP_COUNT) || (f>=300 && f<300+TS_CF_COUNT) ||
-        (f>=400 && f<400+TS_MASTER_EQ_BANDS*3) || f==510))return 0;
+        (f>=400 && f<400+TS_MASTER_EQ_BANDS*3) || (f>=420 && f<420+TS_PROGRAM_COUNT) || f==510))return 0;
     *board=b;*child=c;*field=f;return 1;
 }
 static int sister_board_child(const TsSisterFxSlotControls *slots,int count,uint32_t id)
@@ -388,6 +388,7 @@ static float sister_board_field_value(const TsSisterFxSlotControls *slot,int fie
         return log1pf(states->seconds*10)/logf(6001.f);
     }
     if(field>=603)return slot->type==TS_SISTER_FX_AUTOPAN?slot->autopan.value[field-603]:0;
+    if(field>=420 && field<420+TS_PROGRAM_COUNT)return slot->type==TS_SISTER_FX_EQ?slot->eq.program[field-420]/ts_program_eq_max(field-420):0;
     if(field>=400)return slot->type==TS_SISTER_FX_EQ?ts_master_eq_normalized(&slot->eq.band[(field-400)/3],(field-400)%3,rate):0;
     if(field>=300)return slot->type==TS_SISTER_FX_FILTER?slot->filter.value[field-300]:0;
     if(field>=100)return slot->type==TS_SISTER_FX_SUNVOX?ts_sunvox_normalized(&slot->sunvox,field-100):0;
@@ -444,8 +445,12 @@ static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
             int steps=ts_autopan_steps(field-600);
             slot->autopan.value[field-603]=steps?roundf(value*steps)/steps:value;
         }
+        else if(field>=420 && field<420+TS_PROGRAM_COUNT) {
+            if(slot->type!=TS_SISTER_FX_EQ || slot->eq.mode!=TS_EQ_PROGRAM)return 1;
+            ts_program_eq_set(&slot->eq,field-420,value*ts_program_eq_max(field-420));
+        }
         else if(field>=400) {
-            if(slot->type!=TS_SISTER_FX_EQ)return 1;
+            if(slot->type!=TS_SISTER_FX_EQ || slot->eq.mode!=TS_EQ_FIVE_BAND)return 1;
             TsEqBand *band=&slot->eq.band[(field-400)/3];int control=(field-400)%3;
             if(control==1 && !ts_master_eq_has_gain(band->type))return 1;
             ts_master_eq_set_normalized(band,control,value,audio->output_rate>0?(unsigned)audio->output_rate:48000);

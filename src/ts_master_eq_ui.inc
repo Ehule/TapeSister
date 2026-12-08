@@ -36,7 +36,7 @@ void ts_ui_eq_morph_help(const TsUiState *ui,int x,int y,char *out,size_t size)
         static const char *const states[]={"EMPTY","CAPTURED","EDITING","CHANGED - NOT CAPTURED"};
         snprintf(out,size,"CAP %c: %s. %s",'A'+state,states[ts_ui_eq_capture_visual(ui,state)],
             ui->eq_morph_running?"Running: right-click recalls for editing; middle clears. Stop before saving.":
-            "Left saves all five bands; right recalls to edit (even empty); middle clears this capture.");
+            "Left saves the current EQ; right recalls to edit (even empty); middle clears this capture.");
     } else if((x>=88 && x<110) || (x>=184 && x<206)) {
         state=x>=184;
         snprintf(out,size,"%c: recall for editing and stop the timer. Highlight marks the selected state. Empty keeps the live curve; CAP %c saves it.",'A'+state,'A'+state);
@@ -80,6 +80,7 @@ static int eq_node_y(const TsUiState *ui,int i)
 { const TsEqBand *b=&eq_controls(ui)->band[i];return (ui->canvas_eq_open?155:140)-(int)lrintf((ts_master_eq_has_gain(b->type)?b->gain_db:0)*(ui->canvas_eq_open?4.5f:3.5f)); }
 int ts_ui_master_eq_node(const TsUiState *ui,int x,int y)
 {
+    if(eq_controls(ui)->mode==TS_EQ_PROGRAM)return -1;
     int best=-1,distance=145;
     for(int pass=0;pass<5;++pass) {
         int i=(ui->master_eq_band+pass)%5;
@@ -87,6 +88,26 @@ int ts_ui_master_eq_node(const TsUiState *ui,int x,int y)
         if(d<distance){distance=d;best=i;}
     }
     return best;
+}
+TsUiRect ts_ui_program_eq_rect(int control)
+{
+    return (TsUiRect){20+(control%4)*152,254+(control/4)*39,140,25};
+}
+int ts_ui_program_eq_control(int x,int y)
+{
+    for(int i=0;i<TS_PROGRAM_COUNT;++i)
+        if(ts_ui_rect_contains(ts_ui_program_eq_rect(i),x,y))return i;
+    return -1;
+}
+static void program_eq_render(TsFramebuffer *fb,const TsMasterEqControls *c,uint32_t amber,uint32_t teal)
+{
+    char label[40];
+    for(int i=0;i<TS_PROGRAM_COUNT;++i) {
+        TsUiRect r=ts_ui_program_eq_rect(i);
+        ts_program_eq_label(label,sizeof(label),i,c->program[i]);
+        if(ts_program_eq_detents(i))button(fb,r.x,r.y,r.w,label,0);
+        else slider(fb,r.x,r.y,r.w,label,c->program[i]*.1f,i==TS_PROGRAM_BANDWIDTH?teal:amber);
+    }
 }
 int ts_ui_master_eq_control(int x,int y)
 {
@@ -97,17 +118,22 @@ int ts_ui_master_eq_control(int x,int y)
 int ts_ui_master_eq_midi_target(const TsUiState *ui,int x,int y,char *target,size_t size)
 {
     if(!ui->master_eq_open)return 0;
-    int c=ts_ui_master_eq_control(x,y);
+    int program=eq_controls(ui)->mode==TS_EQ_PROGRAM;
+    int dial=program?ts_ui_program_eq_control(x,y):-1;
+    int c=program?-1:ts_ui_master_eq_control(x,y);
     if(ui->effect_eq_open) {
         if(!ui->effect_eq_midi_child)return 0;
-        if(c>=0 && (c!=1 || ts_master_eq_has_gain(ui->config.master_eq.band[ui->master_eq_band].type)))
+        if(dial>=0)
+            snprintf(target,size,"board.param.%u.%u.%d",ui->effect_eq_midi_board,ui->effect_eq_midi_child,420+dial);
+        else if(c>=0 && (c!=1 || ts_master_eq_has_gain(ui->config.master_eq.band[ui->master_eq_band].type)))
             snprintf(target,size,"board.param.%u.%u.%d",ui->effect_eq_midi_board,ui->effect_eq_midi_child,400+ui->master_eq_band*3+c);
         else if(x>=396 && x<474 && y>=44 && y<68)
             snprintf(target,size,"board.toggle.%u.%u.400",ui->effect_eq_midi_board,ui->effect_eq_midi_child);
         else return 0;
         return 1;
     }
-    if(c>=0 && (c!=1 || ts_master_eq_has_gain(ui->config.master_eq.band[ui->master_eq_band].type)))
+    if(dial>=0)snprintf(target,size,"main.eq.program.%d",dial);
+    else if(c>=0 && (c!=1 || ts_master_eq_has_gain(ui->config.master_eq.band[ui->master_eq_band].type)))
         snprintf(target,size,"main.eq.band.%d.%d",ui->master_eq_band+1,c);
     else if(x>=396 && x<474 && y>=44 && y<68)snprintf(target,size,"main.eq.bypass");
     else if(x>=20 && x<124 && y>=340 && y<366)snprintf(target,size,"sister.limiter");
@@ -143,11 +169,13 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
     float db_scale=ui->canvas_eq_open?4.5f:3.5f;
     int height=bottom-79;
     frame(fb,10,38,620,341,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(29,27,32)),PAL_BUTTON);
-    text(fb,20,48,ui->effect_eq_open?"EFFECT EQ / FIVE BANDS":ui->canvas_eq_open?(ui->mosaic_editing?"MOSAIC INSTANCE EQ":"CANVAS TILE EQ"):"MASTER / ROOM EQ",amber,1);
-    if(c->solo_band)snprintf(label,sizeof(label),"SOLO %02d / CTRL-CLICK TO RESTORE",c->solo_band);
+    text(fb,20,48,ui->effect_eq_open?"EFFECT EQ":ui->canvas_eq_open?(ui->mosaic_editing?"MOSAIC INSTANCE EQ":"CANVAS TILE EQ"):"MASTER / ROOM EQ",amber,1);
+    if(!ui->canvas_eq_open)button(fb,128,44,88,c->mode==TS_EQ_PROGRAM?"PROGRAM EQ":"FIVE BAND",c->mode==TS_EQ_PROGRAM);
+    if(c->mode==TS_EQ_PROGRAM)snprintf(label,sizeof(label),"LINTEC STYLE");
+    else if(c->solo_band)snprintf(label,sizeof(label),"SOLO BAND %02d",c->solo_band);
     else snprintf(label,sizeof(label),"PRESET: %s",ts_master_eq_preset_name(ts_master_eq_preset_match(c)));
     text(fb,20,62,label,c->solo_band?amber:muted,1);
-    button(fb,224,44,78,"PRESETS",ui->master_eq_presets_open);
+    button(fb,224,44,78,c->mode==TS_EQ_PROGRAM?"ZERO GAINS":"PRESETS",ui->master_eq_presets_open);
     if(!ui->canvas_eq_open)button(fb,312,44,76,ui->master_eq_spectrum_off?"SPEC OFF":"SPEC ON",!ui->master_eq_spectrum_off);
     button(fb,396,44,78,c->enabled?"EQ ON":"EQ BYPASS",c->enabled);
     button(fb,484,44,96,ui->master_eq_reset_pending?"CONFIRM RESET":"RESET EQ",ui->master_eq_reset_pending);
@@ -227,31 +255,34 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
             rect(fb,580,243,36,3,muted);rect(fb,580,243,(int)(36*ui->eq_morph_position),3,teal);
         }
     }
-    for(int pass=0;pass<5;++pass) {
-        /* A moving selected node must remain visible when bands cross. */
-        int i=(ui->master_eq_band+1+pass)%5;
-        int x=eq_node_x(ui,i),y=eq_node_y(ui,i),selected=i==ui->master_eq_band;
-        uint32_t color=!ts_master_eq_band_active(c,i)?ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_MUTED,muted):selected?amber:teal;
-        frame(fb,x-8,y-8,17,17,selected?ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_SELECTION, RGB(70,57,35)):ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(26,32,37)),color);
-        snprintf(label,sizeof(label),"%d",i+1);text(fb,x-2,y-3,label,color,1);
-        int solo=c->solo_band==i+1;
-        snprintf(label,sizeof(label),"%02d %s",i+1,solo?"SOLO":
-            !c->band[i].enabled?"BYPASS":c->solo_band?"SKIP":"ON");
-        button(fb,20+i*88,252,76,label,ts_master_eq_band_active(c,i));
-        if(solo)rect(fb,20+i*88,274,76,2,ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_SOLO,amber));
+    if(c->mode==TS_EQ_PROGRAM)program_eq_render(fb,c,amber,teal);
+    else {
+        for(int pass=0;pass<5;++pass) {
+            /* A moving selected node must remain visible when bands cross. */
+            int i=(ui->master_eq_band+1+pass)%5;
+            int x=eq_node_x(ui,i),y=eq_node_y(ui,i),selected=i==ui->master_eq_band;
+            uint32_t color=!ts_master_eq_band_active(c,i)?ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_MUTED,muted):selected?amber:teal;
+            frame(fb,x-8,y-8,17,17,selected?ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_SELECTION, RGB(70,57,35)):ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(26,32,37)),color);
+            snprintf(label,sizeof(label),"%d",i+1);text(fb,x-2,y-3,label,color,1);
+            int solo=c->solo_band==i+1;
+            snprintf(label,sizeof(label),"%02d %s",i+1,solo?"SOLO":
+                !c->band[i].enabled?"BYPASS":c->solo_band?"SKIP":"ON");
+            button(fb,20+i*88,252,76,label,ts_master_eq_band_active(c,i));
+            if(solo)rect(fb,20+i*88,274,76,2,ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_SOLO,amber));
+        }
+        text(fb,476,261,"CLICK: BYPASS",muted,1);
+        snprintf(label,sizeof(label),"BAND %d",ui->master_eq_band+1);text(fb,20,284,label,teal,1);
+        button(fb,90,278,112,ts_master_eq_type_name(b->type),0);
+        text(fb,224,286,b->type==TS_EQ_HIGH_PASS || b->type==TS_EQ_LOW_PASS?"12 DB/OCT  /  Q: RESONANCE":
+             b->type==TS_EQ_NOTCH?"Q: NOTCH WIDTH / GAIN FIXED":"Q: WIDTH / WHEEL NODE TO ADJUST",muted,1);
+        snprintf(label,sizeof(label),"FREQ %.1F HZ",fminf(b->frequency,ts_master_eq_max_hz(rate)));
+        slider(fb,20,303,188,label,ts_master_eq_normalized(b,0,rate),teal);
+        if(ts_master_eq_has_gain(b->type))snprintf(label,sizeof(label),"GAIN %+.1F DB",b->gain_db);
+        else snprintf(label,sizeof(label),"GAIN --");
+        slider(fb,224,303,188,label,ts_master_eq_normalized(b,1,rate),ts_master_eq_has_gain(b->type)?amber:muted);
+        snprintf(label,sizeof(label),"Q %.2F",b->q);
+        slider(fb,428,303,188,label,ts_master_eq_normalized(b,2,rate),teal);
     }
-    text(fb,476,261,"CLICK: BYPASS",muted,1);
-    snprintf(label,sizeof(label),"BAND %d",ui->master_eq_band+1);text(fb,20,284,label,teal,1);
-    button(fb,90,278,112,ts_master_eq_type_name(b->type),0);
-    text(fb,224,286,b->type==TS_EQ_HIGH_PASS || b->type==TS_EQ_LOW_PASS?"12 DB/OCT  /  Q: RESONANCE":
-         b->type==TS_EQ_NOTCH?"Q: NOTCH WIDTH / GAIN FIXED":"Q: WIDTH / WHEEL NODE TO ADJUST",muted,1);
-    snprintf(label,sizeof(label),"FREQ %.1F HZ",fminf(b->frequency,ts_master_eq_max_hz(rate)));
-    slider(fb,20,303,188,label,ts_master_eq_normalized(b,0,rate),teal);
-    if(ts_master_eq_has_gain(b->type))snprintf(label,sizeof(label),"GAIN %+.1F DB",b->gain_db);
-    else snprintf(label,sizeof(label),"GAIN --");
-    slider(fb,224,303,188,label,ts_master_eq_normalized(b,1,rate),ts_master_eq_has_gain(b->type)?amber:muted);
-    snprintf(label,sizeof(label),"Q %.2F",b->q);
-    slider(fb,428,303,188,label,ts_master_eq_normalized(b,2,rate),teal);
     rect(fb,20,331,600,1,PAL_BUTTON);
     if(ui->effect_eq_open) {
         text(fb,20,349,"LIVE EFFECT EQ / CHANGES APPLY IMMEDIATELY / ESC: CLOSE",muted,1);
@@ -276,7 +307,13 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
     }
     if(ui->midi_learn_active) {
         char target[TS_MIDI_TARGET_ID_MAX];
-        for(int i=0;i<3;++i) {
+        if(c->mode==TS_EQ_PROGRAM) {
+            for(int i=0;i<TS_PROGRAM_COUNT;++i) {
+                TsUiRect r=ts_ui_program_eq_rect(i);
+                if(ts_ui_master_eq_midi_target(ui,r.x,r.y,target,sizeof(target)))
+                    midi_learn_tint(fb,r.x,r.y,r.w,r.h,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,target));
+            }
+        } else for(int i=0;i<3;++i) {
             if(ts_ui_master_eq_midi_target(ui,20+i*204,300,target,sizeof(target)))
                 midi_learn_tint(fb,20+i*204,300,188,28,midi_learn_target_state(&ui->config.midi_map,ui->midi_learn_pending,target));
         }

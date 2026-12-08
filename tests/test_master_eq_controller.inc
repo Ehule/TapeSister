@@ -146,6 +146,16 @@ static void test_master_eq_controller(void)
     assert(eq_editor.visible && !ui.master_eq_open);
     assert(audio.sister.limiter.enabled==lim);
     eq_editor_hide();master_eq_open(device,&audio,&ui); /* Exercise the shared curve controls below. */
+    eq_click(166,55,SDL_BUTTON_LEFT);
+    assert(audio.sister.master_eq.controls.mode==TS_EQ_PROGRAM);
+    char program_target[TS_MIDI_TARGET_ID_MAX];
+    assert(ts_ui_master_eq_midi_target(&ui,95,261,program_target,sizeof(program_target)));
+    assert(!strcmp(program_target,"main.eq.program.0") && ts_midi_target_is_continuous(program_target));
+    assert(master_eq_midi_program(program_target)==TS_PROGRAM_LOW_BOOST);
+    eq_click(100,305,SDL_BUTTON_LEFT);
+    assert(audio.sister.master_eq.controls.program[TS_PROGRAM_LOW_FREQ]==1);
+    eq_click(166,55,SDL_BUTTON_LEFT);
+    assert(audio.sister.master_eq.controls.mode==TS_EQ_FIVE_BAND);
     eq_preset_controls();
     eq_morph_controller();
     eq_click(412,55,SDL_BUTTON_LEFT);assert(audio.sister.master_eq.controls.enabled);

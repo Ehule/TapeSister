@@ -45,6 +45,10 @@ const char *ts_master_eq_preset_name(int preset);
 int ts_master_eq_preset(TsMasterEqControls *c, int preset);
 /* Matches band settings, independently of global bypass or temporary solo. */
 int ts_master_eq_preset_match(const TsMasterEqControls *c);
+int ts_program_eq_detents(int control);
+float ts_program_eq_max(int control);
+void ts_program_eq_label(char *label, size_t size, int control, float value);
+void ts_program_eq_set(TsMasterEqControls *c, int control, float value);
 void ts_master_eq_sanitize(TsMasterEqControls *c);
 /* Capture comparison excludes temporary band solo and structure padding. */
 int ts_master_eq_matches(const TsMasterEqControls *a, const TsMasterEqControls *b);

@@ -1065,6 +1065,8 @@ int ts_ui_keyboard_shift_semitone(TsUiState *ui, int amount);
 uint32_t ts_ui_mosaic_card_color(const TsPalette *,const TsMosaicEvent *);
 void ts_ui_render_eq(TsFramebuffer *,const TsUiState *);
 void ts_ui_ferrite_render(TsFramebuffer *,const TsFerriteControls *,int,unsigned);
+TsUiRect ts_ui_program_eq_rect(int control);
+int ts_ui_program_eq_control(int x,int y);
 int ts_ui_master_eq_node(const TsUiState *ui,int x,int y);
 int ts_ui_master_eq_visible(const TsUiState *ui);
 typedef enum { TS_EQ_CAPTURE_EMPTY, TS_EQ_CAPTURE_READY, TS_EQ_CAPTURE_EDITING, TS_EQ_CAPTURE_CHANGED } TsEqCaptureVisual;

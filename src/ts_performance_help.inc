@@ -8,6 +8,14 @@ static const char *performance_help(const TsUiState *ui,int x,int y)
         static char morph_help[160];
         ts_ui_eq_morph_help(ui,x,y,morph_help,sizeof(morph_help));
         if(morph_help[0])return morph_help;
+        if(!ui->canvas_eq_open) {
+            H(128,44,88,24,"SWITCH BETWEEN FIVE BAND AND PROGRAM EQ. EACH MODE REMEMBERS ITS SETTINGS.");
+        }
+        if(!ui->canvas_eq_open && ui->config.master_eq.mode==TS_EQ_PROGRAM) {
+            H(224,44,78,24,"ZERO BOOST AND ATTENUATION TO HEAR THE INSERTION CURVE.");
+            H(484,44,96,24,"RESET PROGRAM DIALS AND BYPASS EQ. CLICK AGAIN TO CONFIRM.");
+            H(20,252,600,78,"DRAG OR WHEEL DIALS. CLICK FREQUENCIES TO STEP FORWARD, RIGHT-CLICK TO STEP BACK.");
+        }
         H(224,44,78,24,"EQ PRESETS: LOAD A STARTING SHAPE; LIMITER, OUT, TILES AND EFFECTS STAY SET");
         H(312,44,76,24,"LIVE STEREO SPECTRUM AFTER EQ, BEFORE LIMITER/OUT; RIGHT SCALE IS DBFS; TOGGLE OFF");
         H(528,340,88,25,"OPEN GLOBAL ROUTER; F9 ALSO OPENS/CLOSES ROUTING");

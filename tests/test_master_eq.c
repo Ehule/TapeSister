@@ -58,6 +58,72 @@ static void response_tests(void)
         TsStereoFrame y=ts_master_eq_process(&e,x);assert(!memcmp(&x,&y,sizeof(x)));
     }
 }
+static void program_response_tests(void)
+{
+    TsMasterEq eq;
+    ts_master_eq_init(&eq);
+    TsMasterEqControls c=eq.controls;
+    c.enabled=1;c.mode=TS_EQ_PROGRAM;
+    /* Inactive five-band settings (including solo) never leak into this mode. */
+    c.band[0].gain_db=12;c.solo_band=1;
+    const unsigned rates[]={8000,44100,48000,96000};
+    for(size_t r=0;r<sizeof(rates)/sizeof(*rates);++r) {
+        unsigned rate=rates[r];
+        ts_master_eq_set(&eq,&c);ts_master_eq_prepare(&eq,rate);
+        double high=fmin(16000,rate*.4);
+        const double hz[]={20,1000,high};
+        for(int i=0;i<3;++i) {
+            double expected=ts_master_eq_response_db(&c,rate,hz[i]);
+            assert(fabs(measure(&eq,rate,hz[i])-expected)<.025);
+            if(i==0)assert(expected<-.5 && expected>-1.5);
+            if(i==1)assert(fabs(expected)<.1);
+            if(i==2 && rate>=44100)assert(expected>.5 && expected<1.0);
+        }
+    }
+    ts_master_eq_prepare(&eq,48000);
+    c.program[TS_PROGRAM_LOW_FREQ]=3; /* 100 Hz */
+    c.program[TS_PROGRAM_LOW_BOOST]=c.program[TS_PROGRAM_LOW_ATTEN]=5;
+    ts_master_eq_set(&eq,&c);
+    assert(measure(&eq,48000,40)>1);
+    assert(measure(&eq,48000,180)<-1);
+    c.program[TS_PROGRAM_HIGH_BOOST]=7;
+    c.program[TS_PROGRAM_HIGH_FREQ]=6; /* 8 kHz on the faceplate */
+    c.program[TS_PROGRAM_BANDWIDTH]=0;
+    double narrow=ts_master_eq_response_db(&c,48000,4000);
+    c.program[TS_PROGRAM_BANDWIDTH]=10;
+    assert(ts_master_eq_response_db(&c,48000,4000)>narrow+1);
+    double before=ts_master_eq_response_db(&c,48000,12000);
+    c.program[TS_PROGRAM_ATTEN_FREQ]=0;c.program[TS_PROGRAM_HIGH_ATTEN]=6;
+    assert(ts_master_eq_response_db(&c,48000,12000)<before-5);
+    ts_master_eq_set(&eq,&c);
+    assert(fabs(measure(&eq,48000,8000)-ts_master_eq_response_db(&c,48000,8000))<.02);
+    c.enabled=0;ts_master_eq_set(&eq,&c);
+    TsStereoFrame x={.1f,-.03f},y;
+    for(int i=0;i<3000;++i)y=ts_master_eq_process(&eq,x);
+    assert(!memcmp(&x,&y,sizeof(x)));
+}
+static void program_codec_tests(void)
+{
+    TsMasterEqControls c,copy;
+    ts_master_eq_default(&c);
+    for(int pass=0;pass<3;++pass) {
+        if(pass==1) {
+            c.mode=TS_EQ_PROGRAM;c.enabled=1;c.band[1].gain_db=-3;
+            for(int i=0;i<TS_PROGRAM_COUNT;++i)ts_program_eq_set(&c,i,.75f*(i+1));
+        }
+        if(pass==2)c.mode=TS_EQ_FIVE_BAND;
+        FILE *file=tmpfile();assert(file);
+        assert(ts_eq_curve_write(file,"SlotEq",&c));rewind(file);
+        char line[512];assert(fgets(line,sizeof(line),file));fclose(file);
+        line[strcspn(line,"\n")]=0;
+        assert((strstr(line,",P1,")!=NULL)==(pass!=0));
+        assert(ts_eq_curve_read(&copy,strchr(line,'=')+1));
+        assert(!memcmp(&c,&copy,sizeof(c)));
+    }
+    assert(ts_master_eq_read(&copy,"MasterEq.Program","1,0,0,0,0,0,0,99,0")==-1);
+    assert(ts_master_eq_read(&copy,"MasterEq.Program","1,0,0,0,nan,0,0,0,0")==-1);
+    assert(!memcmp(&c,&copy,sizeof(c)));
+}
 static void stability_tests(void)
 {
     TsMasterEq e;ts_master_eq_init(&e);ts_master_eq_prepare(&e,48000);
@@ -175,8 +241,12 @@ static void persistence_tests(void)
 {
     static TsConfig config,restored;ts_config_init(&config);config.master_eq.enabled=1;config.master_eq.solo_band=3;
     for(int i=0;i<5;++i)config.master_eq.band[i]=(TsEqBand){i%2,i,30+1900*i,-12+6*i,.3f+i};
+    config.master_eq.mode=TS_EQ_PROGRAM;config.master_eq.program[TS_PROGRAM_LOW_FREQ]=2;
+    config.master_eq.program[TS_PROGRAM_HIGH_BOOST]=4.75f;
+    config.eq_morph.state[1]=config.master_eq;config.eq_morph.state[1].solo_band=0;config.eq_morph.captured=2;
     char error[256];assert(ts_config_save(&config,"test-master-eq.ini",error,sizeof(error)));
     assert(ts_config_load(&restored,"test-master-eq.ini",error,sizeof(error)));
+    assert(!memcmp(&config.eq_morph.state[1],&restored.eq_morph.state[1],sizeof(config.master_eq)));
     assert(!memcmp(&config.master_eq,&restored.master_eq,sizeof(config.master_eq)));remove("test-master-eq.ini");
     static TsSisterRuntime runtime;ts_sister_runtime_init(&runtime);
     ts_master_eq_prepare(&runtime.master_eq,48000);ts_master_eq_set(&runtime.master_eq,&config.master_eq);
@@ -190,7 +260,7 @@ static void persistence_tests(void)
     FILE *f=fopen("test-master-eq.state","w");assert(f);
     fputs("TapeSister Sister Project State\nVersion=21\nPageCount=1\nActivePage=0\n",f);fclose(f);
     assert(ts_sister_project_state_load_file(&loaded,"test-master-eq.state",48000,&present,error,sizeof(error)));
-    assert(!loaded.master_eq.enabled && !loaded.master_eq.solo_band);
+    assert(!loaded.master_eq.enabled && !loaded.master_eq.solo_band && loaded.master_eq.mode==TS_EQ_FIVE_BAND);
     for(int i=0;i<5;++i)assert(loaded.master_eq.band[i].gain_db==0);
     assert(ts_sister_project_state_apply(&loaded,&runtime,NULL));assert(!runtime.master_eq.controls.enabled);
     assert(ts_master_eq_read(&loaded.master_eq,"MasterEq.Band.1","1,0,nan,0,1")<0);
@@ -293,4 +363,4 @@ static void spectrum_output_isolation(void)
     ts_sister_runtime_free(&reference);ts_sister_runtime_free(&observed);
 }
 int main(void)
-{ response_tests();stability_tests();transition_tests();solo_tests();output_tests();persistence_tests();preset_tests();spectrum_tests();spectrum_output_isolation();puts("Master EQ response, presets, stereo spectrum, output protection and persistence passed.");return 0; }
+{ response_tests();program_response_tests();program_codec_tests();stability_tests();transition_tests();solo_tests();output_tests();persistence_tests();preset_tests();spectrum_tests();spectrum_output_isolation();puts("Master EQ response, presets, stereo spectrum, output protection and persistence passed.");return 0; }

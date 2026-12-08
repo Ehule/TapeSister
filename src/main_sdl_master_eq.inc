@@ -25,6 +25,12 @@ static int master_eq_midi_band(const char *target,int *band,int *control)
     return sscanf(target,"main.eq.band.%d.%d%c",band,control,&trailing)==2 &&
         *band>=1 && *band<=TS_MASTER_EQ_BANDS && *control>=0 && *control<=2;
 }
+static int master_eq_midi_program(const char *target)
+{
+    int dial;char extra;
+    if(sscanf(target,"main.eq.program.%d%c",&dial,&extra)==1 && dial>=0 && dial<TS_PROGRAM_COUNT)return dial;
+    return -1;
+}
 static void master_eq_open(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
     if(device)SDL_LockAudioDevice(device);
@@ -50,6 +56,26 @@ static void master_eq_spectrum_tick(AudioState *audio,TsUiState *ui,int visible,
         ts_eq_spectrum_poll(s,&ui->master_eq_spectrum,rate,elapsed/1000.f);
         ui->master_eq_spectrum_tick=now;
     }
+}
+enum { PROGRAM_EQ_DRAG_FIRST=7 };
+static void program_eq_edit(TsUiState *ui,int control,int x,int button,double wheel,int down)
+{
+    TsMasterEqControls *c=&ui->config.master_eq;
+    int count=ts_program_eq_detents(control);
+    float value=c->program[control];
+    if(wheel) {
+        float step=count?1.0f:(SDL_GetModState()&KMOD_SHIFT)?.1f:.5f;
+        value+=step*(float)(count?(wheel>0?1:-1):wheel);
+    } else if(count) {
+        if(down && (button==SDL_BUTTON_LEFT || button==SDL_BUTTON_RIGHT))
+            value=(int)(value+count+(button==SDL_BUTTON_LEFT?1:-1))%count;
+    } else if(down && button==SDL_BUTTON_RIGHT)value=0;
+    else if((down && button==SDL_BUTTON_LEFT) || ui->master_eq_drag==PROGRAM_EQ_DRAG_FIRST+control) {
+        TsUiRect r=ts_ui_program_eq_rect(control);
+        ui->master_eq_drag=PROGRAM_EQ_DRAG_FIRST+control;
+        value=10.f*(x-r.x)/(r.w-1);
+    }
+    ts_program_eq_set(c,control,value);
 }
 static int master_eq_event(const SDL_Event *event,SDL_Window *window,
     SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,SisterWindow *sister)
@@ -129,7 +155,11 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
         if(event->type==SDL_MOUSEBUTTONDOWN) {
             int preset=ts_ui_master_eq_preset_at(x,y);
             if(button==SDL_BUTTON_LEFT && preset>=0) {
-                ts_master_eq_preset(&ui->config.master_eq,preset);
+                TsMasterEqControls shape;
+                ts_master_eq_preset(&shape,preset);
+                memcpy(ui->config.master_eq.band,shape.band,sizeof(shape.band));
+                ui->config.master_eq.enabled=1;
+                ui->config.master_eq.solo_band=0;
                 master_eq_commit(device,audio,ui);
                 snprintf(ui->status,sizeof(ui->status),"EQ PRESET: %s - ADJUST BANDS TO TASTE",ts_master_eq_preset_name(preset));
             }
@@ -143,8 +173,10 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
     }
     if(y>=382 && !ui->master_eq_drag)return 0; /* Global file recorder remains visible. */
     int node=ts_ui_master_eq_node(ui,x,y),control=ts_ui_master_eq_control(x,y);
+    TsMasterEqControls *curve=&ui->config.master_eq;
+    int program=curve->mode==TS_EQ_PROGRAM;
     int selected=-1;
-    if(event->type==SDL_MOUSEBUTTONDOWN && y>=252 && y<276 && x>=20 && x<448 &&
+    if(!program && event->type==SDL_MOUSEBUTTONDOWN && y>=252 && y<276 && x>=20 && x<448 &&
        (x-20)%88<76)selected=(x-20)/88;
     if(selected>=0 && selected<TS_MASTER_EQ_BANDS) {
         ui->master_eq_reset_pending=0;
@@ -165,6 +197,26 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
         }
         return 1;
     }
+    if(!canvas_eq_handling && event->type==SDL_MOUSEBUTTONDOWN && button==SDL_BUTTON_LEFT &&
+       x>=128 && x<216 && y>=44 && y<68) {
+        curve->mode=program?TS_EQ_FIVE_BAND:TS_EQ_PROGRAM;
+        ui->master_eq_drag=ui->master_eq_reset_pending=0;
+        master_eq_commit(device,audio,ui);
+        return 1;
+    }
+    if(program) {
+        int dragging=ui->master_eq_drag>=PROGRAM_EQ_DRAG_FIRST;
+        int id=dragging?ui->master_eq_drag-PROGRAM_EQ_DRAG_FIRST:ts_ui_program_eq_control(x,y);
+        if((dragging || (ui->master_eq_drag==0 && y>=250 && y<331))) {
+            if(id>=0 && id<TS_PROGRAM_COUNT && (dragging || wheel || event->type==SDL_MOUSEBUTTONDOWN)) {
+                float previous=curve->program[id];
+                program_eq_edit(ui,id,x,button,wheel,event->type==SDL_MOUSEBUTTONDOWN);
+                if(previous!=curve->program[id])master_eq_commit(device,audio,ui);
+            }
+            ui->master_eq_reset_pending=0;
+            return 1;
+        }
+    }
     if(!canvas_eq_handling && !effect_eq_handling && (ui->master_eq_drag==6 || (y>=220 && y<250))) {
         if(device)SDL_LockAudioDevice(device);
         TsMasterEq *eq=&audio->sister.master_eq;
@@ -182,7 +234,7 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
                 if(eq->morph_running)snprintf(message,sizeof(message),"RUNNING / RIGHT-CLICK CAP TO EDIT / STOP BEFORE SAVING");
                 else {
                     ts_master_eq_morph_capture(eq,state);
-                    snprintf(message,sizeof(message),"CAPTURED %c / ALL FIVE BANDS SAVED",'A'+state);
+                    snprintf(message,sizeof(message),"CAPTURED %c / EQ SETTINGS SAVED",'A'+state);
                 }
             }
         } else if(left) {
@@ -228,6 +280,12 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
     if(event->type==SDL_MOUSEBUTTONDOWN) {
         if(y>=44 && y<68) {
             if(x>=224 && x<302 && button==SDL_BUTTON_LEFT) {
+                if(program) {
+                    for(int i=TS_PROGRAM_LOW_BOOST;i<=TS_PROGRAM_HIGH_ATTEN;++i)curve->program[i]=0;
+                    ui->master_eq_reset_pending=0;
+                    master_eq_commit(device,audio,ui);
+                    return 1;
+                }
                 ui->master_eq_presets_open=1;ui->master_eq_drag=0;ui->master_eq_reset_pending=0;return 1;
             }
             if(x>=312 && x<388 && button==SDL_BUTTON_LEFT) {
@@ -236,7 +294,14 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
             }
             if(x>=596){ui->master_eq_open=0;ui->master_eq_drag=0;return 1;}
             if(x>=484 && x<580) {
-                if(ui->master_eq_reset_pending){ts_master_eq_default(&ui->config.master_eq);changed=1;ui->master_eq_reset_pending=0;}
+                if(ui->master_eq_reset_pending) {
+                    TsMasterEqControls flat;
+                    ts_master_eq_default(&flat);
+                    if(program)memcpy(curve->program,flat.program,sizeof(curve->program));
+                    else {memcpy(curve->band,flat.band,sizeof(curve->band));curve->solo_band=0;}
+                    curve->enabled=0;
+                    changed=1;ui->master_eq_reset_pending=0;
+                }
                 else ui->master_eq_reset_pending=1;
                 if(changed)master_eq_commit(device,audio,ui);
                 return 1;
