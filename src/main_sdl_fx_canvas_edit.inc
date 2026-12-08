@@ -101,7 +101,7 @@ static int fx_begin_transform(int mode)
             *w->layout=w->pending->layout;fx_canvas.move_count=0;
             snprintf(w->status,sizeof(w->status),"UNCHANGED: POSITION STORAGE IS FULL. SELECT FEWER SOURCE NODES.");return 0;
         }
-        p->x=n->x;p->y=n->y;fx_canvas.move[fx_canvas.move_count++]=*p;
+        p->x=n->x;p->y=n->y;p->grid_sized=n->grid_sized;fx_canvas.move[fx_canvas.move_count++]=*p;
     }
     if(!fx_canvas.move_count && !labels){snprintf(w->status,sizeof(w->status),"SELECT MODULES OR TEXT TO %s.",mode==FX_DRAG_SCALE?"RESIZE":"MOVE");return 0;}
     fx_canvas.pointer_x=fx_canvas.mouse_x;fx_canvas.pointer_y=fx_canvas.mouse_y;
@@ -111,22 +111,47 @@ static int fx_begin_transform(int mode)
         mode==FX_DRAG_NODE?"MOVE: DRAG POINTER / RELEASE: PLACE / ESC: CANCEL":
         "GRAB: MOVE POINTER / CLICK OR ENTER: PLACE / ESC: CANCEL");return 1;
 }
+/* Measure facing edges in world units. Diagonal neighbors have no common
+   span on the perpendicular axis and do not define a gap. */
+static void fx_edge_gap_status(MatrixRow row,const TsFxCanvasPosition *p)
+{
+    float l=p->x,t=p->y,r=l+fx_card_width(p->scale,p->grid_sized),b=t+fx_card_height(p->scale,p->grid_sized);
+    float gap[4]={INFINITY,INFINITY,INFINITY,INFINITY};
+    for(int i=0;i<fx_canvas.count;++i){
+        const FxCanvasNode *n=&fx_canvas.node[i];if(mx_same(n->row,row))continue;
+        float right=n->x+fx_node_w(n),bottom=n->y+fx_node_h(n);
+        if(n->y<b && bottom>t){
+            if(right<=l)gap[0]=fminf(gap[0],l-right);
+            if(n->x>=r)gap[1]=fminf(gap[1],n->x-r);
+        }
+        if(n->x<r && right>l){
+            if(bottom<=t)gap[2]=fminf(gap[2],t-bottom);
+            if(n->y>=b)gap[3]=fminf(gap[3],n->y-b);
+        }
+    }
+    char value[4][16];
+    for(int i=0;i<4;++i){
+        if(isfinite(gap[i]))snprintf(value[i],sizeof(value[i]),"%.1f",gap[i]);
+        else strcpy(value[i],"-");
+    }
+    snprintf(matrix_window.status,sizeof(matrix_window.status),"EDGE GAPS IN CANVAS UNITS / LEFT %s / RIGHT %s / ABOVE %s / BELOW %s",
+        value[0],value[1],value[2],value[3]);
+}
 static void fx_transform_motion(int x,int y)
 {
     float dx=x-fx_canvas.pointer_x,dy=y-fx_canvas.pointer_y;
     float factor=powf(2.f,SDL_clamp((dx-dy)/200.f,-8.f,8.f));
     float move_x=dx/fx_canvas.gesture_zoom,move_y=dy/fx_canvas.gesture_zoom;
-    if(matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT) && fx_canvas.move_count) {
-        /* Snap the group anchor; retain spacing between selected modules. */
-        move_x=fx_snap(fx_canvas.move[0].x+move_x)-fx_canvas.move[0].x;
-        move_y=fx_snap(fx_canvas.move[0].y+move_y)-fx_canvas.move[0].y;
-    }
-    if(!fx_canvas.move_count && matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT))
-        for(int i=0;i<fx_label_limit();++i)if(fx_canvas.moving_labels[i]){move_x=fx_snap(fx_canvas.label_move[i].x+move_x)-fx_canvas.label_move[i].x;move_y=fx_snap(fx_canvas.label_move[i].y+move_y)-fx_canvas.label_move[i].y;break;}
+    int snap=matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT);
+    /* Labels translate together. Cards each use their own world coordinate so
+       one old off-grid card cannot shift the grid for the entire selection. */
+    float label_dx=move_x,label_dy=move_y;
+    if(snap)
+        for(int i=0;i<fx_label_limit();++i)if(fx_canvas.moving_labels[i]){label_dx=fx_snap(fx_canvas.label_move[i].x+move_x)-fx_canvas.label_move[i].x;label_dy=fx_snap(fx_canvas.label_move[i].y+move_y)-fx_canvas.label_move[i].y;break;}
     for(int i=0;i<fx_label_limit();++i)if(fx_canvas.moving_labels[i]) {
         TsFxCanvasLabel *p=fx_label_at(i);const TsFxCanvasLabel *from=&fx_canvas.label_move[i];if(!p)continue;
         if(matrix_window.drag==FX_DRAG_SCALE)p->scale=SDL_clamp(from->scale*factor,.25f,4.f);
-        else {p->x=SDL_clamp(from->x+move_x,-1000000.f,1000000.f);p->y=SDL_clamp(from->y+move_y,-1000000.f,1000000.f);}
+        else {p->x=SDL_clamp(from->x+label_dx,-1000000.f,1000000.f);p->y=SDL_clamp(from->y+label_dy,-1000000.f,1000000.f);}
     }
     for(int i=0;i<fx_canvas.move_count;++i) {
         const TsFxCanvasPosition *from=&fx_canvas.move[i];
@@ -134,15 +159,26 @@ static void fx_transform_motion(int x,int y)
         if(!p)continue;
         if(matrix_window.drag==FX_DRAG_SCALE) {
             float old=from->scale?from->scale:1;
-            p->scale=SDL_clamp(old*factor,.25f,4.f);
-            p->x=from->x+FX_NODE_W*(old-p->scale)*.5f;
-            p->y=from->y+FX_NODE_H*(old-p->scale)*.5f;
+            p->scale=SDL_clamp(old*factor,.25f,4.f);p->grid_sized=snap;
+            if(snap) {
+                p->x=fx_snap(from->x);
+                p->y=fx_snap_card_y(from->y,old,from->grid_sized,p->scale);
+            } else {
+                p->x=from->x+(fx_card_width(old,from->grid_sized)-fx_card_width(p->scale,0))*.5f;
+                p->y=from->y+(fx_card_height(old,from->grid_sized)-fx_card_height(p->scale,0))*.5f;
+            }
         } else {
-            p->x=SDL_clamp(from->x+move_x,-100000.f,100000.f);
-            p->y=SDL_clamp(from->y+move_y,-100000.f,100000.f);
+            float left=from->x+move_x,top=from->y+move_y;
+            p->grid_sized=from->grid_sized || snap;
+            p->x=SDL_clamp(snap?fx_snap(left):left,-100000.f,100000.f);
+            p->y=SDL_clamp(snap?fx_snap_card_y(top,from->scale,from->grid_sized,from->scale):top,-100000.f,100000.f);
         }
     }
     fx_groups_clamp();
+    if(fx_canvas.move_count==1 && matrix_window.selection_count==1){
+        MatrixRow row=matrix_window.selection[0];TsFxCanvasPosition *p=fx_position(row,0);
+        if(p)fx_edge_gap_status(row,p);
+    }
 }
 static int fx_cable_crosses(float x,float y,float xx,float yy,SDL_Rect box)
 {
@@ -296,6 +332,7 @@ static void fx_copy(void)
         fx_clipboard.effect[at]=w->controls.effect[slot];fx_clipboard.route[at]=w->controls.row[n->row.index];
         fx_clipboard.delayed[at]=w->controls.delayed[n->row.index];fx_clipboard.slot[at]=slot;
         fx_clipboard.position[at]=(TsFxCanvasPosition){n->row.tile,4,n->x,n->y,n->scale};
+        fx_clipboard.position[at].grid_sized=n->grid_sized;
         TsFxCanvasPosition *style=fx_position(n->row,0);
         if(style){fx_clipboard.position[at].color=style->color;memcpy(fx_clipboard.position[at].name,style->name,sizeof(style->name));}
     }
@@ -342,12 +379,10 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
     }
     if(s->layout.canvas_count+fx_clipboard.count>TS_FX_CANVAS_POSITIONS){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: CANVAS POSITION STORAGE IS FULL.");return;}
     float dx=40*(fx_clipboard.pastes+1),dy=dx;
-    if(s->layout.canvas_snap && !(SDL_GetModState()&KMOD_ALT)) {
-        dx=fx_snap(fx_clipboard.position[0].x+dx)-fx_clipboard.position[0].x;
-        dy=fx_snap(fx_clipboard.position[0].y+dy)-fx_clipboard.position[0].y;
-    }
+    int snap=s->layout.canvas_snap && !(SDL_GetModState()&KMOD_ALT);
     for(int i=0;i<fx_clipboard.count;++i) {
         TsFxCanvasPosition p=fx_clipboard.position[i];p.id=ids[i];p.x=SDL_clamp(p.x+dx,-100000.f,100000.f);p.y=SDL_clamp(p.y+dy,-100000.f,100000.f);
+        if(snap){p.x=fx_snap(p.x);p.y=fx_snap_card_y(p.y,p.scale,p.grid_sized,p.scale);p.grid_sized=1;}
         p.group=0;s->layout.canvas[s->layout.canvas_count++]=p;
         mx_append_port(&s->layout,TS_MATRIX_EFFECT_BASE+slots[i]);
         if(fx_clipboard.effect[i].type==TS_MATRIX_FX_COMPRESSOR)mx_append_port(&s->layout,TS_MATRIX_EFFECT_SC_BASE+slots[i]);

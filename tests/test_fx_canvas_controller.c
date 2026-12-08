@@ -57,6 +57,7 @@ static void pointer(Uint32 type,int x,int y,int button,int clicks)
 }
 static void click(int x,int y,int count)
 {pointer(SDL_MOUSEBUTTONDOWN,x,y,SDL_BUTTON_LEFT,count);pointer(SDL_MOUSEBUTTONUP,x,y,SDL_BUTTON_LEFT,count);}
+static void edit_wheel(int x,int y,int delta,int mods);
 static void toolbar_click(int tool)
 {TsUiRect r=fx_toolbar_rect(tool);click(r.x+r.w/2,r.y+r.h/2,1);}
 static void key(SDL_Keycode sym,int mod)

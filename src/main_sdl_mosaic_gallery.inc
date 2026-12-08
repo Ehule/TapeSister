@@ -117,6 +117,27 @@ static int mosaic_gallery_enter(SDL_AudioDeviceID device,AudioState *a,TsUiState
     return 1;
 }
 static void gallery_window_raise(TsUiState *ui);
+/* Navigation waits for release so the outgoing button can be seen while held.
+   Transport and all editing controls still act on the initial press. */
+static int gallery_navigation_at(const TsUiState *ui,int x,int y)
+{
+    if(ui->gallery_sequence_open)
+        return !ui->gallery_sequence_edit && ts_ui_rect_contains((TsUiRect){16,16,82,24},x,y)?1:0;
+    if(ui->mosaic_gallery_rename)return 0;
+    if(ts_ui_gallery_hit(TS_GALLERY_CLOSE,x,y))return 2;
+    if(ts_ui_gallery_hit(TS_GALLERY_ENTER,x,y) && (ui->mosaic_canvas_import_count || !ui->mosaic_gallery_pinned))return 3;
+    if(ui->mosaic_canvas_import_count)return 0;
+    if(ts_ui_gallery_hit(TS_GALLERY_IMPORT,x,y))return 4;
+    if(ts_ui_gallery_hit(TS_GALLERY_EXPORT,x,y))return 5;
+    if(ts_ui_rect_contains((TsUiRect){438,349,160,24},x,y))return 6;
+    return 0;
+}
+static void gallery_present_press(Uint32 window_id,TsUiState *ui);
+static void gallery_capture_press(TsUiState *ui,int x,int y)
+{
+    ui->gallery_press_view=ts_ui_gallery_view(ui);
+    ui->gallery_press_x=x;ui->gallery_press_y=y;ui->gallery_press_at=SDL_GetTicks();
+}
 static int mosaic_gallery_event(const SDL_Event *event,SDL_AudioDeviceID device,AudioState *a,TsUiState *ui,
     TsInstrument *bank,MosaicController *c,int x,int y,SDL_Keymod mod)
 {
@@ -151,6 +172,16 @@ static int mosaic_gallery_event(const SDL_Event *event,SDL_AudioDeviceID device,
         mosaic_gallery_snapshot(ui,a->gallery);return 1;
     }
     TsMosaicGallery *g=c->pages->gallery;if(!g){ui->mosaic_gallery_open=0;return 1;}
+    SDL_Event release;
+    if(left || (ui->gallery_sequence_open && event->type==SDL_MOUSEBUTTONDOWN && event->button.button==SDL_BUTTON_RIGHT)){
+        gallery_capture_press(ui,x,y);gallery_present_press(event->button.windowID,ui);
+        ui->gallery_release_action=left?gallery_navigation_at(ui,x,y):0;
+        if(ui->gallery_release_action)return 1;
+    } else if(event->type==SDL_MOUSEBUTTONUP && event->button.button==SDL_BUTTON_LEFT && ui->gallery_release_action) {
+        int action=ui->gallery_release_action;ui->gallery_release_action=0;
+        if(ui->gallery_press_view!=ts_ui_gallery_view(ui) || action!=gallery_navigation_at(ui,x,y))return 1;
+        release=*event;release.type=SDL_MOUSEBUTTONDOWN;event=&release;left=1;
+    } else if(key)ui->gallery_release_action=0;
     if(ui->gallery_sequence_open)return gallery_sequence_event(event,device,a,ui,bank,c,x,y,mod);
     if(ui->mosaic_canvas_import_count) {
         int *selected=&ui->mosaic_canvas_import_selected,count=ui->mosaic_canvas_import_count;

@@ -64,7 +64,7 @@ static int mx_equal(const MatrixSnapshot *a,const MatrixSnapshot *b)
         !memcmp(a,b,offsetof(MatrixSnapshot,layout)) &&
         !memcmp(&a->layout,&b->layout,offsetof(TsMatrixLayout,canvas_view)) &&
         a->layout.canvas_straight==b->layout.canvas_straight &&
-        a->layout.canvas_snap==b->layout.canvas_snap &&
+        a->layout.canvas_snap==b->layout.canvas_snap && a->layout.canvas_snap_ports==b->layout.canvas_snap_ports &&
         !memcmp(a->layout.canvas,b->layout.canvas,sizeof(TsMatrixLayout)-offsetof(TsMatrixLayout,canvas)) &&
         !memcmp(a->routes,b->routes,(size_t)a->count*sizeof(a->routes[0]));
 }

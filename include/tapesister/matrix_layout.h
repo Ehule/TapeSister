@@ -15,7 +15,7 @@ enum { TS_FX_CANVAS_SOURCE_POSITIONS=TS_GALLERY_LIMIT*TS_MOSAIC_EVENTS+256,
        TS_FX_CANVAS_POSITIONS=TS_FX_CANVAS_SOURCE_POSITIONS+TS_MATRIX_ROWS+TS_MATRIX_DESTINATIONS };
 enum { TS_FX_CANVAS_SPLIT_MIN=640, TS_FX_CANVAS_SPLIT_DEFAULT=1000, TS_FX_CANVAS_SPLIT_MAX=1040 };
 /* Zero scale is the legacy/default size; saved custom sizes use .25..4. */
-typedef struct { uint64_t id; int kind; float x,y,scale; uint64_t canvas; uint32_t color; char name[64]; uint32_t group; } TsFxCanvasPosition;
+typedef struct { uint64_t id; int kind; float x,y,scale; uint64_t canvas; uint32_t color; char name[64]; uint32_t group; int grid_sized; } TsFxCanvasPosition;
 enum { TS_FX_LABEL_LIMIT=64, TS_FX_LABEL_TEXT=256 };
 typedef struct {float x,y,scale;char text[TS_FX_LABEL_TEXT];uint32_t group;} TsFxCanvasLabel;
 enum { TS_FX_HEADING_LIMIT=TS_GALLERY_LIMIT+1 };
@@ -33,7 +33,7 @@ typedef struct {
     int row_count;
     unsigned char column[TS_MATRIX_DESTINATIONS];
     /* View metadata; stable effect IDs survive removal and slot reuse. */
-    int canvas_count,canvas_view,canvas_straight,canvas_snap,canvas_split,canvas_flow;
+    int canvas_count,canvas_view,canvas_straight,canvas_snap,canvas_split,canvas_flow,canvas_snap_ports;
     uint32_t canvas_flow_color;
     float canvas_x,canvas_y,canvas_zoom;
     TsFxCanvasPosition canvas[TS_FX_CANVAS_POSITIONS];

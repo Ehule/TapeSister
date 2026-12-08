@@ -47,6 +47,7 @@ static void fx_place_new_effect(FxCanvasNode *node)
 {
     TsFxCanvasPosition *p=fx_position(node->row,1);if(!p)return;
     int snap=matrix_window.layout->canvas_snap && !(SDL_GetModState()&KMOD_ALT);
+    p->grid_sized=node->grid_sized=snap;
     float x=snap?fx_snap(fx_canvas.place_x):fx_canvas.place_x;
     float y=snap?fx_snap(fx_canvas.place_y):fx_canvas.place_y;
     /* Three columns grow upward near the chain. Include every movement,

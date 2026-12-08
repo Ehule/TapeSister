@@ -41,7 +41,7 @@ static void fx_navigation_prepare(TsSamplePages *pages,TsInstrument *bank)
                 b=&fx_navigation.items[fx_navigation.count++];
                 FxCanvasNode *to=&fx_canvas.node[fx_canvas.dest[d]];
                 *b=(FxNavigationBundle){.destination=d,.movement=n->row.canvas,.group=fx_navigation_group(n),.color=fx_wire_color(n->row,d),
-                    .xx=fx_xf(to->x),.yy=fx_yf(to->y+fx_node_h(to)*(d==TS_FX_MOSAIC_BUS || d==to->destination?.5f:.8f))};
+                    .xx=fx_xf(to->x),.yy=fx_yf(fx_port_y(to,d!=TS_FX_MOSAIC_BUS && d!=to->destination))};
             }
             b->x+=fx_xf(n->x+fx_node_w(n));b->y+=fx_yf(n->y+fx_node_h(n)*.5f);++b->count;
             b->expanded|=fx_wire_selected(n->row,d)>=0 || fx_chosen(n->row);
@@ -53,7 +53,7 @@ static void fx_navigation_endpoints(const FxCanvasNode *n,int d,float *x,float *
 {
     FxCanvasNode *to=&fx_canvas.node[fx_canvas.dest[d]];
     *x=fx_xf(n->x+fx_node_w(n));*y=fx_yf(n->y+fx_node_h(n)*.5f);
-    *xx=fx_xf(to->x);*yy=fx_yf(to->y+fx_node_h(to)*(d==TS_FX_MOSAIC_BUS || d==to->destination?.5f:.8f));
+    *xx=fx_xf(to->x);*yy=fx_yf(fx_port_y(to,d!=TS_FX_MOSAIC_BUS && d!=to->destination));
     FxNavigationBundle *b=fx_navigation_bundle(n,d);
     if(b && b->count>1 && !b->expanded){*x=b->x;*y=b->y;*xx=b->xx;*yy=b->yy;}
 }
