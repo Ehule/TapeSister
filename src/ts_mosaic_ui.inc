@@ -33,6 +33,8 @@ static void mosaic_pattern_label(const TsUiState *ui,const TsMosaicEvent *e,char
     const TsPatternCard *p=e->source->pattern;int pending=0;
     const TsMosaicEvent *live=ts_mosaic_find(ui->mosaic,e->id);
     if(live)pending=ui->mosaic_pattern_pending[live-ui->mosaic->events];
+    if(p->mode==TS_CARD_SONG){snprintf(label,size,"TS SONG");return;}
+    if(p->mode==TS_CARD_PATTERN){snprintf(label,size,"TS PTN %02X",ts_tracker_card_number(p,p->id));return;}
     if(pending)snprintf(label,size,"PENDING");
     else if(p->older)snprintf(label,size,"OLD V%u",p->version);
     else snprintf(label,size,"V%u %+dST",p->version,e->notes[0]-60);
@@ -192,7 +194,9 @@ static void mosaic_card(TsFramebuffer *fb,const TsUiState *ui,const TsMosaicEven
         double phase=fmod(elapsed,duration),span=1/scale;
         if(e->source->pattern){
             const TsPatternCard *p=e->source->pattern;int row=(int)(phase*p->score.bpm/(2.5*p->score.ticks_per_line));
-            if(row<p->score.patterns[0]->rows)for(int l=0;l<p->score.channel_count;++l){int note=p->cells[row][l][0];if(note>0 && note<=96)mosaic_canvas_rect(fb,ui,x+5+(note-1)*(w-14)/96,yy,4,1,color);}
+            const TsCardRow *step=p->mode?&p->sequence[ts_tracker_card_row_at(p,phase)]:NULL;
+            if(step)row=step->row;
+            if(step || row<p->score.patterns[0]->rows)for(int l=0;l<p->score.channel_count;++l){int note=step?p->patterns[step->pattern][row][l][0]:p->cells[row][l][0];if(note>0 && note<=96)mosaic_canvas_rect(fb,ui,x+5+(note-1)*(w-14)/96,yy,4,1,color);}
             if((e->looping || e->live) && span<duration && yy>first_row && phase<span)mosaic_canvas_rect(fb,ui,x+4,yy,w-8,1,mosaic_mix_color(color,fill,.75f));
             continue;
         }
@@ -380,7 +384,22 @@ static void mosaic_context_render(TsFramebuffer *fb,const TsUiState *ui)
     int x=ui->mosaic_context_x,y=ui->mosaic_context_y;
     static const char *items[]={"NAME / COLOR    F2","MUTE            M","SOLO        ALT+S","DELETE","COPY CARDS  CTRL+C","PASTE CARDS CTRL+V","ADD VIDEO","ARRAY SOURCES...","CLOSE MENU"};
     frame(fb,x,y,180,220,PAL_DESKTOP,PAL_MOUSE);
-    for(int i=0;i<9;++i)text(fb,x+10,y+9+i*24,items[i],PAL_TEXT,1);
+    if(ui->mosaic_context_open==2){
+        const TsMosaicEvent *e=ts_mosaic_find(ui->mosaic,ui->tracker_card_target);
+        if(!e || !e->source->pattern)return;
+        const TsPatternCard *p=e->source->pattern;
+        text(fb,x+8,y+8,"SONG / PLAY ORDER LIST",p->mode==TS_CARD_SONG?PAL_MOUSE:PAL_TEXT,1);
+        for(int j=0;j<8;++j){
+            int i=ui->tracker_card_page*8+j;
+            if(i>=p->score.pattern_count)break;
+            TsPatternId id=p->score.patterns[i]->id;char line[30];
+            snprintf(line,sizeof(line),"PATTERN %02X  %.14s",ts_tracker_card_number(p,id),p->score.patterns[i]->name);
+            text(fb,x+8,y+30+j*20,line,p->mode==TS_CARD_PATTERN && id==p->id?PAL_MOUSE:PAL_TEXT,1);
+        }
+        char page[32];snprintf(page,sizeof(page),"< PREV    %d/%d    NEXT >",ui->tracker_card_page+1,(p->score.pattern_count+7)/8);
+        text(fb,x+8,y+194,page,PAL_TEXT,1);return;
+    }
+    for(int i=0;i<9;++i)text(fb,x+10,y+9+i*24,i==8 && ui->tracker_card_target?"SONG / PATTERN...":items[i],PAL_TEXT,1);
 }
 static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrument *instrument)
 {
@@ -469,6 +488,9 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
            ui->mosaic_live_key.slot==ui->mosaic_sources[n].bank_slot &&
            ui->mosaic_live_key.event==ui->mosaic_sources[n].event)
             text(fb,x+34,y+4,"K",RGB(245,184,91),1);
+        if(ui->mosaic_sources[n].bank_page==-3){
+            text(fb,x+3,y+4,"NEW",PAL_MOUSE,1);text(fb,x+3,y+15,"TRACKER",PAL_TEXT,1);
+        }
         if(sample) {
             const char *name=ui->mosaic_sources[n].name;
             char prefix[7];snprintf(prefix,sizeof(prefix),"%.6s",name?name:sample->name);

@@ -3091,12 +3091,14 @@ static void finalize_capture(SDL_AudioDeviceID device, AudioState *audio, TsUiSt
     }
 }
 
+static int tracker_card_finish(SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,const TsInstrument *);
 static void begin_exit_confirmation(SDL_AudioDeviceID device, AudioState *audio,
                                     TsUiState *ui, TsInstrument *instrument,
-                                    const TsSamplePages *sample_pages,
+                                    TsSamplePages *sample_pages,
                                     const TsInstrument *parked_record,
                                     int record_bank_active)
 {
+    if(ui->tracker_card_editing && !tracker_card_finish(device,audio,ui,sample_pages,instrument))return;
     stop_all_force(device, audio, ui);
     if (audio->capture.state == TS_CAPTURE_COMPLETED)
         finalize_capture(device, audio, ui, instrument);
@@ -9135,6 +9137,8 @@ static void browser_action(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
     (void)parked_record;
     (void)record_bank_active;
     if (pending == NULL || pending->active || ui->file_busy) return;
+    if(ui->tracker_card_editing && (browser->mode==TS_BROWSER_SAVE_RECIPE || browser->mode==TS_BROWSER_EXPORT_PROJECT_ZIP) &&
+       !tracker_card_finish(device,audio,ui,sample_pages,instrument))return;
     if (browser->creating_directory) {
         if (ts_browser_create_directory(browser) &&
             !ts_browser_edits_text(browser))
@@ -9238,6 +9242,9 @@ static void browser_action(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
             snprintf(browser->message, sizeof(browser->message),
                      "SELECT AUDIO, XM / MOD / IT, RAW, TSR, OR TSP");
             return;
+        }
+        if(ui->tracker_card_loading && !path_is_module(path)){
+            snprintf(browser->message,sizeof(browser->message),"SELECT AN XM, MOD OR IT FOR THIS TRACKSISTER CARD");return;
         }
         pending->selection_load = browser->mode == TS_BROWSER_LOAD_WAV &&
             !bypass_preview && (browser->import_as_raw ||
@@ -14938,6 +14945,7 @@ int main(int argc, char **argv)
     desired.userdata = &audio;
     device = SDL_OpenAudioDevice(NULL, 0, &desired, &obtained, 0);
     audio.output_rate = obtained.freq;
+    mosaic_file_drop.device=&device;mosaic_file_drop.audio=&audio;
     embedded_host.device=&device;embedded_host.window=window;embedded_host.mosaic=&mosaic;
     if(!embedded_open(window,device,&audio,&ui,&sample_pages,&instrument,obtained.freq>0?obtained.freq:48000))
         fprintf(stderr,"Pattern playback: %s\n",ui.status);
@@ -15220,6 +15228,7 @@ int main(int argc, char **argv)
                     end_stretch_gesture(device, &audio, &ui, &instrument, 1);
                 if (ui.canvas_gesture.active)
                     end_canvas_gesture(window, device, &audio, &ui, &instrument, 1);
+                if(ui.tracker_card_editing && !tracker_card_finish(device,&audio,&ui,&sample_pages,&instrument))continue;
                 /* The shared exit dialog lives in the main Canvas renderer. */
                 ui.mosaic_open=ui.tracker_open=0;
                 ui.router_open=ui.router_drag=ui.insert_open=ui.insert_drag=0;
@@ -15839,6 +15848,16 @@ int main(int argc, char **argv)
                       ui.browser.mode != TS_BROWSER_CLOSED)) {
                 snprintf(ui.status, sizeof(ui.status),
                          "FINISH OR CANCEL THE OPEN DIALOG FIRST");
+                SDL_free(event.drop.file);
+            }
+            else if(event.type==SDL_DROPFILE && ui.mosaic_open && path_is_module(event.drop.file)) {
+                double start,x;
+                if(!mosaic_drop_position(window,&ui,0,&start,&x)){start=ui.mosaic_time;x=ui.mosaic_xscroll;}
+                MosaicDropBatch *batch=calloc(1,sizeof(*batch));
+                if(batch){
+                    batch->count=1;batch->files[0].path=event.drop.file;batch->epoch=ui.mosaic->epoch;batch->start=start;batch->x=x;
+                    tracker_card_drop_batch(device,&audio,&ui,&sample_pages,&instrument,batch);free(batch);
+                }
                 SDL_free(event.drop.file);
             }
             else if(event.type==SDL_DROPFILE && ui.mosaic_open && mosaic_video_drop(device,&audio,&ui,&mosaic,event.drop.file,window)) {
@@ -17968,7 +17987,8 @@ int main(int argc, char **argv)
                     }
                 } else if (y >= 4 && y < 28 && x >= TS_UI_NEW_X && x < TS_UI_NEW_X + TS_UI_NEW_W) {
                     project_session.record = parked_instrument;
-                    begin_new_confirmation(&project_session);
+                    if(!ui.tracker_card_editing || tracker_card_finish(device,&audio,&ui,&sample_pages,&instrument))
+                        begin_new_confirmation(&project_session);
                 } else if (y >= 4 && y < 28 && x >= TS_UI_CONFIG_X && x < TS_UI_CONFIG_X + TS_UI_CONFIG_W) {
                     begin_config(&ui);
                 } else if (y >= 4 && y < 28 && x >= TS_UI_FT2_X && x < TS_UI_FT2_X + TS_UI_FT2_W) {
@@ -19492,7 +19512,7 @@ int main(int argc, char **argv)
     if (input_device) SDL_PauseAudioDevice(input_device, 1);
     if (input_device) SDL_CloseAudioDevice(input_device);
     if (device) SDL_PauseAudioDevice(device, 1);
-    ts_tapehead_close();
+    ts_tapehead_close();tracker_editor_free(card_editor);card_editor=NULL;
     if(embedded_host.logo_texture)SDL_DestroyTexture(embedded_host.logo_texture);
     embedded_host.logo_texture=NULL;embedded_host.logo_revision=0;
     if(embedded_host.texture)SDL_DestroyTexture(embedded_host.texture);

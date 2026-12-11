@@ -19,6 +19,8 @@ typedef struct {
 } MosaicDropBatch;
 
 typedef struct {
+    SDL_AudioDeviceID *device;
+    AudioState *audio;
     MosaicDropBatch *collecting, *decoding;
     int discard_files;
 } MosaicFileDrop;
@@ -139,12 +141,22 @@ static int mosaic_drop_start(MosaicFileDrop *drop,SDL_Window *window,
     return 1;
 }
 
+static int tracker_card_drop_batch(SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,
+                                   const TsInstrument *,const MosaicDropBatch *);
 static int mosaic_drop_finish(MosaicFileDrop *drop,SDL_Event *event,TsUiState *ui,
-                              const TsSamplePages *pages,const TsInstrument *instrument)
+                              TsSamplePages *pages,const TsInstrument *instrument)
 {
     MosaicDropBatch *batch=drop->collecting;
     drop->collecting=NULL;
     if(!batch)return 0;
+    int modules=0;
+    for(int i=0;i<batch->count;++i)modules+=!!path_is_module(batch->files[i].path);
+    if(!batch->overflow && modules && drop->audio){
+        if(modules==batch->count)
+            tracker_card_drop_batch(drop->device?*drop->device:0,drop->audio,ui,pages,instrument,batch);
+        else snprintf(ui->status,sizeof(ui->status),"DROP TRACKER MODULES AND AUDIO FILES SEPARATELY");
+        mosaic_drop_free(batch);return 1;
+    }
     if(batch->count==1 && !batch->overflow) {
         MosaicDropFile *file=&batch->files[0];
         const char *path=file->path;

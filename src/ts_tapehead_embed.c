@@ -97,7 +97,7 @@ static struct {
     uint64_t file_seconds;
     uint32_t record_color;
     int record_flash;
-    int follow, live_edit, module_audition;
+    int follow, live_edit, module_audition, card_editing;
     int mark_valid, mark_pattern, mark_channel, mark_row;
     int pointer_mark, pointer_x, pointer_y;
 } embed;
@@ -313,6 +313,7 @@ static void collect_tiles(void) {
 }
 
 void ts_tapehead_status(const TsUiState *host_ui,unsigned capture) {
+    embed.card_editing=host_ui->tracker_card_editing;
     ts_tapehead_theme_apply(&host_ui->palette);
     snprintf(embed.status,sizeof(embed.status),"%s",host_ui->status);embed.capture=capture;
     embed.file_state=host_ui->file_record_state;

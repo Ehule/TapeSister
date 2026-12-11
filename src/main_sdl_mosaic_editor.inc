@@ -146,13 +146,30 @@ static void mosaic_drag_end(TsUiState *ui,MosaicController *c)
    Browsing never swaps the live bank or creates a sample/document. */
 #include "main_sdl_mosaic_pattern_update.inc"
 
+static TsMosaicSource *tracker_card_blank(TsMosaic *scene,char *error,size_t size)
+{
+    TsSamplePages pages={0};
+    ts_sister_tracker_init(&pages.tracker);
+    TsPatternId id;
+    TsMosaicSource *s=NULL;
+    if(ts_sister_tracker_add_pattern(&pages.tracker,64,&id,error,size) &&
+       ts_sister_tracker_insert_order(&pages.tracker,0,id,error,size))
+        s=ts_tracker_card_source(scene,&pages,NULL,TS_CARD_SONG,id,error,size);
+    ts_sister_tracker_free(&pages.tracker);
+    return s;
+}
+
+static int tracker_card_open(SDL_AudioDeviceID,AudioState *,TsUiState *,TsInstrument *,MosaicController *,TsMosaicEvent *);
 static void mosaic_pattern_sources(TsUiState *ui,const TsInstrument *instrument,MosaicController *c)
 {
     if(!c->pages)return;
-    int pages=(c->pattern_count+15)/16;if(pages<1)pages=1;
+    int pages=(c->pattern_count+16)/16;if(pages<1)pages=1;
     if(ui->mosaic_source_page>=pages)ui->mosaic_source_page=pages-1;
     memset(ui->mosaic_sources,0,sizeof(ui->mosaic_sources));ui->mosaic_source_count=16;ui->mosaic_source_offset=0;ui->mosaic_source_pages=pages;
-    for(int slot=0;slot<16;++slot){int i=ui->mosaic_source_page*16+slot;if(i>=c->pattern_count)break;
+    for(int slot=0;slot<16;++slot){int i=ui->mosaic_source_page*16+slot;if(i==c->pattern_count){
+            ui->mosaic_sources[slot].bank_page=-3;
+            ui->mosaic_sources[slot].name="New TrackSister";break;
+        }
         if(!c->pattern_sources[i]){c->pattern_sources[i]=ts_pattern_source(ui->mosaic,c->pages,instrument,c->pattern_ids[i],ui->status,sizeof(ui->status));if(c->pattern_sources[i])++c->pattern_sources[i]->pins;}
         TsMosaicSource *source=c->pattern_sources[i];if(!source)continue;
         ui->mosaic_sources[slot].name=source->sample.name;
@@ -585,6 +602,8 @@ static int mosaic_enter(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui
 {
     TsMosaicEvent *e=ts_mosaic_find(ui->mosaic,id);if(!e)return 0;
     if(e->source->video_path[0]){ui->mosaic_video_id=e->id;ui->mosaic_video_epoch=ui->mosaic->epoch;ui->mosaic_video_open=1;return 1;}
+    if(e->source->pattern && e->source->pattern->mode)
+        return tracker_card_open(device,audio,ui,instrument,c,e);
     if(e->source->pattern){
         mosaic_drag_end(ui,c);if(mosaic_pattern_editor(device,ui,c,e->source->pattern))c->pattern_owner=id;
         return 1;

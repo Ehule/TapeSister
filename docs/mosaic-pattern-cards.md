@@ -6,7 +6,31 @@ Use the existing source audition control before dragging a pattern into the
 arrangement. Pattern cards show their note content and instance transposition;
 `+0ST` plays the authored pitches.
 
-## Ownership and editing
+## Editable TrackSister songs
+
+Drop an XM or MOD from the desktop onto Mosaic to create a **Song** card.
+Dropping several modules together places them end to end in drop order.
+Move the second card earlier and drag the first card’s fade-out and the second
+card’s fade-in across the overlap to crossfade. Starting inside the overlap
+advances each tracker to its own position.
+
+For a blank song, drag **NEW TRACKER** from the **Patterns** browser onto the
+canvas. Double-click the card to enter notes using the Sample pages, or choose
+**Load Module** inside the editor. **Esc** or **F10** returns to Mosaic and
+applies edits to that placement. Imported instruments travel with the card.
+**Keep Instrument** copies the selected instrument’s samples and mapping into
+the host project for reuse.
+
+Right-click the card and choose **Song / Pattern**. **Song** follows the order
+list for one pass. A jump back to an already played position ends that pass.
+**Pattern** selects a pattern by its tracker number and repeats it to the
+card edge. Resizing changes the arranged duration. A card still at its natural
+length follows the duration of a replacement module or pattern. Each
+placement keeps its own playback position, gain, fades, pan and routing.
+A duplicated card becomes independent when edited. Saving the project stores
+the complete score and samples for both modes.
+
+## Ownership and editing of existing pattern snapshots
 
 A placed card references an immutable snapshot of the pattern, its instrument
 maps/envelopes, track settings, tempo, speed, and samples. Copies of the same

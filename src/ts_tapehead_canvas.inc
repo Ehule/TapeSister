@@ -66,9 +66,11 @@ static TsTileId canvas_instrument_root(void) {
 static void canvas_click(int x,int y,int clicks) {
     if(y>=159 && y<172) {
         if(x>=425 && x<521) {
+            if(embed.card_editing){ts_tapehead_request(TS_TH_OPEN_PROJECT);return;}
             embed.module_audition=!embed.module_audition;
             embed.canvas_message[0]=0;
         } else if(x>=524 && x<628 && canvas_instrument_root()) {
+            if(embed.card_editing){ts_tapehead_request(TS_TH_KEEP_CARD_INSTRUMENT);return;}
             if(ts_tracker_keep_instrument(embed.model,&embed.model->instruments[editor.curInstr])) {
                 embed.model_hash=ts_sister_tracker_hash(embed.model);
                 snprintf(embed.canvas_message,sizeof(embed.canvas_message),"KEPT %02X %.22s",editor.curInstr,embed.model->instruments[editor.curInstr].name);
@@ -112,6 +114,8 @@ static void canvas_draw(void) {
     drawFramework(421,0,211,173,FRAMEWORK_TYPE1);
     char line[80];
     snprintf(line,sizeof(line),"CANVAS %u OF %u",(unsigned)embed.canvas_page+1,(unsigned)canvas_view_count());
+    if(embed.card_editing && embed.model)snprintf(line,sizeof(line),"CARD %.18s  %u/%u",
+        embed.model->module_name[0]?embed.model->module_name:"TRACKSISTER",(unsigned)embed.canvas_page+1,(unsigned)canvas_view_count());
     if(file_recording()) {
         unsigned hours=(unsigned)(embed.file_seconds/3600>9999?9999:embed.file_seconds/3600);
         snprintf(line,sizeof(line),"FILE %s %02u:%02u:%02u",
@@ -156,7 +160,7 @@ static void canvas_draw(void) {
     TsTileId root=canvas_instrument_root();
     int kept=root && ts_tracker_kept_for_tile(embed.model,root);
     canvas_tile_button(425,159,96,13,embed.module_audition,1);
-    textOutTiny(431,163,embed.module_audition?"AUDITION ON":"AUDITION OFF",video.palette[embed.module_audition?PAL_MOUSEPT:PAL_BTNTEXT]);
+    textOutTiny(431,163,embed.card_editing?"LOAD MODULE":embed.module_audition?"AUDITION ON":"AUDITION OFF",video.palette[embed.module_audition?PAL_MOUSEPT:PAL_BTNTEXT]);
     canvas_tile_button(524,159,104,13,kept,root!=0);
     textOutTiny(530,163,kept?"INSTRUMENT KEPT":"KEEP INSTRUMENT",video.palette[kept?PAL_MOUSEPT:root?PAL_BTNTEXT:PAL_BUTTON2]);
 }
