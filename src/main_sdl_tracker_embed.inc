@@ -1,7 +1,7 @@
 static int ts_audio_health_show(TsUiState *ui);
 /* Embedded tracker workspace: host-level commands only. Upstream owns input. */
 static struct { SDL_Window *window; SDL_Renderer *renderer; SDL_Texture *texture,*logo_texture; unsigned logo_revision;
-                SDL_AudioDeviceID *device; int mouse_x,mouse_y; } embedded_host;
+                SDL_AudioDeviceID *device; MosaicController *mosaic; int mouse_x,mouse_y; } embedded_host;
 /* Overlay only the artwork at display resolution. Text, button geometry and
    mouse coordinates keep the same full-window 640x400 transform. */
 static void embedded_logo_copy(SDL_Renderer *renderer,int allowed) {
@@ -225,6 +225,15 @@ static int tracker_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevi
     return ts_tapehead_event(event,x,y);
 }
 
+#include "main_sdl_module_audition.inc"
+
+static void module_resume_transport(void)
+{
+    ts_tapehead_host_lock();
+    if(ts_tapehead_locate_locked(0,0))ts_tapehead_transport_locked(1);
+    ts_tapehead_host_unlock();
+}
+
 static int load_module_instrument(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
                               TsInstrument *instrument,TsSamplePages *pages,int record_active,const char *path) {
     char error[160];TsSamplePages staged={0};
@@ -237,37 +246,58 @@ static int load_module_instrument(SDL_AudioDeviceID device,AudioState *audio,TsU
     if(!ts_tapehead_module_prepare(path,&staged,error,sizeof(error))) {
         snprintf(ui->status,sizeof(ui->status),"%s IMPORT FAILED: %.125s",ts_module_kind_name(ts_module_kind(path)),error);return 0;
     }
-    size_t first=pages->page_count,total=first+staged.page_count;
-    TsInstrument **grown=total<=1024?malloc(total*sizeof(*grown)):NULL;
-    if(!grown) {
-        ts_sample_pages_free(&staged);snprintf(ui->status,sizeof(ui->status),"MODULE IMPORT: SAMPLE PAGE LIMIT OR OUT OF MEMORY");return 0;
+    int choice=module_keep_choice(embedded_host.window,&pages->tracker);
+    if(choice==MODULE_CANCEL) {
+        ts_sample_pages_free(&staged);
+        snprintf(ui->status,sizeof(ui->status),"MODULE REPLACEMENT CANCELLED");return 0;
     }
-    memcpy(grown,pages->pages,first*sizeof(*grown));
-    memcpy(grown+first,staged.pages,staged.page_count*sizeof(*grown));
-    /* The staged module is valid. Capture transport intent before replacing
-       the old score, after any slow file preparation. Stopped stays stopped. */
+    ModuleReplacement *plan=calloc(1,sizeof(*plan));
+    if(!plan || !module_prepare_replacement(plan,pages,instrument,audio,ui,&staged,choice,path,error,sizeof(error))) {
+        if(plan) {
+            for(size_t p=0;p<pages->page_count;++p)module_free_page(plan->edited[p]);
+            free(plan->list);free(plan);
+        } else snprintf(error,sizeof(error),"Out of memory");
+        ts_sample_pages_free(&staged);
+        snprintf(ui->status,sizeof(ui->status),"MODULE IMPORT: %.125s",error);return 0;
+    }
+    size_t first=plan->first,total=plan->total;
     int resume=ts_tapehead_running();
     stop_all_force(device,audio,ui);
     lock_edit(device,audio);
-    TsSisterTracker previous=pages->tracker;pages->tracker=staged.tracker;
-    ts_sister_tracker_init(&staged.tracker);
-    TsInstrument **previous_pages=pages->pages;
-    pages->pages=grown;pages->page_count=pages->page_capacity=total;
-    (void)ts_sample_pages_switch(pages,instrument,first,error,sizeof(error));
-    (void)ts_sister_runtime_set_page(&audio->sister,first,instrument);
+    ts_sample_pages_park(pages,instrument,NULL,0);
+    TsSamplePages previous=*pages;
+    pages->tracker=staged.tracker;
+    pages->pages=plan->list;pages->page_count=pages->page_capacity=total;pages->active_page=first;
+    ts_sample_pages_unpark(pages,instrument,NULL,0);
+    unlock_edit(device,audio,ui,instrument);
+    ts_tapehead_project_replaced();
+    if(!embedded_open(embedded_host.window,device,audio,ui,pages,instrument,rate)) {
+        snprintf(error,sizeof(error),"%.150s",ui->status);
+        lock_edit(device,audio);
+        ts_sample_pages_park(pages,instrument,NULL,0);
+        staged.tracker=pages->tracker;
+        *pages=previous;ts_sample_pages_unpark(pages,instrument,NULL,0);
+        unlock_edit(device,audio,ui,instrument);
+        ts_tapehead_project_replaced();
+        if(embedded_open(embedded_host.window,device,audio,ui,pages,instrument,rate) && resume)module_resume_transport();
+        for(size_t p=0;p<previous.page_count;++p)module_free_page(plan->edited[p]);
+        free(plan->list);free(plan);ts_sample_pages_free(&staged);
+        snprintf(ui->status,sizeof(ui->status),"MODULE IMPORT FAILED: %.125s",error);return 0;
+    }
+    lock_edit(device,audio);
+    module_refresh_page_keys(plan,previous.page_count,audio,ui,embedded_host.mosaic);
+    memcpy(audio->sister.page_source_masks,plan->masks,sizeof(plan->masks));
+    ts_sister_runtime_set_page(&audio->sister,first,instrument);
     ui->bank_view_slot=-1;ui->sample_page=first;ui->sample_page_count=total;ui->tracker=&pages->tracker;
     ui->tracker_solo=0;ui->tracker_scroll=0;ts_tracker_edit_reset(ui->tracker_edit);
     unlock_edit(device,audio,ui,instrument);
-    free(previous_pages);ts_sister_tracker_free(&previous);
-    free(staged.pages);staged.pages=NULL;staged.page_count=0;
-    matrix_history_clear();ts_tapehead_project_replaced();
-    if(!embedded_open(embedded_host.window,device,audio,ui,pages,instrument,rate))return 0;
-    if(resume){
-        ts_tapehead_host_lock();
-        int started=ts_tapehead_locate_locked(0,0) && ts_tapehead_transport_locked(1);
-        ts_tapehead_host_unlock();
-        if(!started)resume=0;
-    }
+    for(size_t p=0;p<previous.page_count;++p)
+        if(plan->remove[p] || plan->edited[p])module_free_page(previous.pages[p]);
+    free(previous.pages);ts_sister_tracker_free(&previous.tracker);
+    free(staged.pages);free(plan);
+    matrix_history_clear();
+    if(choice==MODULE_AUDITION)ts_tapehead_set_module_audition(1);
+    if(resume){module_resume_transport();resume=ts_tapehead_running();}
     ui->tracker_open=1;ui->mosaic_open=0;ui->load_bank_slot=-1;
     ts_ui_reset_parent_view(ui,instrument->parent.frames);
     snprintf(ui->status,sizeof(ui->status),"IMPORTED %s: %u TRACKS / PAGES %u-%u%s%s",ts_module_kind_name(ts_module_kind(path)),pages->tracker.channel_count,(unsigned)first+1,(unsigned)total,ts_module_kind(path)==TS_MODULE_IT?" - APPROXIMATE IT CONVERSION":"",resume?" / PLAYING":"");

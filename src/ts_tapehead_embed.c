@@ -97,7 +97,7 @@ static struct {
     uint64_t file_seconds;
     uint32_t record_color;
     int record_flash;
-    int follow, live_edit;
+    int follow, live_edit, module_audition;
     int mark_valid, mark_pattern, mark_channel, mark_row;
     int pointer_mark, pointer_x, pointer_y;
 } embed;
@@ -141,6 +141,9 @@ void ts_tapehead_host_mouse(const SDL_Event *event) {
     mouse.y=(int)floor((double)y*400/height);
 }
 void ts_tapehead_request(int action) { embed.action=action; }
+int ts_tapehead_module_audition(void) {return embed.module_audition;}
+void ts_tapehead_set_module_audition(int on) {embed.module_audition=!!on;}
+int ts_tapehead_selected_instrument(void) {return editor.curInstr;}
 int ts_tapehead_action(void) { int a=embed.action;embed.action=0;return a; }
 int ts_tapehead_interpolation_active(void) {return embed.initialized && interpolationPreviewActive();}
 int ts_tapehead_transport_keys_allowed(void) {return !embed.initialized || (!editor.editTextFlag && !ui.sysReqShown);}
@@ -534,7 +537,7 @@ int ts_tapehead_project_dirty(const TsSisterTracker *tracker) {
 void ts_tapehead_project_replaced(void) {
     ts_tapehead_stop();
     if(embed.initialized)removeSongModifiedFlag();
-    embed.model=NULL;embed.sync_suspended=1;
+    embed.model=NULL;embed.sync_suspended=1;embed.canvas_message[0]=0;
 }
 void ts_tapehead_service(int draw) {
     if(!embed.initialized)return;
@@ -724,7 +727,7 @@ static uint64_t hash_bytes(uint64_t h,const void *p,size_t n) {const uint8_t *b=
 #define HASH(v) h=hash_bytes(h,&(v),sizeof(v))
 static int bind_tiles(TsSamplePages *pages,const TsInstrument *active,int *aliases_changed,char *e,size_t size) {
     TsSisterTracker *t=&pages->tracker;
-    int imported_set=0;for(int a=1;a<=128;++a)imported_set|=t->instruments[a].present;
+    int imported_set=t->module_name[0]!=0;for(int a=1;a<=128;++a)imported_set|=t->instruments[a].present;
     /* Register the active bank and populated visible tiles without reassigning
        existing aliases. A missing/deleted tile never resolves by slot number. */
     for(int pass=0;pass<2;++pass) {
@@ -736,7 +739,7 @@ static int bind_tiles(TsSamplePages *pages,const TsInstrument *active,int *alias
         TsTileId id=bank->bank[slot].tile_id;int a=1;
         for(;a<=128 && !instrument_has_tile(t,a,id);++a);
         if(a>128 && imported_set && (pass || slot!=active->selected_slot))continue;
-        if(a>128){for(a=1;a<=128 && (t->aliases[a] || t->instruments[a].present);++a);if(a<=128){t->aliases[a]=id;*aliases_changed=1;}}
+        if(a>128){for(a=1;a<=128 && (t->aliases[a] || t->instruments[a].present);++a);if(a<=128){canvas_bind_alias(t,a,id);*aliases_changed=1;}}
         if(a>128 && !pass && slot==active->selected_slot)return fail(e,size,"Tracker's 128 tile aliases are occupied");
         if(a<=128 && !pass && slot==active->selected_slot && embed.selected_tile!=id) {editor.curInstr=a;embed.selected_tile=id;ui.updatePosSections=true;updateInstrumentSwitcher();}
     }
@@ -805,6 +808,7 @@ static int bind_tiles(TsSamplePages *pages,const TsInstrument *active,int *alias
         if(embed.tile_data[a][k]&&!retired) {free(data);freeSmpData(&prepared);return fail(e,size,"Unable to retain sounding tile");}
         ts_tapehead_host_lock();
         if(!instr[a] && !allocateInstr(a)) {ts_tapehead_host_unlock();free(retired);free(data);freeSmpData(&prepared);return fail(e,size,"Unable to bind tracker tile");}
+        if(meta->present && k==0)apply_instrument_map(instr[a],meta);
         sample_t *old=&instr[a]->smp[k];
         stopAllScopes();freeSmpData(old);
         if(retired) {retired->data=embed.tile_data[a][k];retired->next=embed.retired;embed.retired=retired;}

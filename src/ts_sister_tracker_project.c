@@ -38,11 +38,11 @@ static void codec(TrackerStream *s, TsSisterTracker *loaded, const TsSisterTrack
 {
     const TsSisterTracker *t = s->reading ? loaded : saved;
     int extended=0;for(int i=0;i<TS_TRACKER_LANES;++i)extended|=ts_source_route_extended(t->lanes[i].output_route.matrix_gain);
-    char magic[8] = { 'S','I','S','T','R','K',extended?12:11,0 };
+    char magic[8] = { 'S','I','S','T','R','K',(t->module_name[0] || t->kept_count)?13:extended?12:11,0 };
     char header[8] = {0};
     bytes(s, header, magic, sizeof(header));
     if (s->reading && (memcmp(header, magic, 6) || header[7] ||
-        (header[6]!=1 && header[6]!=2 && header[6]!=3 && header[6]!=4 && header[6]!=5 && header[6]!=6 && header[6]!=7 && header[6]!=8 && header[6]!=9 && header[6]!=10 && header[6]!=11 && header[6]!=12))) { s->failed = 1; return; }
+        (header[6]!=1 && header[6]!=2 && header[6]!=3 && header[6]!=4 && header[6]!=5 && header[6]!=6 && header[6]!=7 && header[6]!=8 && header[6]!=9 && header[6]!=10 && header[6]!=11 && header[6]!=12 && header[6]!=13))) { s->failed = 1; return; }
     unsigned version=s->reading?(unsigned char)header[6]:(unsigned char)magic[6];
     /* Pre-routing scores historically inherited tiles. Preserve that choice. */
     if(s->reading && version<4)for(int i=0;i<TS_TRACKER_LANES;++i)
@@ -117,9 +117,21 @@ static void codec(TrackerStream *s, TsSisterTracker *loaded, const TsSisterTrack
                 FIELD(c, dst, fx_command, 1); FIELD(c, dst, fx_value, 1);
             }
     }
-    if(version>=3)for(int a=1;a<=128;++a) {
-        const TsTrackerInstrument *v=&t->instruments[a];
-        TsTrackerInstrument *o=loaded?&loaded->instruments[a]:NULL;
+    if(version>=13) {
+        bytes(s,loaded?loaded->module_name:NULL,t->module_name,sizeof(t->module_name));
+        SONG(module_first_page,2); SONG(module_tile_count,2); SONG(kept_count,2);
+        if(t->module_tile_count>TS_MODULE_MAX_TILES || t->kept_count>TS_KEPT_MAX){s->failed=1;return;}
+        if(s->reading) {
+            if(t->module_tile_count && !(loaded->module_tiles=calloc(t->module_tile_count,sizeof(*t->module_tiles)))){s->failed=1;return;}
+            if(t->kept_count && !(loaded->kept=calloc(t->kept_count,sizeof(*t->kept)))){s->failed=1;return;}
+        }
+        for(unsigned i=0;i<t->module_tile_count;++i) {
+            SONG(module_tiles[i].id,8); SONG(module_tiles[i].stamp,8);
+        }
+    }
+    if(version>=3)for(unsigned a=1;a<=128+t->kept_count && !s->failed;++a) {
+        const TsTrackerInstrument *v=a<=128?&t->instruments[a]:&t->kept[a-129];
+        TsTrackerInstrument *o=loaded?(a<=128?&loaded->instruments[a]:&loaded->kept[a-129]):NULL;
         FIELD(v,o,present,1);FIELD(v,o,sample_count,1);
         bytes(s,o?o->name:NULL,v->name,sizeof(v->name));
         bytes(s,o?o->sample_names:NULL,v->sample_names,sizeof(v->sample_names));

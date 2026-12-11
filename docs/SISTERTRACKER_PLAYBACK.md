@@ -405,6 +405,29 @@ Literal Ctrl+L block transport ignores LEN/private clocks and auditions only
 its marked rows and lanes. F7/F8 capture the live final host output at exact
 loop seams, rather than running TapeHead's separate offline WAV renderer.
 
+## Auditioning modules and keeping instruments
+
+Load a MOD, XM or IT from the TrackSister browser. The first module opens with
+its instruments on Sample pages. For a listening session, click **Audition Off**
+beneath the tile grid to switch it on. Each successful load then releases the
+previous module’s unused samples and reclaims its empty pages. If the tracker
+was playing, the new song starts at row zero. A stopped tracker stays stopped.
+
+Click a sample tile to select its instrument, then click **Keep Instrument**.
+The button reads **Instrument Kept**. Selecting any member of a kept instrument
+in a later song recalls its keymap, envelopes, tuning and sample loops in an
+available tracker slot. Multiple instruments can be kept this way.
+
+With Audition off, replacing a module offers **Keep All**, **Keep Selected**,
+**Keep None**, **Start Audition Mode**, and **Cancel**. Keep Selected adds the
+currently selected tracker instrument. Previously kept instruments survive all
+three keep choices. TrackSister also protects edited and moved sounds and
+instruments used by Mosaic or Sister. The source module file stays on disk.
+
+A TSR saves the kept instruments and the current import record in the version
+13 tracker score. Projects from earlier versions open with their existing
+Sample pages protected. The Audition toggle lasts for the session.
+
 ## Saving and compatibility
 
 The host project owns both the stable pattern/tile model and a versioned score
