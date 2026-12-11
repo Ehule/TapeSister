@@ -219,6 +219,94 @@ static void module_imports(void) {
     ts_sample_pages_free(&staged);remove("tail.xm");
     remove("fixture.mod");remove("fixture.it");remove("converted.xm");
 }
+static void module_audition_test(void) {
+    TsSisterTracker *t=&test_pages->tracker;
+    xm_fixture("audition.xm",8,0);
+    mod_fixture("audition.mod",4,0,0);
+    module_test_choice=MODULE_KEEP_NONE;
+    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition.xm"));
+    TsTrackerInstrument pad=t->instruments[1];
+    size_t base=test_pages->page_count;
+    unsigned kept=t->kept_count;
+    assert(editor.curInstr==1 && !ts_tapehead_module_audition());
+    click(552,165);click(552,165);
+    assert(t->kept_count==kept+1 && ts_tracker_kept_for_tile(t,pad.tiles[2]));
+    project_roundtrip();
+    startPlaying(PLAYMODE_SONG,0);
+    module_test_choice=MODULE_CANCEL;
+    assert(!load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition.mod"));
+    assert(t->instruments[1].tiles[2]==pad.tiles[2] && test_pages->page_count==base && ts_tapehead_running());
+    int prompts=module_prompt_count;
+    click(467,165);assert(ts_tapehead_module_audition());
+    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition.mod"));
+    assert(test_pages->page_count==base+1 && ts_tapehead_running());
+    for(int i=0;i<4;++i) {
+        TsTileId outgoing=t->aliases[1];
+        assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,i%2?"audition.mod":"audition.xm"));
+        assert(!ts_sample_pages_find_tile(test_pages,test_bank,outgoing,NULL));
+        assert(test_pages->page_count==base+1 && !song.songPos && !song.row);
+    }
+    assert(module_prompt_count==prompts && t->instruments[1].tiles[0]!=pad.tiles[1]);
+    /* Pick the saved high sample in the grid. Both notes must find the
+       original samples/envelopes, without changing the imported alias 01. */
+    TsTileLocation location;
+    assert(ts_sample_pages_find_tile(test_pages,test_bank,pad.tiles[2],&location));
+    size_t cell=location.page*TS_BANK_SLOT_COUNT+location.slot;
+    size_t view=(test_pages->active_page*TS_BANK_SLOT_COUNT+test_bank->selected_slot)/24;
+    while(view>cell/24){click(592,10);--view;}
+    click(432+(cell%24%4)*51,27+(cell%24/4)*23);
+    unsigned alias=editor.curInstr;
+    assert(alias!=1 && t->instruments[alias].tiles[2]==pad.tiles[2]);
+    assert(instr[alias]->note2SampleLUT[60]==2 && instr[alias]->volEnvFlags==3 &&
+           instr[alias]->smp[1].tileData && instr[alias]->smp[2].tileData);
+    TsTileId outgoing=t->aliases[1];
+    FILE *bad=fopen("audition-bad.xm","wb");assert(bad);fputs("truncated",bad);fclose(bad);
+    assert(!load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition-bad.xm"));
+    assert(ts_tapehead_running() && t->aliases[1]==outgoing && test_pages->page_count==base+1);
+    /* Locking/editing an imported tile automatically keeps it. */
+    assert(ts_instrument_bank_set_locked(test_bank,0,1,test_error,sizeof(test_error)));
+    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition.xm"));
+    assert(ts_sample_pages_find_tile(test_pages,test_bank,outgoing,NULL) && ts_tracker_kept_for_tile(t,outgoing));
+    click(467,165);assert(!ts_tapehead_module_audition());
+    module_test_choice=MODULE_KEEP_SELECTED;
+    TsTileId selected=t->aliases[1];
+    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition.mod"));
+    assert(ts_tracker_kept_for_tile(t,selected) && module_prompt_count==prompts+1);
+    module_test_choice=MODULE_AUDITION;
+    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition.mod"));
+    assert(ts_tapehead_module_audition());
+    /* Two import pages. Keep instrument 02, while original siblings from
+       both pages remain eligible after saving and reopening the project. */
+    mod_fixture("many.mod",4,0,0);
+    FILE *many=fopen("many.mod","r+b");assert(many);
+    uint8_t header[30];assert(!fseek(many,20,SEEK_SET) && fread(header,30,1,many)==1);
+    /* An update stream needs a positioning call between reading and writing. */
+    assert(fseek(many,0,SEEK_CUR)==0);
+    for(int a=1;a<18;++a) {
+        snprintf((char *)header,20,"Sound %02d",a+1);
+        assert(fwrite(header,30,1,many)==1);
+    }
+    assert(!fseek(many,0,SEEK_END));
+    for(int a=1;a<18;++a)for(int f=0;f<512;++f)fputc(32+a,many);
+    assert(!fclose(many));
+    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"many.mod"));
+    size_t first=t->module_first_page;
+    assert(t->module_tile_count==18 && test_pages->page_count==first+2);
+    TsTileId second=t->aliases[2],last=t->aliases[18],unused=t->aliases[1];
+    editor.curInstr=2;click(552,165);assert(ts_tracker_kept_for_tile(t,second));
+    project_roundtrip();
+    TsInstrument *record=malloc(sizeof(*record));assert(record);ts_instrument_init(record);
+    ts_tapehead_stop();ts_tapehead_project_replaced();
+    assert(ts_sample_pages_load_project(test_pages,test_bank,record,"embedded-project/embedded-project.tsr",test_error,sizeof(test_error)));
+    ts_instrument_free(record);free(record);
+    assert(load_instrument(0,test_audio,test_ui,test_bank,test_pages,NULL,0,"audition.mod"));
+    assert(test_pages->page_count==first+2 && ts_sample_pages_find_tile(test_pages,test_bank,second,NULL));
+    assert(!ts_sample_pages_find_tile(test_pages,test_bank,last,NULL) && !ts_sample_pages_find_tile(test_pages,test_bank,unused,NULL));
+    assert(ts_tracker_kept_for_tile(t,second) && ts_tracker_kept_for_tile(t,pad.tiles[2]));
+    remove("many.mod");
+    ts_tapehead_stop();module_test_choice=MODULE_KEEP_ALL;
+    remove("audition.xm");remove("audition.mod");remove("audition-bad.xm");
+}
 static void raw_module_imports(void) {
     const char *names[]={"raw.xm","raw.mod","raw.it","raw.wav"};
     xm_fixture(names[0],8,0);mod_fixture(names[1],4,0,0);it_fixture(names[2],4,0,8,0);

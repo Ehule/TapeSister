@@ -14938,7 +14938,7 @@ int main(int argc, char **argv)
     desired.userdata = &audio;
     device = SDL_OpenAudioDevice(NULL, 0, &desired, &obtained, 0);
     audio.output_rate = obtained.freq;
-    embedded_host.device=&device;embedded_host.window=window;
+    embedded_host.device=&device;embedded_host.window=window;embedded_host.mosaic=&mosaic;
     if(!embedded_open(window,device,&audio,&ui,&sample_pages,&instrument,obtained.freq>0?obtained.freq:48000))
         fprintf(stderr,"Pattern playback: %s\n",ui.status);
     if(!ui.mosaic->pattern_engine)ui.mosaic->pattern_engine=ts_pattern_engine_create();

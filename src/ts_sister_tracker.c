@@ -38,6 +38,8 @@ void ts_sister_tracker_free(TsSisterTracker *t)
 {
     if (!t) return;
     for (int i = 0; i < TS_TRACKER_PATTERNS; ++i) free(t->patterns[i]);
+    free(t->module_tiles);
+    free(t->kept);
     free(t->embedded_data);
     ts_sister_tracker_init(t);
 }
@@ -65,9 +67,23 @@ int ts_sister_tracker_clone(TsSisterTracker *dst, const TsSisterTracker *src,
     copy = *src;
     copy.embedded_data = NULL;
     memset(copy.patterns, 0, sizeof(copy.patterns));
+    copy.module_tiles = NULL;
+    copy.kept = NULL;
+    if (src->module_tile_count) {
+        size_t bytes = src->module_tile_count * sizeof(*copy.module_tiles);
+        copy.module_tiles = malloc(bytes);
+        if (!copy.module_tiles) goto no_memory;
+        memcpy(copy.module_tiles, src->module_tiles, bytes);
+    }
+    if (src->kept_count) {
+        size_t bytes = src->kept_count * sizeof(*copy.kept);
+        copy.kept = malloc(bytes);
+        if (!copy.kept) goto no_memory;
+        memcpy(copy.kept, src->kept, bytes);
+    }
     if(src->embedded_size) {
         copy.embedded_data = malloc(src->embedded_size);
-        if(!copy.embedded_data)return fail(error,size,"Out of memory copying embedded tracker");
+        if(!copy.embedded_data)goto no_memory;
         memcpy(copy.embedded_data,src->embedded_data,src->embedded_size);
     }
     for (int i = 0; i < src->pattern_count; ++i) {
@@ -81,6 +97,9 @@ int ts_sister_tracker_clone(TsSisterTracker *dst, const TsSisterTracker *src,
     ts_sister_tracker_free(dst);
     *dst = copy;
     return 1;
+no_memory:
+    ts_sister_tracker_free(&copy);
+    return fail(error, size, "Out of memory copying tracker instruments");
 }
 
 int ts_sister_tracker_add_pattern(TsSisterTracker *t, uint16_t rows,
@@ -196,6 +215,34 @@ int ts_sister_tracker_bind_tile(TsSisterTracker *t, TsTileId id,
 static int boolean(unsigned value) { return value <= 1; }
 static int name_valid(const char *name) { return memchr(name, 0, TS_TRACKER_NAME_SIZE) != NULL; }
 
+const TsTrackerInstrument *ts_tracker_kept_for_tile(const TsSisterTracker *t, TsTileId tile)
+{
+    if (!tile) return NULL;
+    for (unsigned i = 0; i < t->kept_count; ++i)
+        for (unsigned k = 0; k < t->kept[i].sample_count; ++k)
+            if (t->kept[i].tiles[k] == tile) return &t->kept[i];
+    return NULL;
+}
+
+int ts_tracker_keep_instrument(TsSisterTracker *t, const TsTrackerInstrument *v)
+{
+    if (!v || !v->present || v->sample_count > 16) return 0;
+    unsigned k = 0;
+    while (k < v->sample_count && !v->tiles[k]) ++k;
+    if (k == v->sample_count) return 0;
+    const TsTrackerInstrument *old = ts_tracker_kept_for_tile(t, v->tiles[k]);
+    if (old) {
+        t->kept[old - t->kept] = *v;
+        return 1;
+    }
+    if (t->kept_count >= TS_KEPT_MAX) return 0;
+    TsTrackerInstrument *grown = realloc(t->kept, (t->kept_count + 1) * sizeof(*grown));
+    if (!grown) return 0;
+    t->kept = grown;
+    t->kept[t->kept_count++] = *v;
+    return 1;
+}
+
 int ts_sister_tracker_validate(const TsSisterTracker *t, char *error, size_t size)
 {
 #define REQUIRE(condition, message) do { if (!(condition)) return fail(error, size, message); } while (0)
@@ -217,8 +264,14 @@ int ts_sister_tracker_validate(const TsSisterTracker *t, char *error, size_t siz
         for (int j = 1; j < i; ++j)
             REQUIRE(!t->aliases[i] || t->aliases[i] != t->aliases[j], "Duplicate SisterTracker tile alias");
     }
-    for (int a=1;a<=128;++a) {
-        const TsTrackerInstrument *v=&t->instruments[a];
+    REQUIRE(t->kept_count <= TS_KEPT_MAX && (!t->kept_count || t->kept), "Invalid kept instruments");
+    REQUIRE(t->module_tile_count <= TS_MODULE_MAX_TILES && (!t->module_tile_count || t->module_tiles) &&
+            memchr(t->module_name, 0, sizeof(t->module_name)) && t->module_first_page < 1024,
+            "Invalid module import record");
+    for (unsigned i=0; i<t->module_tile_count; ++i)
+        REQUIRE(ts_tile_id_valid(t->module_tiles[i].id), "Invalid imported tile identity");
+    for (unsigned a=1;a<=128+t->kept_count;++a) {
+        const TsTrackerInstrument *v=a<=128?&t->instruments[a]:&t->kept[a-129];
         REQUIRE(v->present<=1 && v->sample_count<=16 && memchr(v->name,0,sizeof(v->name)), "Invalid XM instrument");
         REQUIRE(v->vol_length<=12 && v->pan_length<=12 && v->vol_sustain<12 && v->vol_start<12 && v->vol_end<12 &&
                 v->pan_sustain<12 && v->pan_start<12 && v->pan_end<12 && v->vol_flags<=7 && v->pan_flags<=7 &&
@@ -286,6 +339,9 @@ void ts_sister_tracker_reserve_tile_ids(const TsSisterTracker *t)
 {
     if (!t) return;
     ts_tile_id_reserve(t->source_id);
+    for(unsigned i=0;i<t->module_tile_count;++i)ts_tile_id_reserve(t->module_tiles[i].id);
+    for(unsigned i=0;i<t->kept_count;++i)
+        for(unsigned k=0;k<t->kept[i].sample_count;++k)ts_tile_id_reserve(t->kept[i].tiles[k]);
     for (int i = 1; i < TS_TRACKER_ALIASES; ++i) ts_tile_id_reserve(t->aliases[i]);
     for(int a=1;a<=128;++a)for(int k=0;k<16;++k)ts_tile_id_reserve(t->instruments[a].tiles[k]);
 }
