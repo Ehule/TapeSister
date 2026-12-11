@@ -280,6 +280,8 @@ static void module_audition_test(void) {
     mod_fixture("many.mod",4,0,0);
     FILE *many=fopen("many.mod","r+b");assert(many);
     uint8_t header[30];assert(!fseek(many,20,SEEK_SET) && fread(header,30,1,many)==1);
+    /* An update stream needs a positioning call between reading and writing. */
+    assert(fseek(many,0,SEEK_CUR)==0);
     for(int a=1;a<18;++a) {
         snprintf((char *)header,20,"Sound %02d",a+1);
         assert(fwrite(header,30,1,many)==1);
