@@ -552,6 +552,8 @@ typedef struct {
     TsUiMasterOutputStatus master_output;
     int master_output_dragging;
     TsMasterEqControls canvas_eq;int canvas_eq_open,canvas_eq_busy;
+    uint64_t tracker_card_target,tracker_card_epoch;
+    int tracker_card_page,tracker_card_editing,tracker_card_loading;
     int mosaic_context_open,mosaic_context_x,mosaic_context_y;
     int effect_eq_open;
     uint32_t effect_eq_midi_board, effect_eq_midi_child;

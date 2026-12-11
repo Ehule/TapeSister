@@ -17,7 +17,8 @@ typedef struct {
     uint16_t tpl[MAX_CHANNELS];
     bool started[MAX_CHANNELS],enabled,clutch[MAX_CHANNELS],transmission;
     uint32_t random;
-    unsigned tick,total_ticks;
+    unsigned tick,total_ticks,sequence_tick,sequence_row;
+    int bpm;
     int global_volume,released;
 } thPatternState;
 extern bool tapeheadPatternContext;
