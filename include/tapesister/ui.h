@@ -731,6 +731,7 @@ typedef struct {
     int overdub_confirm_slot;
     int file_busy;
     int file_busy_phase;
+    int import_percent;
     char file_busy_label[24];
     char file_busy_detail[160],file_busy_asset[160];
     TsUiExchangeDialog exchange_dialog;

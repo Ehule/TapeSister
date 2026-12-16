@@ -1,5 +1,9 @@
 #include "tapesister/audio_import.h"
 
+#include "../src/ts_pcm_cache.h"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -275,8 +279,33 @@ static void test_range_copy_and_loop_translation(void)
     source.sample.data = NULL;
 }
 
+/* Exercise the same file mapping and clone path with a tiny fixture on CI. */
+static void test_private_audio_views(void)
+{
+    const float data[]={0.125f,0.25f,-0.5f,0.5f};
+    FILE *file=ts_pcm_temp();
+    assert(file && fwrite(data,sizeof(data),1,file)==1);
+    TsSample a,b,c;
+    ts_sample_init(&a);ts_sample_init(&b);ts_sample_init(&c);
+    a.frames=2;a.channels=2;a.sample_rate=44100;
+    a.data=ts_pcm_map(file,sizeof(data));
+    assert(a.data && fclose(file)==0);
+    char error[160];
+    assert(ts_sample_clone(&b,&a,error,sizeof(error)));
+    b.data[3]=0.75f;
+    assert(a.data[3]==0.5f);
+    ts_sample_free(&a);
+    assert(ts_sample_clone(&c,&b,error,sizeof(error)));
+    ts_sample_free(&b);
+    assert(c.data[3]==0.75f && c.data[0]==0.125f);
+    ts_sample_free(&c);
+    assert(TS_CANVAS_MAX_FRAMES>=96000*3600);
+    assert((uint64_t)TS_CANVAS_MAX_FRAMES*8+36<=UINT32_MAX);
+}
+
 int main(int argc, char **argv)
 {
+    test_private_audio_views();
     test_defaults_and_names();
     test_signed_8_and_normalize();
     test_endian_stereo_and_offset();

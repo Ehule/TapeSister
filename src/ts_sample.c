@@ -1,3 +1,4 @@
+#include "ts_pcm_cache.h"
 #include "tapesister/master_eq.h"
 #include "tapesister/sample.h"
 #include "tapesister/save_io.h"
@@ -384,7 +385,7 @@ void ts_sample_init(TsSample *sample)
 
 void ts_sample_free(TsSample *sample)
 {
-    free(sample->data);
+    ts_pcm_release(sample->data);
     ts_sample_init(sample);
 }
 
@@ -748,12 +749,15 @@ int ts_sample_clone(TsSample *destination, const TsSample *source, char *error, 
         set_error(error, error_size, "Invalid sample storage");
         return 0;
     }
-    copy = (float *)malloc(byte_count);
+    copy = ts_pcm_clone_view(source->data,byte_count);
+    if (!copy) {
+        copy = (float *)malloc(byte_count);
+        if (copy) memcpy(copy,source->data,byte_count);
+    }
     if (copy == NULL) {
         set_error(error, error_size, "Out of memory while copying sample");
         return 0;
     }
-    memcpy(copy, source->data, byte_count);
     ts_sample_free(destination);
     destination->data = copy;
     destination->frames = source->frames;
@@ -894,7 +898,7 @@ int ts_sample_load_wav_metadata(TsSample *sample, TsTuning *tuning,
 
     size_t frames = data_size / block_align;
     stored_channels = (uint8_t)channels;
-    if (frames > 100000000u ||
+    if (frames > TS_CANVAS_MAX_FRAMES ||
         !ts_sample_dimensions(frames, stored_channels,
                               &decoded_scalars, NULL)) {
         set_error(error, error_size, "WAV is too large");
@@ -2193,7 +2197,7 @@ static int delete_range(TsSample *sample, size_t first, size_t last,
                 data[scalar + channel] *= gain;
         }
     }
-    free(sample->data);
+    ts_pcm_release(sample->data);
     sample->data = data;
     sample->frames = frames;
     return 1;
@@ -2254,7 +2258,7 @@ static int resize_canvas_sample(TsSample *sample, int edge, int64_t delta,
     } else {
         memcpy(data, sample->data, frames * channels * sizeof(*data));
     }
-    free(sample->data);
+    ts_pcm_release(sample->data);
     sample->data = data;
     sample->frames = frames;
     return 1;
@@ -2350,7 +2354,7 @@ static int patch_range(TsSample *sample, const TsSample *patch,
                sample->data + last * channels,
                (sample->frames - last) * channels * sizeof(*output));
     free(resampled);
-    free(sample->data);
+    ts_pcm_release(sample->data);
     sample->data = output;
     sample->frames = output_frames;
     return 1;
@@ -9985,7 +9989,7 @@ static void put_edit_snapshot(FILE *f, const TsEditSnapshot *state)
 
 static int get_edit_snapshot(FILE *f, TsEditSnapshot *state, int version)
 {
-    const size_t frame_limit = 100000000u;
+    const size_t frame_limit = TS_CANVAS_MAX_FRAMES;
     uint32_t value;
     uint64_t wide;
 #define GET_STATE_SIZE(field) do { if (!get64(f, &wide) || wide > SIZE_MAX) return 0; (field) = (size_t)wide; } while (0)
@@ -10115,7 +10119,7 @@ static int get_sample_block(FILE *f, TsSample *sample, int version, int validate
     if (!get32(f, &sample->sample_rate) || !get64(f, &frames) ||
         (version >= 27 && !get32(f, &channels)) ||
         !get32(f, &name_length) || sample->sample_rate < 1000u ||
-        frames == 0 || frames > 100000000u || frames > SIZE_MAX ||
+        frames == 0 || frames > TS_CANVAS_MAX_FRAMES || frames > SIZE_MAX ||
         (channels != 1u && channels != 2u) ||
         !ts_sample_dimensions((size_t)frames, (uint8_t)channels,
                               &scalar_count, &byte_count) ||
@@ -10532,9 +10536,9 @@ int ts_instrument_check_save(const TsInstrument *instrument,char *error,size_t e
         for(int j=0;j<2+slot->patch_count;++j) {
             const TsSample *sample=j<2?samples[j]:&slot->patches[j-2].sample;
             size_t scalar_count;
-            if(!sample->data || !sample->frames || sample->frames>100000000u ||
+            if(!sample->data || !sample->frames || sample->frames>TS_CANVAS_MAX_FRAMES ||
                sample->sample_rate<1000u || !ts_sample_scalar_count(sample,&scalar_count)) {
-                if(error && error_size)snprintf(error,error_size,"Tile %d (%.63s): native TSR needs mono/stereo audio, rate >=1000, 1-100000000 frames",i+1,sample->name);
+                if(error && error_size)snprintf(error,error_size,"Tile %d (%.63s): native TSR needs mono/stereo audio, rate >=1000, 1-%d frames",i+1,sample->name,TS_CANVAS_MAX_FRAMES);
                 return 0;
             }
         }
@@ -10800,16 +10804,16 @@ int ts_instrument_load_recipe(TsInstrument *instrument, const char *path,
             GET_FLOAT(edit->amount); GET_U32(edit->crossfade_frames);
             if (edit->kind > (version >= 14 ? TS_POST_TEAR : TS_POST_SMEAR) ||
                 edit->last <= edit->first ||
-                edit->first > 100000000u || edit->last > 100000000u ||
-                edit->destination < -100000000LL ||
-                edit->destination > 100000000LL ||
+                edit->first > TS_CANVAS_MAX_FRAMES || edit->last > TS_CANVAS_MAX_FRAMES ||
+                edit->destination < -(int64_t)TS_CANVAS_MAX_FRAMES ||
+                edit->destination > (int64_t)TS_CANVAS_MAX_FRAMES ||
                 !isfinite(edit->amount) || edit->crossfade_frames > 65536u)
                 goto malformed;
         }
     }
     GET_U32(loaded.parent.sample_rate); GET_U64(frames);
     GET_U32(name_length);
-    if (loaded.parent.sample_rate < 1000 || frames == 0 || frames > 100000000u ||
+    if (loaded.parent.sample_rate < 1000 || frames == 0 || frames > TS_CANVAS_MAX_FRAMES ||
         name_length >= sizeof(loaded.parent.name) || frames > SIZE_MAX / sizeof(float))
         goto malformed;
     if (fread(loaded.parent.name, 1, name_length, f) != name_length) goto malformed;
@@ -10895,7 +10899,7 @@ int ts_instrument_load_recipe(TsInstrument *instrument, const char *path,
                 !isfinite(slot->loop_crossfade_ms) ||
                 slot->loop_crossfade_ms < 0.0f || slot->loop_crossfade_ms > 50.0f ||
                 slot->sample.sample_rate < 1000 || slot->sample.frames == 0 ||
-                slot->sample.frames > 100000000u ||
+                slot->sample.frames > TS_CANVAS_MAX_FRAMES ||
                 slot->sample.frames > SIZE_MAX / sizeof(float) ||
                 name_length >= sizeof(slot->sample.name)) goto malformed;
             if (fread(slot->sample.name, 1, name_length, f) != name_length) goto malformed;

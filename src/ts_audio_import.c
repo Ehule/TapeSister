@@ -1,3 +1,4 @@
+#include "ts_pcm_cache.h"
 #include "tapesister/audio_import.h"
 
 #include <errno.h>
@@ -188,9 +189,11 @@ int ts_audio_import_probe(TsAudioImportInfo *info, const char *path,
     *info=next; set_error(error,error_size,""); return 1;
 }
 
+static int measure_file(FILE *file, uint64_t *size);
+
 static int decode_miniaudio(TsSample *sample, const char *path,
                             TsAudioImportCancelCheck cancel_check,
-                            void *cancel_userdata,
+                            void *cancel_userdata, TsImportProgress progress,
                             char *error, size_t error_size)
 {
     ma_decoder decoder;
@@ -199,7 +202,7 @@ static int decode_miniaudio(TsSample *sample, const char *path,
     size_t frames = 0u;
     size_t capacity = 0u;
     ma_result result;
-    result = ma_decoder_init_file(path, &config, &decoder);
+    result = ma_decoder_init_vfs(NULL, path, &config, &decoder);
     if (result != MA_SUCCESS) {
         set_error(error, error_size, "Unsupported or damaged audio file");
         return 0;
@@ -207,7 +210,7 @@ static int decode_miniaudio(TsSample *sample, const char *path,
     if (decoder.outputChannels > 2u) {
         ma_decoder_uninit(&decoder);
         config = ma_decoder_config_init(ma_format_f32, 2u, 0u);
-        result = ma_decoder_init_file(path, &config, &decoder);
+        result = ma_decoder_init_vfs(NULL, path, &config, &decoder);
         if (result != MA_SUCCESS) {
             set_error(error, error_size,
                       "Could not downmix multichannel audio to stereo");
@@ -221,76 +224,78 @@ static int decode_miniaudio(TsSample *sample, const char *path,
                   "Decoded audio must contain one or two channels");
         return 0;
     }
-    for (;;) {
-        enum { CHUNK_FRAMES = 4096 };
-        ma_uint64 read = 0u;
-        size_t wanted = frames + CHUNK_FRAMES;
-        if (cancel_check != NULL && cancel_check(cancel_userdata)) {
-            free(data);
-            ma_decoder_uninit(&decoder);
-            set_error(error, error_size, "Import cancelled");
-            return 0;
-        }
-        if (wanted > TS_CANVAS_MAX_FRAMES) wanted = TS_CANVAS_MAX_FRAMES;
-        if (wanted > capacity) {
-            size_t next = capacity > 0u ? capacity : CHUNK_FRAMES;
-            size_t scalar_count;
-            float *grown;
-            while (next < wanted && next <= TS_CANVAS_MAX_FRAMES / 2u) next *= 2u;
-            if (next < wanted) next = wanted;
-            if (!ts_sample_dimensions(next, (uint8_t)decoder.outputChannels,
-                                      &scalar_count, NULL)) {
-                free(data);
-                ma_decoder_uninit(&decoder);
-                set_error(error, error_size, "Decoded audio is too large");
-                return 0;
-            }
-            grown = (float *)realloc(data, scalar_count * sizeof(*grown));
-            if (grown == NULL) {
-                free(data);
-                ma_decoder_uninit(&decoder);
-                set_error(error, error_size, "Out of memory while decoding audio");
-                return 0;
-            }
-            data = grown;
-            capacity = next;
-        }
-        if (frames >= TS_CANVAS_MAX_FRAMES) {
-            free(data);
-            ma_decoder_uninit(&decoder);
-            set_error(error, error_size, "Decoded audio exceeds TapeSister's frame limit");
-            return 0;
-        }
-        result = ma_decoder_read_pcm_frames(
-            &decoder, data + frames * decoder.outputChannels,
-            (ma_uint64)(wanted - frames), &read);
-        frames += (size_t)read;
-        if (cancel_check != NULL && cancel_check(cancel_userdata)) {
-            free(data);
-            ma_decoder_uninit(&decoder);
-            set_error(error, error_size, "Import cancelled");
-            return 0;
-        }
-        if (read == 0u || result == MA_AT_END) break;
-        if (result != MA_SUCCESS) {
-            free(data);
-            ma_decoder_uninit(&decoder);
-            set_error(error, error_size, "Audio decoder stopped before end of file");
-            return 0;
-        }
+    /* Keep small imports in memory. Stream larger files to an anonymous
+       float cache so private tile views can share clean pages. */
+    enum { CHUNK = 4096, MEMORY_BYTES = 64 * 1024 * 1024 };
+    float block[CHUNK * 2];
+    const size_t channels=decoder.outputChannels;
+    const size_t stride=channels*sizeof(float);
+    FILE *cache=NULL;
+    const char *failure=NULL;
+    uint64_t input_size=0;
+    if (progress) {
+        FILE *input=fopen(path,"rb");
+        if (input) { measure_file(input,&input_size); fclose(input); }
     }
-    if (frames == 0u) {
-        free(data);
+    for (;;) {
+        ma_uint64 read=0;
+        if (cancel_check && cancel_check(cancel_userdata)) { failure="Import cancelled"; break; }
+        result=ma_decoder_read_pcm_frames(&decoder,block,CHUNK,&read);
+        if (result!=MA_SUCCESS && result!=MA_AT_END) {
+            failure="Audio decoder stopped before end of file"; break;
+        }
+        if (!read) break;
+        if (read>TS_CANVAS_MAX_FRAMES-frames || frames+read>SIZE_MAX/stride) {
+            failure="Audio exceeds the single-tile size limit. Split it into shorter files."; break;
+        }
+        for (size_t i=0;i<read*channels;++i) {
+            float f=block[i];
+            block[i]=!isfinite(f)?0.0f:f < -1.0f?-1.0f:f > 1.0f?1.0f:f;
+        }
+        size_t wanted=frames+(size_t)read;
+        if (!cache && wanted>MEMORY_BYTES/stride) {
+            cache=ts_pcm_temp();
+            if (!cache || fwrite(data,stride,frames,cache)!=frames) {
+                failure="Cannot create long audio cache. Check temporary disk space."; break;
+            }
+            free(data);
+            data=NULL;
+        }
+        if (cache) {
+            if (fwrite(block,stride,(size_t)read,cache)!=read) {
+                failure="Cannot write long audio cache. Check temporary disk space."; break;
+            }
+        } else {
+            if (wanted>capacity) {
+                capacity=capacity?capacity*2:CHUNK;
+                float *grown=realloc(data,capacity*stride);
+                if (!grown) { failure="Out of memory while decoding audio"; break; }
+                data=grown;
+            }
+            memcpy(data+frames*channels,block,(size_t)read*stride);
+        }
+        frames=wanted;
+        if (progress && input_size && decoder.onTell) {
+            ma_int64 pos;
+            if (decoder.onTell(&decoder,&pos)==MA_SUCCESS && pos>=0)
+                progress(cancel_userdata,(int)fmin(99.0,100.0*(double)pos/input_size));
+        }
+        if (result==MA_AT_END) break;
+    }
+    if (!failure && cancel_check && cancel_check(cancel_userdata)) failure="Import cancelled";
+    if (!failure && !frames) failure="Audio file contains no decoded frames";
+    if (cache) {
+        if (!failure && !(data=ts_pcm_map(cache,frames*stride)))
+            failure="Cannot map long audio cache. Check disk space and virtual memory.";
+        fclose(cache);
+    }
+    if (failure) {
+        ts_pcm_release(data);
         ma_decoder_uninit(&decoder);
-        set_error(error, error_size, "Audio file contains no decoded frames");
+        set_error(error,error_size,failure);
         return 0;
     }
-    {
-        size_t scalar_count = frames * decoder.outputChannels;
-        for (size_t i = 0u; i < scalar_count; ++i)
-            data[i] = isfinite(data[i]) ?
-                      (data[i] < -1.0f ? -1.0f : data[i] > 1.0f ? 1.0f : data[i]) : 0.0f;
-    }
+    if (progress) progress(cancel_userdata,100);
     {
         TsSample decoded;
         ts_sample_init(&decoded);
@@ -307,9 +312,9 @@ static int decode_miniaudio(TsSample *sample, const char *path,
     return 1;
 }
 
-int ts_audio_import_decode_cancelable(
+int ts_audio_import_decode_progress(
     TsAudioImport *imported, const char *path,
-    TsAudioImportCancelCheck cancel_check, void *cancel_userdata,
+    TsAudioImportCancelCheck cancel_check, void *cancel_userdata, TsImportProgress progress,
     char *error, size_t error_size)
 {
     TsAudioImport decoded;
@@ -335,14 +340,14 @@ int ts_audio_import_decode_cancelable(
             path, wav_error, sizeof(wav_error));
         if (!ok) {
             ok = decode_miniaudio(&decoded.sample, path,
-                                  cancel_check, cancel_userdata,
+                                  cancel_check, cancel_userdata, progress,
                                   error, error_size);
             if (!ok && strcmp(error, "Unsupported or damaged audio file") == 0)
                 set_error(error, error_size, wav_error);
         }
     } else {
         ok = decode_miniaudio(&decoded.sample, path,
-                              cancel_check, cancel_userdata,
+                              cancel_check, cancel_userdata, progress,
                               error, error_size);
     }
     if (!ok) {
@@ -353,6 +358,14 @@ int ts_audio_import_decode_cancelable(
     *imported = decoded;
     set_error(error, error_size, "");
     return 1;
+}
+
+int ts_audio_import_decode_cancelable(
+    TsAudioImport *imported, const char *path,
+    TsAudioImportCancelCheck cancel_check, void *cancel_userdata,
+    char *error, size_t error_size)
+{
+    return ts_audio_import_decode_progress(imported,path,cancel_check,cancel_userdata,NULL,error,error_size);
 }
 
 int ts_audio_import_decode(TsAudioImport *imported, const char *path,

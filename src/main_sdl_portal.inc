@@ -1,3 +1,4 @@
+#include "ts_pcm_cache.h"
 /* Application-side ownership: workers own immutable inputs/results. The UI
    owns source/history; callback pointers are detached under the audio lock
    before any of those samples are freed. No CDP work occurs in the callback. */
@@ -252,7 +253,7 @@ static int portal_worker_render(void *data)
                 w->region.result_last=w->region.first+out->frames;
                 memcpy(joined+w->region.result_last*out->channels,w->input.data+w->region.last*out->channels,
                        (w->input.frames-w->region.last)*out->channels*sizeof(float));
-                free(out->data);out->data=joined;out->frames=total;
+                ts_pcm_release(out->data);out->data=joined;out->frames=total;
                 w->result.peak=ts_sample_peak(out);
                 double sum=0;for(size_t i=0;i<total*out->channels;++i)sum+=joined[i];
                 w->result.dc_offset=sum/(total*out->channels);

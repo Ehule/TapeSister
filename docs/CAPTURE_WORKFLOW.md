@@ -31,7 +31,7 @@ The status line shows the chosen duration. `[Quick Capture]` in the INI saves
 `quick_capture_source` (0 EXT, 1 FM, 2 OUT, 3 DRY), `quick_capture_channels` (1/2)
 and `quick_capture_seconds` (0 until stopped, otherwise 1..3600). Gaps and leading
 silence are retained; Quick Capture does not use Record Bank's threshold or
-silence splitting. The native 100,000,000-frame tile limit is the upper bound.
+silence splitting. The native 536,870,907-frame tile limit is the upper bound.
 
 The shared streaming recorder writes a 32-bit float WAV through a background
 writer and a bounded queue. OUT uses `OUTPUT_...wav`, EXT uses `INPUT_...wav`,
