@@ -85,9 +85,9 @@ int main(int argc,char **argv)
     TsSaveControl c={0};c.userdata=&c;c.cancelled=cancel_save;ts_save_io_bind(&c);
     assert(!ts_instrument_save_recipe(&bank,path,error,sizeof(error)));
     assert(c.was_cancelled && c.bytes==65536);ts_save_io_bind(NULL);
-    size_t frames=bank.current.frames;bank.current.frames=100000001;
+    size_t frames=bank.current.frames;bank.current.frames=(size_t)TS_CANVAS_MAX_FRAMES+1;
     assert(!ts_instrument_save_recipe(&bank,path,error,sizeof(error)));
-    assert(strstr(error,"100000000"));bank.current.frames=frames;
+    assert(strstr(error,"frames"));bank.current.frames=frames;
     ts_instrument_free(&bank);remove(path);remove(wav);
     puts("save codecs: compatible bytes, bounded cancellation, read/write/close failures passed");return 0;
 }

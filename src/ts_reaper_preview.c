@@ -1,3 +1,4 @@
+#include "tapesister/sample.h"
 #include "tapesister/reaper_preview.h"
 #include <math.h>
 #include <stdio.h>
@@ -81,7 +82,7 @@ static TsRppPreviewStatus decode(TsRppPreviewAsset *a,const TsRppPreviewOptions 
         if(layout==TS_NATIVE_UNKNOWN)layout=o->untagged_four;
         if(layout!=TS_NATIVE_FUMA && layout!=TS_NATIVE_AMBIX)return TS_RPP_UNSUPPORTED;
     }
-    if(a->info.frames<2 || a->info.frames>100000000 || a->info.frames>SIZE_MAX/ch/sizeof(float))return TS_RPP_BAD_MEDIA;
+    if(a->info.frames<2 || a->info.frames>TS_CANVAS_MAX_FRAMES || a->info.frames>SIZE_MAX/ch/sizeof(float))return TS_RPP_BAD_MEDIA;
     size_t native_bytes=a->info.frames*ch*sizeof(float),output_channels=ch<=2?ch:o->multichannel==TS_NATIVE_MONO?1:2;
     size_t output_bytes=a->info.frames*output_channels*sizeof(float);
     if(native_bytes>*remaining || (ch>2 && output_bytes>*remaining-native_bytes))return TS_RPP_BAD_MEDIA;

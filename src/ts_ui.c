@@ -4536,6 +4536,12 @@ void ts_ui_render(TsFramebuffer *fb, const TsUiState *ui, const TsInstrument *in
                  ui->file_busy_label[0] != '\0' ? ui->file_busy_label : "WORKING",
                  dots, "....");
         frame(fb, 154, 142, 332, 94, ts_theme_color(active_palette(), render_group, TS_COLOR_BACKGROUND, RGB(12, 12, 12)), PAL_VOLUME);
+        if (!strcmp(ui->file_busy_label,"DECODING") && ui->import_percent>0) {
+            if (ui->import_percent>=100) snprintf(busy,sizeof(busy),"BUILDING WAVEFORM");
+            else snprintf(busy,sizeof(busy),"DECODING %d%%",ui->import_percent);
+            rect(fb,174,188,290,6,PAL_EFFECT);
+            rect(fb,174,188,290*ui->import_percent/100,6,PAL_VOLUME);
+        }
         text(fb, 174, 158, busy, PAL_VOLUME, 2);
         text(fb, 174, 207,
              strcmp(ui->file_busy_label, "DECODING") == 0 ?

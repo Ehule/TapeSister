@@ -17,7 +17,8 @@ enum {
     TS_BANK_SLOT_COUNT = 16,
     TS_KEYBOARD_BASE_NOTE = 60,
     TS_CANVAS_MIN_FRAMES = 2,
-    TS_CANVAS_MAX_FRAMES = 100000000,
+    /* Largest stereo float payload representable in a standard RIFF asset. */
+    TS_CANVAS_MAX_FRAMES = (UINT32_MAX - 36u) / 8u,
     TS_DEFAULT_CANVAS_FRAMES = 44100,
     TS_DEFAULT_CANVAS_RATE = 44100,
     TS_GRID_DIVISION_MIN = 2,

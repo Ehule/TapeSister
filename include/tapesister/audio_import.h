@@ -85,6 +85,12 @@ void ts_audio_import_free(TsAudioImport *imported);
    FLAC, MP3 and Ogg Vorbis are decoded by pinned, in-process miniaudio. */
 int ts_audio_import_decode(TsAudioImport *imported, const char *path,
                            char *error, size_t error_size);
+/* Worker callback. Approximate encoded byte position, 100 after decode. */
+typedef void (*TsImportProgress)(void *userdata, int percent);
+int ts_audio_import_decode_progress(
+    TsAudioImport *imported, const char *path,
+    TsAudioImportCancelCheck cancel_check, void *cancel_userdata, TsImportProgress progress,
+    char *error, size_t error_size);
 int ts_audio_import_decode_cancelable(
     TsAudioImport *imported, const char *path,
     TsAudioImportCancelCheck cancel_check, void *cancel_userdata,

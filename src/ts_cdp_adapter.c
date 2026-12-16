@@ -1,6 +1,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "tapesister/cdp_adapter.h"
+#include "ts_pcm_cache.h"
 #include "tapesister/cdp_portal.h"
 #include "tapesister/transform.h"
 
@@ -756,7 +757,7 @@ static int probe_wav(const char *path, uint16_t expected_channels, TsCdpWavInfo 
                                "CDP output channel or PCM/float format is invalid"); return 0;
     }
     info->frames = info->data_size / info->block_align;
-    if (info->frames == 0u || info->frames > 100000000u) {
+    if (info->frames == 0u || info->frames > TS_CANVAS_MAX_FRAMES) {
         fclose(file); set_error(error, error_size, "CDP output length is invalid"); return 0;
     }
     if (info->format == 3u) {
@@ -827,7 +828,7 @@ static int downmix_output_to_mono(TsSample *sample,
     }
     for (size_t frame = 0; frame < sample->frames; ++frame)
         mono[frame] = ts_sample_read_mono(sample, frame);
-    free(sample->data);
+    ts_pcm_release(sample->data);
     sample->data = mono;
     sample->channels = 1u;
     return 1;

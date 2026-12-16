@@ -30,7 +30,7 @@ checks still read large assets on repeated saves. Legacy TSR6–TSR41 files cont
 to open; opening does not convert them. See [shared sample storage](PROJECT_SAMPLE_STORAGE.md)
 for migration, portability, integrity and the current RAM-loading behavior.
 
-TSR's existing 100,000,000-frame limit per sound is now checked before writing
+TSR's 536,870,907-frame limit per sound is now checked before writing
 banks, with the offending tile named in the error. This is a per-sound format
 constraint, not a 1/2/4 GiB limit on the project or its aggregate assets.
 
@@ -120,3 +120,17 @@ These are host and CI measurements, not tests on the user's own computers.
 Native desktop dialog appearance and the originally reported musical-edit loss
 still need a user retest. The recovery flow and limitations are described in
 [PROJECT_RECOVERY.md](PROJECT_RECOVERY.md).
+
+### Long audio imports
+
+An hour of stereo MP3 at 44.1 kHz decodes to about 1.27 GB of float audio.
+Beyond 64 MiB of decoded audio the compressed audio decoder streams into a
+temporary file. Keep that much space free on the system temporary drive.
+The editor and Mosaic use private memory-mapped views. Editing, processing,
+and reopening saved projects can still require additional RAM. The temporary
+file is released when its final view closes. Project saves remain independent
+of this cache. The per-tile bound fits stereo float audio into one RIFF asset.
+
+LOAD shows approximate progress by encoded bytes, then builds the waveform.
+Mosaic shows the current file and decode percentage. Escape cancels decoding.
+Playback starts after import finishes.

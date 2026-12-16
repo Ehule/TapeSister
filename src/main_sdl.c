@@ -7993,7 +7993,7 @@ typedef struct {
 typedef struct {
     SDL_Thread *thread;
     SDL_atomic_t cancel;
-    SDL_atomic_t done;
+    SDL_atomic_t done, percent;
     TsAudioImport decoded;
     TsRawImportSettings raw_settings;
     float waveform_minimum[2][TS_IMPORT_PREVIEW_COLUMNS];
@@ -8062,6 +8062,12 @@ static int build_import_waveform_cache(
     return 1;
 }
 
+static void import_progress(void *userdata,int percent)
+{
+    ImportWorker *worker=userdata;
+    SDL_AtomicSet(&worker->percent,percent);
+}
+
 static int import_worker_main(void *userdata)
 {
     ImportWorker *worker = (ImportWorker *)userdata;
@@ -8070,9 +8076,9 @@ static int import_worker_main(void *userdata)
     kind = ts_audio_import_detect_kind(worker->path);
     worker->automatic = !worker->force_raw && kind != TS_AUDIO_IMPORT_UNKNOWN;
     if (worker->automatic)
-        worker->ok = ts_audio_import_decode_cancelable(
+        worker->ok = ts_audio_import_decode_progress(
             &worker->decoded, worker->path,
-            import_cancel_check, worker,
+            import_cancel_check, worker, import_progress,
             worker->error, sizeof(worker->error));
     else
         worker->ok = ts_audio_import_decode_raw_cancelable(
@@ -8449,6 +8455,7 @@ static int begin_import_preview(SDL_AudioDeviceID device, AudioState *audio,
     controller->worker = worker;
     ui->file_busy = 1;
     ui->file_busy_phase = 0;
+    ui->import_percent = 0;
     snprintf(ui->file_busy_label, sizeof(ui->file_busy_label), "DECODING");
     if (ui->browser.mode != TS_BROWSER_CLOSED)
         snprintf(ui->browser.message, sizeof(ui->browser.message),
@@ -8490,9 +8497,10 @@ static void poll_import_worker(SDL_AudioDeviceID device, AudioState *audio,
     ImportWorker *worker;
     char error[160];
     int bypass;
-    if (ui == NULL || controller == NULL || controller->worker == NULL ||
-        SDL_AtomicGet(&controller->worker->done) == 0) return;
+    if (!ui || !controller || !controller->worker) return;
     worker = controller->worker;
+    ui->import_percent = SDL_AtomicGet(&worker->percent);
+    if (!SDL_AtomicGet(&worker->done)) return;
     SDL_WaitThread(worker->thread, NULL);
     controller->worker = NULL;
     ui->file_busy = 0;

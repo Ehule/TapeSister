@@ -116,7 +116,7 @@ static void asset_le(unsigned char *p,uint32_t n,int bytes)
 static int asset_header(const TsSample *s,unsigned char header[44])
 {
     size_t n;
-    if(!s || !s->frames || s->frames>100000000u || s->sample_rate<1000 || !ts_sample_scalar_count(s,&n) || n>(UINT32_MAX-36u)/4u || s->sample_rate>UINT32_MAX/(s->channels*4u))return 0;
+    if(!s || !s->frames || s->frames>TS_CANVAS_MAX_FRAMES || s->sample_rate<1000 || !ts_sample_scalar_count(s,&n) || n>(UINT32_MAX-36u)/4u || s->sample_rate>UINT32_MAX/(s->channels*4u))return 0;
     memcpy(header,"RIFF",4);asset_le(header+4,(uint32_t)n*4+36,4);memcpy(header+8,"WAVEfmt ",8);
     asset_le(header+16,16,4);asset_le(header+20,3,2);asset_le(header+22,s->channels,2);
     asset_le(header+24,s->sample_rate,4);asset_le(header+28,s->sample_rate*s->channels*4u,4);

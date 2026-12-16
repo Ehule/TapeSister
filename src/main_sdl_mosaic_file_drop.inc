@@ -9,7 +9,8 @@ typedef struct {
 
 typedef struct {
     SDL_Thread *thread;
-    SDL_atomic_t done, cancel;
+    SDL_atomic_t done, cancel, percent, index;
+    int shown_percent;
     TsSampleFolderImport *tiles;
     uint64_t epoch;
     double start, x;
@@ -44,16 +45,24 @@ static int mosaic_drop_cancelled(void *userdata)
     return SDL_AtomicGet(&batch->cancel);
 }
 
+static void mosaic_drop_progress(void *userdata,int percent)
+{
+    MosaicDropBatch *batch=userdata;
+    SDL_AtomicSet(&batch->percent,percent);
+}
+
 static int mosaic_drop_decode(void *userdata)
 {
     MosaicDropBatch *batch=userdata;
     for(int i=0;i<batch->count && !mosaic_drop_cancelled(batch);++i) {
+        SDL_AtomicSet(&batch->percent,0);
+        SDL_AtomicSet(&batch->index,i+1);
         MosaicDropFile *file=&batch->files[i];
         TsAudioImport audio;
         char error[160];
         ts_audio_import_init(&audio);
         if(runtime_regular_file(file->path) &&
-           ts_audio_import_decode_cancelable(&audio,file->path,mosaic_drop_cancelled,batch,error,sizeof(error)) &&
+           ts_audio_import_decode_progress(&audio,file->path,mosaic_drop_cancelled,batch,mosaic_drop_progress,error,sizeof(error)) &&
            !mosaic_drop_cancelled(batch) && audio.sample.frames>=2 && audio.sample.sample_rate &&
            (double)audio.sample.frames/audio.sample.sample_rate<=86400) {
             if(!ts_sample_folder_stage_audio(batch->tiles,&audio,batch->error,sizeof(batch->error))) {
@@ -285,7 +294,16 @@ static void mosaic_drop_poll(MosaicFileDrop *drop,SDL_AudioDeviceID device,TsUiS
                              TsInstrument *instrument,MosaicController *c)
 {
     MosaicDropBatch *batch=drop->decoding;
-    if(!batch || !SDL_AtomicGet(&batch->done))return;
+    if(!batch)return;
+    if(!SDL_AtomicGet(&batch->done)) {
+        int percent=SDL_AtomicGet(&batch->percent);
+        if(percent && percent!=batch->shown_percent && !mosaic_drop_cancelled(batch) && ui->mosaic_open) {
+            batch->shown_percent=percent;
+            snprintf(ui->status,sizeof(ui->status),"MOSAIC %d/%d / DECODE %d%% %s / ESC CANCELS",
+                SDL_AtomicGet(&batch->index),batch->count,percent,percent==100?"PREPARING TILES":"");
+        }
+        return;
+    }
     int same_scene=ui->mosaic && ui->mosaic->epoch==batch->epoch;
     int cancelled=mosaic_drop_cancelled(batch);
     if(same_scene && !cancelled && ui->mosaic_open &&
