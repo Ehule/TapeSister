@@ -929,10 +929,11 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
         mx_rect(flow.x+10,flow.y+7,14,14,w->layout->canvas_flow?FX_FOCUS:FX_DIM);
         mx_rect(flow.x+12,flow.y+9,10,10,w->layout->canvas_flow?FX_FOCUS:FX_PANEL);
     }
-    if(w->status[0])fx_panel_text(24,MATRIX_H-34,MATRIX_W-450,28,w->status,FX_FOCUS,1,1);
+    if(w->status[0])fx_panel_text(24,MATRIX_H-34,MATRIX_W-608,28,w->status,FX_FOCUS,1,1);
     else {snprintf(label,sizeof(label),"%d NODES / %.0F%% / Z: FRAME SELECTED",fx_canvas.count,w->layout->canvas_zoom*100);mx_text(24,MATRIX_H-28,label,FX_DIM,1);}
     if(!meta) {
         int tx=recall_network_activity();
+        fx_button(MATRIX_W-572,MATRIX_H-36,158,"SPECTRAL",0);
         fx_button(MATRIX_W-404,MATRIX_H-36,192,"HR NETWORK",0);
         mx_rect(MATRIX_W-393,MATRIX_H-27,10,10,tx<0?0xffe55553u:tx?0xff3cd877u:FX_DIM);
     }

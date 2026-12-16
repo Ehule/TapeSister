@@ -13,6 +13,8 @@ Its basic creative loop is simple:
 
 ## Documentation
 
+- [Spectral Return](docs/SPECTRAL_RETURN.md) — use a note mask and a live image pool to play the FM bus.
+
 - [FX Canvas](docs/FX_CANVAS.md) — spatial effects routing, parallel branches,
   Meta FX chain navigation, and texture processor gain calibration (Shift+F9).
 - [Complete User Manual](docs/USER_MANUAL.md) — workflows, every major instrument,

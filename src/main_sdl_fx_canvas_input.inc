@@ -200,6 +200,10 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         e->key.windowID=SDL_GetWindowID(main);return 0;
     }
     int click=e->type==SDL_MOUSEBUTTONDOWN,left=click && e->button.button==SDL_BUTTON_LEFT;
+    if(left && !fx_canvas.meta && !fx_canvas.popup && x>=MATRIX_W-572 && x<MATRIX_W-414 &&
+       y>=MATRIX_H-36 && y<MATRIX_H-36+TS_UI_TOOLBAR_HEIGHT) {
+        spectral_show(w->window);return 1;
+    }
     if(left && !fx_canvas.meta && !fx_canvas.popup && x>=MATRIX_W-404 && x<MATRIX_W-212 &&
        y>=MATRIX_H-36 && y<MATRIX_H-36+TS_UI_TOOLBAR_HEIGHT) {
         recall_network_show(w->window);return 1;

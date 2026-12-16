@@ -72,7 +72,8 @@ static void recall_network_draw(void)
     recall_net_button(20,126,126,"APPLY");
     recall_net_button(158,126,190,"SEND TEST");
     recall_net_button(360,126,140,"LOCAL");
-    recall_net_button(512,126,126,"CLOSE");
+    recall_net_button(512,126,140,"SPECTRAL");
+    recall_net_button(662,126,90,"CLOSE");
     int activity=recall_network_activity();
     recall_net_rect(20,182,18,18,activity<0?225:activity?60:70,activity<0?85:activity?216:70,activity<0?83:activity?119:80);
     recall_net_text(48,183,activity<0?"TX ERROR":activity?"TX ACTIVE":"TX IDLE",1);
@@ -145,7 +146,8 @@ static int recall_network_event(const SDL_Event *event,SDL_Window *main)
             snprintf(recall_net.host,sizeof(recall_net.host),"127.0.0.1");
             snprintf(recall_net.port,sizeof(recall_net.port),"9011");recall_network_apply();
         }
-        else if(recall_net_hit(x,y,512,126,126,34))recall_network_close();
+        else if(recall_net_hit(x,y,512,126,140,34))spectral_show(main);
+        else if(recall_net_hit(x,y,662,126,90,34))recall_network_close();
         return 1;
     }
     if(event->type==SDL_KEYDOWN) {

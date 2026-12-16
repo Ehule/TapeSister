@@ -41,7 +41,7 @@ add_library(tapesister_core src/ts_mandala.c src/ts_routing_matrix.c src/ts_matr
              third_party/tapehead/ft2_fasttracks_core.c)
 target_include_directories(tapesister_core PUBLIC include PRIVATE ${miniaudio_SOURCE_DIR} ${CMAKE_BINARY_DIR})
 target_link_libraries(tapesister_core PRIVATE tapesister_sunvox)
-target_sources(tapesister_core PRIVATE src/ts_recall_osc.c src/ts_master_clock.c src/ts_loop_capture.c src/ts_mosaic_gallery.c src/ts_pedalboard.c src/ts_sister_sunvox.c src/ts_modulation.c src/ts_matrix_modulation.c)
+target_sources(tapesister_core PRIVATE src/ts_spectral.c src/ts_recall_osc.c src/ts_master_clock.c src/ts_loop_capture.c src/ts_mosaic_gallery.c src/ts_pedalboard.c src/ts_sister_sunvox.c src/ts_modulation.c src/ts_matrix_modulation.c)
 target_link_libraries(tapesister_core PUBLIC m)
 if(WIN32)
   target_link_libraries(tapesister_core PUBLIC ws2_32 mpr)
@@ -1385,6 +1385,10 @@ if(TAPESISTER_BUILD_SDL)
   set_tests_properties(tapesister_credits_tests PROPERTIES
     TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+
+add_executable(tapesister_spectral_tests tests/test_spectral.c)
+target_link_libraries(tapesister_spectral_tests PRIVATE tapesister_core)
+add_test(NAME tapesister_spectral_tests COMMAND tapesister_spectral_tests)
 
 add_executable(tapesister_recall_audio_tests tests/test_recall_audio.c)
 target_link_libraries(tapesister_recall_audio_tests PRIVATE tapesister_core)

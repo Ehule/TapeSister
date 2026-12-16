@@ -621,6 +621,31 @@ int main(int argc,char **argv)
     matrix_window.effect_open=c.effect[meta].id;
     for(int i=0;i<fx_canvas.count;++i)if(fx_canvas.node[i].row.kind==4 && fx_canvas.node[i].row.tile==c.effect[meta].id)fx_select(&fx_canvas.node[i],0);
     if(argc==2 && !strcmp(argv[1],"--recall")) {
+        click(MATRIX_W-490,MATRIX_H-25,1);
+        assert(sp.window && sp.renderer && !sp.run);
+        SDL_Event note={0};note.type=SDL_MOUSEBUTTONDOWN;note.button.windowID=sp.id;
+        note.button.button=SDL_BUTTON_LEFT;
+        unsigned original=sp.p.mask;
+        for(int k=0;k<12;k++){
+            SDL_Rect q=sp_key(k);
+            note.button.x=q.x+q.w/2;note.button.y=q.y+q.h-12;
+            assert(spectral_event(&note,main_window,0,&audio,&ui));
+            assert(sp.p.mask==(original^(1u<<k)) && sp.p.scale==TS_SP_CUSTOM);
+            assert(spectral_event(&note,main_window,0,&audio,&ui) && sp.p.mask==original);
+        }
+        sp.p.scale=TS_SP_CUSTOM;sp.p.mask=1;
+        note.button.x=60;note.button.y=432;
+        assert(spectral_event(&note,main_window,0,&audio,&ui) && sp.p.mask==1);
+        note.button.x=681;note.button.y=300;
+        assert(spectral_event(&note,main_window,0,&audio,&ui) && sp.p.mask==original);
+        sp_draw(&audio.spectral,1);
+        const char *preview=getenv("TS_SPECTRAL_PREVIEW");
+        if(preview){
+            SDL_Surface *view=SDL_CreateRGBSurfaceWithFormat(0,SP_W,SP_H,32,SDL_PIXELFORMAT_ARGB8888);
+            assert(view && !SDL_RenderReadPixels(sp.renderer,NULL,view->format->format,view->pixels,view->pitch));
+            assert(!SDL_SaveBMP(view,preview));SDL_FreeSurface(view);
+        }
+        spectral_close();
         MatrixWindow *w=&matrix_window;
         toolbar_click(FX_TOOL_ADD);
         click(fx_canvas.popup_x+40,fx_canvas.popup_y+32+(TS_MATRIX_FX_RECALL-1)*30+10,1);
