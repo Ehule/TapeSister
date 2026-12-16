@@ -4252,7 +4252,7 @@ void ts_ui_render(TsFramebuffer *fb, const TsUiState *ui, const TsInstrument *in
             ui->fx_page == TS_FX_FAMILY && instrument->has_selection ?
             "CREATE FRESH STAMP  VARY ANSWERS SCULPTED SELECTION" :
             ui->fx_page == TS_FX_FAMILY ?
-            "CREATE FRESH SOURCE  VARY ANSWERS CURRENT MATERIAL" :
+            "CREATE FRESH SOURCE  ALT+CREATE SPECTRAL PADS" :
             ui->play_on_select ? "CLICK LAUNCH  CLICK AGAIN RELEASE" : "CLICK SELECTS FOR EDITING";
         if (ui->external_record_bank)
             bank_hint = ui->capture_state == TS_CAPTURE_ARMED_WAITING_FOR_TRIGGER ?

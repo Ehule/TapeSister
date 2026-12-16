@@ -63,7 +63,7 @@ void ts_recall_close(TsRecallSocket *s)
     free(s);
 }
 
-#include "tapesister/spectral.h"
+
 int ts_recall_project(TsRecallSocket *s,uint32_t session,uint32_t seq,uint32_t cycles,
                       const uint8_t *grid,uint8_t rms,uint8_t brightness,uint8_t amount,int automatic)
 {
@@ -76,12 +76,49 @@ int ts_recall_project(TsRecallSocket *s,uint32_t session,uint32_t seq,uint32_t c
     return sendto(s->fd,(const char *)data,sizeof data,0,
         (const struct sockaddr *)&s->remote,sizeof s->remote)==(int)sizeof data;
 }
-int ts_recall_ingest(TsRecallSocket *s,uint32_t session,uint32_t sent,uint32_t *last,uint8_t *grid)
+int ts_recall_request_preview(TsRecallSocket *s,uint32_t session,uint32_t seq)
+{
+    if(!s || !session)return 0;
+    if(seq==1){
+        int bytes=2*1024*1024;
+        setsockopt(s->fd,SOL_SOCKET,SO_RCVBUF,(const char *)&bytes,sizeof bytes);
+    }
+    uint8_t data[12]={'T','S','D','2'};
+    uint32_t words[]={htonl(session),htonl(seq)};
+    memcpy(data+4,words,sizeof words);
+    return sendto(s->fd,(const char *)data,sizeof data,0,
+        (const struct sockaddr *)&s->remote,sizeof s->remote)==(int)sizeof data;
+}
+
+int ts_recall_preview_part(TsRecallPreview *state,uint32_t seq,uint32_t part,
+                           const uint8_t data[1152],TsSpectralPhoto *photo)
+{
+    if(!state || !photo || part>=144)return 0;
+    if(seq!=state->sequence){
+        if(state->count && (int32_t)(seq-state->sequence)<=0)return 0;
+        state->sequence=seq;state->count=0;
+        memset(state->seen,0,sizeof state->seen);
+    }
+    if(state->seen[part])return 0;
+    state->seen[part]=1;
+    for(int i=0;i<576;i++){
+        unsigned rgb=data[i*2]*256u+data[i*2+1];
+        unsigned r=(rgb>>11)*255/31,g=((rgb>>5)&63)*255/63,b=(rgb&31)*255/31;
+        state->rgb[part*576+i]=0xff000000u|(r<<16)|(g<<8)|b;
+    }
+    if(++state->count<144)return 0;
+    memcpy(photo->rgb,state->rgb,sizeof photo->rgb);
+    photo->width=TS_SP_PHOTO_W;photo->height=TS_SP_PHOTO_H;
+    return 1;
+}
+
+int ts_recall_receive(TsRecallSocket *s,uint32_t session,uint32_t sent,uint32_t *last,
+                      uint8_t *grid,TsRecallPreview *state,TsSpectralPhoto *photo)
 {
     if(!s || !session || !last || !grid)return 0;
     int changed=0;
-    for(int i=0;i<24;i++){
-        uint8_t data[13+TS_SP_N]; /* one extra byte to reject truncated datagrams */
+    for(int i=0;i<320;i++){
+        uint8_t data[17+TS_SP_N]; /* one extra byte rejects oversized datagrams */
         struct sockaddr_in from={0};
 #ifdef _WIN32
         int size=sizeof from;
@@ -90,12 +127,23 @@ int ts_recall_ingest(TsRecallSocket *s,uint32_t session,uint32_t sent,uint32_t *
 #endif
         int n=(int)recvfrom(s->fd,(char *)data,sizeof data,0,(struct sockaddr *)&from,&size);
         if(n<0)break;
-        if(n!=12+TS_SP_N || from.sin_addr.s_addr!=s->remote.sin_addr.s_addr ||
-           from.sin_port!=s->remote.sin_port || memcmp(data,"HRP1",4))continue;
+        if((n!=12+TS_SP_N && n!=16+TS_SP_N) || from.sin_addr.s_addr!=s->remote.sin_addr.s_addr ||
+           from.sin_port!=s->remote.sin_port)continue;
         uint32_t words[2];memcpy(words,data+4,sizeof words);
         uint32_t seq=ntohl(words[1]);
-        if(ntohl(words[0])!=session || (int32_t)(seq-*last)<=0 || (uint32_t)(sent-seq)>12u)continue;
-        *last=seq;memcpy(grid,data+12,TS_SP_N);changed=1;
+        if(ntohl(words[0])!=session || (uint32_t)(sent-seq)>12u)continue;
+        if(n==16+TS_SP_N && !memcmp(data,"HRD2",4)){
+            uint32_t part;memcpy(&part,data+12,4);
+            if(ts_recall_preview_part(state,seq,ntohl(part),data+16,photo))changed|=2;
+            continue;
+        }
+        if(n!=12+TS_SP_N || memcmp(data,"HRP1",4) || (int32_t)(seq-*last)<=0)continue;
+        *last=seq;memcpy(grid,data+12,TS_SP_N);changed|=1;
     }
     return changed;
+}
+
+int ts_recall_ingest(TsRecallSocket *s,uint32_t session,uint32_t sent,uint32_t *last,uint8_t *grid)
+{
+    return ts_recall_receive(s,session,sent,last,grid,NULL,NULL);
 }

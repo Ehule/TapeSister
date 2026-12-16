@@ -15,6 +15,9 @@ typedef struct TsMatrixEffects {
     unsigned jobs_count;
     int batching;
     TsSunVoxBatch *worker;
+    /* Publish the unmasked strip under device exclusion. Zero mask = no photo. */
+    unsigned photo_mask;
+    float photo_row[48];
     unsigned recall_mask;
     unsigned mod_mask,mod_remaining,mod_targets;
     unsigned char mod_order[TS_MATRIX_EFFECT_CAPACITY];unsigned mod_count;

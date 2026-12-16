@@ -625,26 +625,50 @@ int main(int argc,char **argv)
         assert(sp.window && sp.renderer && !sp.run);
         SDL_Event note={0};note.type=SDL_MOUSEBUTTONDOWN;note.button.windowID=sp.id;
         note.button.button=SDL_BUTTON_LEFT;
-        unsigned original=sp.p.mask;
+        unsigned original=sp_current()->p.mask;
         for(int k=0;k<12;k++){
             SDL_Rect q=sp_key(k);
             note.button.x=q.x+q.w/2;note.button.y=q.y+q.h-12;
-            assert(spectral_event(&note,main_window,0,&audio,&ui));
-            assert(sp.p.mask==(original^(1u<<k)) && sp.p.scale==TS_SP_CUSTOM);
-            assert(spectral_event(&note,main_window,0,&audio,&ui) && sp.p.mask==original);
+            assert(spectral_event(&note,main_window,0,&audio,&ui,&bank,&pages));
+            assert(sp_current()->p.mask==(original^(1u<<k)) && sp_current()->p.scale==TS_SP_CUSTOM);
+            assert(spectral_event(&note,main_window,0,&audio,&ui,&bank,&pages) && sp_current()->p.mask==original);
         }
-        sp.p.scale=TS_SP_CUSTOM;sp.p.mask=1;
-        note.button.x=60;note.button.y=432;
-        assert(spectral_event(&note,main_window,0,&audio,&ui) && sp.p.mask==1);
-        note.button.x=681;note.button.y=300;
-        assert(spectral_event(&note,main_window,0,&audio,&ui) && sp.p.mask==original);
-        sp_draw(&audio.spectral,1);
+        sp_current()->p.scale=TS_SP_CUSTOM;sp_current()->p.mask=1;
+        note.button.x=60;note.button.y=498;
+        assert(spectral_event(&note,main_window,0,&audio,&ui,&bank,&pages) && sp_current()->p.mask==1);
+        note.button.x=681;note.button.y=402;
+        assert(spectral_event(&note,main_window,0,&audio,&ui,&bank,&pages) && sp_current()->p.mask==original);
+        sp_draw(0,0,1);
         const char *preview=getenv("TS_SPECTRAL_PREVIEW");
         if(preview){
             SDL_Surface *view=SDL_CreateRGBSurfaceWithFormat(0,SP_W,SP_H,32,SDL_PIXELFORMAT_ARGB8888);
             assert(view && !SDL_RenderReadPixels(sp.renderer,NULL,view->format->format,view->pixels,view->pitch));
             assert(!SDL_SaveBMP(view,preview));SDL_FreeSurface(view);
         }
+        /* Lock the first pad, regenerate the rest, and snapshot a photograph. */
+        uint32_t seeds[TS_SP_PADS];
+        for(int i=0;i<TS_SP_PADS;i++)seeds[i]=sp.bank.pad[i].p.seed;
+        note.button.button=SDL_BUTTON_RIGHT;note.button.x=802;note.button.y=92;
+        assert(spectral_event(&note,main_window,0,&audio,&ui,&bank,&pages) && sp_current()->locked);
+        note.button.button=SDL_BUTTON_LEFT;note.button.x=850;note.button.y=20;
+        assert(spectral_event(&note,main_window,0,&audio,&ui,&bank,&pages));
+        for(int i=0;i<TS_SP_PADS;i++)assert((seeds[i]==sp.bank.pad[i].p.seed)==(i==0));
+        sp.live.width=48;sp.live.height=24;sp.live.rgb[6]=0xff818181u;
+        note.button.x=602;note.button.y=294;
+        assert(spectral_event(&note,main_window,0,&audio,&ui,&bank,&pages));
+        sp.live.rgb[6]=0;
+        assert(sp_input(sp_current())->rgb[6]==0xff818181u);
+        SpBank *copy=calloc(1,sizeof *copy);
+        FILE *file=tmpfile();assert(file && copy && sp_save_bank(file));rewind(file);
+        assert(sp_load_bank(file,copy) && copy->pad[0].locked && copy->pad[0].frozen.rgb[6]==0xff818181u);
+        assert(copy->pad[11].p.seed==sp.bank.pad[11].p.seed && !copy->pad[11].frozen.width);
+        fclose(file);free(copy);
+        int current=bank.selected_slot;sp.bank.length=1;
+        assert(sp_to_sample(0,&ui,&bank,&pages));
+        TsInstrument *page=ts_sample_pages_page_mut(&pages,&bank,ui.captured_tile_page);
+        assert(page && current==bank.selected_slot);
+        TsBankSlot *captured=&page->bank[ui.captured_tile_slot];
+        assert(captured->occupied && captured->has_loop && captured->sample.frames==48000);
         spectral_close();
         MatrixWindow *w=&matrix_window;
         toolbar_click(FX_TOOL_ADD);
@@ -667,6 +691,15 @@ int main(int argc,char **argv)
         assert(fx_visible_gain(lane,destination,&pages,&bank)==1000);
         mx_toggle(0,&audio,&ui,&pages,&bank);
         assert(!route->matrix_enabled && route->mode==TS_SOURCE_INHERIT && !route->matrix_gain[destination]);
+        mx_effect_add(0,&audio,&ui,&pages,&bank,TS_MATRIX_FX_SPECTRAL);
+        int fxslot=mx_effect_slot();assert(fxslot>=0);
+        TsMatrixEffectControls *filter=&w->controls.effect[fxslot];
+        assert(filter->type==TS_MATRIX_FX_SPECTRAL && filter->enabled && filter->c==0);
+        char label[64];mx_effect_label(label,sizeof label,filter,2);assert(!strcmp(label,"KEY MASK OFF"));
+        mx_effect_value_set(filter,2,1);mx_effect_label(label,sizeof label,filter,2);
+        assert(!strcmp(label,"KEY MASK ON"));
+        sp.filter=1;sp_feed_filter(0,&audio,0);
+        assert(audio.sister.matrix_effects.photo_mask==original && audio.sister.matrix_effects.photo_row[6]>.49f);
         goto finish;
     }
     if(argc>1)screenshot(argv[1]);
