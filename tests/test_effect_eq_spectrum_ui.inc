@@ -44,7 +44,7 @@ static void eq_live_spectrum_ui(void)
     eq_editor_feed(first,85);eq_editor_feed(other,341);eq_editor_spectrum(0,&audio,&ui,1,1100);
     TsEqSpectrumView *view=&eq_editor.model->master_eq_spectrum;assert(view->valid);
     int peak=0;for(int i=1;i<TS_EQ_SPECTRUM_POINTS;++i)if(view->db[i]>view->db[peak])peak=i;
-    double hz=20*pow(ts_master_eq_max_hz(48000)/20.,peak/(double)(TS_EQ_SPECTRUM_POINTS-1));assert(hz>950 && hz<1050);
+    double hz=ts_eq_spectrum_frequency(48000,peak);assert(hz>950 && hz<1050);
     int history=matrix_window.history_cursor;
     eq_editor_click_at(340,55);eq_editor_spectrum(0,&audio,&ui,1,1200);
     assert(eq_editor.model->master_eq_spectrum_off && !view->valid && !(atomic_load(&audio.sister.effect_eq_spectrum[0].request)&1u));
@@ -58,7 +58,7 @@ static void eq_live_spectrum_ui(void)
     eq_editor_open(0,&audio,&ui,1,c.effect[other].id,0,sister.window_id);eq_editor_spectrum(0,&audio,&ui,1,1700);
     assert(!view->valid);eq_editor_feed(other,341);eq_editor_spectrum(0,&audio,&ui,1,1800);assert(view->valid);
     peak=0;for(int i=1;i<TS_EQ_SPECTRUM_POINTS;++i)if(view->db[i]>view->db[peak])peak=i;
-    hz=20*pow(ts_master_eq_max_hz(48000)/20.,peak/(double)(TS_EQ_SPECTRUM_POINTS-1));assert(hz>3800 && hz<4200);
+    hz=ts_eq_spectrum_frequency(48000,peak);assert(hz>3800 && hz<4200);
     eq_editor_feed(other,341);audio.output_rate=44100;
     assert(ts_matrix_effects_restore(&audio.sister.matrix_effects,&c,44100));eq_editor_spectrum(0,&audio,&ui,1,1900);
     assert(!view->valid && eq_editor.model->master_eq_rate==44100);

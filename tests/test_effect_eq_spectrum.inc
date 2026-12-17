@@ -50,7 +50,7 @@ static void effect_eq_observation(void)
         TsEqSpectrumView view;ts_eq_spectrum_clear(&view,48000);
         assert(ts_eq_spectrum_poll(&capture,&view,48000,.1f) && view.valid);
         int peak=0;for(int j=1;j<TS_EQ_SPECTRUM_POINTS;++j)if(view.db[j]>view.db[peak])peak=j;
-        double hz=20*pow(ts_master_eq_max_hz(48000)/20.,peak/(double)(TS_EQ_SPECTRUM_POINTS-1));
+        double hz=ts_eq_spectrum_frequency(48000,peak);
         assert(fabs(hz/(85.*48000/4096)-1)<.03);
         ts_eq_spectrum_enable(&capture,0);unsigned fill=capture.fill;
         ts_matrix_effects_process(&observed,node,(TsStereoFrame){1,1},(TsStereoFrame){0},1);assert(capture.fill==fill);
@@ -89,7 +89,7 @@ static void original_board_eq_observation_at(uint8_t placement)
         int captured=ts_eq_spectrum_poll(&capture[loc],&views[loc],48000,.1f);
         if(!(c.slot[0].placement&(1u<<loc))){assert(!captured && !views[loc].valid);continue;}assert(captured);
         int peak=0;for(int i=1;i<TS_EQ_SPECTRUM_POINTS;++i)if(views[loc].db[i]>views[loc].db[peak])peak=i;
-        double hz=20*pow(ts_master_eq_max_hz(48000)/20.,peak/(double)(TS_EQ_SPECTRUM_POINTS-1));
+        double hz=ts_eq_spectrum_frequency(48000,peak);
         assert(fabs(hz/((32+loc*80)*48000./4096)-1)<.03); /* No interleaved paths / false pitch. */
     }
     ts_eq_spectrum_combine(&combined,views,TS_SISTER_FX_LOCATION_COUNT,48000);assert(combined.valid);

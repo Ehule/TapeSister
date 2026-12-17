@@ -74,6 +74,8 @@ int ts_eq_morph_read(TsEqMorph *m, const char *key, const char *value);
 /* Audio thread; no allocation, lock, or wall clock. */
 TsStereoFrame ts_master_eq_process(TsMasterEq *eq, TsStereoFrame input);
 TsEqCoefficients ts_master_eq_coefficients(TsEqBand band, unsigned rate);
+void ts_master_eq_response_plot(const TsMasterEqControls *c,unsigned rate,double low,double high,
+                                float *db,int count);
 double ts_master_eq_response_db(const TsMasterEqControls *c, unsigned rate, double hz);
 float ts_master_eq_max_hz(unsigned rate);
 const char *ts_master_eq_type_name(int type);

@@ -1,7 +1,7 @@
 /* Native-pixel signal layer. Cache actual audio extrema at the output width;
    never enlarge the 600-column envelope to manufacture apparent detail. */
 static TsUiWaveformDetail *active_waveform_detail;
-static int active_detail_count, detail_output_width, detail_output_height;
+static int eq_detail_only, active_detail_count, detail_output_width, detail_output_height;
 
 void ts_ui_waveform_detail_free(TsUiWaveformDetail *d)
 {
@@ -47,13 +47,21 @@ int ts_ui_waveform_detail_resize(TsUiWaveformDetail *d, int width, int height)
 
 void ts_ui_waveform_details_begin(TsUiWaveformDetail details[2], int width, int height)
 {
+    eq_detail_only=0;
     active_waveform_detail=details; active_detail_count=2;
     detail_output_width=width; detail_output_height=height;
     for(int i=0;i<2;++i)details[i].valid=details[i].sample_raster=details[i].scene_raster=0;
 }
 
+void ts_ui_eq_details_begin(TsUiWaveformDetail details[2], int width, int height)
+{
+    ts_ui_waveform_details_begin(details,width,height);
+    eq_detail_only=1;
+}
+
 void ts_ui_waveform_detail_begin(TsUiWaveformDetail *d)
 {
+    eq_detail_only=0;
     active_waveform_detail = d; active_detail_count=1;
     detail_output_width=detail_output_height=0;
     if (d) d->valid = d->sample_raster = d->scene_raster = 0;
@@ -116,7 +124,7 @@ static double detail_y(const TsUiWaveformDetail *d, float value, int lane, int s
     return (center - fmaxf(-1,fminf(1,value))*scale) * d->height/d->logical_height;
 }
 
-static TsUiWaveformDetail *detail_region(int slot, int x, int y, int width, int height)
+static TsUiWaveformDetail *detail_sized_region(int slot, int x, int y, int width, int height)
 {
     if (!active_waveform_detail || slot>=active_detail_count) return NULL;
     TsUiWaveformDetail *d=&active_waveform_detail[slot];
@@ -128,6 +136,11 @@ static TsUiWaveformDetail *detail_region(int slot, int x, int y, int width, int 
         d->output_x=ox; d->output_y=oy;
     }
     return d->pixels?d:NULL;
+}
+
+static TsUiWaveformDetail *detail_region(int slot,int x,int y,int width,int height)
+{
+    return eq_detail_only?NULL:detail_sized_region(slot,x,y,width,height);
 }
 
 static void detail_background(TsUiWaveformDetail *d, const TsFramebuffer *fb)

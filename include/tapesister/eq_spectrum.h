@@ -21,6 +21,9 @@ typedef struct {
     float idle_seconds;
 } TsEqSpectrumView;
 
+/* Display axis in Hz. The spectrum starts at its first non-DC FFT bin. */
+#define TS_EQ_GRAPH_MIN_HZ 3.0
+double ts_eq_spectrum_frequency(unsigned rate,int point);
 void ts_eq_spectrum_init(TsEqSpectrum *s);
 /* UI thread only. Toggling capture invalidates partial/queued old captures. */
 void ts_eq_spectrum_enable(TsEqSpectrum *s, int enabled);

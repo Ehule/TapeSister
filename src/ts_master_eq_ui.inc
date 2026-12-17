@@ -74,8 +74,90 @@ static void eq_capture_button(TsFramebuffer *fb,const TsUiState *ui,int state)
 static const TsMasterEqControls *eq_controls(const TsUiState *ui)
 {return ui->canvas_eq_open?&ui->canvas_eq:&ui->config.master_eq;}
 /* Native fixed-pixel master page: same primitives and palette as the instrument. */
+enum { EQ_GRAPH_X=44, EQ_GRAPH_Y=79, EQ_GRAPH_COLUMNS=552 };
+typedef struct {
+    float response[EQ_GRAPH_COLUMNS];
+    float zero, pixels_per_db;
+    double spectrum_start;
+    const TsEqSpectrumView *spectrum;
+    uint32_t background, fill, spectrum_ink, response_ink;
+} EqPlot;
+
+static double eq_graph_position(unsigned rate,double hz)
+{
+    return log(hz/TS_EQ_GRAPH_MIN_HZ)/log(.5*rate/TS_EQ_GRAPH_MIN_HZ);
+}
+
+/* A one-pixel stroke. At a column center, composite the coverage from the
+   nearest of its two adjoining segments once. A horizontal line on an
+   integer row stays solid and the neighbors stay untouched. */
+static float eq_segment_distance_squared(float dy,float slope)
+{
+    float t=fmaxf(0,fminf(1,dy*slope/(1+slope*slope)));
+    float gap=dy-t*slope;
+    return t*t+gap*gap;
+}
+static void eq_trace_column(uint32_t *column,int stride,int height,float before,
+                            float y,float after,uint32_t ink)
+{
+    int first=(int)fmaxf(0,floorf(fminf(y,fminf(before,after))));
+    int last=(int)fminf(height-1,ceilf(fmaxf(y,fmaxf(before,after))));
+    for(int row=first;row<=last;++row) {
+        float delta=row-y;
+        float distance=fminf(eq_segment_distance_squared(delta,before-y),
+                             eq_segment_distance_squared(delta,after-y));
+        if(distance>=1)continue;
+        uint32_t *pixel=column+row*stride;
+        *pixel=blend_color(*pixel,ink,(unsigned)lrintf(100*(1-sqrtf(distance))));
+    }
+}
+
+static float eq_graph_sample(const float *points,int count,double position)
+{
+    double x=fmax(0,fmin(1,position))*(count-1);
+    int i=(int)x;
+    if(i==count-1)return points[i];
+    return points[i]+(float)(x-i)*(points[i+1]-points[i]);
+}
+typedef struct {float response,spectrum;} EqPlotRow;
+static EqPlotRow eq_graph_rows(const EqPlot *plot,double position,int height,float zero,float scale)
+{
+    float db=eq_graph_sample(plot->response,EQ_GRAPH_COLUMNS,position);
+    EqPlotRow rows={fmaxf(0,fminf(height-1,zero-db*scale)),-1};
+    if(plot->spectrum && position>=plot->spectrum_start) {
+        double u=(position-plot->spectrum_start)/(1-plot->spectrum_start);
+        db=eq_graph_sample(plot->spectrum->db,TS_EQ_SPECTRUM_POINTS,u);
+        rows.spectrum=fminf(1,fmaxf(0,db/TS_EQ_SPECTRUM_FLOOR_DB))*(height-1);
+    }
+    return rows;
+}
+static void eq_draw_traces(const EqPlot *plot,uint32_t *pixels,int width,int height,int stride,int logical_height)
+{
+    float ratio=(height-1)/(float)(logical_height-1);
+    float zero=roundf(plot->zero*ratio),scale=plot->pixels_per_db*ratio;
+    double step=1.0/(width>1?width-1:1);
+    EqPlotRow current=eq_graph_rows(plot,0,height,zero,scale),previous=current;
+    for(int x=0;x<width;++x) {
+        EqPlotRow next=x+1<width?eq_graph_rows(plot,(x+1)*step,height,zero,scale):current;
+        uint32_t *column=pixels+x;
+        if(current.spectrum>=0) {
+            for(int y=(int)ceilf(current.spectrum);y<height;++y) {
+                uint32_t *pixel=column+y*stride;
+                if(*pixel==plot->background)*pixel=plot->fill;
+            }
+            eq_trace_column(column,stride,height,previous.spectrum<0?current.spectrum:previous.spectrum,
+                            current.spectrum,next.spectrum,plot->spectrum_ink);
+        }
+        eq_trace_column(column,stride,height,previous.response,current.response,next.response,plot->response_ink);
+        previous=current;current=next;
+    }
+}
 static int eq_node_x(const TsUiState *ui,int i)
-{ return 44+(int)lrintf(552*ts_master_eq_normalized(&eq_controls(ui)->band[i],0,ui->master_eq_rate)); }
+{
+    unsigned rate=ui->master_eq_rate?ui->master_eq_rate:48000;
+    double hz=fmin(eq_controls(ui)->band[i].frequency,ts_master_eq_max_hz(rate));
+    return EQ_GRAPH_X+(int)lrint((EQ_GRAPH_COLUMNS-1)*eq_graph_position(rate,hz));
+}
 static int eq_node_y(const TsUiState *ui,int i)
 { const TsEqBand *b=&eq_controls(ui)->band[i];return (ui->canvas_eq_open?155:140)-(int)lrintf((ts_master_eq_has_gain(b->type)?b->gain_db:0)*(ui->canvas_eq_open?4.5f:3.5f)); }
 int ts_ui_master_eq_node(const TsUiState *ui,int x,int y)
@@ -169,7 +251,6 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
     float db_scale=ui->canvas_eq_open?4.5f:3.5f;
     int height=bottom-79;
     int program=c->mode==TS_EQ_PROGRAM;
-    if(program)db_scale=(mid-79)/24.0f;
     frame(fb,10,38,620,341,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(29,27,32)),PAL_BUTTON);
     text(fb,20,48,ui->effect_eq_open?"EFFECT EQ":ui->canvas_eq_open?(ui->mosaic_editing?"MOSAIC INSTANCE EQ":"CANVAS TILE EQ"):"MASTER / ROOM EQ",amber,1);
     if(!ui->canvas_eq_open)button(fb,128,44,88,c->mode==TS_EQ_PROGRAM?"PROGRAM EQ":"FIVE BAND",c->mode==TS_EQ_PROGRAM);
@@ -182,47 +263,67 @@ static void master_eq_render_impl(TsFramebuffer *fb,const TsUiState *ui)
     button(fb,396,44,78,c->enabled?"EQ ON":"EQ BYPASS",c->enabled);
     button(fb,484,44,96,ui->master_eq_reset_pending?"CONFIRM RESET":"RESET EQ",ui->master_eq_reset_pending);
     button(fb,596,44,24,"X",0);
-    frame(fb,43,78,555,bottom-77,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_BACKGROUND, RGB(10,12,15)),ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_EDGE, RGB(61,59,66)));
+    uint32_t background=ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_BACKGROUND,RGB(10,12,15));
+    frame(fb,43,78,555,bottom-77,background,ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_EDGE,RGB(61,59,66)));
+    EqPlot plot={0};
+    double high=.5*rate,span=log(high/TS_EQ_GRAPH_MIN_HZ);
+    ts_master_eq_response_plot(c,rate,TS_EQ_GRAPH_MIN_HZ,high,plot.response,EQ_GRAPH_COLUMNS);
+    plot.background=background;plot.response_ink=amber;plot.spectrum_ink=teal;
+    plot.fill=blend_color(background,teal,17);
     if(!ui->master_eq_spectrum_off && ui->master_eq_spectrum.valid && ui->master_eq_spectrum.rate==rate) {
-        int previous_y=bottom-1;
-        for(int x=0;x<552;++x) {
-            double p=(double)x*(TS_EQ_SPECTRUM_POINTS-1)/551;
-            int i=(int)p,j=i<TS_EQ_SPECTRUM_POINTS-1?i+1:i;
-            float db=ui->master_eq_spectrum.db[i]+(ui->master_eq_spectrum.db[j]-ui->master_eq_spectrum.db[i])*(float)(p-i);
-            int y=79+(int)lrintf(-fmaxf(-96,fminf(0,db))*height/96);
-            rect(fb,44+x,y,1,bottom-y,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_EDGE, RGB(20,45,48)));
-            if(x)ui_line(fb,43+x,previous_y,44+x,y,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_DATA2, RGB(56,115,124)));
-            previous_y=y;
-        }
+        plot.spectrum=&ui->master_eq_spectrum;
+        plot.spectrum_start=eq_graph_position(rate,ts_eq_spectrum_frequency(rate,0));
     }
-    const int hz[]={20,50,100,200,500,1000,2000,5000,10000,20000};
-    for(int i=0;i<10;++i) {
-        if(hz[i]>ts_master_eq_max_hz(rate))continue;
-        int x=44+(int)(552*log(hz[i]/20.)/log(ts_master_eq_max_hz(rate)/20.));
-        rect(fb,x,79,1,height+1,ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(32,34,39)));
-        if(i==0 || i==2 || i==4 || i==5 || i==7 || i==9) {
-            snprintf(label,sizeof(label),hz[i]>=1000?"%dK":"%d",hz[i]>=1000?hz[i]/1000:hz[i]);
-            text(fb,x-6,bottom+4,label,muted,1);
+    float upper=17,lower=-17;
+    if(program) {
+        upper=3;lower=-12;
+        for(int i=0;i<EQ_GRAPH_COLUMNS;++i) {
+            if(plot.response[i]>upper)upper=6*ceilf(plot.response[i]/6);
+            if(plot.response[i]<lower)lower=6*floorf(plot.response[i]/6);
         }
+        db_scale=height/(upper-lower);
+        mid=EQ_GRAPH_Y+(int)lrintf(upper*db_scale);
     }
-    int grid_limit=program?18:12;
-    for(int db=-grid_limit;db<=grid_limit;db+=6) {
-        int y=mid-(int)(db*db_scale);
-        rect(fb,44,y,552,1,db==0?ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_EDGE, RGB(81,76,70)):ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_PANEL, RGB(38,37,42)));
+    plot.zero=(float)(mid-EQ_GRAPH_Y);plot.pixels_per_db=db_scale;
+    uint32_t grid=ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_PANEL,RGB(38,37,42));
+    uint32_t zero_ink=ts_theme_color(active_palette(),TS_THEME_EQ,TS_COLOR_EDGE,RGB(81,76,70));
+    const int ticks[]={3,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000};
+    int last_label=-100;
+    for(size_t i=0;i<=sizeof(ticks)/sizeof(*ticks);++i) {
+        int endpoint=i==sizeof(ticks)/sizeof(*ticks);
+        double hz=endpoint?high:ticks[i];
+        if(!endpoint && hz>=high)continue;
+        int x=EQ_GRAPH_X+(int)lrint((EQ_GRAPH_COLUMNS-1)*eq_graph_position(rate,hz));
+        rect(fb,x,EQ_GRAPH_Y,1,height+1,grid);
+        if(hz>=1000)snprintf(label,sizeof(label),"%.3gK",hz/1000);
+        else snprintf(label,sizeof(label),"%.0f",hz);
+        int left=x-3*(int)strlen(label),right=left+6*(int)strlen(label);
+        if(!endpoint && (left<=last_label+4 || right>EQ_GRAPH_X+EQ_GRAPH_COLUMNS-24))continue;
+        text(fb,left,bottom+4,label,muted,1);last_label=right;
+    }
+    int db_step=program && upper-lower<=24?3:6;
+    for(int db=(int)ceilf(lower/db_step)*db_step;db<=upper;db+=db_step) {
+        int y=mid-(int)lrintf(db*db_scale);
+        if(y<EQ_GRAPH_Y || y>bottom)continue;
+        rect(fb,EQ_GRAPH_X,y,EQ_GRAPH_COLUMNS,1,db==0?zero_ink:grid);
         snprintf(label,sizeof(label),"%+d",db);text(fb,18,y-3,label,muted,1);
     }
-    TsMasterEqControls curve=*c;curve.enabled=1;
-    int previous=mid;
-    double limit=program?24:17;
-    for(int x=0;x<552;++x) {
-        double f=20*pow(ts_master_eq_max_hz(rate)/20.,x/551.);
-        double db=ts_master_eq_response_db(&curve,rate,f);
-        int y=mid-(int)lrint(fmax(-limit,fmin(limit,db))*db_scale);
-        if(x)ui_line(fb,43+x,previous,44+x,y,c->enabled?amber:ts_theme_color(active_palette(), TS_THEME_EQ, TS_COLOR_GRID, RGB(95,91,83)));
-        previous=y;
+    TsUiWaveformDetail *detail=eq_detail_only && !ui->master_eq_presets_open?
+        detail_sized_region(0,EQ_GRAPH_X,EQ_GRAPH_Y,EQ_GRAPH_COLUMNS,height+1):NULL;
+    if(detail) {
+        detail_background(detail,fb);
+        eq_draw_traces(&plot,detail->pixels,detail->width,detail->height,detail->width,height+1);
+        detail->valid=1;
     }
-    if(!c->enabled)rect(fb,44,mid,552,1,amber);
-    text(fb,49,83,"EQ DB",amber,1);
+    eq_draw_traces(&plot,fb->pixels+EQ_GRAPH_Y*TS_UI_WIDTH+EQ_GRAPH_X,
+                   EQ_GRAPH_COLUMNS,height+1,TS_UI_WIDTH,height+1);
+    if(detail)detail_capture_slot(fb,0);
+    if(ui->master_eq_probe_x>=EQ_GRAPH_X && ui->master_eq_probe_x<EQ_GRAPH_X+EQ_GRAPH_COLUMNS) {
+        int column=ui->master_eq_probe_x-EQ_GRAPH_X;
+        double hz=TS_EQ_GRAPH_MIN_HZ*exp(span*column/(EQ_GRAPH_COLUMNS-1));
+        snprintf(label,sizeof(label),"%.1f HZ  %+.2f DB",hz,plot.response[column]);
+        text(fb,49,83,label,amber,1);
+    } else text(fb,49,83,"EQ DB",amber,1);
     if(!ui->master_eq_spectrum_off) {
         text(fb,456,83,"POST EQ / DBFS",teal,1);
         for(int db=0;db>=-96;db-=24) {

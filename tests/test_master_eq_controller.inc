@@ -7,6 +7,36 @@ static int eq_click(int x,int y,int button)
     e.type=SDL_MOUSEBUTTONUP;master_eq_event(&e,window,device,&audio,&ui,&eq_panel);
     return result;
 }
+/* The displayed bypass is one physical row even at non-integer UI scale. */
+static void eq_program_display(TsUiState *view)
+{
+    static TsFramebuffer fb;
+    TsUiWaveformDetail details[2]={0};
+    ts_ui_eq_details_begin(details,960,600);
+    ts_ui_render_eq(&fb,view);
+    TsUiWaveformDetail *d=&details[0];
+    assert(ts_ui_waveform_detail_finish(d,&fb) && d->width==828);
+    uint32_t ink=ts_theme_color(&view->palette,TS_THEME_EQ,TS_COLOR_DATA1,0xfff7c45bu);
+    int x=d->width/3,rows=0;
+    for(int y=0;y<d->height;++y)if(d->pixels[y*d->width+x]==ink)++rows;
+    assert(rows==1);
+    int zero_row=-1;
+    for(int y=0;y<d->height;++y)if(d->pixels[y*d->width+x]==ink)zero_row=y;
+    view->config.master_eq.enabled=1;
+    ts_ui_eq_details_begin(details,960,600);
+    ts_ui_render_eq(&fb,view);
+    assert(ts_ui_waveform_detail_finish(d,&fb));
+    /* At 5 Hz the active response has moved well below the bypass line. */
+    x=(int)lrint((d->width-1)*log(5/TS_EQ_GRAPH_MIN_HZ)/log(.5*view->master_eq_rate/TS_EQ_GRAPH_MIN_HZ));
+    int brightest=-1,trace_row=0;
+    for(int y=zero_row+1;y<d->height;++y) {
+        int red=(d->pixels[y*d->width+x]>>16)&255;
+        if(red>brightest){brightest=red;trace_row=y;}
+    }
+    assert(trace_row>zero_row+d->height/5 && brightest>80);
+    view->config.master_eq.enabled=0;
+    ts_ui_waveform_detail_free(d);
+}
 static void eq_preset_controls(void)
 {
     int limiter=audio.sister.limiter.enabled;
@@ -154,6 +184,18 @@ static void test_master_eq_controller(void)
     assert(master_eq_midi_program(program_target)==TS_PROGRAM_LOW_BOOST);
     eq_click(100,305,SDL_BUTTON_LEFT);
     assert(audio.sister.master_eq.controls.program[TS_PROGRAM_LOW_FREQ]==1);
+    ui.config.master_eq.enabled=0;
+    ui.config.master_eq.program[TS_PROGRAM_LOW_BOOST]=4;
+    ui.config.master_eq.program[TS_PROGRAM_BANDWIDTH]=7;
+    master_eq_commit(device,&audio,&ui);
+    eq_click(253,55,SDL_BUTTON_LEFT); /* ZERO GAINS auditions the insertion curve. */
+    const TsMasterEqControls *zero=&audio.sister.master_eq.live;
+    assert(zero->enabled && zero->program[TS_PROGRAM_LOW_BOOST]==0);
+    assert(zero->program[TS_PROGRAM_LOW_FREQ]==1 && zero->program[TS_PROGRAM_BANDWIDTH]==7);
+    assert(ts_master_eq_response_db(zero,48000,5)<-4 && ts_master_eq_response_db(zero,48000,20000)>.2);
+    eq_click(412,55,SDL_BUTTON_LEFT);
+    assert(ts_master_eq_response_db(&audio.sister.master_eq.live,48000,5)==0);
+    eq_program_display(&ui);
     eq_click(166,55,SDL_BUTTON_LEFT);
     assert(audio.sister.master_eq.controls.mode==TS_EQ_FIVE_BAND);
     eq_preset_controls();
@@ -201,7 +243,7 @@ static void test_master_eq_controller(void)
     ui.project_overwrite_confirm_open=0;
     assert(!ui.master_eq_open);master_eq_open(device,&audio,&ui);
     /* Drag a node while scaled 2x; the absolute musical pitch is irrelevant. */
-    int nx=44+(int)lrintf(552*ts_master_eq_normalized(&ui.config.master_eq.band[0],0,44100));
+    int nx=44+(int)lrintf(551*log(ui.config.master_eq.band[0].frequency/TS_EQ_GRAPH_MIN_HZ)/log(22050/TS_EQ_GRAPH_MIN_HZ));
     SDL_SetWindowSize(window,1280,800);
     SDL_Event e;SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=SDL_GetWindowID(window);
     e.button.button=SDL_BUTTON_LEFT;e.button.x=nx*2;e.button.y=280;

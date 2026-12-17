@@ -37,7 +37,7 @@ static void master_eq_open(SDL_AudioDeviceID device,AudioState *audio,TsUiState 
     master_eq_snapshot(audio,ui);
     if(device)SDL_UnlockAudioDevice(device);
     ui->master_eq_rate=audio->output_rate>0?(unsigned)audio->output_rate:48000;
-    ui->master_eq_open=1;ui->master_eq_drag=0;ui->master_eq_reset_pending=0;
+    ui->master_eq_open=1;ui->master_eq_probe_x=0;ui->master_eq_drag=0;ui->master_eq_reset_pending=0;
     ui->master_eq_presets_open=0;
     snprintf(ui->status,sizeof(ui->status),"MASTER EQ: ROOM / SYSTEM CORRECTION - LIMITER FOLLOWS EQ");
 }
@@ -84,6 +84,7 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
         event->type==SDL_MOUSEWHEEL?event->wheel.windowID:
         event->type==SDL_MOUSEMOTION?event->motion.windowID:
         event->type==SDL_WINDOWEVENT?event->window.windowID:event->button.windowID;
+    if(event->type==SDL_WINDOWEVENT && id==SDL_GetWindowID(window) && event->window.event==SDL_WINDOWEVENT_LEAVE)ui->master_eq_probe_x=0;
     if(event->type==SDL_WINDOWEVENT && event->window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
         ui->master_eq_drag=0;return 0;
     }
@@ -141,6 +142,7 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
     if(event->type==SDL_MOUSEMOTION) {
         if(!(event->motion.state&SDL_BUTTON_LMASK))ui->master_eq_drag=0;
         logical_mouse(window,event->motion.x,event->motion.y,&x,&y);
+        ui->master_eq_probe_x=x>=44 && x<596 && y>=79 && y<=(ui->canvas_eq_open?233:201)?x:0;
     } else if(event->type==SDL_MOUSEWHEEL) {
         int rx,ry;wheel_event_mouse(event,&rx,&ry);logical_mouse(window,rx,ry,&x,&y);
         wheel=wheel_event_delta(event,0);
@@ -282,6 +284,7 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
             if(x>=224 && x<302 && button==SDL_BUTTON_LEFT) {
                 if(program) {
                     for(int i=TS_PROGRAM_LOW_BOOST;i<=TS_PROGRAM_HIGH_ATTEN;++i)curve->program[i]=0;
+                    curve->enabled=1;
                     ui->master_eq_reset_pending=0;
                     master_eq_commit(device,audio,ui);
                     return 1;
@@ -345,8 +348,9 @@ static int master_eq_event(const SDL_Event *event,SDL_Window *window,
             if(event->type==SDL_MOUSEMOTION) {
                 /* Convert relative motion to logical pixels for high-DPI windows. */
                 int ww,wh;SDL_GetWindowSize(window,&ww,&wh);
-                float frequency=ts_master_eq_normalized(b,0,rate)+(float)event->motion.xrel*TS_UI_WIDTH/fmaxf(1,ww)/552*(fine?.15f:1);
-                ts_master_eq_set_normalized(b,0,frequency,rate);
+                double dx=event->motion.xrel*TS_UI_WIDTH/fmax(1,ww)/551*(fine?.15:1);
+                double frequency=b->frequency*pow(.5*rate/TS_EQ_GRAPH_MIN_HZ,dx);
+                b->frequency=(float)fmax(20,fmin(ts_master_eq_max_hz(rate),frequency));
                 if(ts_master_eq_has_gain(b->type))b->gain_db-=event->motion.yrel*TS_UI_HEIGHT/fmaxf(1,wh)/(canvas_eq_handling?4.5f:3.5f)*(fine?.15f:1);
                 changed=1;
             }

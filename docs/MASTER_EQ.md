@@ -83,7 +83,8 @@ Click **FIVE BAND** at the top of the Master EQ or an effect EQ editor to switch
 to **PROGRAM EQ**. Each instance remembers both sets of controls. The existing
 EQ ON / EQ BYPASS switch controls the complete response. For a first listening
 pass, click **ZERO GAINS**, play a passage, and compare EQ ON with EQ BYPASS.
-ZERO GAINS retains the frequency selections and bandwidth.
+ZERO GAINS also engages a bypassed Program EQ. It retains the frequency
+selections and bandwidth. EQ BYPASS shows the dry response at 0 dB.
 
 The model follows the front panel of the solid-state Lindell LiNTEC. Its four
 gain dials read from 0 to 10. Drag or wheel a dial, Shift-wheel for finer
@@ -96,6 +97,13 @@ position. Right-click goes back. The wheel also steps through frequencies.
 | HF boost | Bell at 1, 1.5, 2, 3, 4, 5, 8, 10, 12, 14 or 16 kHz. |
 | HF width | 0 is sharp and 10 is broad. At maximum boost the sharp peak is about 9 dB higher. |
 | HF attenuation | Independent shelf at 4, 8, 12, 16 or 20 kHz. |
+
+Both EQ views show frequency from 3 Hz to half the current sample rate
+(24 kHz at a 48 kHz sample rate). The amber curve shows output gain relative
+to dry input. Hover over it to read frequency and gain. Program EQ uses a
+closer dB scale at zero gains and expands it as needed. The teal spectrum uses
+the right-hand dBFS scale and starts at the first non-DC bin of the 4096-point
+FFT (11.7 Hz at 48 kHz). Below that frequency only the EQ response is drawn.
 
 The amber graph includes the insertion response with the four gains at zero.
 The calibration follows the green trace in a Plugin Doctor screenshot of the
