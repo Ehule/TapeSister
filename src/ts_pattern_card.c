@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+static int tracker_card_sequence(TsPatternCard *p);
 static TsPatternBackend backend;
 void ts_pattern_backend(const TsPatternBackend *b){backend=*b;}
 void *ts_pattern_engine_create(void){return backend.create?backend.create():NULL;}
@@ -21,8 +22,8 @@ TsStereoFrame ts_pattern_read_cached(void *engine,const TsPatternCard *p,const v
         return backend.read_cached(engine,p,voice,generation,time,rate,speed,note,looping,hint);
     return ts_pattern_read(engine,p,voice,generation,time,rate,speed,note,looping);
 }
-int ts_pattern_prepare(TsPatternCard *p){if(p->prepared)return 1;if(!backend.prepare)return 1;p->prepared=backend.prepare(p);return p->prepared!=NULL;}
-void ts_pattern_free(TsPatternCard *p){if(!p)return;if(p->prepared && backend.free_source)backend.free_source(p->prepared);ts_sister_tracker_free(&p->score);free(p->assets);free(p);}
+int ts_pattern_prepare(TsPatternCard *p){if(p->mode && !p->sequence && !tracker_card_sequence(p))return 0;if(p->prepared)return 1;if(!backend.prepare)return 1;p->prepared=backend.prepare(p);return p->prepared!=NULL;}
+void ts_pattern_free(TsPatternCard *p){if(!p)return;if(p->prepared && backend.free_source)backend.free_source(p->prepared);ts_sister_tracker_free(&p->score);free(p->patterns);free(p->sequence);free(p->assets);free(p);}
 static unsigned read_le(const unsigned char *p,int n){unsigned v=0;for(int i=0;i<n;++i)v|=(unsigned)p[i]<<(i*8);return v;}
 static void pattern_cells(TsPatternCard *p,const TsSisterTracker *t,const TsTrackerPattern *pattern)
 {
@@ -88,6 +89,7 @@ static double pattern_duration(const TsSisterTracker *t)
 uint64_t ts_pattern_hash(const TsPatternCard *p)
 {
     uint64_t hash=ts_sister_tracker_hash(&p->score);
+    if(p->mode)hash=(hash^p->mode^((uint64_t)p->id<<8))*1099511628211ull;
     for(size_t i=0;i<sizeof(p->cells);++i)hash=(hash^((unsigned char*)p->cells)[i])*1099511628211ull;
     hash=(hash^(p->linear+2*p->enabled+4*p->global_volume))*1099511628211ull;
     hash=(hash^p->selected)*1099511628211ull;
@@ -149,12 +151,14 @@ TsMosaicSource *ts_pattern_source(TsMosaic *m,const TsSamplePages *pages,const T
     s->sample.frames=2;s->sample.channels=1;s->sample.sample_rate=48000;
     snprintf(s->sample.name,sizeof(s->sample.name),"P%03u %.40s",id,pattern->name);
     s->pattern=p;s->hash=ts_pattern_hash(p);
-    for(TsMosaicSource *old=m->sources;old;old=old->next)if(old->pattern && old->hash==s->hash && old->pattern->id==id && old->pattern->lineage==p->lineage && !memcmp(old->pattern->cells,p->cells,sizeof(p->cells))){ts_sample_free(&s->sample);free(s);ts_pattern_free(p);return old;}
-    for(TsMosaicSource *old=m->sources;old;old=old->next)if(old->pattern && old->pattern->id==id && old->pattern->lineage==p->lineage && old->pattern->version>=p->version)p->version=old->pattern->version+1;
+    for(TsMosaicSource *old=m->sources;old;old=old->next)if(old->pattern && !old->pattern->mode && old->hash==s->hash && old->pattern->id==id && old->pattern->lineage==p->lineage && !memcmp(old->pattern->cells,p->cells,sizeof(p->cells))){ts_sample_free(&s->sample);free(s);ts_pattern_free(p);return old;}
+    for(TsMosaicSource *old=m->sources;old;old=old->next)if(old->pattern && !old->pattern->mode && old->pattern->id==id && old->pattern->lineage==p->lineage && old->pattern->version>=p->version)p->version=old->pattern->version+1;
     if(!ts_pattern_prepare(p)){ts_sample_free(&s->sample);free(s);goto fail;}
     s->next=m->sources;m->sources=s;return s;
 fail:ts_pattern_free(p);snprintf(error,n,"Unable to prepare pattern card");return NULL;
 }
+#include "ts_tracker_card.inc"
+
 int ts_pattern_save(const TsPatternCard *p,const char *dir,int index,char *e,size_t n)
 {
     char path[4096];snprintf(path,sizeof(path),"%s/pattern-%03d.score",dir,index);
@@ -162,8 +166,9 @@ int ts_pattern_save(const TsPatternCard *p,const char *dir,int index,char *e,siz
     snprintf(path,sizeof(path),"%s/pattern-%03d.cells",dir,index);FILE *f=fopen(path,"wb");if(!f)return 0;
     int ok=fwrite(p->cells,1,sizeof(p->cells),f)==sizeof(p->cells);if(fclose(f))ok=0;if(!ok)return 0;
     snprintf(path,sizeof(path),"%s/pattern-%03d.assets",dir,index);f=fopen(path,"wb");if(!f)return 0;
-    ok=fprintf(f,"TSPATTERN %d %u %d %d %.17g %d %d %d %u\n",ts_audio_assets_writing()?3:2,p->id,p->root,p->linear,p->duration,p->asset_count,p->enabled,p->global_volume,p->selected)>0;
+    ok=fprintf(f,"TSPATTERN %d %u %d %d %.17g %d %d %d %u\n",(p->mode?4:2)+!!ts_audio_assets_writing(),p->id,p->root,p->linear,p->duration,p->asset_count,p->enabled,p->global_volume,p->selected)>0;
     if(ok)ok=fprintf(f,"ORIGIN %llu %u %llu\n",(unsigned long long)p->lineage,p->version,(unsigned long long)p->acknowledged)>0;
+    if(ok && p->mode)ok=fprintf(f,"TRACKSISTER %d\n",p->mode)>0;
     for(int i=0;ok && i<p->asset_count;++i){const TsPatternAsset *a=&p->assets[i];
         ok=fprintf(f,"%llu %d %.9g %zu %zu %zu %d %d\n",(unsigned long long)a->tile,a->tuning.root_note,a->tuning.fine_tune_cents,a->first,a->last,a->crossfade,a->looping,a->mode)>0;
         snprintf(path,sizeof(path),"%s/pattern-%03d-%04d.%s",dir,index,i,ts_audio_assets_writing()?"tsa":"wav");if(ok)ok=ts_audio_assets_writing()?ts_audio_assets_save_ref(&a->audio->sample,path,e,n):ts_sample_save_wav32f(&a->audio->sample,path,e,n);
@@ -177,30 +182,32 @@ TsPatternCard *ts_pattern_load(TsMosaic *m,const char *dir,int index,char *e,siz
     snprintf(path,sizeof(path),"%s/pattern-%03d.score",dir,index);if(!ts_sister_tracker_load_file(&p->score,path,e,n))goto fail;
     snprintf(path,sizeof(path),"%s/pattern-%03d.cells",dir,index);FILE *f=fopen(path,"rb");if(!f)goto fail;
     int ok=fread(p->cells,1,sizeof(p->cells),f)==sizeof(p->cells) && fgetc(f)==EOF;fclose(f);if(!ok)goto fail;
-    if(p->score.pattern_count!=1 || !p->score.patterns[0])goto fail;
+    if(!p->score.pattern_count || !p->score.patterns[0])goto fail;
     for(int row=0;row<256;++row)for(int lane=0;lane<32;++lane){
         const unsigned char *c=p->cells[row][lane];
         if(c[0]>97 || c[1]>128 || c[3]>35 || (c[5] && c[5]!=0x16 && c[5]!=0x17))goto fail;
     }
     snprintf(path,sizeof(path),"%s/pattern-%03d.assets",dir,index);f=fopen(path,"rb");if(!f)goto fail;
     int version=0;
-    if(!fgets(line,sizeof(line),f) || sscanf(line,"TSPATTERN %d %u %d %d %lf %d %d %d %u %c",&version,&p->id,&p->root,&p->linear,&p->duration,&p->asset_count,&p->enabled,&p->global_volume,&p->selected,&tail)!=9 || (version!=1 && version!=2 && version!=3) ||
-       p->enabled<0 || p->enabled>1 || p->global_volume<0 || p->global_volume>64 || p->asset_count<0 || p->asset_count>2048 || p->root<0 || p->root>127 || (p->linear!=0 && p->linear!=1) || !isfinite(p->duration) || p->duration<=0 || p->duration>86400 || fabs(p->duration-pattern_duration(&p->score))>1e-9 || !ts_sister_tracker_pattern(&p->score,p->id)){fclose(f);goto fail;}
+    if(!fgets(line,sizeof(line),f) || sscanf(line,"TSPATTERN %d %u %d %d %lf %d %d %d %u %c",&version,&p->id,&p->root,&p->linear,&p->duration,&p->asset_count,&p->enabled,&p->global_volume,&p->selected,&tail)!=9 || (version<1 || version>5) ||
+       p->enabled<0 || p->enabled>1 || p->global_volume<0 || p->global_volume>64 || p->asset_count<0 || p->asset_count>(version>=4?128*17:2048) || p->root<0 || p->root>127 || (p->linear!=0 && p->linear!=1) || !isfinite(p->duration) || p->duration<=0 || p->duration>86400 || (version<4 && (p->score.pattern_count!=1 || fabs(p->duration-pattern_duration(&p->score))>1e-9)) || !ts_sister_tracker_pattern(&p->score,p->id)){fclose(f);goto fail;}
     p->version=1;
     if(version>=2){unsigned long long lineage,acknowledged;
         if(!fgets(line,sizeof(line),f) || sscanf(line,"ORIGIN %llu %u %llu %c",&lineage,&p->version,&acknowledged,&tail)!=3 || !p->version || lineage==UINT64_MAX){fclose(f);goto fail;}
         p->lineage=lineage;p->acknowledged=acknowledged;ts_tile_id_reserve(p->lineage);
     }
+    if(version>=4 && (!fgets(line,sizeof(line),f) || sscanf(line,"TRACKSISTER %d %c",&p->mode,&tail)!=1 ||
+        (p->mode!=TS_CARD_SONG && p->mode!=TS_CARD_PATTERN))){fclose(f);goto fail;}
     p->assets=calloc(p->asset_count?p->asset_count:1,sizeof(*p->assets));if(!p->assets){fclose(f);goto fail;}
     for(int i=0;i<p->asset_count;++i){TsPatternAsset *a=&p->assets[i];unsigned long long id;int mode;
         if(!fgets(line,sizeof(line),f) || sscanf(line,"%llu %d %f %zu %zu %zu %d %d %c",&id,&a->tuning.root_note,&a->tuning.fine_tune_cents,&a->first,&a->last,&a->crossfade,&a->looping,&mode,&tail)!=8 || !id || a->tuning.root_note<0 || a->tuning.root_note>127 || !isfinite(a->tuning.fine_tune_cents) || fabsf(a->tuning.fine_tune_cents)>1200 || a->looping<0 || a->looping>1 || mode<0 || mode>TS_LOOP_START_PING_PONG){fclose(f);goto fail;}
-        a->tile=id;a->mode=mode;TsSample sample={0};snprintf(path,sizeof(path),"%s/pattern-%03d-%04d.%s",dir,index,i,version>=3?"tsa":"wav");
-        if(!(version>=3?ts_audio_assets_load_ref(&sample,path,e,n):ts_sample_load_wav(&sample,path,e,n))){fclose(f);goto fail;}
+        a->tile=id;a->mode=mode;TsSample sample={0};snprintf(path,sizeof(path),"%s/pattern-%03d-%04d.%s",dir,index,i,(version==3 || version==5)?"tsa":"wav");
+        if(!((version==3 || version==5)?ts_audio_assets_load_ref(&sample,path,e,n):ts_sample_load_wav(&sample,path,e,n))){fclose(f);goto fail;}
         a->audio=ts_mosaic_source(m,&sample,e,n);ts_sample_free(&sample);
         if(!a->audio || a->first>=a->last || a->last>a->audio->sample.frames || a->crossfade>(a->last-a->first)/2){fclose(f);goto fail;}
     }
     ok=fgetc(f)==EOF;fclose(f);if(!ok)goto fail;
-    pattern_normalize(p);
+    if(!p->mode)pattern_normalize(p);
     if(!ts_pattern_prepare(p))goto fail;return p;
 fail:ts_pattern_free(p);snprintf(e,n,"Invalid pattern card source");return NULL;
 }

@@ -15,6 +15,13 @@ typedef struct {
     int looping;
     TsLoopMode mode;
 } TsPatternAsset;
+enum { TS_CARD_SNAPSHOT, TS_CARD_SONG, TS_CARD_PATTERN };
+typedef unsigned char TsCardCells[256][32][7];
+typedef struct {
+    double start;
+    uint16_t pattern, row, bpm, ticks;
+    uint8_t speed;
+} TsCardRow;
 typedef struct TsPatternCard {
     TsSisterTracker score;
     TsPatternId id;
@@ -28,6 +35,10 @@ typedef struct TsPatternCard {
     int linear, enabled, global_volume;
     uint32_t selected;
     double duration;
+    int mode;
+    TsCardCells *patterns;
+    TsCardRow *sequence;
+    size_t sequence_count;
     void *prepared;
 } TsPatternCard;
 typedef struct {
@@ -52,6 +63,11 @@ int ts_pattern_engine_overflow(const void *);
 TsStereoFrame ts_pattern_read(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int);
 TsStereoFrame ts_pattern_read_cached(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *);
 struct TsMosaicSource *ts_pattern_source(struct TsMosaic *,const struct TsSamplePages *,const TsInstrument *,TsPatternId,char *,size_t);
+struct TsMosaicSource *ts_tracker_card_source(struct TsMosaic *,const struct TsSamplePages *,
+    const TsInstrument *,int,TsPatternId,char *,size_t);
+struct TsMosaicSource *ts_tracker_card_mode(struct TsMosaic *,const TsPatternCard *,int,TsPatternId,char *,size_t);
+unsigned ts_tracker_card_number(const TsPatternCard *,TsPatternId);
+size_t ts_tracker_card_row_at(const TsPatternCard *,double);
 void ts_pattern_link_legacy(struct TsMosaic *,TsSisterTracker *);
 void ts_pattern_free(TsPatternCard *);
 int ts_pattern_prepare(TsPatternCard *);

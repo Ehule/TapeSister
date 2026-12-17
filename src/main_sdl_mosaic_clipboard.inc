@@ -16,7 +16,7 @@ static TsMosaicSource *mosaic_clipboard_source(TsMosaic *to,const TsMosaicSource
     if(!from->pattern)return ts_mosaic_source_eq(to,&from->sample,&from->eq_dry,&from->eq,error,size);
     TsMosaicSource *s=calloc(1,sizeof(*s));if(!s)return NULL;
     TsPatternCard *p=malloc(sizeof(*p));if(!p){free(s);return NULL;}
-    *p=*from->pattern;memset(&p->score,0,sizeof(p->score));p->assets=NULL;p->prepared=NULL;
+    *p=*from->pattern;memset(&p->score,0,sizeof(p->score));p->assets=NULL;p->prepared=NULL;p->patterns=NULL;p->sequence=NULL;p->sequence_count=0;
     if(!ts_sister_tracker_clone(&p->score,&from->pattern->score,error,size))goto failed;
     if(p->asset_count) {
         p->assets=calloc((size_t)p->asset_count,sizeof(*p->assets));if(!p->assets)goto failed;

@@ -133,7 +133,9 @@ static void mosaic_detail_card(TsUiWaveformDetail *d,const TsUiState *ui,
         if(!e->looping && elapsed>=duration)continue;
         if(e->source->pattern){
             const TsPatternCard *p=e->source->pattern;int source_row=(int)(fmod(elapsed,duration)*p->score.bpm/(2.5*p->score.ticks_per_line));
-            if(source_row<p->score.patterns[0]->rows)for(int l=0;l<p->score.channel_count;++l){int note=p->cells[source_row][l][0];if(note>0 && note<=96){int64_t nx=x+mosaic_detail_pixel((5+(note-1)*(e->width-14)/96)*sx*horizontal);mosaic_detail_rect(d,nx,py,nx+4*bx,py+1,color);}}
+            const TsCardRow *step=p->mode?&p->sequence[ts_tracker_card_row_at(p,fmod(elapsed,duration))]:NULL;
+            if(step)source_row=step->row;
+            if(step || source_row<p->score.patterns[0]->rows)for(int l=0;l<p->score.channel_count;++l){int note=step?p->patterns[step->pattern][source_row][l][0]:p->cells[source_row][l][0];if(note>0 && note<=96){int64_t nx=x+mosaic_detail_pixel((5+(note-1)*(e->width-14)/96)*sx*horizontal);mosaic_detail_rect(d,nx,py,nx+4*bx,py+1,color);}}
             if((e->looping || e->live) && 1/scale<duration && fmod(elapsed,duration)<1/scale)mosaic_detail_span(d,py,fmax(a,x+4*sx),fmin(b,right-4*sx),mosaic_mix_color(color,fill,.75f));
             continue;
         }

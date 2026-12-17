@@ -2,7 +2,7 @@
    Cached definitions and PCM are shared by all cards choosing that version. */
 static int mosaic_pattern_matches(const TsPatternCard *a,const TsPatternCard *b)
 {
-    return a && b && a->lineage && a->lineage==b->lineage && a->id==b->id;
+    return a && b && !a->mode && !b->mode && a->lineage && a->lineage==b->lineage && a->id==b->id;
 }
 static int mosaic_pattern_index(const MosaicController *c,TsPatternId id)
 {
@@ -30,7 +30,7 @@ static void mosaic_pattern_cache(TsUiState *ui,const TsInstrument *instrument,Mo
     c->pattern_ready=c->pattern_scan=1;
     if(!ui->mosaic->pattern_engine)ui->mosaic->pattern_engine=ts_pattern_engine_create();
     for(int i=0;i<TS_MOSAIC_EVENTS;++i){const TsMosaicEvent *e=&ui->mosaic->events[i];
-        if(e->id && e->source->pattern && e->source->pattern->lineage==t->source_id)
+        if(e->id && e->source->pattern && !e->source->pattern->mode && e->source->pattern->lineage==t->source_id)
             mosaic_pattern_get(ui,instrument,c,mosaic_pattern_index(c,e->source->pattern->id));
     }
     for(TsMosaicSource *s=ui->mosaic->sources;s;s=s->next)if(s->pattern){

@@ -71,7 +71,7 @@ static void player_fill(PatternPlayer *v)
     if(v->until_tick<=0){
         if(!v->looping && v->rendered>=(uint64_t)llround(p->duration*v->rate) && !v->state.released)v->state.released=1;
         tapeheadPatternStep(&v->state,p->prepared);
-        v->until_tick+=v->rate*2.5/p->score.bpm;
+        v->until_tick+=v->rate*2.5/v->state.bpm;
     }
     if(n>(unsigned)ceil(v->until_tick))n=(unsigned)ceil(v->until_tick);if(!n)n=1;
     memset(v->left,0,n*sizeof(float));memset(v->right,0,n*sizeof(float));
@@ -92,7 +92,7 @@ static void player_skip(PatternPlayer *p,uint64_t frames)
         if(p->until_tick<=0){
             if(!p->looping && p->rendered>=(uint64_t)llround(p->source->duration*p->rate) && !p->state.released)p->state.released=1;
             tapeheadPatternStep(&p->state,p->source->prepared);
-            p->until_tick+=p->rate*2.5/p->source->score.bpm;
+            p->until_tick+=p->rate*2.5/p->state.bpm;
         }
         unsigned n=(unsigned)ceil(p->until_tick);if(n>frames)n=(unsigned)frames;
         double transpose=exp2((p->note-60)/12.0);

@@ -71,6 +71,8 @@ static int embedded_open(SDL_Window *window,SDL_AudioDeviceID device,AudioState 
     if(!ok)return 0;
     ui->tracker_embedded_frame=ts_tapehead_frame();return 1;
 }
+#include "main_sdl_tracker_card.inc"
+
 /* Resolve the stable tile before leaving the tracker; page/alias numbers can move. */
 static int tracker_open_canvas(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
     TsSamplePages *pages,TsInstrument *bank,TsTileId tile)
@@ -106,6 +108,14 @@ static void tracker_refresh(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     tracker_native_refresh(device,audio,ui,pages,instrument,rate);return;
 #endif
     (void)device;
+    if(card_editor){
+        if(ui->tracker_card_loading && ui->browser.mode==TS_BROWSER_CLOSED && !ui->file_busy){
+            ui->tracker_open=1;ui->tracker_card_loading=0;
+        }
+        if(!ui->tracker_open && !ui->tracker_card_loading && !ui_dialog_open(ui)){
+            if(!tracker_card_finish(device,audio,ui,pages,instrument))ui->tracker_open=1;
+        }
+    }
     int clock_source=audio->sister.performance_mixer.arp_sync ||
         (audio->sister.clock_controls.enabled && audio->sister.clock_controls.source==TS_CLOCK_TRACKER_SOURCE);
     if(!ts_tapehead_frame() && clock_source && embedded_host.window)
@@ -115,7 +125,7 @@ static void tracker_refresh(SDL_AudioDeviceID device,AudioState *audio,TsUiState
        follows tile edits, but a closed, stopped workspace needs no score
        hashing or alias scan on every service tick. */
     if(ui->tracker_open || ts_tapehead_running() || ts_tapehead_interpolation_active() || clock_source) {
-        if(!ts_tapehead_refresh(pages,instrument,rate,ui->status,sizeof(ui->status))) {
+        if(!ts_tapehead_refresh(card_editor?&card_editor->pages:pages,card_editor?card_editor->pages.pages[card_editor->pages.active_page]:instrument,rate,ui->status,sizeof(ui->status))) {
             ui->tracker_open=0;ui->tracker_embedded_frame=NULL;return;
         }
     } else ts_tapehead_suspend_sync();
@@ -125,6 +135,17 @@ static void tracker_refresh(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     ts_tapehead_service(ui->tracker_open && window_drawable(embedded_host.window));
     ui->tracker_running=ts_tapehead_running();
     int action=ts_tapehead_action();
+    if(card_editor && action==TS_TH_KEEP_CARD_INSTRUMENT){
+        tracker_card_keep(device,ui,pages,instrument);return;
+    }
+    if(card_editor && action==TS_TH_OPEN_PROJECT){
+        ui->tracker_card_loading=1;ui->tracker_open=0;browser_open(ui,TS_BROWSER_LOAD_WAV);return;
+    }
+    if(card_editor && (action==TS_TH_CANVAS || action==TS_TH_TILES || action==TS_TH_TILE_CANVAS ||
+        action==TS_TH_SAVE_PROJECT || action==TS_TH_ROUTER || action>=TS_TH_TRACK_ROUTE)){
+        if(!tracker_card_finish(device,audio,ui,pages,instrument))return;
+        if(action!=TS_TH_SAVE_PROJECT)return;
+    }
     /* Host views and project commands need a persisted snapshot. Playing,
        typing, MIDI and ordinary service ticks keep the live editor in charge. */
     if((action==TS_TH_TILE_CANVAS || action==TS_TH_CANVAS || action==TS_TH_TILES || action==TS_TH_SAVE_PROJECT || action==TS_TH_OPEN_PROJECT ||
@@ -192,6 +213,7 @@ static int tracker_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevi
         if(ui_dialog_open(ui) || ui->mosaic_editing || ui->fm_open || ui->selecting ||
            ui->tape_dragging || ui->dragging_loop_endpoint || ui->wave_pointer_pending)return 1;
         release_mouse_note_before_keyboard_move(device,audio,ui);
+        if(ui->tracker_open && card_editor){tracker_card_finish(device,audio,ui,pages,instrument);return 1;}
         if(ui->tracker_open){
             if(!ts_tapehead_export(&pages->tracker,ui->status,sizeof(ui->status)))return 1;
             ts_tapehead_focus_lost();tracker_workspace_leave(ui);
@@ -206,6 +228,7 @@ static int tracker_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevi
     if(!ui->tracker_open || !ui->tracker_embedded_frame || ui_dialog_open(ui) ||
        ui->router_open || ui->master_eq_open || ui->midi_learn_active)return 0;
     if(key && event->key.keysym.sym==SDLK_ESCAPE && !ts_tapehead_config_visible() && !ts_tapehead_interpolation_active()) {
+        if(card_editor){tracker_card_finish(device,audio,ui,pages,instrument);return 1;}
         if(!ts_tapehead_export(&pages->tracker,ui->status,sizeof(ui->status)))return 1;
         ts_tapehead_focus_lost();tracker_workspace_leave(ui);return 1;
     }
@@ -213,6 +236,10 @@ static int tracker_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevi
     if(key && event->key.keysym.sym==SDLK_TAB && (mod&KMOD_CTRL))return 0;
     if(key && (mod&KMOD_CTRL) && (event->key.keysym.sym==SDLK_s || event->key.keysym.sym==SDLK_o)) {
         if(!ts_tapehead_export(&pages->tracker,ui->status,sizeof(ui->status)))return 1;
+        if(card_editor){
+            if(event->key.keysym.sym==SDLK_o){ui->tracker_card_loading=1;ui->tracker_open=0;browser_open(ui,TS_BROWSER_LOAD_WAV);return 1;}
+            if(!tracker_card_finish(device,audio,ui,pages,instrument))return 1;
+        }
         return 0; /* The host's existing project save/open flow owns these keys. */
     }
     int x=embedded_host.mouse_x,y=embedded_host.mouse_y;
@@ -236,6 +263,7 @@ static void module_resume_transport(void)
 
 static int load_module_instrument(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
                               TsInstrument *instrument,TsSamplePages *pages,int record_active,const char *path) {
+    if(card_editor)return tracker_card_load(device,audio,ui,pages,instrument,path);
     char error[160];TsSamplePages staged={0};
     if(record_active || ui->mosaic_editing || pages->mosaic_bank || !pages->active_live ||
        audio->capture.state!=TS_CAPTURE_IDLE) {

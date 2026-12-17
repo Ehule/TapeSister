@@ -422,9 +422,12 @@ static void mosaic_source_drag(TsUiState *ui,const TsInstrument *instrument,Mosa
     if(n<0 || n>=ui->mosaic_source_count)return;
     char error[160];TsMosaicEvent *e=ts_mosaic_find(ui->mosaic,ui->mosaic_sources[n].event);
     if(e)c->source_drag=*e;
-    else if(ui->mosaic_sources[n].source && ui->mosaic_sources[n].source->pattern){
+    else if(ui->mosaic_sources[n].bank_page==-3 || (ui->mosaic_sources[n].source && ui->mosaic_sources[n].source->pattern)){
         TsMosaicSource *source=ui->mosaic_sources[n].source;
+        if(!source)source=tracker_card_blank(ui->mosaic,ui->status,sizeof(ui->status));
+        if(!source)return;
         c->source_drag=(TsMosaicEvent){.source=source,.width=100,.looping=1,.note_count=1,.notes={60},.gain=1,.last=2,.tuning={60,0}};
+        if(source->pattern->mode==TS_CARD_SONG)c->source_drag.looping=0;
         snprintf(c->source_drag.name,sizeof(c->source_drag.name),"%.63s",source->sample.name);
     }
     else {
@@ -532,6 +535,23 @@ static void mosaic_properties_open(AudioState *audio,TsUiState *ui,MosaicControl
             matrix_window.selection[matrix_window.selection_count++]=row;}
     if(matrix_window.selection_count)fx_properties_begin(matrix_window.selection[0]);
 }
+/* Replace only this placement. A natural-length card follows the new song,
+   while a trimmed/stretched placement retains its arranged end and fades. */
+static void tracker_card_replace(SDL_AudioDeviceID device,TsUiState *ui,TsMosaicEvent *e,TsMosaicSource *s)
+{
+    if(device)SDL_LockAudioDevice(device);
+    ts_mosaic_checkpoint(ui->mosaic);
+    if(fabs(e->duration-e->source->pattern->duration)<1e-7){
+        e->duration=s->pattern->duration;
+        e->fade_in=fmin(e->fade_in,e->duration);e->fade_out=fmin(e->fade_out,e->duration);
+    }
+    if(!strcmp(e->name,e->source->sample.name))snprintf(e->name,sizeof(e->name),"%s",s->sample.name);
+    e->looping=s->pattern->mode==TS_CARD_PATTERN;
+    ts_mosaic_update_pattern(ui->mosaic,e,s);
+    ++e->revision;
+    if(device)SDL_UnlockAudioDevice(device);
+    ui->project_modified=1;
+}
 static int mosaic_context_event(const SDL_Event *event,SDL_AudioDeviceID device,AudioState *audio,
     TsUiState *ui,TsInstrument *bank,MosaicController *c,int x,int y)
 {
@@ -540,10 +560,34 @@ static int mosaic_context_event(const SDL_Event *event,SDL_AudioDeviceID device,
     if(key && !ui->mosaic_source_keys && event->key.keysym.sym==SDLK_F2){ui->mosaic_context_open=0;mosaic_properties_open(audio,ui,c,bank);return 1;}
     if(ui->mosaic_context_open) {
         if(key && event->key.keysym.sym==SDLK_ESCAPE){ui->mosaic_context_open=0;return 1;}
+        if(ui->mosaic_context_open==2){
+            TsMosaicEvent *e=ui->tracker_card_epoch==ui->mosaic->epoch?ts_mosaic_find(ui->mosaic,ui->tracker_card_target):NULL;
+            if(!e || !e->source->pattern){ui->mosaic_context_open=0;return 1;}
+            if(!down)return 1;
+            int dx=x-ui->mosaic_context_x,dy=y-ui->mosaic_context_y;
+            const TsPatternCard *p=e->source->pattern;
+            int i=ui->tracker_card_page*8+(dy-24)/20;
+            if(dx>=0 && dx<180 && dy>=184 && dy<211){
+                ui->tracker_card_page=SDL_clamp(ui->tracker_card_page+(dx<90?-1:1),0,(p->score.pattern_count-1)/8);
+                return 1;
+            }
+            ui->mosaic_context_open=0;
+            if(event->button.button!=SDL_BUTTON_LEFT || dx<0 || dx>=180 || dy<0 || dy>=184)return 1;
+            int mode=dy<24?TS_CARD_SONG:TS_CARD_PATTERN;
+            if(mode==TS_CARD_PATTERN && i>=p->score.pattern_count)return 1;
+            TsPatternId id=mode==TS_CARD_PATTERN?p->score.patterns[i]->id:p->score.orders[0];
+            if(p->mode==mode && p->id==id)return 1;
+            TsMosaicSource *s=ts_tracker_card_mode(ui->mosaic,p,mode,id,ui->status,sizeof(ui->status));
+            if(s)tracker_card_replace(device,ui,e,s);
+            return 1;
+        }
         if(down) {
             int item=x>=ui->mosaic_context_x && x<ui->mosaic_context_x+180 && y>=ui->mosaic_context_y && y<ui->mosaic_context_y+220?(y-ui->mosaic_context_y-2)/24:-1;
             ui->mosaic_context_open=0;
             if(event->button.button!=SDL_BUTTON_LEFT)return 1;
+            if(item==8 && ui->tracker_card_target){
+                ui->tracker_card_page=0;ui->mosaic_context_open=2;return 1;
+            }
             if(item==0)mosaic_properties_open(audio,ui,c,bank);
             if(item==4)mosaic_clipboard_copy(device,ui,c);
             if(item==5)mosaic_clipboard_paste(device,ui,c);
@@ -573,6 +617,8 @@ static int mosaic_context_event(const SDL_Event *event,SDL_AudioDeviceID device,
        x>=151 && x<ts_ui_mosaic_canvas_right(ui) && y>=66 && y<TS_MOSAIC_CANVAS_BOTTOM) {
         TsMosaicEvent *e=mosaic_card_at(ui,x,y);
         if(e && !mosaic_chosen(ui,(int)(e-ui->mosaic->events)))mosaic_select_only(ui,e->id);
+        ui->tracker_card_target=e && e->source->pattern && e->source->pattern->mode?e->id:0;
+        ui->tracker_card_epoch=ui->mosaic->epoch;
         ui->mosaic_context_x=SDL_clamp(x,151,TS_UI_WIDTH-184);
         ui->mosaic_context_y=SDL_clamp(y,66,TS_MOSAIC_CANVAS_BOTTOM-224);ui->mosaic_context_open=1;return 1;
     }
@@ -1009,7 +1055,8 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
         }
         if(source && source->pattern){const TsPatternCard *p=source->pattern;
             int i=mosaic_pattern_index(c,p->id);const TsMosaicSource *latest=i>=0?c->pattern_sources[i]:NULL;
-            if(latest && mosaic_pattern_matches(p,latest->pattern))snprintf(ui->status,sizeof(ui->status),"P%03u V%u / SOURCE V%u / U: UPDATE / DOUBLE-CLICK: LATEST SOURCE",p->id,p->version,latest->pattern->version);
+            if(p->mode)snprintf(ui->status,sizeof(ui->status),"TRACKSISTER / %s / DOUBLE CLICK TO EDIT / RIGHT CLICK FOR SONG OR PATTERN",p->mode==TS_CARD_SONG?"SONG":"PATTERN");
+            else if(latest && mosaic_pattern_matches(p,latest->pattern))snprintf(ui->status,sizeof(ui->status),"P%03u V%u / SOURCE V%u / U: UPDATE / DOUBLE-CLICK: LATEST SOURCE",p->id,p->version,latest->pattern->version);
             else snprintf(ui->status,sizeof(ui->status),"P%03u V%u / SOURCE UNAVAILABLE / SNAPSHOT STILL PLAYS",p->id,p->version);
         }
     }
