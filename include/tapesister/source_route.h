@@ -27,6 +27,12 @@ typedef struct {
     uint64_t fx_overflow;
     TsFxContribution fx[TS_FX_MIX_INLINE];
 } TsSourceRouteMix;
+/* Bind a renderer-owned buffer for dense fan-in at the outer render boundary.
+   Swap back on exit so nested renderers never share overflow frames. */
+typedef struct TsFxMixScratch TsFxMixScratch;
+TsFxMixScratch *ts_source_fx_scratch_new(void);
+size_t ts_source_fx_scratch_bytes(void);
+TsFxMixScratch *ts_source_fx_bind(TsFxMixScratch *);
 const TsFxContribution *ts_source_fx_frame(const TsSourceRouteMix *,unsigned);
 
 typedef struct {

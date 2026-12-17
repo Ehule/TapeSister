@@ -79,6 +79,7 @@ int ts_rack_has(const TsMatrixControls *c,int type);
 int ts_rack_uses(const TsMatrixControls *c,int row);
 int ts_rack_clear(TsMatrixControls *c);
 struct TsMatrixEffects;
+TsFxMixScratch *ts_rack_scratch(const struct TsMatrixEffects *);
 void ts_rack_start(struct TsMatrixEffects *,unsigned frames,TsSourceRouteMix *);
 void ts_rack_row(struct TsMatrixEffects *,int row,TsStereoFrame *,unsigned frames);
 void ts_rack_flush(struct TsMatrixEffects *,int row,TsSourceRouteMix *,unsigned frames);

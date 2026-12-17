@@ -3,6 +3,7 @@
 #endif
 #include "tapesister/matrix_effects.h"
 #include "tapesister/fx_rack.h"
+#include "tapesister/profile.h"
 #include <assert.h>
 #include "tapesister/matrix_modulation.h"
 #include <math.h>
@@ -197,6 +198,8 @@ static void direct_sources(void)
     int d=ts_fx_port(16);
     assert(ts_fx_connect(&controls,d,TS_MATRIX_MAIN,1000)==1);
     restore(&controls);
+    TsFxMixScratch *scratch=ts_rack_scratch(&fx);assert(scratch);
+    TsFxMixScratch *previous=ts_source_fx_bind(scratch);
     TsSourceRoute route={.matrix_enabled=TS_ROUTE_BUS_AND_SENDS,.pan=50};
     assert(ts_source_fx_set(&route,17,0,500));
     TsSourceRouteVoice v={0};ts_source_route_set(&v,route,48000);
@@ -218,6 +221,7 @@ static void direct_sources(void)
     }
     ts_matrix_process_span(&m,&span,64,block,NULL);
     for(int i=0;i<64;++i)assert(fabsf(span.result[i].output[0].l-.405f)<1e-6f);
+    assert(ts_source_fx_bind(previous)==scratch);
     assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_MODULATOR)==17);
     TsMatrixEffectControls mod=*ts_matrix_effect_at(&controls,17);
     mod.modulation.map_count=1;
@@ -235,10 +239,40 @@ static void direct_sources(void)
     roundtrip();assert(ts_fx_delayed(&copy,ts_fx_port(18),d));
     ts_matrix_cut_feedback(&copy);assert(!ts_fx_gain(&copy,ts_fx_port(18),d) && ts_fx_gain(&copy,d,ts_fx_port(18))==1000);
 }
+static uint64_t test_clock(void){static uint64_t ticks;return ++ticks;}
+static void dynamic_profile(void)
+{
+    populated();
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_PEDALBOARD)==16);
+    TsMatrixEffectControls v=*ts_matrix_effect_at(&controls,16);
+    v.board.slot[0].type=TS_SISTER_FX_DISTORTION;v.board.slot[0].mix=.7f;
+    v.board.slot[0].enabled=1;
+    assert(ts_fx_set(&controls,16,&v));
+    for(int i=17;i<=32;++i)assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==i);
+    assert(ts_fx_connect(&controls,17,ts_fx_port(16),1000)==1);
+    assert(ts_fx_connect(&controls,ts_fx_port(16),ts_fx_port(32),1000)==1);
+    assert(ts_fx_connect(&controls,ts_fx_port(32),TS_MATRIX_MAIN,1000)==1);
+    restore(&controls);
+    assert(ts_profile_init(test_clock,1000000));ts_profile_enable(1);
+    for(int i=0;i<96;++i){
+        ts_profile_lane_begin(1);frame(.1f,-.2f);ts_profile_lane_end(1);
+    }
+    TsProfileSnapshot p;ts_profile_snapshot(&p);
+    assert(ts_profile_card_count()>=33 && p.effect[0].samples==0);
+    TsProfileEffectValue b=ts_profile_card_read(&p,16),e=ts_profile_card_read(&p,32);
+    assert(b.identity.id==17 && b.blocks.ticks && e.identity.id==33 && e.blocks.ticks);
+    TsProfileChildValue child=ts_profile_child_read(&p,17*TS_PROFILE_BOARD_SLOTS);
+    assert(child.board==17 && child.effect.samples && !p.child[0].effect.samples);
+    char report[16384];ts_profile_report(report,sizeof(report));
+    assert(strstr(report,"#33 SPECTRAL RETURN") && strstr(report,"BOARD #17"));
+    ts_profile_reset();ts_profile_snapshot(&p);
+    assert(!ts_profile_card_read(&p,16).samples && !ts_profile_card_read(&p,32).samples);
+    ts_profile_enable(0);
+}
 int main(void)
 {
     ts_matrix_effects_init(&fx);
-    insert_and_image();graph();growth();audio_types();tails();direct_sources();
+    insert_and_image();graph();growth();audio_types();tails();direct_sources();dynamic_profile();
     ts_matrix_effects_free(&fx);
     puts("Dynamic FX routing, spans, image release, 129 cards, audio types, delay tails and recall passed");
     return 0;

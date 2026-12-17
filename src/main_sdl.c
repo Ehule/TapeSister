@@ -1283,6 +1283,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                                  audio->live_link_buffer,
                                  live_link_frames,
                                  (uint32_t)audio->output_rate);
+    TsFxMixScratch *previous_fx_scratch=ts_source_fx_bind(ts_rack_scratch(&audio->sister.matrix_effects));
     ts_sister_runtime_begin_audio_block(&audio->sister);
     if(audio->gallery && ts_gallery_active(audio->gallery)==audio->mosaic)ts_gallery_begin_block(audio->gallery,(unsigned)frames);
     else ts_mosaic_begin_block(audio->mosaic,(unsigned)frames);
@@ -1823,6 +1824,7 @@ audio_block_finish:
     ts_mandala_audio(out, (unsigned)frames, device_channels);
     ts_tracker_playback_end_block(&audio->tracker);
     ts_sister_runtime_end_audio_block(&audio->sister);
+    ts_source_fx_bind(previous_fx_scratch);
     matrix_audio_publish(audio);
     {
         uint16_t mask = ts_performance_tile_mask(&audio->tile_launchers);

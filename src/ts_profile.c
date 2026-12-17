@@ -37,7 +37,7 @@ static int available;
 int ts_profile_ui_active, ts_profile_audio_active;
 unsigned ts_profile_audio_phase = 32;
 _Static_assert(TS_PROF_MATRIX_FX - TS_PROF_VOICES < 16, "stage sampling phases overlap effects");
-_Static_assert(TS_MATRIX_EFFECT_CAPACITY <= 16, "effect sampling phases exceed cycle");
+#include "ts_profile_cards.inc"
 
 int ts_profile_init(uint64_t (*clock)(void), uint64_t hz)
 {
@@ -99,7 +99,7 @@ void ts_profile_record(TsProfileId id, uint64_t start)
 void ts_profile_effect_end(int slot, const TsProfileEffectIdentity *identity,
                            uint64_t start, int transitioning)
 {
-    if (!start || !ts_profile_audio_active || slot < 0 || slot >= TS_MATRIX_EFFECT_CAPACITY) return;
+    if (!start || !ts_profile_audio_active || slot < 0) return;
     uint64_t end = ts_profile_clock();
     if (end < start) return;
     ts_profile_effect_duration(slot,identity,end-start,end,transitioning);
@@ -107,8 +107,9 @@ void ts_profile_effect_end(int slot, const TsProfileEffectIdentity *identity,
 void ts_profile_effect_duration(int slot,const TsProfileEffectIdentity *identity,
     uint64_t ticks,uint64_t end,int transitioning)
 {
-    if(!ts_profile_audio_active || slot<0 || slot>=TS_MATRIX_EFFECT_CAPACITY)return;
+    if(!ts_profile_audio_active || slot<0)return;
     record_elapsed(TS_PROF_MATRIX_FX, ticks);
+    if(slot>=TS_MATRIX_EFFECT_CAPACITY){profile_meter_add(slot,-1,0,identity,ticks,end,transitioning);return;}
     TsProfileEffectValue *v = &effects.value[slot];
     if (v->identity.generation != identity->generation) {
         memset(v, 0, sizeof(*v)); v->identity = *identity;
@@ -122,8 +123,11 @@ void ts_profile_effect_duration(int slot,const TsProfileEffectIdentity *identity
 }
 void ts_profile_child_end(unsigned owner,unsigned row,uint32_t board,const TsProfileEffectIdentity *identity,uint64_t start,int transition)
 {
-    if(!start || !ts_profile_audio_active || owner>=TS_PROFILE_BOARD_OWNERS || row>=TS_PROFILE_BOARD_SLOTS)return;
+    if(!start || !ts_profile_audio_active || row>=TS_PROFILE_BOARD_SLOTS)return;
     uint64_t end=ts_profile_clock();if(end<start)return;
+    if(owner>=TS_PROFILE_BOARD_OWNERS){
+        profile_meter_add((int)(owner-1),(int)row,board,identity,end-start,end,transition);return;
+    }
     unsigned at=owner*TS_PROFILE_BOARD_SLOTS+row;TsProfileChildValue *c=&children.value[at];
     TsProfileEffectValue *v=&c->effect;
     if(c->board!=board || (v->identity.generation!=identity->generation || v->identity.id!=identity->id || v->identity.type!=identity->type || v->identity.patch!=identity->patch || v->identity.quantum!=identity->quantum)) {
@@ -134,7 +138,7 @@ void ts_profile_child_end(unsigned owner,unsigned row,uint32_t board,const TsPro
 }
 void ts_profile_lane_end(int audio)
 {
-    if (!ts_profile_enabled()) return;
+    if (!ts_profile_enabled()){if(audio)profile_flush_cards(0);return;}
     ProfileLane *p = &lanes[audio != 0];
     unsigned rev = atomic_load_explicit(&p->revision, memory_order_relaxed);
     atomic_store_explicit(&p->revision, rev + 1u, memory_order_seq_cst);
@@ -172,7 +176,7 @@ void ts_profile_lane_end(int audio)
 #undef PUBLISH
         atomic_store_explicit(&children.board[i],c->board,memory_order_relaxed);
     }
-    if(audio)children.reset=0;
+    if(audio){profile_flush_cards(1);children.reset=0;}
     if (audio) effects.seen = effects.transitioning = effects.dirty = 0;
     atomic_store_explicit(&p->published_epoch, p->epoch, memory_order_relaxed);
     atomic_store_explicit(&p->revision, rev + 2u, memory_order_release);
@@ -272,15 +276,17 @@ void ts_profile_report(char *text, size_t capacity)
     if (used >= capacity) return;
     int n = snprintf(text + used, capacity - used,
         "\nMatrix effect instances: last measured identity in each slot; replacement restarts that row.\n"
-        "Each slot samples 1/32 callbacks on a separate rotating phase; block times sum its work across that callback.\n"
+        "Each slot samples 1/32 callbacks on rotating phases. Block times sum its work across that callback.\n"
         "Totals/rates are estimates over the whole profile; peaks are observed samples, not worst-case bounds.\n"
         "Effect replacement fades include both engines; Gallery overlaps are recorded separately in the session trace.\n"
         "Rows are children of Matrix effects DSP; do not add them again.\n"
         "Effect | slot / generation | samples | avg ms/block | peak ms/block | ms/s | %% callback | replacement fade samples | last seen s ago\n");
     if (n < 0) return;
     used += (size_t)n;
-    for (int i = 0; i < TS_MATRIX_EFFECT_CAPACITY && used < capacity; ++i) {
-        const TsProfileEffectValue *v = &s.effect[i]; if (!v->samples) continue;
+    int slots=ts_profile_card_count();
+    for (int i = 0; i < slots && used < capacity; ++i) {
+        TsProfileEffectValue card=ts_profile_card_read(&s,(unsigned)i);
+        const TsProfileEffectValue *v=&card; if (!v->samples) continue;
         char label[256]; ts_profile_effect_label(&v->identity, label, sizeof(label));
         double ms = s.frequency ? 1000.0 * v->blocks.ticks / s.frequency : 0;
         n = snprintf(text + used, capacity - used,
@@ -299,8 +305,9 @@ void ts_profile_report(char *text, size_t capacity)
         n=snprintf(text+used,capacity-used,"\nPedalboard children (stable board/child IDs): each samples 1/640 complete callbacks; inclusive within its parent.\nChild | samples | avg ms/block | peak ms/block | estimated ms/s | last seen s ago\n");
         if(n>0)used+=(size_t)n;
     }
-    for(int i=0;i<TS_PROFILE_CHILDREN && used<capacity;++i) {
-        const TsProfileChildValue *c=&s.child[i];const TsProfileEffectValue *v=&c->effect;if(!v->samples)continue;
+    for(unsigned i=0;i<((unsigned)slots+1)*TS_PROFILE_BOARD_SLOTS && used<capacity;++i) {
+        TsProfileChildValue child=ts_profile_child_read(&s,i);
+        const TsProfileChildValue *c=&child;const TsProfileEffectValue *v=&c->effect;if(!v->samples)continue;
         char label[300];ts_profile_child_label(c,label,sizeof(label));double ms=s.frequency?1000.0*v->blocks.ticks/s.frequency:0;
         n=snprintf(text+used,capacity-used,"%s | %llu | %.6f | %.4f | %.3f | %.3f\n",label,(unsigned long long)v->samples,v->blocks.calls?ms/v->blocks.calls:0,s.frequency?1000.0*v->blocks.peak/s.frequency:0,s.seconds?ms/s.seconds:0,s.frequency && s.now>=v->last?(s.now-v->last)/s.frequency:0);
         if(n<0)break;used+=(size_t)n;

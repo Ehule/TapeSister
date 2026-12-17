@@ -74,20 +74,25 @@ static inline uint64_t ts_profile_begin(TsProfileId id)
    complete callbacks: sampling individual frames misses buffered SunVox work. */
 static inline uint64_t ts_profile_effect_begin(int slot)
 {
-    return slot >= 0 && slot < TS_MATRIX_EFFECT_CAPACITY &&
-        ts_profile_audio_phase == 16u + (unsigned)slot ? ts_profile_clock() : 0;
+    return slot >= 0 && ts_profile_audio_phase == 16u + ((unsigned)slot % 16u) ? ts_profile_clock() : 0;
 }
 static inline void ts_profile_end(TsProfileId id, uint64_t start)
 { if (start) ts_profile_record(id, start); }
 extern unsigned ts_profile_child_slot;
 static inline uint64_t ts_profile_child_begin(unsigned owner,unsigned row)
 {
-    return owner<TS_PROFILE_BOARD_OWNERS && row==ts_profile_child_slot &&
-        ts_profile_audio_phase==(owner?15u+owner:(unsigned)(TS_PROF_PEDALBOARD-TS_PROF_VOICES)) ? ts_profile_clock():0;
+    return row==ts_profile_child_slot &&
+        ts_profile_audio_phase==(owner?16u+(owner-1u)%16u:(unsigned)(TS_PROF_PEDALBOARD-TS_PROF_VOICES)) ? ts_profile_clock():0;
 }
 void ts_profile_child_end(unsigned owner,unsigned row,uint32_t board,const TsProfileEffectIdentity *,uint64_t start,int transition);
 void ts_profile_child_label(const TsProfileChildValue *,char *,size_t);
 void ts_profile_snapshot(TsProfileSnapshot *snapshot);
+/* The original snapshot remains a fixed-size value. Read additional sampled
+   rows from the same profile epoch without resizing it on the audio thread. */
+void ts_profile_prepare_cards(int limit);
+int ts_profile_card_count(void);
+TsProfileEffectValue ts_profile_card_read(const TsProfileSnapshot *,unsigned slot);
+TsProfileChildValue ts_profile_child_read(const TsProfileSnapshot *,unsigned index);
 const char *ts_profile_name(TsProfileId id);
 void ts_profile_report(char *text, size_t capacity);
 #endif

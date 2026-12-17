@@ -65,11 +65,30 @@ typedef struct {
     uint64_t generation,previous;
     TsFxContribution part[FX_PAGE_ITEMS];
 } FxMixPage;
-static _Thread_local FxMixPage fx_pages[FX_PAGE_COUNT];
-static _Thread_local uint64_t fx_sequence;
+struct TsFxMixScratch {
+    uint64_t sequence;
+    FxMixPage pages[FX_PAGE_COUNT];
+};
+/* Only the binding is thread-local. Large static TLS prevents JACK and
+   other small-stack backend threads from starting on Linux. */
+static _Thread_local TsFxMixScratch *fx_scratch;
+static atomic_uint fx_epoch;
+TsFxMixScratch *ts_source_fx_scratch_new(void)
+{
+    TsFxMixScratch *p=calloc(1,sizeof(*p));
+    if(p)p->sequence=((uint64_t)atomic_fetch_add(&fx_epoch,1)+1)<<32;
+    return p;
+}
+size_t ts_source_fx_scratch_bytes(void){return sizeof(TsFxMixScratch);}
+TsFxMixScratch *ts_source_fx_bind(TsFxMixScratch *next)
+{
+    TsFxMixScratch *previous=fx_scratch;
+    fx_scratch=next;return previous;
+}
 static FxMixPage *fx_page(uint64_t key)
 {
-    FxMixPage *page=&fx_pages[key%FX_PAGE_COUNT];
+    if(!fx_scratch)return NULL;
+    FxMixPage *page=&fx_scratch->pages[key%FX_PAGE_COUNT];
     return key && page->generation==key?page:NULL;
 }
 static TsFxContribution *fx_mix_part(TsSourceRouteMix *mix,unsigned i)
@@ -89,9 +108,10 @@ static void fx_accumulate(TsSourceRouteMix *mix,const TsSourceFxSends *s,TsStere
     for(unsigned i=0;i<mix->fx_count && i<TS_FX_MIX_INLINE;++i)if(mix->fx[i].sends==s){
         mix->fx[i].frame.l+=x.l;mix->fx[i].frame.r+=x.r;return;
     }
+    if(mix->fx_count>=TS_FX_MIX_INLINE && !fx_scratch)return;
     unsigned i=mix->fx_count++;
     if(i>=TS_FX_MIX_INLINE && (i-TS_FX_MIX_INLINE)%FX_PAGE_ITEMS==0) {
-        uint64_t key=++fx_sequence;FxMixPage *p=&fx_pages[key%FX_PAGE_COUNT];
+        uint64_t key=++fx_scratch->sequence;FxMixPage *p=&fx_scratch->pages[key%FX_PAGE_COUNT];
         p->generation=key;p->previous=mix->fx_overflow;mix->fx_overflow=key;
     }
     TsFxContribution *part=fx_mix_part(mix,i);

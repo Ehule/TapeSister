@@ -18,6 +18,7 @@ typedef struct {
     TsAudioHealthMatrixRow row[TS_MATRIX_ROWS];
     uint64_t delayed[TS_MATRIX_ROWS];
     TsAudioHealthMatrixEffect effect[TS_MATRIX_EFFECT_CAPACITY];
+    const TsFxRack *extra; /* Immutable, retained by the project control store. */
     char input_name[TS_MATRIX_INPUTS][TS_MATRIX_NAME];
     char output_name[TS_MATRIX_OUTPUTS][TS_MATRIX_NAME];
 } TsAudioHealthMatrix;
@@ -28,7 +29,7 @@ static void ts_audio_health_capture_matrix(TsAudioHealthMatrix *to,
     /* Session snapshots use byte equality. Canonical padding and omitted
        fields prevent unrelated DSP controls from producing duplicate reports. */
     memset(to,0,sizeof(*to));
-    to->enabled=from->enabled;
+    to->enabled=from->enabled;to->extra=from->rack;
     to->main_clip=ts_matrix_main_clip(from);
     to->board_insert=from->board_insert || (from->serial_mask&(1u<<TS_MATRIX_BOARD));
     for(int i=0;i<TS_MATRIX_ROWS;++i) {
@@ -94,7 +95,9 @@ typedef struct {
     uint64_t events_previous[6],events_pending[6],events_recent[6],events_callbacks;
     int owns_profile, recent_profile_valid, recent_profile_ready;
     TsProfileSnapshot previous_profile;
-    double effect_cpu[TS_MATRIX_EFFECT_CAPACITY];
+    int profile_slots,*profile_order;
+    TsProfileEffectValue *profile_rows,*profile_before;
+    double *effect_cpu;
     int flash_button, flash_error;
     Uint32 flash_until;
     const char *flash_label;
@@ -295,6 +298,32 @@ static void ts_audio_health_setup_report(char *text, size_t size, Uint32 now)
             used=strlen(text);snprintf(text+used,size-used,"    %s -> %s: %+.1f dB; pan %d%s\n",from,to,20*log10f(gain*.001f),s->matrix.row[row].pan,
                 ts_matrix_is_processor(row) && (s->matrix.delayed[row]&ts_matrix_feedback_bit(d))?"; feedback delayed 64 samples":"");
         }
+        const TsFxRack *extra=s->matrix.extra;
+        for(int i=0;extra && i<extra->count;++i){
+            const TsRackCard *card=&extra->card[i];
+            const TsMatrixEffectControls *v=card->fx;
+            used=strlen(text);snprintf(text+used,size-used,"    FX #%u %s %s / mix %.1f%% / pan %d\n",
+                (unsigned)v->id,ts_matrix_effect_name(v->type),health_on(v->enabled),v->mix*100,card->pan);
+        }
+        for(int i=0;extra && i<extra->links;++i){
+            const TsRackCable *e=&extra->cable[i];
+            char from[64],to[64];
+            if(e->from>TS_RACK_BASE)snprintf(from,sizeof(from),"FX #%u",(unsigned)(e->from-TS_RACK_BASE));
+            else if(ts_matrix_is_processor((int)e->from))health_matrix_name(from,sizeof(from),&s->matrix,(int)e->from,0);
+            else if(ts_matrix_input_pair((int)e->from)>=0){
+                int pair=ts_matrix_input_pair((int)e->from);
+                snprintf(from,sizeof(from),"IN %d/%d",pair*2+1,pair*2+2);
+            } else snprintf(from,sizeof(from),"%s",e->from==TS_MATRIX_FM?"FM":e->from==TS_MATRIX_MOSAIC?"MOSAIC":
+                e->from==TS_MATRIX_TILES?"LIVE TILE BUS":e->from==TS_MATRIX_TRACKER?"TRACKSISTER BUS":"LIVE LINK");
+            if(e->to>TS_RACK_BASE)snprintf(to,sizeof(to),"FX #%u%s",(unsigned)(e->to-TS_RACK_BASE),e->key?" SC":"");
+            else if(ts_matrix_is_output((int)e->to)) {
+                int pair=ts_matrix_output_pair((int)e->to);
+                snprintf(to,sizeof(to),"OUT %d/%d",pair*2+1,pair*2+2);
+            } else if(e->to<TS_MATRIX_AMBISONICS)health_matrix_name(to,sizeof(to),&s->matrix,(int)e->to,1);
+            else if(e->to==TS_MATRIX_AMBISONICS)snprintf(to,sizeof(to),"AMBISONICS");
+            else snprintf(to,sizeof(to),"SPEAKER %d",(int)e->to-TS_MATRIX_SPEAKER_BASE+1);
+            used=strlen(text);snprintf(text+used,size-used,"    %s -> %s / %+.1f dB%s\n",from,to,20*log10f(e->gain*.001f),e->delayed?" / delayed feedback":"");
+        }
         for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
             const TsAudioHealthMatrixEffect *fx=&s->matrix.effect[i];
             if(!fx->id)continue;
@@ -452,32 +481,47 @@ static void ts_audio_cpu_update(AudioState *audio,TsUiState *ui,Uint32 now)
    Replacement generations start their own row; reset never underflows deltas. */
 static void ts_audio_profile_recent(const TsProfileSnapshot *s)
 {
+    int slots=ts_profile_card_count();
+    if(slots>ts_health.profile_slots){
+        TsProfileEffectValue *rows=calloc((size_t)slots,sizeof(*rows)),*old=calloc((size_t)slots,sizeof(*old));
+        double *cpu=calloc((size_t)slots,sizeof(*cpu));
+        int *order=calloc((size_t)slots,sizeof(*order));
+        if(!rows || !old || !cpu || !order){
+            free(rows);free(old);free(cpu);free(order);return;
+        }
+        free(ts_health.profile_rows);free(ts_health.profile_before);free(ts_health.effect_cpu);free(ts_health.profile_order);
+        ts_health.profile_rows=rows;ts_health.profile_before=old;ts_health.effect_cpu=cpu;ts_health.profile_order=order;
+        ts_health.profile_slots=slots;ts_health.recent_profile_valid=0;
+    }
+    for(int i=0;i<slots;++i)ts_health.profile_rows[i]=ts_profile_card_read(s,(unsigned)i);
     TsProfileSnapshot *previous=&ts_health.previous_profile;
     int reset=!ts_health.recent_profile_valid || s->epoch!=previous->epoch || s->seconds<previous->seconds ||
         s->frequency!=previous->frequency;
     if(reset) {
+        memcpy(ts_health.profile_before,ts_health.profile_rows,(size_t)slots*sizeof(*ts_health.profile_rows));
         *previous=*s;ts_health.recent_profile_valid=1;ts_health.recent_profile_ready=0;
-        memset(ts_health.effect_cpu,0,sizeof(ts_health.effect_cpu));return;
+        memset(ts_health.effect_cpu,0,(size_t)slots*sizeof(double));return;
     }
     /* A bounded snapshot read can miss a busy audio publication. Keep the
        previous baseline rather than interpreting an empty lane as a reset. */
     if(s->value[TS_PROF_AUDIO].calls<previous->value[TS_PROF_AUDIO].calls)return;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        const TsProfileEffectValue *v=&s->effect[i],*old=&previous->effect[i];
+    for(int i=0;i<slots;++i) {
+        const TsProfileEffectValue *v=&ts_health.profile_rows[i],*old=&ts_health.profile_before[i];
         if((!v->identity.generation && old->identity.generation) ||
            (v->identity.generation==old->identity.generation && v->blocks.ticks<old->blocks.ticks))return;
     }
     double seconds=s->seconds-previous->seconds;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
-        if(s->effect[i].identity.generation!=previous->effect[i].identity.generation)
+    for(int i=0;i<slots;++i)
+        if(ts_health.profile_rows[i].identity.generation!=ts_health.profile_before[i].identity.generation)
             ts_health.effect_cpu[i]=-1;
     if(seconds<1)return;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        const TsProfileEffectValue *v=&s->effect[i],*old=&previous->effect[i];
+    for(int i=0;i<slots;++i) {
+        const TsProfileEffectValue *v=&ts_health.profile_rows[i],*old=&ts_health.profile_before[i];
         uint64_t before=v->identity.generation==old->identity.generation?old->blocks.ticks:0;
         ts_health.effect_cpu[i]=s->frequency>0 && v->blocks.ticks>=before?
             100.0*(v->blocks.ticks-before)/s->frequency/seconds:0;
     }
+    memcpy(ts_health.profile_before,ts_health.profile_rows,(size_t)slots*sizeof(*ts_health.profile_rows));
     *previous=*s;ts_health.recent_profile_ready=1;
 }
 
@@ -710,21 +754,24 @@ static void ts_audio_profile_draw(TsFramebuffer *fb, uint32_t ink, uint32_t dim)
 {
     TsProfileSnapshot s; ts_profile_snapshot(&s); char line[160];
     ts_audio_profile_recent(&s);
-    int top=-1;
-    if(ts_health.recent_profile_ready)for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
+    int top=-1,slots=ts_health.profile_slots;
+    if(ts_health.recent_profile_ready)for(int i=0;i<slots;++i)
         if(ts_health.effect_cpu[i]>0 && (top<0 || ts_health.effect_cpu[i]>ts_health.effect_cpu[top]))top=i;
     if(top>=0) {
-        char name[256];ts_profile_effect_label(&s.effect[top].identity,name,sizeof(name));
+        char name[256];ts_profile_effect_label(&ts_health.profile_rows[top].identity,name,sizeof(name));
         snprintf(line,sizeof(line),"%.10s / TOP: %.45s %.1F%%",ts_audio_activity,name,ts_health.effect_cpu[top]);
     } else snprintf(line,sizeof(line),"%s / %s",ts_audio_activity,
         ts_health.recent_profile_ready?"NO RECENT MATRIX FX WORK":"MEASURING RECENT PROCESSOR LOAD...");
     cfg_text(fb,20,42,line,dim);
     if(ts_health.profile_effects==2) {
         cfg_text(fb,20,58,"BOARD / CHILD / EFFECT",ink);cfg_text(fb,310,58,"AVG/BLOCK",ink);cfg_text(fb,400,58,"PEAK/BLOCK",ink);cfg_text(fb,500,58,"MS/S",ink);cfg_text(fb,564,58,"SAMPLES",ink);
-        int total=0;for(int i=0;i<TS_PROFILE_CHILDREN;++i)total+=s.child[i].effect.samples!=0;
+        unsigned children=((unsigned)slots+1)*TS_PROFILE_BOARD_SLOTS;
+        int total=0;for(unsigned i=0;i<children;++i)total+=ts_profile_child_read(&s,i).effect.samples!=0;
         ts_health.profile_scroll=SDL_clamp(ts_health.profile_scroll,0,SDL_max(0,total-16));int row=0,rank=0;
-        for(int i=0;i<TS_PROFILE_CHILDREN;++i){const TsProfileEffectValue *v=&s.child[i].effect;if(!v->samples)continue;
-            if(rank++<ts_health.profile_scroll || row>=16)continue;int y=77+15*row++;char label[300];ts_profile_child_label(&s.child[i],label,sizeof(label));
+        for(unsigned i=0;i<children;++i){
+            TsProfileChildValue child=ts_profile_child_read(&s,i);
+            const TsProfileEffectValue *v=&child.effect;if(!v->samples)continue;
+            if(rank++<ts_health.profile_scroll || row>=16)continue;int y=77+15*row++;char label[300];ts_profile_child_label(&child,label,sizeof(label));
             snprintf(line,sizeof(line),"%.47s",label);cfg_text(fb,20,y,line,ink);double ms=s.frequency?1000.0*v->blocks.ticks/s.frequency:0;
             snprintf(line,sizeof(line),"%.3F",v->blocks.calls?ms/v->blocks.calls:0);cfg_text(fb,310,y,line,dim);
             snprintf(line,sizeof(line),"%.3F",s.frequency?1000.0*v->blocks.peak/s.frequency:0);cfg_text(fb,400,y,line,dim);
@@ -738,19 +785,19 @@ static void ts_audio_profile_draw(TsFramebuffer *fb, uint32_t ink, uint32_t dim)
         cfg_text(fb,20,58,"EFFECT / PRESET",ink);
         cfg_text(fb,276,58,"AVG/BLOCK",ink);cfg_text(fb,350,58,"PEAK/BLOCK",ink);
         cfg_text(fb,430,58,"CPU%",ink);cfg_text(fb,500,58,"AUDIO%",ink);cfg_text(fb,564,58,"SAMPLES",ink);
-        int order[TS_MATRIX_EFFECT_CAPACITY];
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
+        int *order=ts_health.profile_order;
+        for(int i=0;i<slots;++i) {
             int j=i;order[i]=i;
             while(j>0 && ts_health.effect_cpu[order[j]]>ts_health.effect_cpu[order[j-1]]) {
                 int tmp=order[j];order[j]=order[j-1];order[--j]=tmp;
             }
         }
-        int total=0;for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)total+=s.effect[i].samples!=0;
+        int total=0;for(int i=0;i<slots;++i)total+=ts_health.profile_rows[i].samples!=0;
         ts_health.profile_scroll=SDL_clamp(ts_health.profile_scroll,0,SDL_max(0,total-16));
         int row=0,rank=0;
-        for(int at=0;at<TS_MATRIX_EFFECT_CAPACITY;++at) {
+        for(int at=0;at<slots;++at) {
             int i=order[at];
-            const TsProfileEffectValue *v=&s.effect[i];if(!v->samples)continue;
+            const TsProfileEffectValue *v=&ts_health.profile_rows[i];if(!v->samples)continue;
             if(rank++<ts_health.profile_scroll || row>=16)continue;
             double ms=s.frequency?1000.0*v->blocks.ticks/s.frequency:0;
             int y=77+15*row++;char label[256];ts_profile_effect_label(&v->identity,label,sizeof(label));
@@ -932,6 +979,7 @@ static void ts_audio_health_close(void)
     if (ts_health.renderer) SDL_DestroyRenderer(ts_health.renderer);
     if (ts_health.window) SDL_DestroyWindow(ts_health.window);
     free(ts_health.framebuffer);
+    free(ts_health.profile_rows);free(ts_health.profile_before);free(ts_health.effect_cpu);free(ts_health.profile_order);
     memset(&ts_health, 0, sizeof(ts_health));
 }
 

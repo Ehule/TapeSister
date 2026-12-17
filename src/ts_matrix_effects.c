@@ -588,9 +588,11 @@ size_t ts_matrix_effects_memory(const TsMatrixEffects *f)
     if(f->rack) {
         const TsFxRack *g=f->rack->graph;
         bytes+=sizeof(*f->rack)+g->count*sizeof(RackVoice)+g->links*sizeof(RackSend);
+        bytes+=ts_source_fx_scratch_bytes()+((size_t)TS_MATRIX_EFFECT_CAPACITY+g->count)*sizeof(int);
+        for(int j=0;j<g->links;++j)if(f->rack->send[j].history)bytes+=TS_MATRIX_DELAY*sizeof(TsStereoFrame);
         for(int i=0;i<g->count;++i) {
             TsMatrixEffectNode *n=f->rack->voice[i].node;
-            bytes+=sizeof(*n)+(n->photo?sizeof(SpFilter):0)+ts_sister_single_fx_memory(n->pedal)+
+            bytes+=sizeof(*n)+(n->mod?sizeof(TsMatrixModulation):0)+(n->photo?sizeof(SpFilter):0)+ts_sister_single_fx_memory(n->pedal)+
                    ts_pedalboard_memory(n->board)+ts_meta_memory(n->meta)+ts_sunvox_memory(n->sunvox);
         }
     }

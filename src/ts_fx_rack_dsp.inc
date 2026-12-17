@@ -11,6 +11,7 @@ typedef struct {int next,target,port,key,prior;float gain,left,right,wide,cross;
 typedef struct TsRackProgram {
     struct TsRackProgram *next;
     const TsFxRack *graph;
+    TsFxMixScratch *scratch;
     RackVoice *voice;
     int *mod_order;unsigned mod_count;
     RackSend *send;
@@ -20,6 +21,8 @@ typedef struct TsRackProgram {
     unsigned phase,offset;
 } TsRackProgram;
 
+TsFxMixScratch *ts_rack_scratch(const TsMatrixEffects *f)
+{return f && f->rack?f->rack->scratch:NULL;}
 static void rack_program_free(TsRackProgram *p)
 {
     while(p) {
@@ -29,7 +32,7 @@ static void rack_program_free(TsRackProgram *p)
             node_free(p->voice[i].node);
         }
         if(p->send)for(int i=0;i<p->graph->links;++i)free(p->send[i].history);
-        free(p->mod_order);free(p->voice);free(p->send);free(p);p=next;
+        free(p->scratch);free(p->mod_order);free(p->voice);free(p->send);free(p);p=next;
     }
 }
 static int rack_stage(TsRackProgram **prepared,const TsRackProgram *old,
@@ -39,6 +42,8 @@ static int rack_stage(TsRackProgram **prepared,const TsRackProgram *old,
     if(!g)return 1;
     TsRackProgram *p=calloc(1,sizeof(*p));if(!p)return 0;
     p->graph=g;
+    ts_profile_prepare_cards(ts_fx_limit(controls));
+    if(!old && !(p->scratch=ts_source_fx_scratch_new()))goto fail;
     p->mod_order=calloc((size_t)ts_fx_limit(controls),sizeof(int));
     if(!p->mod_order)goto fail;
     int mod_count=ts_mod_schedule(controls,p->mod_order);if(mod_count<0)goto fail;
@@ -69,7 +74,10 @@ static int rack_stage(TsRackProgram **prepared,const TsRackProgram *old,
                 if(!voice->board || !ts_pedalboard_stage(n->board,&v->board,voice->board))goto fail;
             }
             voice->prior=j;
-        } else if(!(voice->node=node_new(v,rate,mod)))goto fail;
+        } else {
+            voice->node=node_new(v,rate,mod);if(!voice->node)goto fail;
+            ts_pedalboard_profile_owner(voice->node->board,TS_MATRIX_EFFECT_CAPACITY+i+1,v->id);
+        }
     }
     for(int j=g->links-1;j>=0;--j) {
         TsRackCable e=g->cable[j];
@@ -98,6 +106,7 @@ static void rack_commit(TsMatrixEffects *f,TsMatrixEffectPlan *plan)
 {
     TsRackProgram *p=plan->rack,*old=f->rack;
     if(p && old) {
+        p->scratch=old->scratch;old->scratch=NULL;
         p->phase=old->phase;
         for(int j=0;j<p->graph->links;++j)if(p->send[j].prior>=0)
             memcpy(p->send[j].history,old->send[p->send[j].prior].history,TS_MATRIX_DELAY*sizeof(TsStereoFrame));
@@ -107,6 +116,7 @@ static void rack_commit(TsMatrixEffects *f,TsMatrixEffectPlan *plan)
         if(v->prior>=0) {
             RackVoice *prev=&old->voice[v->prior];
             v->node=prev->node;prev->node=NULL;
+            ts_pedalboard_profile_owner(v->node->board,TS_MATRIX_EFFECT_CAPACITY+i+1,v->node->id);
             if(v->board)ts_pedalboard_commit(v->node->board,&p->graph->card[i].fx->board,v->board);
             if(v->node->mod)v->node->mod->authored=*p->graph->card[i].fx;
             if(p->graph->card[i].fx!=old->graph->card[v->prior].fx)
@@ -210,12 +220,15 @@ void ts_rack_row(TsMatrixEffects *f,int row,TsStereoFrame *in,unsigned frames)
 {
     TsRackProgram *p=f->rack;if(!p)return;
     for(int i=p->insert[row];i>=0;i=p->voice[i].next_insert){
+        int slot=TS_MATRIX_EFFECT_CAPACITY+i;
+        uint64_t started=ts_profile_effect_begin(slot);
         float peak=0,out=0;
         for(unsigned k=0;k<frames;++k){
             peak=fmaxf(peak,fmaxf(fabsf(in[k].l),fabsf(in[k].r)));
             in[k]=rack_sample(f,p->voice[i].node,in[k],(TsStereoFrame){0});
             out=fmaxf(out,fmaxf(fabsf(in[k].l),fabsf(in[k].r)));
         }
+        if(started)ts_profile_effect_end(slot,&p->voice[i].node->profile,started,0);
         rack_meter(&p->voice[i],peak,out,frames);
     }
     /* A feed from an original row can only target an extension input. */
@@ -234,6 +247,8 @@ void ts_rack_flush(TsMatrixEffects *f,int row,TsSourceRouteMix *sums,unsigned fr
         int i=p->graph->order[at];RackVoice *v=&p->voice[i];
         if(v->ran || (p->graph->card[i].needs&~p->done))continue;
         v->ran=1;--p->pending;
+        int slot=TS_MATRIX_EFFECT_CAPACITY+i;
+        uint64_t started=ts_profile_effect_begin(slot);
         float input=0,output=0;
         for(unsigned k=0;k<frames;++k){
             TsStereoFrame in=ts_stereo_frame_sanitize_inline(v->input[k]);
@@ -241,6 +256,7 @@ void ts_rack_flush(TsMatrixEffects *f,int row,TsSourceRouteMix *sums,unsigned fr
             input=fmaxf(input,fmaxf(fabsf(in.l),fabsf(in.r)));
             output=fmaxf(output,fmaxf(fabsf(out[k].l),fabsf(out[k].r)));
         }
+        if(started)ts_profile_effect_end(slot,&v->node->profile,started,0);
         rack_meter(v,input,output,frames);
         rack_emit(p,v->first,out,sums,frames);
     }
