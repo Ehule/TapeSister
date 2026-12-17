@@ -1,6 +1,6 @@
 # Pedalboard instances
 
-An FX Canvas pedalboard occupies one of the existing 16 effect ports and owns
+A pedalboard with a full tab editor uses one of the 16 numbered ports and owns
 5–20 serial native or SunVox slots. Its children do not consume outer ports.
 P1 is the shared Sister board; independent canvas boards appear as P2, P3,
 and so on in the existing FX page. Double-click a canvas board, or choose

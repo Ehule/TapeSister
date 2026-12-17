@@ -38,9 +38,10 @@ filtered. Undo restores those routes to the correct cards.
 ## Independent effect instances
 
 In Matrix mode, click **Add Effect +** and choose **Reverb, Delay, Distortion,
-Grain, Transient, or Compressor**. Up to **16 added instances** can coexist with
-the fixed processors and the five-slot pedalboard. You can use all 16 for one
-type or mix types. Each has its own numbered row, input column, settings and DSP
+Grain, Transient, or Compressor**. The first **16 added instances** use the
+existing numbered ports alongside the fixed processors and pedalboard. Further
+audio effects open the [experimental FX Rack](DYNAMIC_FX.md). You can use
+all 16 numbered ports for one type or mix types. Each has its own numbered row, input column, settings and DSP
 history. Only occupied instance ports appear in the grid.
 
 New effects start **unpatched**. Connect a source row to the instance's input
@@ -75,9 +76,8 @@ Row and column ordering works for added instances too. Their labels, controls,
 meters and connections stay together through moves, filtering and undo. New ports
 append at the end of a customized column layout.
 
-The 16-instance limit bounds routing storage; it is **not** a promise that every
-16-effect patch meets a device's audio deadline. Each node allocates only its
-selected engine: at 48 kHz, 16 grain nodes use about 30 MiB of effect storage,
+The number of effects you can run reliably depends on the patch and the audio
+deadline. Each node allocates its selected engine. For example, at 48 kHz, 16 grain nodes use about 30 MiB of effect storage,
 16 reverbs about 9 MiB, and 16 transient shapers about 20 KiB. Allocation and
 retirement run on the control thread. Completely unpatched, silent nodes skip
 DSP; connected reverb/delay histories keep processing their tails. Bypass retains

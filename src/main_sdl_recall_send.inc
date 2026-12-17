@@ -2,6 +2,7 @@
 
 /* All network configuration, telemetry and socket operations belong to the UI
  * thread. Audio callbacks continue to collect hits/levels exactly as before. */
+typedef struct {uint32_t id,session,sequence,total;uint64_t generation;} RecallBus;
 typedef struct {
     TsRecallSocket *socket;
     Uint32 last_poll,retry,last_epoch,last_tx;
@@ -9,7 +10,9 @@ typedef struct {
     char host[16],message[128];
     unsigned port,active;
     int initialized,configured,matrix_enabled,has_sends,last_failed;
-    struct { uint32_t id,session,sequence,total;uint64_t generation; } bus[TS_MATRIX_EFFECT_CAPACITY];
+    RecallBus bus[TS_MATRIX_EFFECT_CAPACITY];
+    RecallBus *extra;TsRecallReading *readings;
+    int extra_count;
 } RecallSender;
 
 static RecallSender *recall_network_sender;
@@ -49,6 +52,7 @@ static void recall_sender_disconnect(RecallSender *s)
 {
     ts_recall_close(s->socket);s->socket=NULL;s->retry=0;
     memset(s->bus,0,sizeof(s->bus));s->active=0;
+    free(s->extra);free(s->readings);s->extra=NULL;s->readings=NULL;s->extra_count=0;
 }
 static int recall_sender_configure(RecallSender *s,const char *host,const char *port)
 {
@@ -154,7 +158,7 @@ static void recall_send_poll(RecallSender *sender,SDL_AudioDeviceID device,Audio
     recall_sender_init(sender);
     TsMatrixEffects *effects=&audio->sister.matrix_effects;
     sender->matrix_enabled=audio->sister.matrix.controls.enabled;
-    sender->has_sends=effects->recall_mask!=0;
+    sender->has_sends=effects->recall_mask!=0 || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL);
     if(!sender->matrix_enabled || !sender->has_sends) {
         if(sender->socket)recall_sender_disconnect(sender);
         return;
@@ -164,26 +168,41 @@ static void recall_send_poll(RecallSender *sender,SDL_AudioDeviceID device,Audio
     sender->last_poll=now;
     if(!recall_sender_open(sender,now,0))return;
     TsRecallReading reads[TS_MATRIX_EFFECT_CAPACITY];
+    int extra=ts_rack_count(&audio->sister.matrix.controls);
+    if(extra!=sender->extra_count) {
+        RecallBus *bus=extra?calloc((size_t)extra,sizeof(*bus)):NULL;
+        TsRecallReading *values=extra?calloc((size_t)extra,sizeof(*values)):NULL;
+        if(extra && (!bus || !values)){free(bus);free(values);extra=0;}
+        else {
+            int keep=SDL_min(extra,sender->extra_count);
+            if(keep)memcpy(bus,sender->extra,(size_t)keep*sizeof(*bus));
+            free(sender->extra);free(sender->readings);
+            sender->extra=bus;sender->readings=values;sender->extra_count=extra;
+        }
+    }
     if(device)SDL_LockAudioDevice(device);
     for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY;++slot)reads[slot]=ts_matrix_recall_take(effects,slot);
+    for(int i=0;i<extra;++i)sender->readings[i]=ts_matrix_recall_take(effects,TS_MATRIX_EFFECT_CAPACITY+i);
     if(device)SDL_UnlockAudioDevice(device);
 
     sender->active=0;
     int success=0,failures=0;
-    for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY;++slot) {
-        TsRecallReading r=reads[slot];
-        if(!r.id){sender->bus[slot].id=0;continue;}
+    for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY+extra;++slot) {
+        int i=slot-TS_MATRIX_EFFECT_CAPACITY;
+        TsRecallReading r=i<0?reads[slot]:sender->readings[i];
+        RecallBus *bus=i<0?&sender->bus[slot]:&sender->extra[i];
+        if(!r.id){bus->id=0;continue;}
         ++sender->active;
-        if(r.id!=sender->bus[slot].id || r.generation!=sender->bus[slot].generation) {
+        if(r.id!=bus->id || r.generation!=bus->generation) {
             if(!sender->last_epoch)sender->last_epoch=(uint32_t)SDL_GetPerformanceCounter();
-            sender->bus[slot].id=r.id;
-            sender->bus[slot].generation=r.generation;
-            sender->bus[slot].session=++sender->last_epoch;
-            sender->bus[slot].sequence=sender->bus[slot].total=0;
+            bus->id=r.id;
+            bus->generation=r.generation;
+            bus->session=++sender->last_epoch;
+            bus->sequence=bus->total=0;
         }
-        sender->bus[slot].total+=r.hits;
-        int ok=ts_recall_send(sender->socket,r.id,sender->bus[slot].session,++sender->bus[slot].sequence,
-                       sender->bus[slot].total,r.hits,r.level);
+        bus->total+=r.hits;
+        int ok=ts_recall_send(sender->socket,r.id,bus->session,++bus->sequence,
+                       bus->total,r.hits,r.level);
         if(ok)++success;else ++failures;
     }
     if(success){sender->sent+=(unsigned)(success-1);recall_sender_record(sender,1,now,0);}

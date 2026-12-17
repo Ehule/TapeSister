@@ -10,6 +10,9 @@ typedef struct {
     int pixel_w,pixel_h;
     Uint32 id,presented,polled;int visible,dirty,scroll,column,filter,selected,destination,drag,canvas;
     MatrixRow rows[MATRIX_CAPACITY],selection[MATRIX_CAPACITY+TS_MATRIX_DESTINATIONS];int count,selection_count,anchor;
+    int rack_open,rack_scroll,rack_inputs,rack_outputs,rack_mode,rack_confirm,rack_move;
+    uint32_t rack_id;
+    float rack_dx,rack_dy;
     TsMatrixLayout *layout,full_layout;int columns[TS_MATRIX_DESTINATIONS],column_count;unsigned char assigned[TS_MATRIX_DESTINATIONS];int layout_focus; /* 1=row label, 2=column header. */
     TsMosaic *mosaic;uint64_t epoch;TsMosaicGallery *gallery;uint64_t root_epoch;
     MatrixSnapshot *history[32],*pending,*original,*edited;int history_count,history_cursor,original_active,history_skip;
@@ -327,6 +330,7 @@ static void matrix_hide(void)
 {
     ts_session_log_text("matrix_window","close");
     fx_cancel_gesture();fx_label_cancel();fx_properties_close();
+    matrix_window.rack_open=0;matrix_window.rack_move=0;
     svfx_close();matrix_window.visible=0;matrix_window.drag=0;matrix_window.rename=-1;
     SDL_StopTextInput();if(matrix_window.window)SDL_HideWindow(matrix_window.window);
 }
@@ -451,6 +455,10 @@ static void mx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
     mx_button(914,20,240,"RESET TO DEFAULT",0);mx_button(1166,20,88,"COMP",w->compressor_open);
     mx_button(22,53,204,"FX CANVAS",0);
     mx_text(240,63,"SHIFT+ARROWS: MOVE LABEL",MX_DIM,1);
+    if(ts_rack_count(&w->controls)) {
+        char rack_label[30];snprintf(rack_label,sizeof(rack_label),"FX RACK %d",ts_rack_count(&w->controls));
+        mx_button(434,53,180,rack_label,0);
+    }
     mx_button(626,53,204,"AMBISONICS",w->array.enabled);mx_button(838,53,204,"SPEAKERS",0);
     mx_button(1050,53,204,"ADD EFFECT +",w->effect_menu);
     const char *filters[]={"ALL","TRACKS","TILES","INPUTS","RETURNS","MOSAIC"};
@@ -730,6 +738,10 @@ static void mx_reset_routes(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     ts_matrix_default(&controls);controls.enabled=1;
     controls.next_effect_id=w->controls.next_effect_id;
     memcpy(controls.effect,w->controls.effect,sizeof(controls.effect));
+    controls.rack=w->controls.rack;
+    TsMatrixEffectPlan rack_plan;
+    if(controls.rack && (!ts_rack_clear(&controls) ||
+       !mx_stage_effects(device,audio,&controls,&rack_plan)))return;
     if(!defaults) {
         controls.serial_mask=w->controls.serial_mask;
         controls.main_headroom=w->controls.main_headroom;
@@ -755,6 +767,7 @@ static void mx_reset_routes(SDL_AudioDeviceID device,AudioState *audio,TsUiState
         ++m->revision;
     }
     source_route_update_voices(audio,0,route);
+    if(controls.rack)ts_matrix_effects_commit(&audio->sister.matrix_effects,&controls,(unsigned)audio->output_rate,&rack_plan);
     ts_matrix_set(&audio->sister.matrix,&controls,(unsigned)audio->output_rate);
     ui->config.matrix=w->controls=audio->sister.matrix.controls;
     audio->gallery_external_roots=ts_sample_pages_external_effect_roots(pages,bank);
@@ -964,7 +977,8 @@ static void mx_draw_frame(AudioState *audio,TsSamplePages *pages,TsInstrument *b
 {
     MatrixWindow *w=&matrix_window;
     mx_prepare_surface(w);
-    if(sunvox_editor.node || sunvox_editor.child)svfx_paint(ui);
+    if(w->rack_open && ts_rack_count(&w->controls))mx_rack_paint();
+    else if(sunvox_editor.node || sunvox_editor.child)svfx_paint(ui);
     else if(w->canvas)fx_paint(audio,pages,bank);else mx_paint(audio,pages,bank);
     if(ui->project_save_window_id==w->id) {
         static TsFramebuffer overlay;ts_ui_render_project_save_overlay(&overlay,ui);
@@ -1087,6 +1101,12 @@ static int matrix_event_inner(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID de
     if(e->type==SDL_KEYDOWN && (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.sym==SDLK_z || e->key.keysym.sym==SDLK_y)) {
         if(!e->key.repeat)mx_undo(device,audio,ui,pages,bank,e->key.keysym.sym==SDLK_y || (e->key.keysym.mod&KMOD_SHIFT));return 1;
     }
+    if(w->rack_open && !ts_rack_count(&w->controls))w->rack_open=0;
+    if(w->rack_open && (e->type==SDL_KEYDOWN || e->type==SDL_KEYUP)) {
+        if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_ESCAPE){w->rack_open=w->drag=0;w->dirty=1;}
+        else if(mosaic_transport_shortcut(e))mosaic_transport_key(e,device,audio,ui);
+        return 1;
+    }
     if(!w->canvas && mx_layout_key(e)) {
         if(e->type==SDL_KEYDOWN && !w->drag)mx_layout_move(e->key.keysym.sym,pages,bank);
         return 1;
@@ -1109,10 +1129,12 @@ static int matrix_event_inner(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID de
     x=rx*MATRIX_W/SDL_max(1,ww);y=ry*MATRIX_H/SDL_max(1,hh);if(e->type!=SDL_MOUSEMOTION || w->drag)w->dirty=1;
     int wheel=e->type==SDL_MOUSEWHEEL?wheel_event_detents(e,0):0;
     int fine=(SDL_GetModState()&KMOD_SHIFT)!=0;
+    if(w->rack_open)return mx_rack_event(e,device,audio,ui,pages,bank,x,y,wheel);
     if(w->canvas)return fx_event(e,main,device,audio,ui,pages,bank,x,y,wheel);
     if(e->type==SDL_MOUSEBUTTONUP){w->drag=0;return 1;}
     int click=e->type==SDL_MOUSEBUTTONDOWN,left=click&&e->button.button==SDL_BUTTON_LEFT,middle=click&&e->button.button==SDL_BUTTON_MIDDLE;
     if(click)w->layout_focus=0;
+    if(left && y>=53 && y<81 && x>=434 && x<614 && ts_rack_count(&w->controls)){mx_rack_open(w->rack_id);return 1;}
     if(left && y>=53 && y<81 && x>=22 && x<226){fx_view(1,pages,bank);return 1;}
     if(left && y>=53 && y<81 && x>=626 && x<830){spatial_show(device,audio,ui);return 1;}
     if(left && y>=53 && y<81 && x>=838 && x<1042){speakers_show(audio,ui);return 1;}

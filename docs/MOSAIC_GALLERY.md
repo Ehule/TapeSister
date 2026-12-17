@@ -170,7 +170,9 @@ import without replacing cards or changing live routing.
 Replacement recycles effect slots used exclusively by the replaced canvas. Effects
 fed by other canvases, tiles, tracks or fixed buses remain intact. Existing FX undo
 and A/B snapshots reset after a successful import so recalling an old graph cannot
-remove the newly imported processors. The application's 16-effect limit remains.
+remove the newly imported processors. Movement import still uses the 16 numbered
+ports. An import that needs to copy a linked [FX Rack](DYNAMIC_FX.md) branch
+is refused. Open the whole project to retain those links.
 
 ![Import file browser over Mosaic](images/mosaic-gallery-import-browser.png)
 

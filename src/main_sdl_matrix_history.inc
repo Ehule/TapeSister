@@ -150,6 +150,7 @@ static void matrix_history_clear(void)
     for(int i=0;i<w->history_count;++i)free(w->history[i]);
     free(w->pending);free(w->original);free(w->edited);
     w->pending=w->original=w->edited=NULL;w->history_count=w->history_cursor=0;
+    w->rack_open=w->rack_move=w->rack_confirm=0;w->rack_id=0;
     w->original_active=w->selection_count=w->drag=w->layout_focus=0;w->effect_open=0;w->effect_menu=0;
 }
 static void mx_push(MatrixSnapshot *s)

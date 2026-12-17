@@ -64,7 +64,9 @@ static void capacity_and_sleep(void)
         controls.effect[i].board.count=20;
         for(int j=0;j<20;++j)controls.effect[i].board.slot[j].type=TS_SISTER_FX_TRANSIENT;
     }
-    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_PEDALBOARD)==-1);
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_PEDALBOARD)==16);
+    assert(ts_matrix_effect_count(&controls)==17);
+    ts_matrix_effect_remove(&controls,16);
     assert(ts_matrix_effects_restore(&engines,&controls,48000));
     /* 320 neutral processors occupy only 16 outer ports and no unused
        delay/reverb buffers. This is an allocation bound, not a CPU promise. */

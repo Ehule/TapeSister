@@ -198,6 +198,7 @@ static void spectral_poll(SDL_AudioDeviceID device,AudioState *a,RecallSender *p
     const TsMatrixControls *c=&a->sister.matrix.controls;
     if(c->enabled)for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;i++)
         if(c->effect[i].type==TS_MATRIX_FX_SPECTRAL && c->effect[i].enabled){filter=1;break;}
+    if(!filter && c->enabled)filter=ts_rack_has(c,TS_MATRIX_FX_SPECTRAL);
     if(!filter && !sp.filter && !sp.run && !sp.window && !sp.socket)return;
     sp_init();
     Uint32 now=SDL_GetTicks();

@@ -1,5 +1,6 @@
 #include "tapesister/matrix_effects.h"
 #include "tapesister/profile.h"
+#include "tapesister/fx_rack.h"
 #include "tapesister/matrix_modulation.h"
 #include <stdlib.h>
 #include <string.h>
@@ -153,6 +154,7 @@ static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rat
     }
     node_set(n,c,1);return n;
 }
+#include "ts_fx_rack_dsp.inc"
 void ts_matrix_effects_init(TsMatrixEffects *f)
 {
     memset(f,0,sizeof(*f));for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){atomic_init(&f->remaining[i],0);f->activity[i]=1;}
@@ -182,12 +184,13 @@ static float effect_activity(TsMatrixEffects *f,int i)
 }
 void ts_matrix_effects_free(TsMatrixEffects *f)
 {
+    rack_program_free(f->rack);rack_program_free(f->retired);
     ts_sunvox_batch_free(f->worker);
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){node_free(f->current[i]);node_free(f->previous[i]);}
     ts_matrix_effects_init(f);
 }
 void ts_matrix_effects_discard(TsMatrixEffectPlan *p)
-{for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){node_free(p->node[i]);free(p->modulation[i]);ts_pedalboard_discard(&p->board[i]);}ts_sunvox_batch_free(p->worker);memset(p,0,sizeof(*p));}
+{rack_program_free(p->rack);for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){node_free(p->node[i]);free(p->modulation[i]);ts_pedalboard_discard(&p->board[i]);}ts_sunvox_batch_free(p->worker);memset(p,0,sizeof(*p));}
 static TsSunVoxBatch *prepare_worker(const TsMatrixEffects *f,const TsMatrixEffectPlan *plan)
 {
     if(!ts_sunvox_workers_configured())return NULL;
@@ -220,11 +223,13 @@ int ts_matrix_effects_stage(const TsMatrixEffects *f,const TsMatrixControls *c,u
         p->modulation[i]=calloc(1,sizeof(TsMatrixModulation));
         if(!p->modulation[i]){ts_matrix_effects_discard(p);return 0;}
     }
+    if(!rack_stage(&p->rack,f->rack,c->rack,rate)){ts_matrix_effects_discard(p);return 0;}
     if(!f->worker)p->worker=prepare_worker(f,p);
     return 1;
 }
 void ts_matrix_effects_commit(TsMatrixEffects *f,const TsMatrixControls *c,unsigned rate,TsMatrixEffectPlan *p)
 {
+    rack_commit(f,p);
     if(p->worker){f->worker=p->worker;p->worker=NULL;}
     f->recall_mask=0;
     f->mod_mask=0;f->mod_remaining=0;
@@ -253,7 +258,7 @@ void ts_matrix_effects_commit(TsMatrixEffects *f,const TsMatrixControls *c,unsig
 }
 void ts_matrix_effects_collect(TsMatrixEffects *f,TsMatrixEffectPlan *p)
 {
-    memset(p,0,sizeof(*p));
+    memset(p,0,sizeof(*p));p->rack=f->retired;f->retired=NULL;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
         if(f->current[i] && f->current[i]->board)ts_pedalboard_collect(f->current[i]->board,&p->board[i],0);
         if(f->previous[i] && !atomic_load_explicit(&f->remaining[i],memory_order_relaxed)) {
@@ -263,6 +268,7 @@ void ts_matrix_effects_collect(TsMatrixEffects *f,TsMatrixEffectPlan *p)
 }
 int ts_matrix_effects_collect_ready(const TsMatrixEffects *f)
 {
+    if(f->retired)return 1;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if((f->previous[i] && !atomic_load(&f->remaining[i])) ||
         (f->current[i] && ts_pedalboard_collect_ready(f->current[i]->board)))return 1;return 0;
 }
@@ -279,8 +285,9 @@ int ts_matrix_effects_restore(TsMatrixEffects *f,const TsMatrixControls *c,unsig
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id && !(next.current[i]=node_new(&c->effect[i],rate,modulation_needed(c,i)))) {
         ts_matrix_effects_free(&next);return 0;
     }
+    if(!rack_stage(&next.rack,NULL,c->rack,rate)){ts_matrix_effects_free(&next);return 0;}
     next.worker=prepare_worker(&next,NULL);
-    ts_matrix_effects_free(f);f->rate=rate;f->worker=next.worker;
+    ts_matrix_effects_free(f);f->rate=rate;f->worker=next.worker;f->rack=next.rack;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){f->current[i]=next.current[i];next.current[i]=NULL;if(f->current[i])ts_pedalboard_profile_owner(f->current[i]->board,i+1,c->effect[i].id);if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_MODULATOR)f->mod_mask|=1u<<i;}
     f->recall_mask=0;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
@@ -328,6 +335,14 @@ void ts_matrix_recall_tracker_level(TsMatrixEffects *f,const TsSourceRoute *rout
 TsRecallReading ts_matrix_recall_take(TsMatrixEffects *f,int i)
 {
     TsRecallReading reading={0};
+    if(i>=TS_MATRIX_EFFECT_CAPACITY && f->rack && i-TS_MATRIX_EFFECT_CAPACITY<f->rack->graph->count) {
+        TsMatrixEffectNode *n=f->rack->voice[i-TS_MATRIX_EFFECT_CAPACITY].node;
+        if(n && n->type==TS_MATRIX_FX_RECALL && n->target) {
+            reading=(TsRecallReading){n->id,n->recall_hits,fminf(1,n->recall_peak),n->profile.generation};
+            n->recall_hits=0;n->recall_peak=0;
+        }
+        return reading;
+    }
     if(i>=0 && i<TS_MATRIX_EFFECT_CAPACITY && (f->recall_mask&(1u<<i))) {
         TsMatrixEffectNode *n=f->current[i];
         reading=(TsRecallReading){n->id,n->recall_hits,fminf(1,n->recall_peak),n->profile.generation};
@@ -359,7 +374,7 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
 {
     if(!n)return (TsStereoFrame){0,0};
     if(n->type==TS_MATRIX_FX_RECALL) {
-        if(n->target && n==f->current[slot])
+        if(n->target && (slot<0 || n==f->current[slot]))
             recall_audio(n,in);
         return (TsStereoFrame){0,0};
     }
@@ -373,7 +388,7 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
     if(n->sunvox) {
         float wet[2],dry[2];
         if(ts_sunvox_stage_frame(n->sunvox,in.l,in.r,wet,dry)) {
-            if(f->batching && f->jobs_count<2*TS_MATRIX_EFFECT_CAPACITY) {
+            if(slot>=0 && f->batching && f->jobs_count<2*TS_MATRIX_EFFECT_CAPACITY) {
                 unsigned j=f->jobs_count++;
                 f->jobs[j].node=n;f->jobs[j].slot=slot;f->jobs[j].transitioning=transitioning;
             } else ts_sunvox_render_pending(n->sunvox);
@@ -390,7 +405,7 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
         TsStereoFrame wet,dry=in;
         if(n->photo)wet=sp_filter_run(n->photo,f,ts_stereo_frame_sanitize_inline(in));
         else if(n->board)ts_pedalboard_process_observed(n->board,&in,&wet,&dry,1,f->eq_spectrum_child,
-            n==f->current[slot]?node_spectrum(f,n):NULL);else wet=ts_meta_process(n->meta,in);
+            (slot<0 || n==f->current[slot])?node_spectrum(f,n):NULL);else wet=ts_meta_process(n->meta,in);
         float k=n->smooth;n->gain+=(n->gain_target-n->gain)*k;
         n->mix+=(n->mix_target-n->mix)*k;float amount=n->gate*n->mix;
         return ts_stereo_frame_sanitize_inline((TsStereoFrame){dry.l+(wet.l*n->gain-dry.l)*amount,dry.r+(wet.r*n->gain-dry.r)*amount});
@@ -407,6 +422,8 @@ TsStereoFrame ts_matrix_effects_process(TsMatrixEffects *f,int i,TsStereoFrame i
     f->rendered|=1u<<i;
     uint64_t started=ts_profile_effect_begin(i);
     unsigned remaining=atomic_load_explicit(&f->remaining[i],memory_order_relaxed);
+    /* An effect feeding just a rack cable still has an audible tail. */
+    connected=connected || rack_feeds_output(f->rack,i);
     TsStereoFrame next=node_process(f,i,f->current[i],in,key,connected,remaining!=0);
     if(remaining) {
         TsStereoFrame old=node_process(f,i,f->previous[i],in,key,connected,1);
@@ -454,6 +471,7 @@ void ts_matrix_effects_process_span(TsMatrixEffects *f,int i,
        preserving SDK-global random state and the existing worker policy. */
     TsMatrixEffectNode *n=f->current[i];node_transport(f,n);
     if(effect_asleep(f,i)){memset(out,0,frames*sizeof(*out));return;}
+    connected=connected || rack_feeds_output(f->rack,i);
     if(frames)f->rendered|=1u<<i;
     if(f->activity[i]<1 || (f->suspended&(1u<<i))) {
         for(unsigned j=0;j<frames;++j)out[j]=ts_matrix_effects_process(f,i,in[j],key[j],connected);
@@ -542,6 +560,15 @@ float ts_matrix_effects_progress(const TsMatrixEffects *f,int i)
 size_t ts_matrix_effects_memory(const TsMatrixEffects *f)
 {
     size_t bytes=0;
+    if(f->rack) {
+        const TsFxRack *g=f->rack->graph;
+        bytes+=sizeof(*f->rack)+g->count*sizeof(RackVoice)+g->links*sizeof(RackSend);
+        for(int i=0;i<g->count;++i) {
+            TsMatrixEffectNode *n=f->rack->voice[i].node;
+            bytes+=sizeof(*n)+(n->photo?sizeof(SpFilter):0)+ts_sister_single_fx_memory(n->pedal)+
+                   ts_pedalboard_memory(n->board)+ts_meta_memory(n->meta)+ts_sunvox_memory(n->sunvox);
+        }
+    }
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
         if(f->current[i])bytes+=sizeof(TsMatrixEffectNode)+(f->current[i]->photo?sizeof(SpFilter):0)+(f->current[i]->mod?sizeof(TsMatrixModulation):0)+ts_sister_single_fx_memory(f->current[i]->pedal)+ts_pedalboard_memory(f->current[i]->board)+ts_meta_memory(f->current[i]->meta)+ts_sunvox_memory(f->current[i]->sunvox);
         if(f->previous[i])bytes+=sizeof(TsMatrixEffectNode)+(f->previous[i]->photo?sizeof(SpFilter):0)+(f->previous[i]->mod?sizeof(TsMatrixModulation):0)+ts_sister_single_fx_memory(f->previous[i]->pedal)+ts_pedalboard_memory(f->previous[i]->board)+ts_meta_memory(f->previous[i]->meta)+ts_sunvox_memory(f->previous[i]->sunvox);

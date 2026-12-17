@@ -118,6 +118,7 @@ static TsFxCanvasPosition *fx_position(MatrixRow row,int create)
         /* Reclaim positions of deleted instances before reusing a view slot. */
         for(int i=l->canvas_count-1;i>=0;--i)if(l->canvas[i].kind==4) {
             int alive=0;for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)alive|=matrix_window.controls.effect[j].id==l->canvas[i].id;
+            if(ts_rack_find(matrix_window.controls.rack,ts_rack_port((uint32_t)l->canvas[i].id))>=0)alive=1;
             if(!alive) {
                 l->canvas[i]=l->canvas[--l->canvas_count];
                 memset(&l->canvas[l->canvas_count],0,sizeof(l->canvas[0]));
@@ -747,6 +748,7 @@ static uint32_t fx_wire_phase(MatrixRow row,int destination)
     hash=(hash^(hash>>16))*UINT32_C(0x7feb352d);
     return hash^(hash>>15);
 }
+#include "main_sdl_fx_rack.inc"
 static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
 {
     fx_groups_cache_background();
@@ -816,6 +818,7 @@ static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
             fx_cables_add_kind(fx_xf(n->x+fx_node_w(n)),fx_yf(n->y+fx_node_h(n)*.5f),fx_xf(to->x),fx_yf(to->y+fx_node_h(to)*.5f),fx_focus_color(selected?MX_YELLOW:custom?custom:active?0xffc4a4dcu:FX_DIM,n,to),1);
         }
     }
+    fx_rack_cables();
     fx_cables_end();
     fx_navigation_badges();
 }
@@ -891,6 +894,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             for(int i=0;i<fx_canvas.count;++i)if(mx_same(fx_canvas.node[i].row,fx_canvas.source))
                 fx_cable(fx_xf(fx_canvas.node[i].x+fx_node_w(&fx_canvas.node[i])),fx_yf(fx_canvas.node[i].y+fx_node_h(&fx_canvas.node[i])*.5f),fx_canvas.mouse_x,fx_canvas.mouse_y,MX_YELLOW,1,0,0);
         }
+        fx_rack_cards();
         if(w->drag==FX_DRAG_BOX || w->drag==FX_DRAG_WIRE_BOX){int ax=SDL_min((int)fx_canvas.pointer_x,fx_canvas.mouse_x),ay=SDL_min((int)fx_canvas.pointer_y,fx_canvas.mouse_y);
             int bx=SDL_max((int)fx_canvas.pointer_x,fx_canvas.mouse_x),by=SDL_max((int)fx_canvas.pointer_y,fx_canvas.mouse_y);
             fx_line(ax,ay,bx,ay,FX_FOCUS);fx_line(bx,ay,bx,by,FX_FOCUS);fx_line(bx,by,ax,by,FX_FOCUS);fx_line(ax,by,ax,ay,FX_FOCUS);}
@@ -930,7 +934,11 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
         mx_rect(flow.x+10,flow.y+7,14,14,w->layout->canvas_flow?FX_FOCUS:FX_DIM);
         mx_rect(flow.x+12,flow.y+9,10,10,w->layout->canvas_flow?FX_FOCUS:FX_PANEL);
     }
-    if(w->status[0])fx_panel_text(24,MATRIX_H-34,MATRIX_W-608,28,w->status,FX_FOCUS,1,1);
+    if(ts_rack_count(&w->controls) && !meta) {
+        snprintf(label,sizeof(label),"FX RACK %d",ts_rack_count(&w->controls));
+        fx_button(MATRIX_W-746,MATRIX_H-36,164,label,0);
+    }
+    if(w->status[0])fx_panel_text(24,MATRIX_H-34,MATRIX_W-(w->controls.rack?784:608),28,w->status,FX_FOCUS,1,1);
     else {snprintf(label,sizeof(label),"%d NODES / %.0F%% / Z: FRAME SELECTED",fx_canvas.count,w->layout->canvas_zoom*100);mx_text(24,MATRIX_H-28,label,FX_DIM,1);}
     if(!meta) {
         int tx=recall_network_activity();

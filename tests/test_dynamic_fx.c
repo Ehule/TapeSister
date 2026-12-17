@@ -1,0 +1,149 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include "tapesister/matrix_effects.h"
+#include "tapesister/fx_rack.h"
+#include <assert.h>
+#include <math.h>
+#include <string.h>
+#include <stdlib.h>
+
+static TsMatrixControls controls,copy,snapshot;
+static TsRoutingMatrix m;
+static TsMatrixEffects fx;
+static TsMatrixSpan span;
+static TsStereoFrame live[TS_MATRIX_ROWS-TS_MATRIX_NODES];
+static TsStereoFrame pass(void *x,int node,TsStereoFrame in)
+{(void)x;(void)node;return in;}
+static void block(void *x,int n,const TsStereoFrame *in,const TsStereoFrame *k,TsStereoFrame *out,unsigned frames)
+{(void)x;(void)n;(void)k;memcpy(out,in,frames*sizeof(*in));}
+static TsStereoFrame frame(float l,float r)
+{
+    TsSourceRouteMix sums={0};live[0]=(TsStereoFrame){l,r};
+    ts_matrix_process_sparse(&m,&sums,live,pass,NULL);return m.output[0];
+}
+static void restore(const TsMatrixControls *c)
+{
+    ts_matrix_init(&m);assert(ts_matrix_set(&m,c,48000));
+    assert(ts_matrix_effects_restore(&fx,c,48000));m.effects=&fx;
+}
+static void commit(void)
+{
+    TsMatrixEffectPlan plan;
+    assert(ts_matrix_effects_stage(&fx,&controls,48000,&plan));
+    ts_matrix_effects_commit(&fx,&controls,48000,&plan);
+    assert(ts_matrix_set_live(&m,&controls,48000));
+    ts_matrix_effects_collect(&fx,&plan);ts_matrix_effects_discard(&plan);
+}
+static void roundtrip(void)
+{
+    FILE *f=tmpfile();assert(f && ts_matrix_write(f,&controls));rewind(f);
+    ts_matrix_default(&copy);char line[16384];int end=0;
+    while(fgets(line,sizeof(line),f)) {
+        char *value=strchr(line,'=');assert(value);*value++=0;
+        value[strcspn(value,"\r\n")]=0;
+        if(!strcmp(line,"Matrix.RackEnd")){assert(!ts_matrix_valid(&copy));end=1;}
+        assert(ts_matrix_read(&copy,line,value)==1);
+    }
+    assert(end && !ferror(f) && ts_matrix_valid(&copy));fclose(f);
+    assert(ts_matrix_effect_count(&copy)==ts_matrix_effect_count(&controls));
+    for(int i=0;i<controls.rack->count;++i) {
+        const TsRackCard *a=&controls.rack->card[i],*b=&copy.rack->card[i];
+        assert(a->fx->id==b->fx->id && a->fx->type==b->fx->type && a->insert==b->insert);
+        assert(a->fx->mix==b->fx->mix && a->fx->enabled==b->fx->enabled);
+    }
+    for(int i=0;i<controls.rack->links;++i) {
+        TsRackCable e=controls.rack->cable[i];
+        assert(ts_rack_gain(copy.rack,e.from,e.to,e.key)==e.gain);
+    }
+}
+static void populated(void)
+{
+    ts_matrix_default(&controls);controls.enabled=1;
+    for(int i=0;i<16;++i)assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_COMPRESSOR)==i);
+    controls.row[33].matrix_gain[47]=700;
+    controls.row[7].matrix_gain[17]=1000;
+    controls.row[17].matrix_gain[TS_MATRIX_MAIN]=1000;
+}
+static void insert_and_image(void)
+{
+    populated();snapshot=controls;
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==16);
+    assert(!snapshot.rack && ts_matrix_effect_count(&controls)==17);
+    assert(!memcmp(snapshot.row,controls.row,sizeof(controls.row)));
+    restore(&controls);
+    assert(frame(.25f,-.125f).l==.25f);
+    snapshot=controls;
+    assert(ts_rack_insert(&controls,17,17));commit();
+    assert(snapshot.rack->card[0].insert==-1 && controls.row[33].matrix_gain[47]==700);
+    roundtrip();restore(&copy);
+    assert(frame(.25f,-.125f).l==.25f);
+    fx.photo_mask=4095;
+    for(int i=0;i<64000;++i)frame(.25f,-.125f);
+    assert(fabsf(frame(.25f,-.125f).l)<.0001f);
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_AUTOPAN)==17);commit();
+    assert(fabsf(frame(.25f,-.125f).l)<.0001f); /* original filter state survived */
+    fx.photo_mask=0;
+    for(int i=0;i<100000;++i)frame(.25f,-.125f);
+    assert(frame(.25f,-.125f).l==.25f);
+    ts_matrix_effect_remove(&controls,0);
+    assert(controls.rack->card[0].insert==-1);
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_EQ)==0 && controls.effect[0].id==19);
+}
+static void graph(void)
+{
+    populated();controls.row[17].matrix_gain[0]=0;
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==16);
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==17);
+    TsRackPort a=ts_rack_port(17),b=ts_rack_port(18);
+    assert(ts_rack_connect(&controls,17,b,0,500));
+    assert(ts_rack_connect(&controls,b,a,0,1000)); /* reverse creation order */
+    assert(ts_rack_connect(&controls,a,TS_MATRIX_MAIN,0,1000));
+    snapshot=controls;
+    assert(!ts_rack_connect(&controls,a,b,0,1000)); /* dynamic loop */
+    assert(!ts_rack_connect(&controls,a,17,0,1000)); /* crosses original graph */
+    assert(!ts_rack_connect(&controls,b,a,1,1000)); /* invalid detector */
+    assert(controls.rack==snapshot.rack);
+    assert(ts_matrix_connect(&controls,0,17,1000)==0);
+    assert(ts_rack_connect(&controls,7,a,0,250));
+    assert(ts_rack_connect(&controls,a,185,0,500));
+    assert(ts_rack_connect(&controls,a,47,0,200));
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_COMPRESSOR)==18);
+    assert(ts_rack_connect(&controls,a,ts_rack_port(19),1,1000));
+    roundtrip();restore(&copy);
+    TsStereoFrame result=frame(.25f,-.125f);
+    assert(result.l==.1875f && result.r==-.09375f && m.output[127].l==.09375f);
+    for(int i=0;i<64;++i)span.live[i][0]=(TsStereoFrame){.25f,-.125f};
+    ts_matrix_process_span(&m,&span,64,block,NULL);
+    for(int i=0;i<64;++i)assert(!memcmp(&result,&span.result[i].output[0],sizeof(result)));
+    assert(ts_rack_remove(&controls,18));assert(ts_rack_find(controls.rack,b)<0);
+    assert(!ts_rack_gain(controls.rack,17,b,0));assert(ts_rack_gain(snapshot.rack,17,b,0)==500);
+    commit();assert(frame(.25f,-.125f).l==.0625f);
+    assert(ts_rack_clear(&controls));commit();assert(frame(.25f,-.125f).l==0);
+}
+static void growth(void)
+{
+    populated();controls.row[7].matrix_gain[17]=0;
+    TsRackPort prev=7;
+    for(int i=16;i<129;++i) {
+        assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==i);
+        TsRackPort next=ts_rack_port(ts_matrix_effect_at(&controls,i)->id);
+        assert(ts_rack_connect(&controls,prev,next,0,1000));prev=next;
+    }
+    assert(ts_rack_connect(&controls,prev,7,0,1000));
+    assert(ts_matrix_effect_count(&controls)==129);
+    roundtrip();restore(&copy);assert(frame(.25f,-.125f).l==.25f);
+    assert(ts_matrix_read(&copy,"Matrix.RackCard","-1")<0);
+    assert(ts_matrix_read(&copy,"Matrix.IOVersion","3")<0);
+    ts_matrix_default(&copy);assert(ts_matrix_read(&copy,"Matrix.IOVersion","2")==1);
+    assert(ts_matrix_read(&copy,"Matrix.RackCard","9999")<0);
+    assert(ts_matrix_read(&copy,"Matrix.RackEnd","9999999999999999999999,0")<0);
+    assert(!ts_matrix_valid(&copy));
+}
+int main(void)
+{
+    ts_matrix_effects_init(&fx);
+    insert_and_image();graph();growth();
+    ts_matrix_effects_free(&fx);puts("Dynamic rack, insertion, mixed topology, exact spans, photo release, 129 cards and recall passed");
+    return 0;
+}

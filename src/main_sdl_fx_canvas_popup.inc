@@ -59,6 +59,13 @@ static void fx_place_new_effect(FxCanvasNode *node)
             blocked=px+fx_node_w(node)+24>other->x && px<other->x+fx_node_w(other)+24 &&
                 py+fx_node_h(node)+24>other->y && py<other->y+fx_node_h(other)+24;
         }
+        for(int k=0;k<ts_rack_count(&matrix_window.controls) && !blocked;++k) {
+            uint32_t id=matrix_window.controls.rack->card[k].fx->id;
+            if(id==node->row.tile)continue;
+            TsFxCanvasPosition *q=fx_position((MatrixRow){.kind=4,.tile=id},0);
+            if(q)blocked=px+FX_NODE_W+24>q->x && px<q->x+FX_NODE_W+24 &&
+                         py+FX_NODE_H+24>q->y && py<q->y+FX_NODE_H+24;
+        }
         if(!blocked){p->x=node->x=px;p->y=node->y=py;return;}
     }
 }
@@ -100,6 +107,11 @@ static void fx_popup_add(int type,int factory,SDL_AudioDeviceID device,AudioStat
         return;
     }
     mx_effect_add_patch(device,audio,ui,pages,bank,type,factory>=0?&patch:NULL);
+    if(w->controls.next_effect_id!=before && w->rack_open) {
+        FxCanvasNode extra={.row={.kind=4,.tile=w->rack_id},.scale=1};
+        fx_place_new_effect(&extra);fx_canvas.popup=0;fx_clear_wires();fx_clear_selection();
+        fx_ensure_visible(&extra);return;
+    }
     if(w->controls.next_effect_id==before)return; /* Failed staging leaves the menu and graph intact. */
     int slot=mx_effect_slot();
     if(slot>=0)fx_canvas.revealed[slot]=w->effect_open;

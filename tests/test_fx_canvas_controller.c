@@ -262,6 +262,42 @@ static void text_labels(void)
 #include "test_fx_canvas_drawing.inc"
 #include "test_fx_canvas_inspector.inc"
 #include "test_fx_canvas_gallery.inc"
+static void rack_controls(void)
+{
+    MatrixWindow *w=&matrix_window;
+    assert(ts_matrix_effect_count(&w->controls)==16);
+    uint32_t id=w->controls.next_effect_id;
+    toolbar_click(FX_TOOL_ADD);assert(fx_canvas.popup==1);
+    click(fx_canvas.popup_x+75,fx_canvas.popup_y+44+30*(TS_MATRIX_FX_SPECTRAL-1),1);
+    assert(w->rack_open && w->rack_id==id && !fx_canvas.popup);
+    assert(ts_matrix_effect_at(&w->controls,16)->type==TS_MATRIX_FX_SPECTRAL);
+    assert(ts_matrix_effect_count(&audio.sister.matrix.controls)==17);
+    mx_draw_frame(&audio,&pages,&bank,&ui);
+    const TsFxRack *before=w->controls.rack;
+    float old=mx_effect_value(before->card[0].fx,0);
+    int end=old>.5f?32:190;
+    pointer(SDL_MOUSEBUTTONDOWN,100,746,SDL_BUTTON_LEFT,1);
+    pointer(SDL_MOUSEMOTION,end,746,0,0);
+    assert(w->controls.rack==before && w->drag==RACK_DRAG);
+    pointer(SDL_MOUSEBUTTONUP,end,746,SDL_BUTTON_LEFT,1);
+    assert(w->controls.rack!=before && mx_effect_value(w->controls.rack->card[0].fx,0)!=old);
+    key(SDLK_z,KMOD_CTRL);assert(mx_effect_value(w->controls.rack->card[0].fx,0)==old);
+    click(455,163,1); /* the first available processor */
+    assert(w->controls.rack->card[0].insert>=TS_MATRIX_EFFECT_BASE);
+    int row=w->controls.rack->card[0].insert;
+    click(70,692,1);assert(!w->controls.rack->card[0].fx->enabled);
+    key(SDLK_z,KMOD_CTRL);assert(w->controls.rack->card[0].fx->enabled);
+    click(890,80,1);assert(w->controls.rack->card[0].insert<0);
+    click(630,80,1);click(455,163,1);
+    assert(ts_rack_gain(w->controls.rack,row,ts_rack_port(id),0)==1000);
+    key(SDLK_ESCAPE,0);assert(!w->rack_open && w->canvas);
+    fx_paint(&audio,&pages,&bank);
+    fx_view(0,&pages,&bank);click(510,65,1);assert(w->rack_open);
+    click(1080,78,1);click(1080,78,1);assert(!w->controls.rack && !w->rack_open);
+    key(SDLK_z,KMOD_CTRL);assert(ts_matrix_effect_count(&w->controls)==17);
+    key(SDLK_y,KMOD_CTRL);assert(!w->controls.rack);
+    fx_view(1,&pages,&bank);
+}
 static void canvas_gestures(uint32_t id)
 {
     MatrixWindow *w=&matrix_window;TsMatrixLayout *l=w->layout;l->canvas_snap=0;
@@ -320,6 +356,7 @@ static void canvas_gestures(uint32_t id)
     /* Every available endpoint plus successive additions must fit below 20%. */
     w->input_ports=64;mx_rows(&pages,&bank);fx_build(&pages,&bank);
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(!w->controls.effect[i].id)mx_effect_add(0,&audio,&ui,&pages,&bank,TS_SISTER_FX_DELAY);
+    rack_controls();
     w->filter=0;mx_rows(&pages,&bank);fx_build(&pages,&bank);
     key(SDLK_a,KMOD_CTRL);assert(w->selection_count==fx_canvas.count);key(SDLK_z,KMOD_SHIFT);
     assert(l->canvas_zoom<.2f);

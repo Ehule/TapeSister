@@ -267,7 +267,9 @@ New configurations use **Main Mix → EQ → limiter → OUT 1/2**; inputs/effec
 start disconnected. Track routes take precedence; **Use Tile** enables inheritance.
 
 **Add Effect +** creates independent Reverb, Delay, Distortion, Grain, Transient,
-Compressor or Filter instances, up to 16 added nodes alongside the pedalboard.
+Compressor or Filter instances. The first 16 use numbered Matrix ports. This
+experimental build adds subsequent audio effects to the [dynamic FX Rack](docs/DYNAMIC_FX.md).
+Use a copy of your project when testing extra cards.
 Patch their input columns and output rows into chains or parallel paths. Each
 compressor has its own sidechain column. Click an instance row for its controls;
 **Back to Routes** returns to connection editing. Removal clears its connections

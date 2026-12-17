@@ -344,7 +344,7 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
     MatrixSnapshot *s=mx_snapshot(device,audio,pages,bank);if(!s)return;
     int slots[TS_MATRIX_EFFECT_CAPACITY];uint32_t ids[TS_MATRIX_EFFECT_CAPACITY];
     for(int i=0;i<fx_clipboard.count;++i) {
-        int slot=ts_matrix_effect_add(&s->controls,fx_clipboard.effect[i].type);
+        int slot=ts_matrix_port_add(&s->controls,fx_clipboard.effect[i].type);
         if(slot<0){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: NEED %d FREE EFFECT SLOTS.",fx_clipboard.count);return;}
         slots[i]=slot;ids[i]=s->controls.effect[slot].id;
         /* Even a legacy project with sends to an unused slot must not feed a
@@ -375,6 +375,7 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
     /* Reclaim deleted-instance layout records before reserving the entire paste. */
     for(int i=s->layout.canvas_count-1;i>=0;--i)if(s->layout.canvas[i].kind==4) {
         int live=0;for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)live|=s->controls.effect[j].id==s->layout.canvas[i].id;
+        if(ts_rack_find(s->controls.rack,ts_rack_port((uint32_t)s->layout.canvas[i].id))>=0)live=1;
         if(!live){s->layout.canvas[i]=s->layout.canvas[--s->layout.canvas_count];memset(&s->layout.canvas[s->layout.canvas_count],0,sizeof(s->layout.canvas[0]));}
     }
     if(s->layout.canvas_count+fx_clipboard.count>TS_FX_CANVAS_POSITIONS){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: CANVAS POSITION STORAGE IS FULL.");return;}

@@ -5,6 +5,7 @@
 #endif
 #include "tapesister/session_log.h"
 #include "tapesister/profile.h"
+#include "tapesister/fx_rack.h"
 #include "tapesister/spectral.h"
 #include "tapesister/mandala_sdl.h"
 #include "tapesister/ui_schedule.h"
@@ -19631,7 +19632,7 @@ int main(int argc, char **argv)
     spectral_close();spectral_disconnect();
     recall_network_close();
     recall_network_sender=NULL;
-    ts_recall_close(recall_sender.socket);
+    recall_sender_disconnect(&recall_sender);
     SDL_Quit();
     diagnostic_log("shutdown complete diagnostic_failed=%d", diagnostic_failed);
     return diagnostic_failed ? 2 : 0;

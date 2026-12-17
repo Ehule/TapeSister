@@ -1,3 +1,4 @@
+#include "tapesister/fx_rack.h"
 /* A canvas travels as an ordinary single-canvas TSR bundle. Audio and pattern
    assets come from its immutable scene, not the destination's bank identities. */
 static int canvas_project_directory(const char *project,char *dir,size_t size,char *error,size_t n)
@@ -137,7 +138,7 @@ unsigned ts_gallery_suspended_effects(const TsMosaicGallery *g,const TsMatrixCon
     TsGalleryEffectActivity *cache,unsigned external_roots)
 {
     if(!g || !matrix || !matrix->enabled || !cache)return 0;
-    unsigned owned=0,awake=external_roots,edges[TS_MATRIX_EFFECT_CAPACITY];
+    unsigned owned=0,awake=external_roots|(matrix->rack?matrix->rack->roots:0),edges[TS_MATRIX_EFFECT_CAPACITY];
     for(int c=0;c<g->count;++c) {
         const TsMosaic *m=g->canvas[c].scene;if(!m)continue;
         if(cache->canvas[c].scene!=m || cache->canvas[c].epoch!=m->epoch || cache->canvas[c].revision!=m->revision) {
@@ -185,6 +186,11 @@ unsigned ts_sample_pages_canvas_exclusive_effects(const TsSamplePages *pages,con
         int slot=ts_matrix_effect_index(row);
         if(slot<0 || !(candidate&(1u<<slot)))shared|=canvas_route_effects(&matrix->row[row]);
     }
+    if(matrix->rack) {
+        shared|=matrix->rack->roots;
+        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
+            if(ts_rack_uses(matrix,TS_MATRIX_EFFECT_BASE+i))shared|=1u<<i;
+    }
     return candidate&~canvas_effect_closure(shared,matrix);
 }
 static TsSourceRoute canvas_route_remap(TsSourceRoute r,const int *map)
@@ -213,11 +219,17 @@ int ts_sample_pages_load_canvas_routed(const char *project,int index,const TsMat
             used|=canvas_route_effects(&source->matrix.row[TS_MATRIX_EFFECT_BASE+i]);
         }
     }
+    if(present && source->matrix.rack) {
+        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if((used&(1u<<i)) &&
+            (ts_rack_uses(&source->matrix,TS_MATRIX_EFFECT_BASE+i) || (source->matrix.rack->roots&(1u<<i)))) {
+            pages_error(error,n,"This movement uses rack routing. Open the full project to preserve its insert and send paths.");goto done;
+        }
+    }
     if(used && !destination->enabled){pages_error(error,n,"Enable destination Matrix routing before importing linked effects");goto done;}
     next->matrix=*destination;next->layout=*layout;int map[TS_MATRIX_EFFECT_CAPACITY];
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)map[i]=-1;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(used&(1u<<i)) {
-        int slot=ts_matrix_effect_add(&next->matrix,source->matrix.effect[i].type);
+        int slot=ts_matrix_port_add(&next->matrix,source->matrix.effect[i].type);
         if(slot<0){pages_error(error,n,"Not enough free effect slots for this canvas; nothing imported");goto done;}
         map[i]=slot;++next->effects;uint32_t id=next->matrix.effect[slot].id;
         next->matrix.effect[slot]=source->matrix.effect[i];next->matrix.effect[slot].id=id;

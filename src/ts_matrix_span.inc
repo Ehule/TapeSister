@@ -47,6 +47,8 @@ void ts_matrix_process_span(TsRoutingMatrix *m,TsMatrixSpan *span,unsigned frame
     TsMatrixProcessSpan fn,void *context)
 {
     if(!m || !span || !fn || !frames || frames>TS_MATRIX_DELAY)return;
+    struct TsMatrixEffects *rack=m->controls.rack?m->effects:NULL;
+    if(rack)ts_rack_start(rack,frames);
     TsStereoFrame input[TS_MATRIX_DELAY],key[TS_MATRIX_DELAY],output[TS_MATRIX_DELAY];
     /* A routed physical input is metered twice in the frame renderer. Keep
        those two updates interleaved for that row, including NaN suppression. */
@@ -66,6 +68,7 @@ void ts_matrix_process_span(TsRoutingMatrix *m,TsMatrixSpan *span,unsigned frame
             m->output_peak[s]=meter_max(peak(in),m->output_peak[s]*m->decay);
             input[j]=in;
         }
+        if(rack)ts_rack_row(rack,s,input,frames);
         matrix_route_span(&m->voice[s],input,span->sums,frames);
     }
     for(unsigned e=0;e<m->edge_count;++e) {
@@ -79,6 +82,7 @@ void ts_matrix_process_span(TsRoutingMatrix *m,TsMatrixSpan *span,unsigned frame
             if(activity>m->voice[s].activity_send)m->voice[s].activity_send=activity;
         }
     }
+    if(rack)ts_rack_flush(rack,-1,span->sums,frames);
     for(unsigned at=0;at<m->processor_count;++at) {
         int n=m->processors[at],sc=ts_matrix_sidechain_for(n);
         if(n>=TS_MATRIX_EFFECT_BASE && !m->controls.effect[n-TS_MATRIX_EFFECT_BASE].id)continue;
@@ -90,6 +94,10 @@ void ts_matrix_process_span(TsRoutingMatrix *m,TsMatrixSpan *span,unsigned frame
         }
         if(sc>=0)m->sidechain=key[frames-1];
         fn(context,n,input,key,output,frames);
+        if(rack) {
+            for(unsigned j=0;j<frames;++j)output[j]=ts_stereo_frame_sanitize_inline(output[j]);
+            ts_rack_row(rack,n,output,frames);ts_rack_flush(rack,n,span->sums,frames);
+        }
         for(unsigned j=0;j<frames;++j) {
             TsStereoFrame out=ts_stereo_frame_sanitize_inline(output[j]);
             m->output_peak[n]=meter_max(peak(out),m->output_peak[n]*m->decay);

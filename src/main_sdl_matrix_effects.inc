@@ -63,8 +63,8 @@ static void mx_effect_paint(void)
 {
     MatrixWindow *w=&matrix_window;char text[100];
     if(w->effect_menu) {
-        int used=0;for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)used+=w->controls.effect[i].id!=0;
-        snprintf(text,sizeof(text),"ADD AN INDEPENDENT EFFECT (%d / %d)",used,TS_MATRIX_EFFECT_CAPACITY);mx_text(32,703,text,MX_GREEN,2);
+        int used=ts_matrix_effect_count(&w->controls);
+        snprintf(text,sizeof(text),"ADD AN INDEPENDENT EFFECT (%d IN USE)",used);mx_text(32,703,text,MX_GREEN,2);
         mx_button(1080,696,160,"CLOSE",0);
         for(int type=1;type<TS_MATRIX_FX_TYPES;++type)mx_button(32+(type-1)%7*172,736+(type-1)/7*34,162,type==TS_MATRIX_FX_RECALL?"HR SEND":ts_matrix_effect_name(type),0);
         mx_text(400,813,"NEW EFFECTS START UNPATCHED.",MX_DIM,1);return;
@@ -123,14 +123,26 @@ static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiS
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable())return;
     if(!w->controls.enabled){snprintf(w->status,sizeof(w->status),"SELECT USE MATRIX FIRST, THEN ADD AN EFFECT.");return;}
-    TsMatrixControls next=w->controls;int slot=ts_matrix_effect_add(&next,type);
-    if(slot<0){snprintf(w->status,sizeof(w->status),"INSTANCE LIMIT REACHED (%d). REMOVE AN EFFECT TO ADD ANOTHER.",TS_MATRIX_EFFECT_CAPACITY);return;}
-    if(patch && type==TS_MATRIX_FX_SUNVOX)next.effect[slot].sunvox=*patch;
+    TsMatrixControls next=w->controls;int slot=ts_matrix_port_add(&next,type);
+    if(slot<0)slot=ts_rack_add(&next,type,patch);
+    if(slot<0){snprintf(w->status,sizeof(w->status),"%s",type==TS_MATRIX_FX_MODULATOR?"MODULATORS STILL REQUIRE AN ORIGINAL PORT.":"COULD NOT RESERVE EFFECT STORAGE. MIX UNCHANGED.");return;}
+    if(slot<TS_MATRIX_EFFECT_CAPACITY && patch && type==TS_MATRIX_FX_SUNVOX)next.effect[slot].sunvox=*patch;
     TsMatrixEffectPlan plan;if(!mx_stage_effects(device,audio,&next,&plan))return;
     if(device)SDL_LockAudioDevice(device);
     ts_matrix_effects_commit(&audio->sister.matrix_effects,&next,(unsigned)audio->output_rate,&plan);
     ts_matrix_set(&audio->sister.matrix,&next,(unsigned)audio->output_rate);
     if(device)SDL_UnlockAudioDevice(device);
+    if(slot>=TS_MATRIX_EFFECT_CAPACITY) {
+        w->controls=ui->config.matrix=next;
+        w->rack_id=ts_matrix_effect_at(&next,slot)->id;
+        w->rack_open=w->dirty=1;w->rack_mode=type==TS_MATRIX_FX_RECALL?1:0;
+        w->rack_scroll=SDL_max(0,ts_rack_count(&next)-16);
+        w->rack_inputs=w->rack_outputs=w->rack_confirm=0;
+        w->effect_open=w->effect_menu=w->compressor_open=w->drag=0;
+        snprintf(w->status,sizeof(w->status),"ADDED %s #%u. UNPATCHED. ORIGINAL ROUTES UNCHANGED.",
+                 ts_matrix_effect_name(type),(unsigned)w->rack_id);
+        return;
+    }
     w->controls=ui->config.matrix=next;w->effect_open=next.effect[slot].id;w->effect_menu=w->compressor_open=w->drag=0;
     mx_append_port(w->layout,TS_MATRIX_EFFECT_BASE+slot);
     if(type==TS_MATRIX_FX_COMPRESSOR)mx_append_port(w->layout,TS_MATRIX_EFFECT_SC_BASE+slot);
