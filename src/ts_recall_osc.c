@@ -62,3 +62,40 @@ void ts_recall_close(TsRecallSocket *s)
 #endif
     free(s);
 }
+
+#include "tapesister/spectral.h"
+int ts_recall_project(TsRecallSocket *s,uint32_t session,uint32_t seq,uint32_t cycles,
+                      const uint8_t *grid,uint8_t rms,uint8_t brightness,uint8_t amount,int automatic)
+{
+    if(!s || !session || !grid)return 0;
+    uint8_t data[20+TS_SP_N]={'T','S','P','1'};
+    uint32_t words[]={htonl(session),htonl(seq),htonl(cycles)};
+    memcpy(data+4,words,sizeof words);
+    data[16]=rms;data[17]=brightness;data[18]=amount;data[19]=automatic!=0;
+    memcpy(data+20,grid,TS_SP_N);
+    return sendto(s->fd,(const char *)data,sizeof data,0,
+        (const struct sockaddr *)&s->remote,sizeof s->remote)==(int)sizeof data;
+}
+int ts_recall_ingest(TsRecallSocket *s,uint32_t session,uint32_t sent,uint32_t *last,uint8_t *grid)
+{
+    if(!s || !session || !last || !grid)return 0;
+    int changed=0;
+    for(int i=0;i<24;i++){
+        uint8_t data[13+TS_SP_N]; /* one extra byte to reject truncated datagrams */
+        struct sockaddr_in from={0};
+#ifdef _WIN32
+        int size=sizeof from;
+#else
+        socklen_t size=sizeof from;
+#endif
+        int n=(int)recvfrom(s->fd,(char *)data,sizeof data,0,(struct sockaddr *)&from,&size);
+        if(n<0)break;
+        if(n!=12+TS_SP_N || from.sin_addr.s_addr!=s->remote.sin_addr.s_addr ||
+           from.sin_port!=s->remote.sin_port || memcmp(data,"HRP1",4))continue;
+        uint32_t words[2];memcpy(words,data+4,sizeof words);
+        uint32_t seq=ntohl(words[1]);
+        if(ntohl(words[0])!=session || (int32_t)(seq-*last)<=0 || (uint32_t)(sent-seq)>12u)continue;
+        *last=seq;memcpy(grid,data+12,TS_SP_N);changed=1;
+    }
+    return changed;
+}
