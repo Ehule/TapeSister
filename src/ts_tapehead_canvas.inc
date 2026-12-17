@@ -11,9 +11,9 @@ static void tracker_logo(void) {
     textOutTiny(162+shift,21+shift,fastTracksPOCMasterIsEnabled()?"FASTRACKS ON":"FASTRACKS OFF",video.palette[PAL_FORGRND]);
 }
 
-enum { CANVAS_X=425, CANVAS_Y=23, CANVAS_COLUMNS=4, CANVAS_ROWS=6,
-       CANVAS_TILES=CANVAS_COLUMNS*CANVAS_ROWS, CANVAS_DX=51, CANVAS_DY=25,
-       CANVAS_W=49, CANVAS_H=23 };
+enum { CANVAS_X=425, CANVAS_Y=21, CANVAS_COLUMNS=4, CANVAS_ROWS=6,
+       CANVAS_TILES=CANVAS_COLUMNS*CANVAS_ROWS, CANVAS_DX=51, CANVAS_DY=23,
+       CANVAS_W=49, CANVAS_H=22 };
 static size_t canvas_view_count(void) {
     size_t tiles=embed.pages?embed.pages->page_count*TS_BANK_SLOT_COUNT:0;
     return tiles?(tiles+CANVAS_TILES-1)/CANVAS_TILES:1;
@@ -46,7 +46,36 @@ static void canvas_page_step(int delta) {
         if(aliases_changed)embed.model_hash=ts_sister_tracker_hash(&embed.pages->tracker);
     }
 }
+/* Recall the complete saved mapping only when assigning an available alias. */
+static void canvas_bind_alias(TsSisterTracker *t,int alias,TsTileId tile) {
+    const TsTrackerInstrument *kept=ts_tracker_kept_for_tile(t,tile);
+    if(kept) {
+        t->instruments[alias]=*kept;
+        for(unsigned k=0;k<kept->sample_count;++k)if(kept->tiles[k]) {
+            tile=kept->tiles[k];break;
+        }
+    }
+    t->aliases[alias]=tile;
+}
+static TsTileId canvas_instrument_root(void) {
+    if(!embed.model || !editor.curInstr || editor.curInstr>128)return 0;
+    const TsTrackerInstrument *v=&embed.model->instruments[editor.curInstr];
+    for(unsigned k=0;k<v->sample_count;++k)if(v->tiles[k])return v->tiles[k];
+    return 0;
+}
 static void canvas_click(int x,int y,int clicks) {
+    if(y>=159 && y<172) {
+        if(x>=425 && x<521) {
+            embed.module_audition=!embed.module_audition;
+            embed.canvas_message[0]=0;
+        } else if(x>=524 && x<628 && canvas_instrument_root()) {
+            if(ts_tracker_keep_instrument(embed.model,&embed.model->instruments[editor.curInstr])) {
+                embed.model_hash=ts_sister_tracker_hash(embed.model);
+                snprintf(embed.canvas_message,sizeof(embed.canvas_message),"KEPT %02X %.22s",editor.curInstr,embed.model->instruments[editor.curInstr].name);
+            } else snprintf(embed.canvas_message,sizeof(embed.canvas_message),"COULD NOT KEEP INSTRUMENT");
+        }
+        return;
+    }
     if(y>=3 && y<19) {if(x>=603 && x<627)canvas_page_step(1);else if(x>=577 && x<601)canvas_page_step(-1);return;}
     x-=CANVAS_X;y-=CANVAS_Y;
     if(x<0 || x>=CANVAS_COLUMNS*CANVAS_DX || y<0 || y>=CANVAS_ROWS*CANVAS_DY ||
@@ -57,7 +86,7 @@ static void canvas_click(int x,int y,int clicks) {
         if(clicks>=2) {embed.canvas_tile=bank->bank[slot].tile_id;ts_tapehead_request(TS_TH_TILE_CANVAS);}
         int alias=canvas_alias(bank->bank[slot].tile_id);
         if(!alias && (alias=canvas_free_alias())) {
-            embed.model->aliases[alias]=bank->bank[slot].tile_id;
+            canvas_bind_alias(embed.model,alias,bank->bank[slot].tile_id);
             int changed=1;
             if(!bind_tiles(embed.pages,embed.active,&changed,embed.canvas_message,sizeof(embed.canvas_message)))return;
             embed.model_hash=ts_sister_tracker_hash(embed.model);
@@ -124,4 +153,10 @@ static void canvas_draw(void) {
             }
         }
     }
+    TsTileId root=canvas_instrument_root();
+    int kept=root && ts_tracker_kept_for_tile(embed.model,root);
+    canvas_tile_button(425,159,96,13,embed.module_audition,1);
+    textOutTiny(431,163,embed.module_audition?"AUDITION ON":"AUDITION OFF",video.palette[embed.module_audition?PAL_MOUSEPT:PAL_BTNTEXT]);
+    canvas_tile_button(524,159,104,13,kept,root!=0);
+    textOutTiny(530,163,kept?"INSTRUMENT KEPT":"KEEP INSTRUMENT",video.palette[kept?PAL_MOUSEPT:root?PAL_BTNTEXT:PAL_BUTTON2]);
 }

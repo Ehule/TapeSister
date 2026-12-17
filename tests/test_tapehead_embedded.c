@@ -23,9 +23,16 @@ static int counted_tracker_refresh(TsSamplePages *pages,const TsInstrument *acti
 #define ts_tapehead_sync counted_tracker_sync
 #define ts_tapehead_refresh counted_tracker_refresh
 #define ts_tapehead_export counted_tracker_export
+static int module_test_choice, module_prompt_count;
+static int test_message_box(const SDL_MessageBoxData *box,int *chosen) {
+    if(strcmp(box->title,"Replace TrackSister module"))return SDL_ShowMessageBox(box,chosen);
+    ++module_prompt_count;*chosen=module_test_choice;return 0;
+}
+#define SDL_ShowMessageBox test_message_box
 #define main tapesister_application_main
 #include "../src/main_sdl.c"
 #undef main
+#undef SDL_ShowMessageBox
 #undef ts_tapehead_sync
 #undef ts_tapehead_refresh
 #undef ts_tapehead_export
@@ -909,12 +916,12 @@ static void followup_canvas_palette(const char *image,const char *config_image,c
     assert(ts_instrument_activate_silence(other,1024,48000,test_error,sizeof(test_error)));
     assert(ts_instrument_sync_selected(other,test_error,sizeof(test_error)));
     assert(ts_tapehead_sync(test_pages,test_bank,48000,test_error,sizeof(test_error)));ts_tapehead_tick();
-    click(590,158);alias=test_pages->tracker.embedded_data[22]; /* Last button uses the old title area. */
+    click(590,148);alias=test_pages->tracker.embedded_data[22]; /* Last button uses the old title area. */
     assert(test_pages->tracker.aliases[alias]==other->bank[7].tile_id);
-    click(577,158);assert(test_pages->tracker.embedded_data[22]==alias); /* Gutter is inert. */
+    click(577,148);assert(test_pages->tracker.embedded_data[22]==alias); /* Gutter is inert. */
     click(618,10);click(590,58);alias=test_pages->tracker.embedded_data[22];
     assert(test_pages->tracker.aliases[alias]==other->bank[15].tile_id);
-    click(590,158);assert(test_pages->tracker.embedded_data[22]==alias); /* Past the last host page. */
+    click(590,148);assert(test_pages->tracker.embedded_data[22]==alias); /* Past the last host page. */
     wheel(510,100,1);click(488,34);
     assert(test_pages->tracker.aliases[test_pages->tracker.embedded_data[22]]==test_bank->bank[1].tile_id);
     followup_interpolation();
@@ -1163,7 +1170,9 @@ int main(int argc,char **argv) {
     shrink_dialog();
     suspended_tracker_refresh();
     xm_roundtrip();
+    module_test_choice=MODULE_KEEP_ALL;
     module_imports();
+    module_audition_test();
     raw_module_imports();
     tracker_channel_count();
     tracker_project_load();

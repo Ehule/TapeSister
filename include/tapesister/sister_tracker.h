@@ -77,6 +77,11 @@ typedef struct {
     uint16_t fadeout;
 } TsTrackerInstrument;
 
+/* Owned module tiles are recorded in import order (16 per Sample page).
+   Stable IDs prevent cleanup from following a slot into unrelated audio. */
+typedef struct { TsTileId id; uint64_t stamp; } TsModuleTile;
+enum { TS_MODULE_MAX_TILES = 128 * 16, TS_KEPT_MAX = 1024 * 16 };
+
 typedef struct {
     TsTrackerPattern *patterns[TS_TRACKER_PATTERNS];
     uint16_t pattern_count;
@@ -92,6 +97,11 @@ typedef struct {
     uint32_t random_seed;
     TsTileId aliases[TS_TRACKER_ALIASES];
     TsTrackerInstrument instruments[129];
+    TsTrackerInstrument *kept;
+    unsigned kept_count;
+    char module_name[128];
+    uint16_t module_first_page, module_tile_count;
+    TsModuleTile *module_tiles;
     TsTrackerLane lanes[TS_TRACKER_LANES];
     TsPatternId editor_pattern;
     uint16_t editor_row;
@@ -102,6 +112,8 @@ typedef struct {
     /* Definitions only: no playback state, voice pointers or transient solo. */
 } TsSisterTracker;
 
+const TsTrackerInstrument *ts_tracker_kept_for_tile(const TsSisterTracker *, TsTileId);
+int ts_tracker_keep_instrument(TsSisterTracker *, const TsTrackerInstrument *);
 void ts_sister_tracker_init(TsSisterTracker *tracker);
 void ts_sister_tracker_free(TsSisterTracker *tracker);
 int ts_sister_tracker_clone(TsSisterTracker *destination,
