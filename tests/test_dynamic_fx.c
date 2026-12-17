@@ -140,10 +140,55 @@ static void growth(void)
     assert(ts_matrix_read(&copy,"Matrix.RackEnd","9999999999999999999999,0")<0);
     assert(!ts_matrix_valid(&copy));
 }
+static void audio_types(void)
+{
+    populated();
+    for(int type=1;type<TS_MATRIX_FX_TYPES;++type) {
+        int slot=ts_matrix_effect_add(&controls,type);
+        if(type==TS_MATRIX_FX_MODULATOR){assert(slot<0);continue;}
+        assert(slot>=TS_MATRIX_EFFECT_CAPACITY);
+        uint32_t id=ts_matrix_effect_at(&controls,slot)->id;
+        if(type==TS_MATRIX_FX_RECALL)
+            assert(ts_rack_connect(&controls,17,ts_rack_port(id),0,1000));
+        else assert(ts_rack_insert(&controls,id,17));
+    }
+    roundtrip();restore(&copy);
+    for(int i=0;i<512;++i) {
+        TsStereoFrame out=frame(i?.1f:.5f,-.2f);
+        assert(isfinite(out.l) && isfinite(out.r));
+    }
+}
+static void tails(void)
+{
+    /* A numbered delay has no ordinary routes left. Its only listener
+       is a rack effect. Compare its impulse to an ordinary connected delay. */
+    static TsStereoFrame reference[48000];
+    const TsStereoFrame zero={0};
+    populated();
+    ts_matrix_effect_default(&controls.effect[0],TS_SISTER_FX_DELAY,1);
+    controls.row[17].matrix_gain[TS_MATRIX_MAIN]=0;
+    controls.effect[0].a=.1f;
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==16);
+    assert(ts_rack_connect(&controls,17,ts_rack_port(17),0,1000));
+    assert(ts_rack_connect(&controls,ts_rack_port(17),TS_MATRIX_MAIN,0,1000));
+    restore(&controls);
+    int heard=0;
+    for(int i=0;i<48000;++i) {
+        reference[i]=ts_matrix_effects_process(&fx,0,i?zero:(TsStereoFrame){.5f,-.3f},zero,1);
+        if(i>0 && fabsf(reference[i].l)>.001f)heard=1;
+    }
+    assert(heard);
+    restore(&controls);
+    for(int i=0;i<48000;++i) {
+        TsStereoFrame out=ts_matrix_effects_process(&fx,0,i?zero:(TsStereoFrame){.5f,-.3f},zero,0);
+        assert(!memcmp(reference+i,&out,sizeof(out)));
+    }
+}
 int main(void)
 {
     ts_matrix_effects_init(&fx);
-    insert_and_image();graph();growth();
-    ts_matrix_effects_free(&fx);puts("Dynamic rack, insertion, mixed topology, exact spans, photo release, 129 cards and recall passed");
+    insert_and_image();graph();growth();audio_types();tails();
+    ts_matrix_effects_free(&fx);
+    puts("Dynamic FX routing, spans, image release, 129 cards, audio types, delay tails and recall passed");
     return 0;
 }
