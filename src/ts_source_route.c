@@ -2,6 +2,7 @@
 #include <string.h>
 #include <math.h>
 #include <stddef.h>
+#include "ts_source_fx.inc"
 
 void ts_source_route_mix_init(TsSourceRouteMix *to,const TsSourceRouteMix *map)
 {
@@ -119,6 +120,14 @@ TsStereoFrame ts_source_route_frame(TsSourceRouteVoice *v, TsStereoFrame in, TsS
         if(v->activity_send<0)v->activity_send=0;
         return main_frame(v,in);
     }
+    if(v->route.fx && v->route.matrix_enabled) {
+        float width=.005f*v->route.width;
+        TsStereoFrame x={(in.l+(in.l-in.r)*width)*(v->route.pan>0?1-v->route.pan*.01f:1),
+                         (in.r+(in.r-in.l)*width)*(v->route.pan<0?1+v->route.pan*.01f:1)};
+        fx_accumulate(clean,v->route.fx,x);
+        float peak=fmaxf(fabsf(x.l),fabsf(x.r));
+        if(isfinite(peak) && peak>v->activity_send)v->activity_send=peak;
+    }
     if(!v->active_count && !v->remaining) {
         TsStereoFrame main=main_frame(v,in);
         float sent=fmaxf(fabsf(main.l),fabsf(main.r));
@@ -223,11 +232,16 @@ void ts_source_route_graph_copy(TsSourceRouteMix *to,const TsSourceRouteMix *fro
             }
         }
     }
+    if(from->fx_count)fx_mix_add(to,from,1);
     to->graph_mask=from->graph_mask;to->graph_mask_high=from->graph_mask_high;
     to->graph_mask_top=from->graph_mask_top;
 }
 void ts_source_route_graph_scale(TsSourceRouteMix *mix,float gain)
 {
+    if(mix->fx_count)for(unsigned i=0;i<mix->fx_count;++i){
+        TsFxContribution *part=fx_mix_part(mix,i);if(!part)break;
+        part->frame.l*=gain;part->frame.r*=gain;
+    }
     if(mix->graph_mask==UINT64_MAX || mix->graph_mask_high==UINT64_MAX) {
         for(unsigned d=0;d<TS_MATRIX_DESTINATIONS;++d) {
             mix->graph[d].l*=gain;mix->graph[d].r*=gain;
@@ -257,8 +271,9 @@ static void add_graph(TsSourceRouteMix *to,const TsSourceRouteMix *from,
 }
 void ts_source_route_add(TsSourceRouteMix *to, const TsSourceRouteMix *from, float gain)
 {
-    if(!to || !from || (!from->graph_mask && !from->graph_mask_high && !from->graph_mask_top && !from->mask && !from->send_mask && !from->reference.l && !from->reference.r &&
+    if(!to || !from || (!from->fx_count && !from->graph_mask && !from->graph_mask_high && !from->graph_mask_top && !from->mask && !from->send_mask && !from->reference.l && !from->reference.r &&
                        !from->tape_input.l && !from->tape_input.r))return;
+    if(from->fx_count)fx_mix_add(to,from,gain);
     add_graph(to,from,gain,from->graph_mask,0);
     add_graph(to,from,gain,from->graph_mask_high,64);
     add_graph(to,from,gain,from->graph_mask_top&
@@ -295,9 +310,9 @@ TsStereoFrame ts_source_route_take_master(TsSourceRouteMix *mix)
 /* Match Main's residual fade on voice removal and normalization changes. */
 void ts_source_route_handoff(TsSourceRouteHandoff *h,TsSourceRouteMix *mix,int changed,unsigned frames)
 {
-    int previous=h->last.graph_mask || h->last.graph_mask_high || h->last.graph_mask_top || h->last.mask || h->last.send_mask || h->last.reference.l || h->last.reference.r ||
+    int previous=h->last.fx_count || h->last.graph_mask || h->last.graph_mask_high || h->last.graph_mask_top || h->last.mask || h->last.send_mask || h->last.reference.l || h->last.reference.r ||
         h->last.tape_input.l || h->last.tape_input.r;
-    if(!mix->graph_mask && !mix->graph_mask_high && !mix->graph_mask_top && !mix->mask && !mix->send_mask && !mix->reference.l && !mix->reference.r &&
+    if(!mix->fx_count && !mix->graph_mask && !mix->graph_mask_high && !mix->graph_mask_top && !mix->mask && !mix->send_mask && !mix->reference.l && !mix->reference.r &&
        !mix->tape_input.l && !mix->tape_input.r && !previous)return;
     if(changed && frames && previous) {
         ts_source_route_mix_init(&h->residual,mix);
@@ -311,7 +326,7 @@ void ts_source_route_handoff(TsSourceRouteHandoff *h,TsSourceRouteMix *mix,int c
     }
     h->last=*mix;
     if(!h->remaining) {
-        int active=mix->monitor.l!=0 || mix->monitor.r!=0 || mix->fallback.l!=0 || mix->fallback.r!=0 ||
+        int active=mix->fx_count || mix->monitor.l!=0 || mix->monitor.r!=0 || mix->fallback.l!=0 || mix->fallback.r!=0 ||
             mix->reference.l!=0 || mix->reference.r!=0 || mix->tape_input.l!=0 || mix->tape_input.r!=0;
         /* One nonzero bus is enough to retain history. Do not scan every
            unused destination for each sample of an already audible route. */

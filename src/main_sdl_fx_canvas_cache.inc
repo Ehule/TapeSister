@@ -3,7 +3,7 @@
 static struct {
     int valid,count,active_view;
     unsigned char active_rows[MATRIX_CAPACITY];
-    uint32_t revealed[TS_MATRIX_EFFECT_CAPACITY],effect_open;
+    uint32_t revealed[MATRIX_CAPACITY],effect_open;
     MatrixRow selection[MATRIX_CAPACITY+TS_MATRIX_DESTINATIONS];int selection_count;
     MatrixRow rows[MATRIX_CAPACITY];
     TsSourceRoute routes[MATRIX_CAPACITY];

@@ -10,7 +10,7 @@
 typedef struct TsMatrixModulation {
     TsMatrixEffectControls authored,modulated;
     TsModState state; double step[TS_MOD_LANES];
-    unsigned running,owned,elapsed;float envelope,attack,release;
+    unsigned running,owned,elapsed,active,previous;float envelope,attack,release;
 } TsMatrixModulation;
 struct TsMatrixEffectNode {
     TsProfileEffectIdentity profile;
@@ -123,10 +123,14 @@ static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int c
 }
 static int modulation_needed(const TsMatrixControls *c,int slot)
 {
-    if(!c->effect[slot].id)return 0;
-    if(c->effect[slot].type==TS_MATRIX_FX_MODULATOR)return 1;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_MODULATOR)
-        for(unsigned m=0;m<c->effect[i].modulation.map_count;++m)if(c->effect[i].modulation.map[m].target==c->effect[slot].id)return 1;
+    const TsMatrixEffectControls *v=ts_matrix_effect_at(c,slot);
+    if(!v || !v->id)return 0;
+    if(v->type==TS_MATRIX_FX_MODULATOR)return 1;
+    for(int i=0;i<ts_fx_limit(c);++i){
+        const TsMatrixEffectControls *src=ts_matrix_effect_at(c,i);
+        if(!src->id || src->type!=TS_MATRIX_FX_MODULATOR)continue;
+        for(unsigned m=0;m<src->modulation.map_count;++m)if(src->modulation.map[m].target==v->id)return 1;
+    }
     return 0;
 }
 static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rate,int modulation)
@@ -190,7 +194,7 @@ void ts_matrix_effects_free(TsMatrixEffects *f)
     ts_matrix_effects_init(f);
 }
 void ts_matrix_effects_discard(TsMatrixEffectPlan *p)
-{rack_program_free(p->rack);for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){node_free(p->node[i]);free(p->modulation[i]);ts_pedalboard_discard(&p->board[i]);}ts_sunvox_batch_free(p->worker);memset(p,0,sizeof(*p));}
+{ts_pedalboard_discard(&p->retired_children);rack_program_free(p->rack);for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){node_free(p->node[i]);free(p->modulation[i]);ts_pedalboard_discard(&p->board[i]);}ts_sunvox_batch_free(p->worker);memset(p,0,sizeof(*p));}
 static TsSunVoxBatch *prepare_worker(const TsMatrixEffects *f,const TsMatrixEffectPlan *plan)
 {
     if(!ts_sunvox_workers_configured())return NULL;
@@ -223,7 +227,7 @@ int ts_matrix_effects_stage(const TsMatrixEffects *f,const TsMatrixControls *c,u
         p->modulation[i]=calloc(1,sizeof(TsMatrixModulation));
         if(!p->modulation[i]){ts_matrix_effects_discard(p);return 0;}
     }
-    if(!rack_stage(&p->rack,f->rack,c->rack,rate)){ts_matrix_effects_discard(p);return 0;}
+    if(!rack_stage(&p->rack,f->rack,c,rate)){ts_matrix_effects_discard(p);return 0;}
     if(!f->worker)p->worker=prepare_worker(f,p);
     return 1;
 }
@@ -254,11 +258,17 @@ void ts_matrix_effects_commit(TsMatrixEffects *f,const TsMatrixControls *c,unsig
             if(c->effect[i].type==TS_MATRIX_FX_MODULATOR)f->mod_mask|=1u<<i;
         }
     }
-    f->mod_count=(unsigned)ts_mod_order(c,f->mod_order);p->changed=0;f->rate=rate;
+    f->mod_count=f->rack?f->rack->mod_count:(unsigned)ts_mod_order(c,f->mod_order);p->changed=0;f->rate=rate;
 }
 void ts_matrix_effects_collect(TsMatrixEffects *f,TsMatrixEffectPlan *p)
 {
     memset(p,0,sizeof(*p));p->rack=f->retired;f->retired=NULL;
+    /* Collect a completed child transition without allocating or destroying
+       under audio exclusion. Remaining boards are picked up on the next tick. */
+    if(f->rack)for(int i=0;i<f->rack->graph->count;++i){
+        TsPedalboard *b=f->rack->voice[i].node->board;
+        if(ts_pedalboard_collect_ready(b)){ts_pedalboard_collect(b,&p->retired_children,0);break;}
+    }
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
         if(f->current[i] && f->current[i]->board)ts_pedalboard_collect(f->current[i]->board,&p->board[i],0);
         if(f->previous[i] && !atomic_load_explicit(&f->remaining[i],memory_order_relaxed)) {
@@ -269,11 +279,14 @@ void ts_matrix_effects_collect(TsMatrixEffects *f,TsMatrixEffectPlan *p)
 int ts_matrix_effects_collect_ready(const TsMatrixEffects *f)
 {
     if(f->retired)return 1;
+    if(f->rack)for(int i=0;i<f->rack->graph->count;++i)
+        if(ts_pedalboard_collect_ready(f->rack->voice[i].node->board))return 1;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if((f->previous[i] && !atomic_load(&f->remaining[i])) ||
         (f->current[i] && ts_pedalboard_collect_ready(f->current[i]->board)))return 1;return 0;
 }
 void ts_matrix_effects_finish_edits(TsMatrixEffects *f)
 {
+    if(f->rack)for(int i=0;i<f->rack->graph->count;++i)ts_pedalboard_finish_edits(f->rack->voice[i].node->board);
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){atomic_store(&f->remaining[i],0);if(f->current[i])ts_pedalboard_finish_edits(f->current[i]->board);}f->fading=0;
 }
 int ts_matrix_effects_restore(TsMatrixEffects *f,const TsMatrixControls *c,unsigned rate)
@@ -285,14 +298,14 @@ int ts_matrix_effects_restore(TsMatrixEffects *f,const TsMatrixControls *c,unsig
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id && !(next.current[i]=node_new(&c->effect[i],rate,modulation_needed(c,i)))) {
         ts_matrix_effects_free(&next);return 0;
     }
-    if(!rack_stage(&next.rack,NULL,c->rack,rate)){ts_matrix_effects_free(&next);return 0;}
+    if(!rack_stage(&next.rack,NULL,c,rate)){ts_matrix_effects_free(&next);return 0;}
     next.worker=prepare_worker(&next,NULL);
     ts_matrix_effects_free(f);f->rate=rate;f->worker=next.worker;f->rack=next.rack;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){f->current[i]=next.current[i];next.current[i]=NULL;if(f->current[i])ts_pedalboard_profile_owner(f->current[i]->board,i+1,c->effect[i].id);if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_MODULATOR)f->mod_mask|=1u<<i;}
     f->recall_mask=0;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
         if(c->effect[i].type==TS_MATRIX_FX_RECALL && c->effect[i].enabled)f->recall_mask|=1u<<i;
-    f->mod_count=(unsigned)ts_mod_order(c,f->mod_order);return 1;
+    f->mod_count=f->rack?f->rack->mod_count:(unsigned)ts_mod_order(c,f->mod_order);return 1;
 }
 void ts_matrix_effects_tick(TsMatrixEffects *f)
 {
@@ -319,6 +332,14 @@ static void recall_track(TsMatrixEffects *f,const TsSourceRoute *route,float pea
     if(!f)return;
     /* A sounding tracker lane remains an independent source when a parked
        Gallery movement also owns this send. The matrix handles its own audio. */
+    if(route->fx && f->rack)for(unsigned j=0;j<route->fx->count;++j){
+        TsSourceFxSend send=route->fx->send[j];if(send.key)continue;
+        int at=ts_rack_find(f->rack->graph,ts_rack_port(send.id));if(at<0)continue;
+        TsMatrixEffectNode *n=f->rack->voice[at].node;
+        if(n->type!=TS_MATRIX_FX_RECALL || !n->target)continue;
+        if(hit){++n->recall_hits;n->recall_cooldown=n->rate/5;}
+        else n->recall_peak=fmaxf(n->recall_peak,peak*send.gain*.001f);
+    }
     unsigned mask=f->recall_mask;
     for(int i=0;mask;++i,mask>>=1) {
         unsigned gain=route->matrix_gain[TS_MATRIX_EFFECT_BASE+i];
@@ -443,7 +464,7 @@ TsStereoFrame ts_matrix_effects_process(TsMatrixEffects *f,int i,TsStereoFrame i
 }
 unsigned ts_matrix_effects_span_limit(const TsMatrixEffects *f,unsigned frames)
 {
-    if(f->mod_mask) {
+    if(f->mod_count) {
         unsigned limit=f->mod_remaining?f->mod_remaining:(f->rate/150?f->rate/150:1);
         if(frames>limit)frames=limit;
     }
@@ -551,9 +572,13 @@ void ts_matrix_effects_begin_frame(TsMatrixEffects *f)
     f->batching=1;
 }
 float ts_matrix_effects_reduction(const TsMatrixEffects *f,int i)
-{return i>=0 && i<TS_MATRIX_EFFECT_CAPACITY && f->current[i]?f->current[i]->compressor.reduction_db:0;}
+{
+    const RackVoice *v=rack_voice(f,i);if(v)return atomic_load_explicit(&v->reduction,memory_order_relaxed);
+    return i>=0 && i<TS_MATRIX_EFFECT_CAPACITY && f->current[i]?f->current[i]->compressor.reduction_db:0;
+}
 float ts_matrix_effects_progress(const TsMatrixEffects *f,int i)
 {
+    const RackVoice *v=rack_voice(f,i);if(v)return atomic_load_explicit(&v->progress,memory_order_relaxed);
     const TsMatrixEffectNode *n=i>=0 && i<TS_MATRIX_EFFECT_CAPACITY?f->current[i]:NULL;
     return n && n->remaining && n->total?1-(float)n->remaining/n->total:1;
 }

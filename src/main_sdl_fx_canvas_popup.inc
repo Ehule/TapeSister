@@ -107,14 +107,10 @@ static void fx_popup_add(int type,int factory,SDL_AudioDeviceID device,AudioStat
         return;
     }
     mx_effect_add_patch(device,audio,ui,pages,bank,type,factory>=0?&patch:NULL);
-    if(w->controls.next_effect_id!=before && w->rack_open) {
-        FxCanvasNode extra={.row={.kind=4,.tile=w->rack_id},.scale=1};
-        fx_place_new_effect(&extra);fx_canvas.popup=0;fx_clear_wires();fx_clear_selection();
-        fx_ensure_visible(&extra);return;
-    }
     if(w->controls.next_effect_id==before)return; /* Failed staging leaves the menu and graph intact. */
+    w->routing_panel=0;
     int slot=mx_effect_slot();
-    if(slot>=0)fx_canvas.revealed[slot]=w->effect_open;
+    if(slot>=0 && slot<MATRIX_CAPACITY)fx_canvas.revealed[slot]=w->effect_open;
     uint64_t movement=fx_canvas.movement;int active=fx_canvas.active_view;
     fx_canvas.movement=0;fx_canvas.active_view=0;
     fx_canvas.popup=0;w->filter=0;mx_rows(pages,bank);fx_build(pages,bank);

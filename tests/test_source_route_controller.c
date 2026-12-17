@@ -4,6 +4,7 @@
 #define SDL_MAIN_HANDLED
 #define TAPEHEAD_EMBEDDED
 #define main tapesister_application_main
+#define TS_TEST_ROUTING_GRID
 #include "../src/main_sdl.c"
 #undef main
 #include <assert.h>

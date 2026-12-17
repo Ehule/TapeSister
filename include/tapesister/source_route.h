@@ -4,6 +4,8 @@
 #include "tapesister/sample.h"
 #include "tapesister/source_route_types.h"
 
+typedef struct {const TsSourceFxSends *sends;TsStereoFrame frame;} TsFxContribution;
+enum { TS_FX_MIX_INLINE=8 };
 typedef struct {
     TsStereoFrame graph[TS_MATRIX_DESTINATIONS];
     uint64_t graph_mask, graph_mask_high, graph_mask_top;
@@ -21,7 +23,11 @@ typedef struct {
     unsigned send_mask;
     unsigned mask, missing, available;
     int check_outputs;
+    unsigned fx_count;
+    uint64_t fx_overflow;
+    TsFxContribution fx[TS_FX_MIX_INLINE];
 } TsSourceRouteMix;
+const TsFxContribution *ts_source_fx_frame(const TsSourceRouteMix *,unsigned);
 
 typedef struct {
     TsSourceRouteMix last, residual;

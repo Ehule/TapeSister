@@ -5834,7 +5834,7 @@ void ts_sister_ui_render(TsFramebuffer *fb, const TsSisterUiModel *model,
         for(int i=0;i<8 && model->board_tab_first+i<boards;++i){char name[12];
             int at=model->board_tab_first+i,x=40+i*45;snprintf(name,sizeof(name),"P%d",at+1);
             sister_compact_button(fb,x,8,43,name,at==model->board_selected);
-            if(model->board_receiving&(UINT32_C(1)<<at)) {
+            if(model->board_receiving&(UINT32_C(1)<<(at%32))) {
                 rect(fb,x-1,7,45,1,pulse);
                 rect(fb,x-1,26,45,1,pulse);
                 rect(fb,x-1,8,1,18,pulse);

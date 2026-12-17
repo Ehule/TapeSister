@@ -1,73 +1,64 @@
-# Experimental FX Rack
+# Adding effects in FX Canvas
 
-Work on a **separate copy**. A project with rack cards uses Matrix I/O version 2.
-Older builds cannot read that format. Projects without rack cards still write
-version 1. Keep the original project for live use and for comparison.
+**F9** and **Shift+F9** open FX Canvas. Tile and tracker shortcuts lead to the
+same canvas. The separate routing grid and experimental rack window are retired.
+An effect's number is its saved identity. You can leave gaps in the numbering.
 
-## Add a seventeenth effect
+## Add a parallel Spectral Return
 
-1. Open **F9 → Add Effect +** or use the FX Canvas effect menu. When all
-   sixteen numbered ports are occupied, choose an audio effect such as
-   **Spectral Return**. The new card starts unpatched and the FX Rack opens.
-2. In **INSERT AFTER**, select the processor or bus whose output you want to
-   treat. Every destination already fed by that row now receives the result.
-   Multiple inserts on a row run in creation order. Inserting after an effect
-   that feeds several paths affects all of them.
-3. Use **OPEN SPECTRAL** to work with the image. Use the card's bypass
-   control for comparison. **UNPATCH** disconnects the card and keeps its
-   settings. **REMOVE** asks for confirmation.
-4. **LOCATE** shows the card on the canvas. Double-click the card or use
-   **FX RACK** to return. Scroll each column independently. The number
-   after the effect name is a persistent ID and can exceed the card count.
-5. Save the copy, close it, and reopen it in this build. Check the original
-   sends, returns, detector inputs and hardware outputs before performing.
+1. Save a separate copy of the project. Open **F9**. If a legacy serial chain is
+   still active, audition it first. **Use Saved Chain** attempts to import it.
+   If a conversion is unsupported the original routing stays in place.
+2. Choose **+ Effect → Spectral Return**. A new effect starts unpatched, even
+   when the arrangement already has sixteen effects. Select it and use
+   **Open Spectral** to edit the mask.
+3. Drag the right output of the desired source to the left input on Spectral.
+   Drag Spectral's output to Main. Leave the original dry cable in place.
+   For just one Mosaic event, start the cable at its card instead of the bus.
+   Check its dry route after patching. **Use Bus** restores its ordinary path.
+4. Select a cable and use **Shift+wheel** to set its level. Start low so the
+   summed return leaves enough headroom. Delete removes a selected cable.
+   **Ctrl+Z** undoes the last edit. **Shift+Z** frames the graph.
+5. Save and reopen the copy. Check the level and mask, movement changes,
+   hardware sends and CPU headroom before using it live.
 
-## Patch individual paths
+## Finding the old routing controls
 
-Use **UNPATCH** before switching between an insert and explicit cables.
-In **PATCH**, select input rows and output destinations independently.
-Click to toggle a cable. Shift + wheel changes level by one percentage point.
-Use **KEY** to route a compressor detector and enable its external input.
-The canvas also accepts cable drags. A new parallel path can raise the mix
-level if the dry route is still connected. The rack rejects instantaneous
-cycles, including loops through the numbered ports.
+| Task | Control |
+| --- | --- |
+| Open a pedalboard, EQ or another dedicated editor | Double-click the effect. Select it once for inspector parameters. |
+| See individual tile and tracker sources | **Sources** on the toolbar |
+| Adjust pan or mono, return a source to its bus, change track inheritance | Select the source, then **Routing** in the inspector |
+| Name an interface port | Select the input or output, then **Routing → Rename I/O** |
+| Change Main headroom or primary board insertion | Select Main or the primary Pedalboard, then **Routing** |
+| Compare or recover the graph that was opened | **Routing → Hear Original / Hear Edited** or **Restore** |
+| Clear connections or return to defaults | **Routing → Clear Cables** or **Reset Routes** |
+| Open the existing spatial and speaker editors | **Routing → Spatial** or **Speakers** |
+| Key a compressor | Patch its lower input and enable external detection in the compressor |
+| Allow protected loops or cut all feedback | **Routing → Feedback** or **Cut Feedback** |
 
-## How it works
+A direct cycle is rejected unless the feedback guard can turn it into a
+delayed connection. Delayed returns are limited to 50% gain. Keep monitoring
+levels low when experimenting with feedback. **Inspector** returns to the
+parameter page. See [FX Canvas](FX_CANVAS.md) for multi-selection, cable
+rerouting, movement views, modulation and arrangement controls.
 
-The existing Matrix port numbers, sidechain columns, feedback delays, speaker
-and device addresses stay in place. New cards use stable IDs and a dynamically
-allocated list of cables. Only the dependencies on original processor rows
-use a fixed bit mask. The control thread validates the combined order, stages
-engines and reserves audio buffers before committing. A retained effect can
-keep its engine when cables change. Both frame and span processing use the
-same prepared rack. No configured maximum replaces the old total of sixteen.
+## Projects and capacity
 
-## Experimental boundaries
+Opening the canvas leaves the project's saved signal path in place. The first
+sixteen stored effect ports, interface addresses and existing file keys are
+preserved. Extra cards use persistent IDs and variable-length connection lists.
+Inserts saved by the earlier experiment retain their inline behavior. To cable
+one freely, select the card and choose **Routing → Unlink Insert**. Unlink an
+inline insert before importing a movement that depends on it.
 
-- Route an individual Mosaic card, tile or tracker lane through an existing
-  bus or numbered effect to reach the rack. Use the numbered ports for
-  delayed feedback, control-only modulators, MIDI learn, advanced mappings,
-  full pedalboard and Meta editing, and individual effect profiling.
-- The rack offers basic parameters, bypass and dedicated Spectral, EQ and
-  Ferrite windows. Rack slider changes take effect on release. Rack HR
-  sends observe routed audio. Leave direct event cues on their existing sends.
-- Branch clipboard operations and Gallery movement import still allocate
-  numbered ports. Use whole-project save and reopen for composite patches.
-  Existing canvas position storage and physical channel counts are unchanged.
-- Available RAM, persistent IDs, effect cost, buffer size and callback time
-  constrain practical size. Immutable rack edit records are shared with
-  history and project workers and remain allocated until application exit.
-  Retired audio programs and engines are collected separately. Long editing
-  sessions and very large patches need further memory and timing tests.
-- Keep a separate performance build until the expanded paths have been
-  tested on your audio hardware. Test live changes at a safe monitor level.
+The project writer uses Matrix I/O version 2 for additional cards. Direct
+sends to them can also require newer project, tracker and Mosaic records.
+Keep the original project folder for older builds. A file written with these
+features can be incompatible with earlier releases.
 
-## Regression coverage
-
-Run the CTest targets `tapesister_dynamic_fx_tests` and
-`tapesister_fx_canvas_controller_tests`. They exercise the seventeenth card,
-a 129-card routing and save/load case, image filtering and release, mixed
-paths and cycle refusal, recovery of original ports, sidechain and last
-hardware output addressing, and editing through the native controls.
-The growth case checks routing and recall. It does not measure a live
-machine's capacity for 129 active filters.
+The canvas no longer imposes a sixteen-effect limit. Processing time, memory,
+the device buffer and each effect's own limits still matter. Adding cables
+does not increase the number of hardware ports. The control store retains
+immutable patch revisions for the session so that audio, undo and Gallery
+snapshots keep stable references. Long editing sessions can increase memory use.

@@ -304,6 +304,13 @@ static void test_project_transaction(int live)
     ts_instrument_init(bank);ts_instrument_init(record);assert(ts_sample_pages_init(&pages,error,sizeof(error)));
     pages.mosaic=m;
     assert(ts_instrument_import_sample(bank,&m->events[0].source->sample,0,0,0,TS_LOOP_FORWARD,error,sizeof(error)));
+    if(live>1) {
+        TsSourceRoute route={.matrix_enabled=TS_ROUTE_BUS_AND_SENDS};
+        assert(ts_source_fx_set(&route,70000,0,671) && ts_source_fx_set(&route,70000,1,303));
+        m->events[0].output_route=route;
+        bank->bank[0].output_route=route;
+        pages.tracker.lanes[0].output_route=route;
+    }
     assert(ts_sample_pages_bundle_project_path("mosaic-project-test.tsr",path,sizeof(path),error,sizeof(error)));
     assert(ts_sample_pages_save_project(&pages,bank,record,NULL,path,error,sizeof(error)));
     uint64_t hash=ts_mosaic_hash(m),sample_hash=ts_sample_hash(&bank->current),epoch=m->epoch;
@@ -342,6 +349,11 @@ static void test_project_transaction(int live)
     /* Retired history/voice backing memory must never retain old ownership or
        affect the first render after replacement. */
     ts_mosaic_collect(m);assert(m->sources && !m->sources->next);
+    if(live>1) {
+        assert(ts_source_fx_gain(&m->events[0].output_route,70000,0)==671);
+        assert(ts_source_fx_gain(&bank->bank[0].output_route,70000,1)==303);
+        assert(ts_source_fx_gain(&pages.tracker.lanes[0].output_route,70000,0)==671);
+    }
     TsMosaic *expected=ts_mosaic_create();assert(expected);
     assert(ts_mosaic_load(expected,"mosaic-project-test/project-data",error,sizeof(error)));
     m->playing=expected->playing=1;ts_mosaic_begin_block(m,512);ts_mosaic_begin_block(expected,512);

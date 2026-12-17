@@ -15,65 +15,69 @@ static int fx_consolidate_member(uint64_t id,const uint32_t *ids,int count)
 {for(int i=0;i<count;++i)if(ids[i]==id)return 1;return 0;}
 static const char *fx_consolidate_plan(MatrixSnapshot *s,const int *slots,int count,int meta)
 {
-    TsMatrixControls *c=&s->controls;int next[TS_MATRIX_EFFECT_CAPACITY],incoming[TS_MATRIX_EFFECT_CAPACITY]={0};
+    TsMatrixControls *c=&s->controls;
+    int next[TS_SISTER_FX_SLOT_COUNT],incoming[TS_SISTER_FX_SLOT_COUNT]={0};
     uint32_t ids[TS_SISTER_FX_SLOT_COUNT];
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)next[i]=-1;
-    for(int i=0;i<count;++i)ids[i]=c->effect[slots[i]].id;
-    for(int i=0;i<count;++i) {
-        int slot=slots[i],n=TS_MATRIX_EFFECT_BASE+slot;
-        if(c->delayed[n])return "The selection contains delayed feedback. Keep its routing on the canvas.";
-        for(int row=0;row<TS_MATRIX_ROWS;++row)if(c->delayed[row]&ts_matrix_feedback_bit(n))
-            return "A delayed feedback cable enters the selection. Consolidation would change its timing.";
-        for(int j=0;j<count;++j)if(c->row[n].matrix_gain[TS_MATRIX_EFFECT_BASE+slots[j]]) {
-            int dst=slots[j];if(next[slot]>=0 || ++incoming[dst]>1)
+    int ports=ts_fx_ports(c);
+    for(int i=0;i<count;++i){
+        next[i]=-1;ids[i]=ts_matrix_effect_at(c,slots[i])->id;
+        int n=ts_fx_port(slots[i]);
+        for(int d=0;d<ports;++d)if(ts_fx_delayed(c,n,d) || ts_fx_delayed(c,d,n))
+            return "The selection contains delayed feedback. Keep its routing on the canvas.";
+        for(int j=0;j<count;++j){
+            int gain=ts_fx_gain(c,n,ts_fx_port(slots[j]));if(!gain)continue;
+            if(next[i]>=0 || ++incoming[j]>1)
                 return "Parallel or merging branches cannot fit a serial board. Select one unbranched chain.";
-            if(c->row[n].matrix_gain[TS_MATRIX_EFFECT_BASE+dst]!=1000)
-                return "An internal cable has a non-unity gain. Set internal cables to 0 dB before consolidating.";
-            next[slot]=dst;
+            if(gain!=1000)return "An internal cable has a non-unity gain. Set internal cables to 0 dB before consolidating.";
+            next[i]=j;
         }
     }
-    int first=-1;
-    for(int i=0;i<count;++i)if(!incoming[slots[i]]) {
-        if(first>=0)return "The effects are not one serial chain. Parallel effects or effects with different inputs must stay separate.";
-        first=slots[i];
+    int at=-1,order[TS_SISTER_FX_SLOT_COUNT];
+    for(int i=0;i<count;++i)if(!incoming[i]){
+        if(at>=0)return "The effects are not one serial chain. Parallel effects or effects with different inputs must stay separate.";
+        at=i;
     }
-    if(first<0)return "The selected effects form a loop. A serial board cannot preserve that routing.";
-    int order[TS_SISTER_FX_SLOT_COUNT],at=first;
     for(int i=0;i<count;++i) {
         if(at<0)return "The selection contains separate chains or a loop. Select one connected serial chain.";
-        order[i]=at;at=next[at];
+        order[i]=slots[at];at=next[at];
     }
     if(at>=0)return "The selected effects form a loop. A serial board cannot preserve that routing.";
-    int last=order[count-1];
-    for(int i=0;i<count;++i) {
-        int slot=order[i],n=TS_MATRIX_EFFECT_BASE+slot,sc=TS_MATRIX_EFFECT_SC_BASE+slot;
-        for(int row=0;row<TS_MATRIX_ROWS;++row) {
-            if(c->row[row].matrix_gain[sc])return "A sidechain enters the selection. Keep this routing on the canvas.";
-            if(slot!=first && c->row[row].matrix_gain[n] && row!=TS_MATRIX_EFFECT_BASE+order[i-1])
+    int first=order[0],last=order[count-1],pan=0,width=0;
+    for(int i=0;i<count;++i){
+        int slot=order[i],n=ts_fx_port(slot),sc=ts_fx_key(n);
+        for(int row=0;row<ports;++row){
+            if(row>=TS_MATRIX_ROWS && (row<TS_FX_FIRST_PORT || ts_fx_is_key(row)))continue;
+            if(ts_fx_gain(c,row,sc))return "A sidechain enters the selection. Keep this routing on the canvas.";
+            if(i && ts_fx_gain(c,row,n) && row!=ts_fx_port(order[i-1]))
                 return "Different inputs feed the selected effects. Only the first effect may have inputs from outside the chain.";
         }
-        for(int r=0;r<s->count;++r) {
-            if(s->routes[r].route.matrix_gain[sc])return "A source feeds a sidechain in the selection. Keep this routing on the canvas.";
-            if(slot!=first && s->routes[r].route.matrix_gain[n])
+        for(int r=0;r<s->count;++r){
+            if(fx_source_gain(c,&s->routes[r].route,sc))return "A source feeds a sidechain in the selection. Keep this routing on the canvas.";
+            if(i && fx_source_gain(c,&s->routes[r].route,n))
                 return "Different input cards or tracks feed the selected effects. Only the first effect may have outside inputs.";
         }
+        const TsRackCard *card=slot<TS_MATRIX_EFFECT_CAPACITY?NULL:&c->rack->card[slot-TS_MATRIX_EFFECT_CAPACITY];
+        if(card && card->insert>=0)return "Unlink the insert before consolidating.";
+        pan=card?card->pan:c->row[n].pan;width=card?card->width:c->row[n].width;
         if(slot!=last) {
-            if(c->row[n].pan || c->row[n].width)return "An internal effect output has pan or width processing. Keep it on the canvas.";
-            for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(c->row[n].matrix_gain[d] && d!=TS_MATRIX_EFFECT_BASE+next[slot])
+            if(pan || width)return "An internal effect output has pan or width processing. Keep it on the canvas.";
+            for(int d=0;d<ports;++d)if(ts_fx_gain(c,n,d) && d!=ts_fx_port(order[i+1]))
                 return "An intermediate effect has an extra output branch. Only the last effect may send outside the chain.";
         }
     }
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_MODULATOR)
-        for(unsigned j=0;j<c->effect[i].modulation.map_count;++j)
-            if(fx_consolidate_member(c->effect[i].modulation.map[j].target,ids,count))
-                return "A modulator targets a selected effect. Its parameter mappings cannot yet be moved into a rack.";
+    for(int i=0;i<ts_fx_limit(c);++i) {
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(c,i);
+        if(v->id && v->type==TS_MATRIX_FX_MODULATOR)for(unsigned j=0;j<v->modulation.map_count;++j)
+            if(fx_consolidate_member(v->modulation.map[j].target,ids,count))
+                return "A modulator targets a selected effect. Its parameter mappings cannot yet be moved into a board.";
+    }
     TsMatrixEffectControls *rack=malloc(sizeof(*rack));if(!rack)return "Not enough memory to prepare the consolidated card.";
-    ts_matrix_effect_default(rack,meta?TS_MATRIX_FX_META:TS_MATRIX_FX_PEDALBOARD,c->effect[first].id);
-    rack->transition=c->effect[first].transition;rack->board.transition=rack->transition;
+    ts_matrix_effect_default(rack,meta?TS_MATRIX_FX_META:TS_MATRIX_FX_PEDALBOARD,ts_matrix_effect_at(c,first)->id);
+    rack->transition=ts_matrix_effect_at(c,first)->transition;rack->board.transition=rack->transition;
     if(meta){ts_meta_default(&rack->meta);snprintf(rack->meta.name,sizeof(rack->meta.name),"CONSOLIDATED FX");}
     const char *error=NULL;
     for(int i=0;i<count && !error;++i) {
-        const TsMatrixEffectControls *old=&c->effect[order[i]];int type=fx_consolidate_slot_type(old->type);
+        const TsMatrixEffectControls *old=ts_matrix_effect_at(c,order[i]);int type=fx_consolidate_slot_type(old->type);
         if(!type){error="The selection includes a compressor, modulator, or existing rack. These cannot be nested in this container.";break;}
         float transition=meta?ts_sister_fx_transition_normalized(12):rack->board.transition;
         if(fabsf(old->transition-transition)>1e-6f) {
@@ -100,11 +104,16 @@ static const char *fx_consolidate_plan(MatrixSnapshot *s,const int *slots,int co
     }
     if(error){free(rack);return error;}
     if(meta)rack->meta.count=count;else rack->board.count=SDL_max(TS_SISTER_FX_SLOT_MIN,count);
-    TsSourceRoute output=c->row[TS_MATRIX_EFFECT_BASE+last];
-    uint32_t first_id=c->effect[first].id,last_id=c->effect[last].id;
-    /* Incoming entry cables keep their port and identity; move only the exit. */
-    for(int i=0;i<count;++i)if(order[i]!=first)ts_matrix_effect_remove(c,order[i]);
-    c->effect[first]=*rack;free(rack);c->row[TS_MATRIX_EFFECT_BASE+first]=output;
+    uint32_t first_id=ts_matrix_effect_at(c,first)->id,last_id=ts_matrix_effect_at(c,last)->id;
+    /* Move the exit before deletion, while port indices and IDs still agree. */
+    if(!ts_fx_set(c,first,rack)){free(rack);return "Could not prepare the combined processor.";}
+    free(rack);
+    for(int d=0;d<ports;++d){
+        int gain=ts_fx_gain(c,ts_fx_port(last),d);
+        if(gain && ts_fx_connect(c,ts_fx_port(first),d,gain)!=1)return "Cannot preserve the output routing.";
+    }
+    if(!ts_fx_pan(c,ts_fx_port(first),pan,width))return "Cannot preserve the output balance.";
+    for(int i=0;i<count;++i)if(ids[i]!=first_id)ts_matrix_effect_remove(c,ts_fx_find(c,ids[i]));
     for(int i=s->layout.canvas_count;i-->0;) {
         TsFxCanvasPosition *p=&s->layout.canvas[i];
         if(p->kind!=4 || !fx_consolidate_member(p->id,ids,count))continue;
@@ -127,20 +136,23 @@ static void fx_consolidate(int meta,SDL_AudioDeviceID device,AudioState *audio,T
         MatrixRow row=fx_canvas.node[i].row;
         if(row.kind!=4){fx_consolidate_notice("Select added effect cards only. Sources, outputs and fixed processors must stay outside the container.");return;}
         if(count==limit){fx_consolidate_notice(meta?"Meta FX holds at most 8 stages. Select fewer effects or use a Pedalboard (up to 20).":"A Pedalboard holds at most 20 effects. Select a smaller chain.");return;}
-        slots[count++]=ts_matrix_effect_index(row.index);
+        slots[count++]=ts_fx_slot(row.index);
     }
     if(count<2){fx_consolidate_notice("Select at least two effects in one serial chain, or select their group rug.");return;}
     for(size_t i=0;i<ui->config.midi_map.count;++i) {
         unsigned id;int field;char tail;
         if(sscanf(ui->config.midi_map.mappings[i].target,"matrix.filter.%u.%d%c",&id,&field,&tail)!=2)continue;
-        for(int j=0;j<count;++j)if(w->controls.effect[slots[j]].id==id) {
+        for(int j=0;j<count;++j)if(ts_matrix_effect_at(&w->controls,slots[j])->id==id) {
             fx_consolidate_notice("A selected filter has MIDI mappings. Remove or reassign those mappings before consolidating.");return;
         }
     }
     MatrixSnapshot *s=mx_snapshot(device,audio,pages,bank);if(!s){fx_consolidate_notice("Not enough memory to prepare a routing snapshot.");return;}
     const char *error=fx_consolidate_plan(s,slots,count,meta);uint32_t id=0;
     if(!error) {
-        for(int i=0;i<count;++i)if(s->controls.effect[slots[i]].id)id=s->controls.effect[slots[i]].id;
+        for(int i=0;i<count;++i) {
+            uint32_t candidate=ts_matrix_effect_at(&w->controls,slots[i])->id;
+            if(ts_fx_find(&s->controls,candidate)>=0)id=candidate;
+        }
         if(!mx_apply(s,device,audio,ui,pages,bank))error="The new effect container could not be prepared. The original cards and cables were kept.";
     }
     free(s);if(error){fx_consolidate_notice(error);return;}

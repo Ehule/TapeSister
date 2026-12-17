@@ -82,22 +82,22 @@ static void fx_context_trace(int outputs,TsSamplePages *pages,TsInstrument *bank
 {
     MatrixWindow *w=&matrix_window;MatrixRow origin=fx_canvas.context_card;
     fx_canvas.movement=0;fx_canvas.active_view=0;fx_build(pages,bank);
-    enum { WORDS=(TS_FX_DESTINATIONS+63)/64 };
-    uint64_t (*links)[WORDS]=calloc((size_t)fx_canvas.count,sizeof(*links));
-    unsigned char *seen=calloc((size_t)fx_canvas.count,1);uint64_t reach[WORDS]={0};
+    int WORDS=(fx_canvas.ports+63)/64;
+    uint64_t *links=calloc((size_t)(fx_canvas.count+1)*WORDS,sizeof(*links));
+    unsigned char *seen=calloc((size_t)fx_canvas.count,1);uint64_t *reach=links?links+(size_t)fx_canvas.count*WORDS:NULL;
     if(!links || !seen){free(links);free(seen);snprintf(w->status,sizeof(w->status),"CANNOT ALLOCATE CONNECTION SELECTION.");return;}
     int root=-1;
     for(int i=0;i<fx_canvas.count;++i) {
         FxCanvasNode *node=&fx_canvas.node[i];if(mx_same(node->row,origin))root=i;
         if(node->at<0)continue;
         TsSourceRoute raw=mx_route(node->row,pages,bank),route=mx_display_route(raw);
-        for(int d=0;d<TS_FX_DESTINATIONS;++d) {
+        for(int d=0;d<fx_canvas.ports;++d) {
             int to=fx_canvas.dest[d];if(to<0)continue;
             int connected=fx_canvas_route_gain(node->row,d,&raw,&route);
             if(!connected)continue;
             int target=fx_canvas.node[to].destination;
             if(target<0)target=TS_FX_MOSAIC_BUS;
-            links[i][target/64]|=UINT64_C(1)<<(target%64);
+            links[(size_t)i*WORDS+target/64]|=UINT64_C(1)<<(target%64);
         }
     }
     if(root>=0) {
@@ -111,10 +111,10 @@ static void fx_context_trace(int outputs,TsSamplePages *pages,TsInstrument *bank
                 if(dest<0 && fx_canvas.node[i].row.kind==2 && fx_canvas.node[i].row.index==TS_MATRIX_MOSAIC)dest=TS_FX_MOSAIC_BUS;
                 int match=0;
                 if(outputs)match=dest>=0 && (reach[dest/64]&(UINT64_C(1)<<(dest%64)));
-                else for(int k=0;k<WORDS;++k)match|=(links[i][k]&reach[k])!=0;
+                else for(int k=0;k<WORDS;++k)match|=(links[(size_t)i*WORDS+k]&reach[k])!=0;
                 if(match && !seen[i]){seen[i]=1;changed=1;}
                 if(!seen[i])continue;
-                for(int k=0;outputs && k<WORDS;++k){uint64_t next=reach[k]|links[i][k];changed|=next!=reach[k];reach[k]=next;}
+                for(int k=0;outputs && k<WORDS;++k){uint64_t next=reach[k]|links[(size_t)i*WORDS+k];changed|=next!=reach[k];reach[k]=next;}
                 if(!outputs && dest>=0){uint64_t bit=UINT64_C(1)<<(dest%64);changed|=!(reach[dest/64]&bit);reach[dest/64]|=bit;}
             }
         }
@@ -131,21 +131,21 @@ static void fx_context_trace_wires(int outputs,int recursive,TsSamplePages *page
     if(!wires)return;
     memcpy(wires,fx_canvas.wires.items,(size_t)wire_count*sizeof(*wires));
     fx_canvas.movement=0;fx_canvas.active_view=0;fx_build(pages,bank);
-    enum { WORDS=(TS_FX_DESTINATIONS+63)/64 };
-    uint64_t (*links)[WORDS]=calloc((size_t)fx_canvas.count,sizeof(*links));
-    unsigned char *seen=calloc((size_t)fx_canvas.count,1);uint64_t reach[WORDS]={0};
+    int WORDS=(fx_canvas.ports+63)/64;
+    uint64_t *links=calloc((size_t)(fx_canvas.count+1)*WORDS,sizeof(*links));
+    unsigned char *seen=calloc((size_t)fx_canvas.count,1);uint64_t *reach=links?links+(size_t)fx_canvas.count*WORDS:NULL;
     if(!links || !seen){free(wires);free(links);free(seen);snprintf(w->status,sizeof(w->status),"CANNOT ALLOCATE CONNECTION SELECTION.");return;}
     for(int i=0;i<fx_canvas.count;++i) {
         FxCanvasNode *node=&fx_canvas.node[i];
         if(node->at<0)continue;
         TsSourceRoute raw=mx_route(node->row,pages,bank),route=mx_display_route(raw);
-        for(int d=0;d<TS_FX_DESTINATIONS;++d) {
+        for(int d=0;d<fx_canvas.ports;++d) {
             int to=fx_canvas.dest[d];if(to<0)continue;
             int connected=fx_canvas_route_gain(node->row,d,&raw,&route);
             if(!connected)continue;
             int target=fx_canvas.node[to].destination;
             if(target<0)target=TS_FX_MOSAIC_BUS;
-            links[i][target/64]|=UINT64_C(1)<<(target%64);
+            links[(size_t)i*WORDS+target/64]|=UINT64_C(1)<<(target%64);
         }
     }
     /* Start from the exact selected cable endpoints, never the nearest card.
@@ -155,7 +155,7 @@ static void fx_context_trace_wires(int outputs,int recursive,TsSamplePages *page
         int destination=wires[j].destination;
         for(int i=0;i<fx_canvas.count;++i) {
             FxCanvasNode *node=&fx_canvas.node[i];
-            int match=outputs ? destination>=0 && destination<TS_FX_DESTINATIONS && fx_canvas.dest[destination]==i : mx_same(node->row,source);
+            int match=outputs ? destination>=0 && destination<fx_canvas.ports && fx_canvas.dest[destination]==i : mx_same(node->row,source);
             if(match) {
                 seen[i]=1;
                 int d=node->destination;
@@ -171,10 +171,10 @@ static void fx_context_trace_wires(int outputs,int recursive,TsSamplePages *page
             if(dest<0 && fx_canvas.node[i].row.kind==2 && fx_canvas.node[i].row.index==TS_MATRIX_MOSAIC)dest=TS_FX_MOSAIC_BUS;
             int match=0;
             if(outputs)match=dest>=0 && (reach[dest/64]&(UINT64_C(1)<<(dest%64)));
-            else for(int k=0;k<WORDS;++k)match|=(links[i][k]&reach[k])!=0;
+            else for(int k=0;k<WORDS;++k)match|=(links[(size_t)i*WORDS+k]&reach[k])!=0;
             if(match && !seen[i]){seen[i]=1;changed=1;}
             if(!seen[i])continue;
-            for(int k=0;outputs && k<WORDS;++k){uint64_t next=reach[k]|links[i][k];changed|=next!=reach[k];reach[k]=next;}
+            for(int k=0;outputs && k<WORDS;++k){uint64_t next=reach[k]|links[(size_t)i*WORDS+k];changed|=next!=reach[k];reach[k]=next;}
             if(!outputs && dest>=0){uint64_t bit=UINT64_C(1)<<(dest%64);changed|=!(reach[dest/64]&bit);reach[dest/64]|=bit;}
         }
     }
@@ -200,7 +200,7 @@ static void fx_context_network(TsSamplePages *pages,TsInstrument *bank)
     for(int changed=1;changed;) {
         changed=0;
         for(int i=0;i<fx_canvas.count;++i)if(fx_canvas.node[i].at>=0)
-            for(int d=0;d<TS_FX_DESTINATIONS;++d) {
+            for(int d=0;d<fx_canvas.ports;++d) {
                 int to=fx_canvas.dest[d];if(to<0 || seen[i]==seen[to])continue;
                 if(fx_visible_gain(fx_canvas.node[i].row,d,pages,bank)){seen[i]=seen[to]=1;changed=1;}
             }
@@ -221,7 +221,7 @@ static void fx_context_card_cables(int outputs,TsSamplePages *pages,TsInstrument
         FxCanvasNode *n=&fx_canvas.node[i];
         if(n->at<0 || (outputs && !chosen[i]))continue;
         TsSourceRoute raw=mx_route(n->row,pages,bank),display=mx_display_route(raw);
-        for(int d=0;d<TS_FX_DESTINATIONS;++d) {
+        for(int d=0;d<fx_canvas.ports;++d) {
             int target=fx_canvas.dest[d];
             if(target<0 || (!outputs && !chosen[target]) ||
                !fx_canvas_route_gain(n->row,d,&raw,&display))continue;

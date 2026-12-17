@@ -166,6 +166,7 @@ int ts_matrix_connect(TsMatrixControls *c,int s,int d,int gain)
 }
 void ts_matrix_cut_feedback(TsMatrixControls *c)
 {
+    if(c->rack && !fx_cut_delays(c))return;
     for(int s=0;s<TS_MATRIX_ROWS;++s) {
         for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(c->delayed[s]&ts_matrix_feedback_bit(d))c->row[s].matrix_gain[d]=0;
         c->delayed[s]=0;
@@ -277,7 +278,7 @@ static void matrix_process(TsRoutingMatrix *m,TsSourceRouteMix *sums,
     const TsStereoFrame live[TS_MATRIX_ROWS-TS_MATRIX_NODES],TsMatrixProcess fn,void *context,int sparse)
 {
     struct TsMatrixEffects *rack=m->controls.rack?m->effects:NULL;
-    if(rack)ts_rack_start(rack,1);
+    if(rack)ts_rack_start(rack,1,sums);
     /* Compile routed sources on edits; unused interface capacity costs no DSP. */
     for(unsigned p=0;p<m->input_pairs && p<TS_MATRIX_INPUTS;++p) {
         int row=ts_matrix_input_row(p);
@@ -398,11 +399,13 @@ int ts_matrix_write(FILE *f,const TsMatrixControls *c)
         const TsFxRack *g=c->rack;
         for(int i=0;i<g->count;++i) {
             if(fprintf(f,"Matrix.RackCard=%d\n",g->card[i].insert)<0 ||
+               ((g->card[i].pan || g->card[i].width) &&
+                fprintf(f,"Matrix.RackStereo=%d,%d\n",g->card[i].pan,g->card[i].width)<0) ||
                !matrix_write_effect(f,"Matrix.Rack.",0,g->card[i].fx))return 0;
         }
         for(int i=0;i<g->links;++i) {
             TsRackCable e=g->cable[i];
-            if(fprintf(f,"Matrix.RackCable=%" PRId64 ",%" PRId64 ",%d,%d\n",e.from,e.to,e.key,e.gain)<0)return 0;
+            if(fprintf(f,"Matrix.RackCable=%" PRId64 ",%" PRId64 ",%d,%d\n",e.from,e.to,e.key+2*e.delayed,e.gain)<0)return 0;
         }
         if(fprintf(f,"Matrix.RackEnd=%d,%d\n",g->count,g->links)<0)return 0;
     }

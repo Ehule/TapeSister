@@ -351,7 +351,7 @@ static int live_test_action(const LiveTestStep *s,SDL_Window *window,SDL_AudioDe
     }
     if(!matrix_window.visible && !matrix_show(device,a,ui,pages,bank,-1,-1))return 0;
     if(s->action==LT_FX || s->action==LT_MATRIX) {
-        fx_view(s->action==LT_FX,pages,bank);return matrix_window.canvas==(s->action==LT_FX);
+        fx_view(1,pages,bank);matrix_window.routing_panel=s->action==LT_MATRIX;return matrix_window.canvas;
     }
     int slot=live_test_slot(&matrix_window.controls,s->target);if(slot<0)return 0;
     matrix_window.effect_open=s->target;fx_inspector_build();

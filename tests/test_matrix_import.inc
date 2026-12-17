@@ -19,7 +19,7 @@ static void matrix_import_project(void)
         int present=0;assert(ts_sister_project_state_load(state,path,48000,&present,error,sizeof(error)) && present);
         assert(ts_sister_project_state_apply(state,&a.sister,&bank));
         a.mosaic=u.mosaic=pages.mosaic;ts_mosaic_seek(a.mosaic,330);a.mosaic->playing=1;
-        assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));SDL_SetWindowSize(matrix_window.window,MATRIX_W,MATRIX_H);
+        assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));SDL_SetWindowSize(matrix_window.window,MATRIX_W,MATRIX_H);
         for(int block=0;block<BLOCKS;++block) {
             if(pass && block==300) {
                 matrix_click(760,102,SDL_BUTTON_LEFT);

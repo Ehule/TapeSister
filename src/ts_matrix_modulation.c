@@ -1,3 +1,5 @@
+#include "tapesister/fx_rack.h"
+#include <stdlib.h>
 #include "tapesister/matrix_modulation.h"
 #include <string.h>
 #include <math.h>
@@ -34,10 +36,9 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
 }
 int ts_mod_target(const TsMatrixControls *c,const TsModMap *m)
 {
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        const TsMatrixEffectControls *v=&c->effect[i];
-        if(v->id==m->target && ts_mod_target_type(v,m->child)==m->type && ts_mod_field_available(v,m->child,m->field))return i;
-    }
+    int slot=ts_fx_find(c,m->target);
+    const TsMatrixEffectControls *v=ts_matrix_effect_at(c,slot);
+    if(v && ts_mod_target_type(v,m->child)==m->type && ts_mod_field_available(v,m->child,m->field))return slot;
     return -1;
 }
 /* Control links form a DAG, including bypassed assignments. Audio-key
@@ -48,30 +49,72 @@ int ts_mod_order(const TsMatrixControls *c,unsigned char *order)
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_MODULATOR){
         pending|=1u<<i;const TsModControls *m=&c->effect[i].modulation;
         for(unsigned k=0;k<m->map_count;++k){int j=ts_mod_target(c,&m->map[k]);
-            if(j>=0 && c->effect[j].type==TS_MATRIX_FX_MODULATOR)incoming[j]|=1u<<i;}}
+            if(j>=0 && j<TS_MATRIX_EFFECT_CAPACITY && c->effect[j].type==TS_MATRIX_FX_MODULATOR)incoming[j]|=1u<<i;}}
     while(pending){int i=0;while(i<TS_MATRIX_EFFECT_CAPACITY && (!(pending&(1u<<i)) || (incoming[i]&pending)))++i;
         if(i==TS_MATRIX_EFFECT_CAPACITY)return -1;if(order)order[count]=(unsigned char)i;++count;pending&=~(1u<<i);}
     return count;
 }
+/* Topologically order control links at preparation time. The callback
+   reads this schedule, including references in either direction across
+   a legacy project boundary. */
+int ts_mod_schedule(const TsMatrixControls *c,int *order)
+{
+    int n=ts_fx_limit(c),count=0,remaining=0;
+    if(!c->rack){
+        unsigned char ids[TS_MATRIX_EFFECT_CAPACITY];
+        count=ts_mod_order(c,ids);if(order)for(int i=0;i<count;++i)order[i]=ids[i];
+        return count;
+    }
+    int *degree=calloc((size_t)n,sizeof(*degree));if(!degree)return -1;
+    for(int i=0;i<n;++i){
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(c,i);
+        if(!v->id || v->type!=TS_MATRIX_FX_MODULATOR){degree[i]=-1;continue;}
+        ++remaining;
+        for(unsigned k=0;k<v->modulation.map_count;++k){
+            int j=ts_mod_target(c,&v->modulation.map[k]);
+            if(j>=0 && ts_matrix_effect_at(c,j)->type==TS_MATRIX_FX_MODULATOR)++degree[j];
+        }
+    }
+    while(remaining--){
+        int i=0;while(i<n && degree[i])++i;
+        if(i==n){count=-1;break;}
+        if(order)order[count]=i;
+        ++count;degree[i]=-1;
+        const TsModControls *m=&ts_matrix_effect_at(c,i)->modulation;
+        for(unsigned k=0;k<m->map_count;++k){
+            int j=ts_mod_target(c,&m->map[k]);
+            if(j>=0 && degree[j]>0)--degree[j];
+        }
+    }
+    free(degree);return count;
+}
 int ts_mod_can_connect(const TsMatrixControls *c,uint32_t source,uint32_t target)
 {
     if(source==target)return 0;
-    unsigned visited=0;uint32_t pending[TS_MATRIX_EFFECT_CAPACITY];int count=0;pending[count++]=target;
-    while(count){uint32_t id=pending[--count];if(id==source)return 0;
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id==id && c->effect[i].type==TS_MATRIX_FX_MODULATOR && !(visited&(1u<<i))){
-            visited|=1u<<i;const TsModControls *m=&c->effect[i].modulation;
-            for(unsigned k=0;k<m->map_count;++k){int j=ts_mod_target(c,&m->map[k]);if(j<0 || c->effect[j].type!=TS_MATRIX_FX_MODULATOR || (visited&(1u<<j)))continue;
-                int duplicate=0;for(int n=0;n<count;++n)duplicate|=pending[n]==c->effect[j].id;
-                if(!duplicate && count<TS_MATRIX_EFFECT_CAPACITY)pending[count++]=c->effect[j].id;}}}
-    return 1;
+    int at=ts_fx_find(c,target),n=ts_fx_limit(c);
+    if(at<0 || ts_matrix_effect_at(c,at)->type!=TS_MATRIX_FX_MODULATOR)return 1;
+    unsigned char *seen=calloc(n,1);if(!seen)return 0;
+    seen[at]=1;int changed=1;
+    while(changed){
+        changed=0;
+        for(int i=0;i<n;++i)if(seen[i]==1){
+            const TsMatrixEffectControls *v=ts_matrix_effect_at(c,i);seen[i]=2;
+            if(v->id==source){free(seen);return 0;}
+            for(unsigned k=0;k<v->modulation.map_count;++k){
+                int j=ts_mod_target(c,&v->modulation.map[k]);
+                if(j>=0 && !seen[j] && ts_matrix_effect_at(c,j)->type==TS_MATRIX_FX_MODULATOR){seen[j]=1;changed=1;}
+            }
+        }
+    }
+    free(seen);return 1;
 }
 int ts_mod_assignments_valid(const TsMatrixControls *c)
 {
-    if(ts_mod_order(c,NULL)<0)return 0;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].type==TS_MATRIX_FX_MODULATOR && c->effect[i].id) {
-        const TsModControls *a=&c->effect[i].modulation;
-        for(unsigned m=0;m<a->map_count;++m)for(int j=0;j<i;++j)if(c->effect[j].type==TS_MATRIX_FX_MODULATOR && c->effect[j].id) {
-            const TsModControls *b=&c->effect[j].modulation;
+    if(ts_mod_schedule(c,NULL)<0)return 0;
+    for(int i=0;i<ts_fx_limit(c);++i)if(ts_matrix_effect_at(c,i)->type==TS_MATRIX_FX_MODULATOR && ts_matrix_effect_at(c,i)->id) {
+        const TsModControls *a=&ts_matrix_effect_at(c,i)->modulation;
+        for(unsigned m=0;m<a->map_count;++m)for(int j=0;j<i;++j)if(ts_matrix_effect_at(c,j)->type==TS_MATRIX_FX_MODULATOR && ts_matrix_effect_at(c,j)->id) {
+            const TsModControls *b=&ts_matrix_effect_at(c,j)->modulation;
             for(unsigned n=0;n<b->map_count;++n)if(a->map[m].target==b->map[n].target && a->map[m].child==b->map[n].child &&
                 a->map[m].type==b->map[n].type && a->map[m].field==b->map[n].field)return 0;
         }

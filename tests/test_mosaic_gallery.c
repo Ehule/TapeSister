@@ -5,6 +5,7 @@
 #include "tapesister/sample_pages.h"
 #include "tapesister/pattern_card.h"
 #include <assert.h>
+#include "tapesister/fx_rack.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -211,11 +212,18 @@ static void test_routed_transfer(void)
     assert(ts_sample_pages_load_canvas_routed("Routed-moved/Routed.tsr",0,&recycled,layout,20,19,&replacement,reused,error,sizeof(error)));
     assert(reused->effects==4 && reused->matrix.effect[6].id==17 && reused->matrix.effect[10].id==11);
     ts_mosaic_free(replacement.scene);free(reused);ts_sample_pages_free(&pages);ts_instrument_free(&bank);
-    /* Slot exhaustion and missing source FX cannot partially publish either model. */
+    /* A full destination can import a whole branch. Missing effects still abort atomically. */
     for(int i=6;i<16;++i)assert(ts_matrix_effect_add(&destination,TS_SISTER_FX_DELAY)==i);
-    uint64_t hash=ts_mosaic_hash(imported.scene);uint32_t next=routing->matrix.next_effect_id;
-    assert(!ts_sample_pages_load_canvas_routed("Routed-moved/Routed.tsr",0,&destination,layout,20,0,&imported,routing,error,sizeof(error)));
-    assert(strstr(error,"free effect slots") && ts_mosaic_hash(imported.scene)==hash && routing->matrix.next_effect_id==next);
+    uint64_t hash=ts_mosaic_hash(imported.scene);
+    TsMosaicCanvas extra={0};
+    assert(ts_sample_pages_load_canvas_routed("Routed-moved/Routed.tsr",0,&destination,layout,20,0,&extra,routing,error,sizeof(error)));
+    assert(routing->effects==4 && ts_matrix_effect_count(&routing->matrix)==20);
+    assert(ts_source_fx_gain(&extra.scene->events[0].output_route,19,0)==1000);
+    assert(ts_fx_gain(&routing->matrix,ts_fx_port(18),ts_fx_port(17))==1000);
+    assert(ts_fx_gain(&routing->matrix,ts_fx_port(17),ts_fx_port(16))==900);
+    assert(ts_fx_gain(&routing->matrix,ts_fx_port(16),ts_fx_port(19))==1000);
+    assert(ts_fx_gain(&routing->matrix,ts_fx_port(19),TS_MATRIX_EQ)==1000);
+    ts_mosaic_free(extra.scene);
     assert(ts_sample_pages_export_canvas(&original,"Missing FX/Missing FX.tsr",error,sizeof(error)));
     assert(!ts_sample_pages_load_canvas_routed("Missing FX/Missing FX.tsr",0,&before,layout,20,0,&imported,routing,error,sizeof(error)));
     assert(strstr(error,"missing effect") && ts_mosaic_hash(imported.scene)==hash);

@@ -14,6 +14,7 @@ static atomic_flag rack_lock=ATOMIC_FLAG_INIT;
 static void rack_record_free(RackRecord *r)
 {
     if(!r)return;
+    free(r->graph.heads);free(r->graph.next);
     free(r->graph.order);free(r->graph.card);free(r->graph.cable);
     free(r->owned);free(r);
 }
@@ -102,12 +103,13 @@ static int rack_legacy_valid(const TsMatrixControls *c,const TsFxRack *g)
     if(!g->sealed)return 0;
     for(int i=0;i<g->count;++i) {
         const TsRackCard *v=&g->card[i];
-        if(v->fx->id>=c->next_effect_id || (v->insert>=0 && !ts_rack_source(c,v->insert)))return 0;
+        if(!ts_matrix_effect_valid(v->fx) || v->fx->id>=c->next_effect_id || (v->insert>=0 && !ts_rack_source(c,v->insert)))return 0;
         for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)if(c->effect[j].id==v->fx->id)return 0;
     }
     for(int i=0;i<g->links;++i) {
         TsRackCable e=g->cable[i];
         if(e.from<TS_RACK_BASE && !ts_rack_source(c,(int)e.from))return 0;
+        if(e.delayed && !c->feedback)return 0;
         if(e.to<TS_RACK_BASE && !ts_matrix_destination_active(c,(int)e.to))return 0;
     }
     return 1;
@@ -117,12 +119,14 @@ static int rack_legacy_valid(const TsMatrixControls *c,const TsFxRack *g)
 static int rack_compile(const TsMatrixControls *c,TsFxRack *g)
 {
     int *pending=calloc((size_t)g->count,sizeof(*pending));
-    if(!pending)return 0;
+    g->heads=calloc((size_t)TS_MATRIX_ROWS+g->count,sizeof(int));
+    g->next=g->links?calloc((size_t)g->links,sizeof(int)):NULL;
+    if(!pending || !g->heads || (g->links && !g->next))goto bad;
     memset(g->incoming,0,sizeof(g->incoming));g->roots=0;
     for(int i=0;i<g->count;++i) {
         TsRackCard *r=&g->card[i];r->connected=0;r->needs=0;
         if(!r->fx || !r->fx->id || !ts_matrix_effect_valid(r->fx) || r->insert< -1 ||
-           r->fx->type==TS_MATRIX_FX_MODULATOR || (r->insert>=0 && r->fx->type==TS_MATRIX_FX_RECALL))goto bad;
+           (r->insert>=0 && (r->fx->type==TS_MATRIX_FX_RECALL || r->fx->type==TS_MATRIX_FX_MODULATOR)))goto bad;
         for(int j=0;j<i;++j)if(r->fx->id==g->card[j].fx->id)goto bad;
     }
     for(int i=0;i<g->links;++i) {
@@ -130,11 +134,20 @@ static int rack_compile(const TsMatrixControls *c,TsFxRack *g)
         int a=ts_rack_find(g,e.from),b=ts_rack_find(g,e.to);
         if(e.from<0 || e.to<0 || e.gain<1 || e.gain>2000 || (a<0 && b<0) ||
            (a<0 && e.from>=TS_MATRIX_ROWS) || (b<0 && e.to>=TS_MATRIX_DESTINATIONS) ||
-           (a>=0 && (g->card[a].insert>=0 || g->card[a].fx->type==TS_MATRIX_FX_RECALL)) ||
-           (b>=0 && g->card[b].insert>=0) ||
-           (e.key && (e.key!=1 || b<0 || g->card[b].fx->type!=TS_MATRIX_FX_COMPRESSOR)))goto bad;
-        for(int j=0;j<i;++j)if(g->cable[j].from==e.from && g->cable[j].to==e.to && g->cable[j].key==e.key)goto bad;
+           (a>=0 && (g->card[a].insert>=0 || g->card[a].fx->type==TS_MATRIX_FX_RECALL || g->card[a].fx->type==TS_MATRIX_FX_MODULATOR)) ||
+           (b>=0 && (g->card[b].insert>=0 || (!e.key && g->card[b].fx->type==TS_MATRIX_FX_MODULATOR))) ||
+           (e.key && (e.key!=1 || b<0 || (g->card[b].fx->type!=TS_MATRIX_FX_COMPRESSOR && g->card[b].fx->type!=TS_MATRIX_FX_MODULATOR))))goto bad;
+        int source=a<0?(int)e.from:TS_MATRIX_ROWS+a;
+        for(int l=g->heads[source];l;l=g->next[l-1])
+            if(g->cable[l-1].to==e.to && g->cable[l-1].key==e.key)goto bad;
+        g->next[i]=g->heads[source];g->heads[source]=i+1;
         if(a>=0)g->card[a].connected=1;
+        if(e.delayed) {
+            if(!c->feedback || e.gain>500 || (a<0 && !ts_matrix_is_processor((int)e.from)) ||
+               (b<0 && !ts_matrix_is_processor(dependency((int)e.to))))goto bad;
+            if(b<0){int slot=ts_matrix_effect_index(dependency((int)e.to));if(slot>=0)g->roots|=1u<<slot;}
+            continue;
+        }
         if(b>=0 && a>=0)++pending[b];
         if(b>=0 && a<0 && ts_matrix_is_processor((int)e.from))g->card[b].needs|=UINT64_C(1)<<e.from;
     }
@@ -142,8 +155,8 @@ static int rack_compile(const TsMatrixControls *c,TsFxRack *g)
         int k=0;while(k<g->count && pending[k])++k;
         if(k==g->count)goto bad;
         g->order[p]=k;pending[k]=-1;
-        for(int j=0;j<g->links;++j) {
-            TsRackCable e=g->cable[j];if(e.from!=ts_rack_port(g->card[k].fx->id))continue;
+        for(int l=g->heads[TS_MATRIX_ROWS+k];l;l=g->next[l-1]) {
+            TsRackCable e=g->cable[l-1];if(e.delayed)continue;
             int b=ts_rack_find(g,e.to);
             if(b>=0){--pending[b];g->card[b].needs|=g->card[k].needs;}
             else {
@@ -169,8 +182,8 @@ static int rack_accept(TsMatrixControls *c,RackRecord *r)
 }
 int ts_rack_add(TsMatrixControls *c,int type,const TsSunVoxControls *patch)
 {
-    if(!c || !c->next_effect_id || c->next_effect_id==UINT32_MAX ||
-       type<1 || type>=TS_MATRIX_FX_TYPES || type==TS_MATRIX_FX_MODULATOR)return -1;
+    if(!c || !c->next_effect_id || c->next_effect_id==UINT32_MAX || ts_rack_count(c)>=(INT_MAX-TS_FX_FIRST_PORT)/2 ||
+       type<1 || type>=TS_MATRIX_FX_TYPES)return -1;
     int count=ts_rack_count(c);
     RackRecord *r=rack_copy(c->rack,count+1,c->rack?c->rack->links:0,1);
     if(!r)return -1;
@@ -190,12 +203,12 @@ int ts_rack_edit(TsMatrixControls *c,const TsMatrixEffectControls *v)
 {
     if(!c || !v)return 0;
     int i=ts_rack_find(c->rack,ts_rack_port(v->id));
-    if(i<0 || c->rack->card[i].fx->type!=v->type)return 0;
+    if(i<0)return 0;
     RackRecord *r=rack_copy(c->rack,c->rack->count,c->rack->links,1);
     if(!r)return 0;
     *r->owned=*v;r->graph.card[i].fx=r->owned;return rack_accept(c,r);
 }
-int ts_rack_connect(TsMatrixControls *c,TsRackPort from,TsRackPort to,int key,int gain)
+static int rack_patch(TsMatrixControls *c,TsRackPort from,TsRackPort to,int key,int gain,int delayed)
 {
     if(!c || !c->rack || gain<0 || gain>2000)return 0;
     const TsFxRack *g=c->rack;int at=0;
@@ -203,7 +216,7 @@ int ts_rack_connect(TsMatrixControls *c,TsRackPort from,TsRackPort to,int key,in
     if(at==g->links && (!gain || at==INT_MAX))return !gain;
     RackRecord *r=rack_copy(g,g->count,g->links+(at==g->links),0);
     if(!r)return 0;
-    if(gain)r->graph.cable[at]=(TsRackCable){from,to,key,gain};
+    if(gain)r->graph.cable[at]=(TsRackCable){from,to,key,delayed && gain>500?500:gain,delayed};
     else {
         --r->graph.links;
         memmove(r->graph.cable+at,r->graph.cable+at+1,(size_t)(r->graph.links-at)*sizeof(TsRackCable));
@@ -241,4 +254,86 @@ int ts_rack_clear(TsMatrixControls *c)
     RackRecord *r=rack_copy(c->rack,c->rack->count,0,0);if(!r)return 0;
     for(int i=0;i<r->graph.count;++i)r->graph.card[i].insert=-1;
     return rack_accept(c,r);
+}
+int ts_rack_connect(TsMatrixControls *c,TsRackPort from,TsRackPort to,int key,int gain)
+{return rack_patch(c,from,to,key,gain,0);}
+int ts_fx_find(const TsMatrixControls *c,uint32_t id)
+{
+    if(!c || !id)return -1;
+    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id==id)return i;
+    int i=ts_rack_find(c->rack,ts_rack_port(id));
+    return i<0?-1:TS_MATRIX_EFFECT_CAPACITY+i;
+}
+int ts_fx_set(TsMatrixControls *c,int slot,const TsMatrixEffectControls *v)
+{
+    const TsMatrixEffectControls *old=ts_matrix_effect_at(c,slot);
+    if(!old || old->id!=v->id || !ts_matrix_effect_valid(v))return 0;
+    if(!memcmp(old,v,sizeof(*v)))return 1;
+    if(slot>=TS_MATRIX_EFFECT_CAPACITY)return ts_rack_edit(c,v);
+    c->effect[slot]=*v;return 1;
+}
+static const TsRackCable *fx_link(const TsMatrixControls *c,int s,int d)
+{
+    const TsFxRack *g=c->rack;
+    if(!g || !g->heads || s<0 || d<0 || d==TS_MATRIX_DESTINATIONS || d>=ts_fx_ports(c))return NULL;
+    if(s>=TS_MATRIX_ROWS && (s<TS_FX_FIRST_PORT || ts_fx_is_key(s) || s>=ts_fx_ports(c)))return NULL;
+    int source=s<TS_MATRIX_ROWS?s:TS_MATRIX_ROWS+(s-TS_FX_FIRST_PORT)/2;
+    TsRackPort to=ts_fx_address(c,d);
+    int key=d>=TS_FX_FIRST_PORT && ts_fx_is_key(d);
+    for(int l=g->heads[source];l;l=g->next[l-1]) {
+        const TsRackCable *e=g->cable+l-1;
+        if(e->to==to && e->key==key)return e;
+    }
+    return NULL;
+}
+int ts_fx_gain(const TsMatrixControls *c,int s,int d)
+{
+    if(s<0 || d<0)return 0;
+    if(s<TS_MATRIX_ROWS && d<TS_MATRIX_DESTINATIONS)return c->row[s].matrix_gain[d];
+    const TsRackCable *e=fx_link(c,s,d);return e?e->gain:0;
+}
+int ts_fx_delayed(const TsMatrixControls *c,int s,int d)
+{
+    if(s<0 || d<0)return 0;
+    if(s<TS_MATRIX_ROWS && d<TS_MATRIX_DESTINATIONS)return !!(c->delayed[s]&ts_matrix_feedback_bit(d));
+    const TsRackCable *e=fx_link(c,s,d);return e && e->delayed;
+}
+int ts_fx_connect(TsMatrixControls *c,int s,int d,int gain)
+{
+    if(s<TS_MATRIX_ROWS && d<TS_MATRIX_DESTINATIONS)return ts_matrix_connect(c,s,d,gain);
+    if(!ts_fx_active(c,d) || gain<0 || gain>2000)return -1;
+    TsRackPort from=ts_fx_address(c,s),to=ts_fx_address(c,d);
+    if(from<0 || to<0)return -1;
+    int key=d>=TS_FX_FIRST_PORT && ts_fx_is_key(d);
+    int delay=ts_fx_delayed(c,s,d);
+    if(rack_patch(c,from,to,key,gain,delay))return 1;
+    return gain && c->feedback && !delay && rack_patch(c,from,to,key,gain,1);
+}
+int ts_fx_patch(TsMatrixControls *c,int s,int d,int gain,int delay)
+{
+    if(!delay)return ts_fx_connect(c,s,d,gain)==1 && !ts_fx_delayed(c,s,d);
+    if(!c->feedback || !ts_fx_active(c,d) || gain>500 || gain<1 || s<0)return 0;
+    if(s<TS_MATRIX_ROWS && d<TS_MATRIX_DESTINATIONS) {
+        uint64_t bit=ts_matrix_feedback_bit(d);
+        if(!bit || !ts_matrix_is_processor(s))return 0;
+        c->delayed[s]|=bit;c->row[s].matrix_gain[d]=gain;
+        return ts_matrix_valid(c);
+    }
+    return rack_patch(c,ts_fx_address(c,s),ts_fx_address(c,d),d>=TS_FX_FIRST_PORT && ts_fx_is_key(d),gain,1);
+}
+int ts_fx_pan(TsMatrixControls *c,int row,int pan,int width)
+{
+    if(row<0 || pan< -100 || pan>100 || width< -100 || width>100)return 0;
+    if(row<TS_MATRIX_ROWS){c->row[row].pan=pan;c->row[row].width=width;return 1;}
+    if(row<TS_FX_FIRST_PORT || row>=ts_fx_ports(c))return 0;
+    RackRecord *r=rack_copy(c->rack,c->rack->count,c->rack->links,0);if(!r)return 0;
+    TsRackCard *card=r->graph.card+(row-TS_FX_FIRST_PORT)/2;
+    card->pan=pan;card->width=width;return rack_accept(c,r);
+}
+static int fx_cut_delays(TsMatrixControls *c)
+{
+    RackRecord *r=rack_copy(c->rack,c->rack->count,c->rack->links,0);if(!r)return 0;
+    int n=0;
+    for(int i=0;i<c->rack->links;++i)if(!c->rack->cable[i].delayed)r->graph.cable[n++]=c->rack->cable[i];
+    r->graph.links=n;return rack_accept(c,r);
 }

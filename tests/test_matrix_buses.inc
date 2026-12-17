@@ -14,7 +14,7 @@ static void test_tracker_bus(const char *directory)
     assert(ts_note_bank_start(&a.notes,&bank,TS_AUDITION_CURRENT,12,0,48000)==TS_NOTE_STARTED);
     startPlaying(PLAYMODE_SONG,0);double energy[4];render(energy);render(energy);
     assert(energy[0]>1 && energy[2]>1);double live=energy[0],group=energy[2];
-    assert(matrix_show(0,&a,&u,&pages,&bank,0,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,0,-1));
     int bus=-1;for(int i=0;i<matrix_window.count;++i)
         if(matrix_window.rows[i].kind==2 && matrix_window.rows[i].index==TS_MATRIX_TRACKER)bus=i;
     assert(bus>=0 && matrix_window.filter==1 && mx_uses_bus(matrix_window.rows[0],pages.tracker.lanes[0].output_route));
@@ -75,7 +75,7 @@ static void test_matrix_buses(const char *directory)
     TsMosaicEvent *two=ts_mosaic_add(m,source,0,1);assert(two);two->duration=20;
     one->output_route=two->output_route=(TsSourceRoute){.matrix_enabled=1};
     one->output_route.matrix_gain[TS_MATRIX_NODES+1]=two->output_route.matrix_gain[TS_MATRIX_NODES+1]=1000;
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));matrix_click(600,102,SDL_BUTTON_LEFT);
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));matrix_click(600,102,SDL_BUTTON_LEFT);
     assert(matrix_window.filter==5 && matrix_window.rows[0].kind==2 && matrix_window.rows[0].index==TS_MATRIX_MOSAIC);
     mx_select(1,0);mx_select(2,KMOD_CTRL);assert(matrix_window.selection_count==2);
     matrix_click(1130,744,SDL_BUTTON_LEFT);

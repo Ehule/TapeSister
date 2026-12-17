@@ -68,17 +68,14 @@ static void ferrite_editor_publish(SDL_AudioDeviceID device,AudioState *a,TsUiSt
         if(device)SDL_UnlockAudioDevice(device);
     }else{
         matrix_window.controls=a->sister.matrix.controls;
-        int index=ts_rack_find(matrix_window.controls.rack,ts_rack_port(ferrite_editor.node));
-        if(index>=0 && ferrite_editor.source==1) {
-            TsMatrixEffectControls copy=*matrix_window.controls.rack->card[index].fx;
-            copy.ferrite=*v;if(!ts_rack_edit(&matrix_window.controls,&copy))return;
-        }
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){
-            TsMatrixEffectControls *c=&matrix_window.controls.effect[i];if(c->id!=ferrite_editor.node)continue;
-            if(ferrite_editor.source==1 && c->type==TS_MATRIX_FX_FERRITE)c->ferrite=*v;
-            else if(ferrite_editor.source==2 && c->type==TS_MATRIX_FX_PEDALBOARD)
-                for(int j=0;j<c->board.count;++j)if(c->board.slot[j].id==ferrite_editor.child && c->board.slot[j].type==TS_SISTER_FX_FERRITE)c->board.slot[j].ferrite=*v;
-        }
+        int slot=ts_fx_find(&matrix_window.controls,ferrite_editor.node);
+        if(slot<0)return;
+        TsMatrixEffectControls copy=*ts_matrix_effect_at(&matrix_window.controls,slot);
+        if(ferrite_editor.source==1 && copy.type==TS_MATRIX_FX_FERRITE)copy.ferrite=*v;
+        else if(ferrite_editor.source==2 && copy.type==TS_MATRIX_FX_PEDALBOARD)
+            for(int j=0;j<copy.board.count;++j)if(copy.board.slot[j].id==ferrite_editor.child &&
+                copy.board.slot[j].type==TS_SISTER_FX_FERRITE)copy.board.slot[j].ferrite=*v;
+        if(!ts_fx_set(&matrix_window.controls,slot,&copy))return;
         mx_commit_controls(device,a,ui);
     }
     sister_board_sync(a,ui,s);s->rendered_model_valid=0;ui->project_modified=1;matrix_window.dirty=1;ferrite_editor.dirty=1;

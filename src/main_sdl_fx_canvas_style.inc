@@ -1,6 +1,6 @@
 /* Cable appearance follows both endpoint identities, including sidechains. */
 static TsFxCableStyle fx_wire_style_key(MatrixRow row,int destination)
-{return (TsFxCableStyle){mx_row_id(row),row.canvas,row.kind,destination,fx_wire_target_id(destination),0};}
+{return (TsFxCableStyle){mx_row_id(row),row.canvas,row.kind,destination>=TS_FX_FIRST_PORT?(ts_fx_is_key(destination)?TS_MATRIX_EFFECT_SC_BASE:TS_MATRIX_EFFECT_BASE):destination,fx_wire_target_id(destination),0};}
 static int fx_layout_wire_style_at(const TsMatrixLayout *l,TsFxCableStyle key)
 {
     for(int i=0;i<l->cable_count;++i) {

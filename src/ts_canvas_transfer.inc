@@ -193,63 +193,118 @@ unsigned ts_sample_pages_canvas_exclusive_effects(const TsSamplePages *pages,con
     }
     return candidate&~canvas_effect_closure(shared,matrix);
 }
-static TsSourceRoute canvas_route_remap(TsSourceRoute r,const int *map)
+/* Resolve saved sends in the source project before allocating any addresses
+   in the destination. Never interpret a source-project ID in another project. */
+static int canvas_input_gain(const TsMatrixControls *c,const TsSourceRoute *r,int slot,int key)
 {
-    TsSourceRoute out=r;
-    for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(canvas_effect_destination(d)>=0)out.matrix_gain[d]=0;
-    for(int d=0;d<TS_MATRIX_DESTINATIONS;++d){int slot=canvas_effect_destination(d);
-        if(slot>=0 && r.matrix_gain[d] && map[slot]>=0)out.matrix_gain[(d<TS_MATRIX_PROCESSOR_END?TS_MATRIX_EFFECT_BASE:TS_MATRIX_EFFECT_SC_BASE)+map[slot]]=r.matrix_gain[d];}
-    return out;
+    int port=ts_fx_port(slot);
+    if(slot<TS_MATRIX_EFFECT_CAPACITY)return r->matrix_gain[key?ts_fx_key(port):port];
+    return ts_source_fx_gain(r,ts_matrix_effect_at(c,slot)->id,key);
 }
+static int canvas_remap_source(TsSourceRoute *r,const TsMatrixControls *src,const TsMatrixControls *dst,const int *map)
+{
+    TsSourceRoute out=*r;out.fx=NULL;
+    for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(canvas_effect_destination(d)>=0)out.matrix_gain[d]=0;
+    for(int i=0;i<ts_fx_limit(src);++i)if(map[i]>=0)for(int key=0;key<2;++key) {
+        int gain=canvas_input_gain(src,r,i,key);if(!gain)continue;
+        int d=ts_fx_port(map[i]);if(key)d=ts_fx_key(d);
+        if(d<TS_MATRIX_DESTINATIONS)out.matrix_gain[d]=gain;
+        else if(!ts_source_fx_set(&out,ts_matrix_effect_at(dst,map[i])->id,key,gain))return 0;
+    }
+    *r=out;return 1;
+}
+static int canvas_source_slot(int d)
+{return d>=TS_FX_FIRST_PORT?ts_fx_slot(d):canvas_effect_destination(d);}
 int ts_sample_pages_load_canvas_routed(const char *project,int index,const TsMatrixControls *destination,
     const TsMatrixLayout *layout,uint64_t identity,uint64_t replaced,TsMosaicCanvas *out,TsCanvasRoutingImport *routing,char *error,size_t n)
 {
     if(!destination || !layout || !out || !routing || !identity){pages_error(error,n,"Invalid canvas import destination");return 0;}
     TsMosaicCanvas canvas={0};TsSisterProjectState *source=calloc(1,sizeof(*source));
+    int *map=NULL;
     TsCanvasRoutingImport *next=calloc(1,sizeof(*next));int ok=0,present=0;
     if(!source || !next){pages_error(error,n,"Not enough memory for canvas effects");goto done;}
     if(!ts_sample_pages_load_canvas(project,index,&canvas,error,n))goto done;
     if(!ts_sister_project_state_load(source,project,48000,&present,error,n))goto done;
-    unsigned used=0;
-    for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(canvas.scene->events[i].id)used|=canvas_route_effects(&canvas.scene->events[i].output_route);
-    for(unsigned before=~used;before!=used;) {
-        before=used;
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(used&(1u<<i)) {
-            if(!present || !source->matrix.effect[i].id){pages_error(error,n,"Source canvas refers to a missing effect; import cancelled");goto done;}
-            used|=canvas_route_effects(&source->matrix.row[TS_MATRIX_EFFECT_BASE+i]);
+    const TsMatrixControls *src=&source->matrix;
+    int limit=ts_fx_limit(src);
+    map=malloc((size_t)limit*sizeof(int));
+    if(!map){pages_error(error,n,"Cannot reserve effect map");goto done;}
+    for(int i=0;i<limit;++i)map[i]=-1;
+    for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(canvas.scene->events[i].id){
+        TsSourceRoute *r=&canvas.scene->events[i].output_route;if(!r->matrix_enabled)continue;
+        if(r->fx)for(unsigned j=0;j<r->fx->count;++j)
+            if(ts_fx_find(src,r->fx->send[j].id)<0)goto missing;
+        for(int j=0;j<limit;++j)if(canvas_input_gain(src,r,j,0) || canvas_input_gain(src,r,j,1))map[j]=-2;
+    }
+    /* Follow output/key cables and incoming modulators. Fixed buses belong
+       to the destination, as in the original movement importer. */
+    int changed=1;
+    while(changed){
+        changed=0;
+        for(int i=0;i<limit;++i){
+            const TsMatrixEffectControls *v=ts_matrix_effect_at(src,i);
+            if(map[i]==-1 && v->id && v->type==TS_MATRIX_FX_MODULATOR)
+                for(unsigned j=0;j<v->modulation.map_count;++j){
+                    int target=ts_fx_find(src,v->modulation.map[j].target);
+                    if(target>=0 && map[target]!=-1){map[i]=-2;break;}
+                }
+            if(map[i]!=-2)continue;
+            if(!present || !v->id)goto missing;
+            if(!destination->enabled){pages_error(error,n,"Enable FX Canvas routing before importing linked effects");goto done;}
+            map[i]=-3;changed=1;
+            for(int d=0;d<ts_fx_ports(src);++d){
+                int slot=canvas_source_slot(d);
+                if(slot>=0 && map[slot]==-1 && ts_fx_gain(src,ts_fx_port(i),d))map[slot]=-2;
+            }
+            if(src->rack)for(int k=0;k<src->rack->count;++k)if(src->rack->card[k].insert==ts_fx_port(i)){
+                pages_error(error,n,"Unlink the experimental inline insert before exporting this movement");goto done;
+            }
         }
     }
-    if(present && source->matrix.rack) {
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if((used&(1u<<i)) &&
-            (ts_rack_uses(&source->matrix,TS_MATRIX_EFFECT_BASE+i) || (source->matrix.rack->roots&(1u<<i)))) {
-            pages_error(error,n,"This movement uses rack routing. Open the full project to preserve its insert and send paths.");goto done;
+    next->matrix=*destination;next->layout=*layout;
+    for(int i=0;i<limit;++i)if(map[i]==-3){
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(src,i);
+        int slot=ts_matrix_port_add(&next->matrix,v->type);
+        if(slot<0)slot=ts_rack_add(&next->matrix,v->type,&v->sunvox);
+        if(slot<0)goto conflict;
+        map[i]=slot;++next->effects;
+        if(slot<TS_MATRIX_EFFECT_CAPACITY)for(int row=0;row<TS_MATRIX_ROWS;++row)
+            if(destination->row[row].matrix_gain[ts_fx_port(slot)] || destination->row[row].matrix_gain[ts_fx_key(ts_fx_port(slot))]){
+                pages_error(error,n,"Destination has cables to empty effect slots. Clear those cables first.");goto done;
+            }
+    }
+    for(int i=0;i<limit;++i)if(map[i]>=0){
+        TsMatrixEffectControls copy=*ts_matrix_effect_at(src,i);
+        copy.id=ts_matrix_effect_at(&next->matrix,map[i])->id;
+        if(copy.type==TS_MATRIX_FX_MODULATOR){
+            TsModControls *m=&copy.modulation;unsigned keep=0;
+            for(unsigned j=0;j<m->map_count;++j){
+                int target=ts_fx_find(src,m->map[j].target);if(target<0 || map[target]<0)continue;
+                m->map[keep]=m->map[j];m->map[keep++].target=ts_matrix_effect_at(&next->matrix,map[target])->id;
+            }
+            m->map_count=keep;memset(m->map+keep,0,(TS_MOD_MAPS-keep)*sizeof(m->map[0]));
+        }
+        if(!ts_fx_set(&next->matrix,map[i],&copy))goto conflict;
+        const TsRackCard *card=i>=TS_MATRIX_EFFECT_CAPACITY?&src->rack->card[i-TS_MATRIX_EFFECT_CAPACITY]:NULL;
+        int from=ts_fx_port(i);
+        if(!ts_fx_pan(&next->matrix,ts_fx_port(map[i]),card?card->pan:src->row[from].pan,card?card->width:src->row[from].width))goto conflict;
+    }
+    for(int delay=0;delay<2;++delay)for(int i=0;i<limit;++i)if(map[i]>=0){
+        int from=ts_fx_port(i),to=ts_fx_port(map[i]);
+        for(int d=0;d<ts_fx_ports(src);++d){
+            int gain=ts_fx_gain(src,from,d);
+            if(!gain || ts_fx_delayed(src,from,d)!=delay)continue;
+            int slot=canvas_source_slot(d),mapped=d;
+            if(slot>=0){
+                if(map[slot]<0)goto missing;
+                mapped=ts_fx_port(map[slot]);if(ts_fx_is_key(d))mapped=ts_fx_key(mapped);
+            }
+            if(!ts_fx_patch(&next->matrix,to,mapped,gain,delay))goto conflict;
         }
     }
-    if(used && !destination->enabled){pages_error(error,n,"Enable destination Matrix routing before importing linked effects");goto done;}
-    next->matrix=*destination;next->layout=*layout;int map[TS_MATRIX_EFFECT_CAPACITY];
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)map[i]=-1;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(used&(1u<<i)) {
-        int slot=ts_matrix_port_add(&next->matrix,source->matrix.effect[i].type);
-        if(slot<0){pages_error(error,n,"Not enough free effect slots for this canvas; nothing imported");goto done;}
-        map[i]=slot;++next->effects;uint32_t id=next->matrix.effect[slot].id;
-        next->matrix.effect[slot]=source->matrix.effect[i];next->matrix.effect[slot].id=id;
-        /* Stale routes to unused destination slots must not start receiving or
-           feeding a newly imported processor. Reject instead of rewriting them. */
-        for(int row=0;row<TS_MATRIX_ROWS;++row)if(destination->row[row].matrix_gain[TS_MATRIX_EFFECT_BASE+slot] || destination->row[row].matrix_gain[TS_MATRIX_EFFECT_SC_BASE+slot]) {
-            pages_error(error,n,"Destination has cables to empty effect slots; clear those cables first");goto done;
-        }
-    }
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(map[i]>=0) {
-        int from=TS_MATRIX_EFFECT_BASE+i,to=TS_MATRIX_EFFECT_BASE+map[i];
-        next->matrix.row[to]=canvas_route_remap(source->matrix.row[from],map);next->matrix.delayed[to]=0;
-        for(int d=0;d<TS_MATRIX_INSTANCE_DESTINATIONS;++d)if(source->matrix.delayed[from]&ts_matrix_feedback_bit(d)) {
-            int slot=canvas_effect_destination(d),mapped=slot<0?d:(d<TS_MATRIX_PROCESSOR_END?TS_MATRIX_EFFECT_BASE:TS_MATRIX_EFFECT_SC_BASE)+map[slot];
-            next->matrix.delayed[to]|=ts_matrix_feedback_bit(mapped);
-        }
-    }
-    if(!ts_matrix_valid(&next->matrix)){pages_error(error,n,"Imported routing conflicts with destination feedback or graph; nothing imported");goto done;}
+    if(!ts_matrix_valid(&next->matrix))goto conflict;
     for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(canvas.scene->events[i].id && canvas.scene->events[i].output_route.matrix_enabled)
-        canvas.scene->events[i].output_route=canvas_route_remap(canvas.scene->events[i].output_route,map);
+        if(!canvas_remap_source(&canvas.scene->events[i].output_route,src,&next->matrix,map))goto conflict;
     /* Loaded scenes have no undo history; their first edit must capture the
        remapped routes, never the addresses from the original project. */
     canvas.scene->history_count=canvas.scene->history_cursor=canvas.scene->history_first=0;
@@ -263,19 +318,25 @@ int ts_sample_pages_load_canvas_routed(const char *project,int index,const TsMat
     float top=0;int have_top=0;
     for(int i=0;i<source->matrix_layout.canvas_count;++i) {
         TsFxCanvasPosition p=source->matrix_layout.canvas[i];int keep=p.kind==3 && (p.canvas==canvas.id || !p.canvas);
-        if(p.kind==4)for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)if(map[j]>=0 && p.id==source->matrix.effect[j].id)keep=1;
+        if(p.kind==4)for(int j=0;j<limit;++j)if(map[j]>=0 && p.id==ts_matrix_effect_at(src,j)->id)keep=1;
         if(keep && (!have_top || p.y<top)){top=p.y;have_top=1;}
     }
     for(int i=0;i<source->matrix_layout.canvas_count;++i) {
         TsFxCanvasPosition p=source->matrix_layout.canvas[i];int keep=0;
         if(p.kind==3 && (p.canvas==canvas.id || !p.canvas) && ts_mosaic_find(canvas.scene,p.id)){p.canvas=identity;keep=1;}
-        if(p.kind==4)for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)if(map[j]>=0 && p.id==source->matrix.effect[j].id){p.id=next->matrix.effect[map[j]].id;keep=1;break;}
+        if(p.kind==4)for(int j=0;j<limit;++j)if(map[j]>=0 && p.id==ts_matrix_effect_at(src,j)->id){p.id=ts_matrix_effect_at(&next->matrix,map[j])->id;keep=1;break;}
         if(!keep)continue;
         if(next->layout.canvas_count>=TS_FX_CANVAS_POSITIONS){pages_error(error,n,"FX canvas layout is full; nothing imported");goto done;}
         p.y+=bottom+320-top;p.group=0;next->layout.canvas[next->layout.canvas_count++]=p;
     }
     if(!ts_matrix_layout_valid(&next->layout)){pages_error(error,n,"Imported FX layout exceeds the canvas limits");goto done;}
-    canvas.id=identity;*out=canvas;*routing=*next;ok=1;
+    canvas.id=identity;*out=canvas;*routing=*next;ok=1;goto done;
+missing:
+    pages_error(error,n,"Source canvas refers to a missing effect. Import cancelled.");goto done;
+conflict:
+    pages_error(error,n,"Could not prepare imported effects and routing. Import cancelled.");
 done:
-    if(!ok)ts_mosaic_free(canvas.scene);free(source);free(next);return ok;
+    free(map);
+    if(!ok)ts_mosaic_free(canvas.scene);
+    free(source);free(next);return ok;
 }

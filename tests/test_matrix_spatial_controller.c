@@ -3,6 +3,7 @@
 #endif
 #define SDL_MAIN_HANDLED
 #define main tapesister_application_main
+#define TS_TEST_ROUTING_GRID
 #include "../src/main_sdl.c"
 #undef main
 #include <assert.h>
@@ -92,7 +93,7 @@ int main(int argc,char **argv)
     assert(speakers_commit(0,&a,&u,&remap));set_route(1000,1000,0);render(both,16);
     assert(both[9]==0 && both[15]>.005f);
     /* Actual controls and entry points. */
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));SDL_SetWindowSize(matrix_window.window,MATRIX_W,MATRIX_H);
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));SDL_SetWindowSize(matrix_window.window,MATRIX_W,MATRIX_H);
     click_window(matrix_window.id,700,66);assert(spatial_window.visible && spatial_window.model.matrix);
     SDL_SetWindowSize(spatial_window.window,640,400);click_window(spatial_window.id,350,18);assert(spatial_window.show_routes);spatial_window.show_routes=0;
     click_window(matrix_window.id,900,66);assert(speakers_window.visible);SDL_SetWindowSize(speakers_window.window,640,400);

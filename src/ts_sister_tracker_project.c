@@ -38,11 +38,12 @@ static void codec(TrackerStream *s, TsSisterTracker *loaded, const TsSisterTrack
 {
     const TsSisterTracker *t = s->reading ? loaded : saved;
     int extended=0;for(int i=0;i<TS_TRACKER_LANES;++i)extended|=ts_source_route_extended(t->lanes[i].output_route.matrix_gain);
-    char magic[8] = { 'S','I','S','T','R','K',(t->module_name[0] || t->kept_count)?13:extended?12:11,0 };
+    int sends=0;for(int i=0;i<TS_TRACKER_LANES;++i)sends|=t->lanes[i].output_route.fx!=NULL;
+    char magic[8] = { 'S','I','S','T','R','K',sends?14:(t->module_name[0] || t->kept_count)?13:extended?12:11,0 };
     char header[8] = {0};
     bytes(s, header, magic, sizeof(header));
     if (s->reading && (memcmp(header, magic, 6) || header[7] ||
-        (header[6]!=1 && header[6]!=2 && header[6]!=3 && header[6]!=4 && header[6]!=5 && header[6]!=6 && header[6]!=7 && header[6]!=8 && header[6]!=9 && header[6]!=10 && header[6]!=11 && header[6]!=12 && header[6]!=13))) { s->failed = 1; return; }
+        (header[6]!=1 && header[6]!=2 && header[6]!=3 && header[6]!=4 && header[6]!=5 && header[6]!=6 && header[6]!=7 && header[6]!=8 && header[6]!=9 && header[6]!=10 && header[6]!=11 && header[6]!=12 && header[6]!=13 && header[6]!=14))) { s->failed = 1; return; }
     unsigned version=s->reading?(unsigned char)header[6]:(unsigned char)magic[6];
     /* Pre-routing scores historically inherited tiles. Preserve that choice. */
     if(s->reading && version<4)for(int i=0;i<TS_TRACKER_LANES;++i)
@@ -96,6 +97,19 @@ static void codec(TrackerStream *s, TsSisterTracker *loaded, const TsSisterTrack
         if(version>=7) {
             FIELD(l,out,output_route.matrix_enabled,1);
             for(int d=0;d<(version>=12?TS_MATRIX_DESTINATIONS:version>=10?TS_MATRIX_PRE_IO_DESTINATIONS:version>=9?TS_MATRIX_INSTANCE_DESTINATIONS:version>=8?TS_MATRIX_SHARED_DESTINATIONS:TS_MATRIX_LEGACY_DESTINATIONS);++d)FIELD(l,out,output_route.matrix_gain[d],2);
+            if(version>=14){
+                const TsSourceFxSends *fx=l->output_route.fx;
+                unsigned count=(unsigned)number(s,fx?fx->count:0,4);
+                TsSourceFxSend *links=s->reading && count?calloc(count,sizeof(*links)):NULL;
+                if(s->reading && count && !links){s->failed=1;return;}
+                for(unsigned j=0;j<count && !s->failed;++j){
+                    const TsSourceFxSend *in=s->reading?&links[j]:&fx->send[j];
+                    TsSourceFxSend *dst=s->reading?&links[j]:NULL;
+                    FIELD(in,dst,id,4);FIELD(in,dst,key,1);FIELD(in,dst,gain,2);
+                }
+                if(s->reading && !s->failed && !ts_source_fx_load(&out->output_route,links,count))s->failed=1;
+                free(links);
+            }
         }
     }
     for (int i = 0; i < t->pattern_count && !s->failed; ++i) {

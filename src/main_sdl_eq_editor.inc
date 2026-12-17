@@ -97,14 +97,14 @@ static int eq_editor_publish(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         if(device)SDL_UnlockAudioDevice(device);
     } else {
         matrix_window.controls=audio->sister.matrix.controls;
-        int index=ts_rack_find(matrix_window.controls.rack,ts_rack_port(eq_editor.node));
-        if(index>=0 && eq_editor.source==1) {
-            TsMatrixEffectControls copy=*matrix_window.controls.rack->card[index].fx;
-            copy.eq=curve;if(!ts_rack_edit(&matrix_window.controls,&copy))return 0;
-        }
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){TsMatrixEffectControls *c=&matrix_window.controls.effect[i];if(c->id!=eq_editor.node)continue;
-            if(eq_editor.source==1)c->eq=curve;
-            else for(int j=0;j<c->board.count;++j)if(c->board.slot[j].id==eq_editor.child)c->board.slot[j].eq=curve;}
+        int slot=ts_fx_find(&matrix_window.controls,eq_editor.node);
+        if(slot<0)return 0;
+        TsMatrixEffectControls copy=*ts_matrix_effect_at(&matrix_window.controls,slot);
+        if(eq_editor.source==1 && copy.type==TS_MATRIX_FX_EQ)copy.eq=curve;
+        else if(eq_editor.source==2 && copy.type==TS_MATRIX_FX_PEDALBOARD)
+            for(int j=0;j<copy.board.count;++j)if(copy.board.slot[j].id==eq_editor.child &&
+                copy.board.slot[j].type==TS_SISTER_FX_EQ)copy.board.slot[j].eq=curve;
+        if(!ts_fx_set(&matrix_window.controls,slot,&copy))return 0;
         mx_commit_controls(device,audio,ui);
     }
     sister_board_sync(audio,ui,sister);sister->rendered_model_valid=0;ui->project_modified=1;matrix_window.dirty=1;return 1;

@@ -4,6 +4,7 @@
 #include "tapesister/matrix_effects.h"
 #include "tapesister/fx_rack.h"
 #include <assert.h>
+#include "tapesister/matrix_modulation.h"
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
@@ -145,7 +146,12 @@ static void audio_types(void)
     populated();
     for(int type=1;type<TS_MATRIX_FX_TYPES;++type) {
         int slot=ts_matrix_effect_add(&controls,type);
-        if(type==TS_MATRIX_FX_MODULATOR){assert(slot<0);continue;}
+        if(type==TS_MATRIX_FX_MODULATOR){
+            assert(slot>=16);
+            assert(ts_fx_connect(&controls,17,ts_fx_key(ts_fx_port(slot)),1000)==1);
+            assert(ts_fx_connect(&controls,17,ts_fx_port(slot),1000)<0);
+            continue;
+        }
         assert(slot>=TS_MATRIX_EFFECT_CAPACITY);
         uint32_t id=ts_matrix_effect_at(&controls,slot)->id;
         if(type==TS_MATRIX_FX_RECALL)
@@ -184,10 +190,55 @@ static void tails(void)
         assert(!memcmp(reference+i,&out,sizeof(out)));
     }
 }
+static void direct_sources(void)
+{
+    populated();memset(live,0,sizeof(live));
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==16);
+    int d=ts_fx_port(16);
+    assert(ts_fx_connect(&controls,d,TS_MATRIX_MAIN,1000)==1);
+    restore(&controls);
+    TsSourceRoute route={.matrix_enabled=TS_ROUTE_BUS_AND_SENDS,.pan=50};
+    assert(ts_source_fx_set(&route,17,0,500));
+    TsSourceRouteVoice v={0};ts_source_route_set(&v,route,48000);
+    TsSourceRouteMix clean={0},bus={0},sum={0};
+    TsStereoFrame dry=ts_source_route_frame(&v,(TsStereoFrame){.5f,-.25f},&clean);
+    assert(dry.l==.25f && dry.r==-.25f && clean.fx_count==1);
+    ts_source_route_add(&bus,&clean,.5f);ts_source_route_graph_copy(&sum,&bus);
+    ts_source_route_graph_scale(&sum,.5f);
+    ts_matrix_process_sparse(&m,&sum,live,pass,NULL);
+    assert(m.output[0].l==.03125f && m.output[0].r==-.03125f);
+    memset(&span,0,sizeof(span));
+    for(int i=0;i<64;++i){
+        for(int j=1;j<=80;++j){
+            assert(ts_source_fx_set(&route,17,0,j));
+            memset(&v,0,sizeof(v));ts_source_route_set(&v,route,48000);
+            ts_source_route_frame(&v,(TsStereoFrame){.25f,-.125f},&span.sums[i]);
+        }
+        assert(span.sums[i].fx_count==80);
+    }
+    ts_matrix_process_span(&m,&span,64,block,NULL);
+    for(int i=0;i<64;++i)assert(fabsf(span.result[i].output[0].l-.405f)<1e-6f);
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_MODULATOR)==17);
+    TsMatrixEffectControls mod=*ts_matrix_effect_at(&controls,17);
+    mod.modulation.map_count=1;
+    mod.modulation.map[0]=(TsModMap){.target=17,.type=TS_MATRIX_FX_SPECTRAL,.field=TS_MOD_GAIN,.enabled=1,.low=0,.high=1};
+    assert(ts_fx_set(&controls,17,&mod) && ts_mod_target(&controls,&mod.modulation.map[0])==16);
+    roundtrip();restore(&copy);
+    ts_matrix_modulation_begin(&fx);ts_matrix_modulation_end(&fx,64);
+    assert(ts_matrix_modulation_phase(&fx,mod.id,0)>0);
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_SPECTRAL)==18);
+    assert(ts_fx_connect(&controls,d,ts_fx_port(18),1000)==1);
+    assert(ts_fx_connect(&controls,ts_fx_port(18),d,1000)==0);
+    controls.feedback=1;
+    assert(ts_fx_connect(&controls,ts_fx_port(18),d,1000)==1);
+    assert(ts_fx_delayed(&controls,ts_fx_port(18),d) && ts_fx_gain(&controls,ts_fx_port(18),d)==500);
+    roundtrip();assert(ts_fx_delayed(&copy,ts_fx_port(18),d));
+    ts_matrix_cut_feedback(&copy);assert(!ts_fx_gain(&copy,ts_fx_port(18),d) && ts_fx_gain(&copy,d,ts_fx_port(18))==1000);
+}
 int main(void)
 {
     ts_matrix_effects_init(&fx);
-    insert_and_image();graph();growth();audio_types();tails();
+    insert_and_image();graph();growth();audio_types();tails();direct_sources();
     ts_matrix_effects_free(&fx);
     puts("Dynamic FX routing, spans, image release, 129 cards, audio types, delay tails and recall passed");
     return 0;

@@ -48,7 +48,7 @@ void ts_matrix_process_span(TsRoutingMatrix *m,TsMatrixSpan *span,unsigned frame
 {
     if(!m || !span || !fn || !frames || frames>TS_MATRIX_DELAY)return;
     struct TsMatrixEffects *rack=m->controls.rack?m->effects:NULL;
-    if(rack)ts_rack_start(rack,frames);
+    if(rack)ts_rack_start(rack,frames,span->sums);
     TsStereoFrame input[TS_MATRIX_DELAY],key[TS_MATRIX_DELAY],output[TS_MATRIX_DELAY];
     /* A routed physical input is metered twice in the frame renderer. Keep
        those two updates interleaved for that row, including NaN suppression. */

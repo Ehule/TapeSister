@@ -1650,17 +1650,15 @@ generation remains explicit and recoverable.
 
 ## Global Router
 
-**F9** opens the modeless **Routing Matrix** from Main, FM, Mosaic, Sister or
-TrackSister. Tile right-click and track-header right-click open this same window
-at the corresponding source. The Router button beside OUT in Master EQ opens it
-too. F9, Escape or the close button hides it; audio and keyboard playing continue.
+**F9** and **Shift+F9** open **FX Canvas**. Tile right-click and track-header
+right-click open the same window at the corresponding source. Use **Sources**
+for individual track and tile cards, **+ Effect** to add cards and **Routing**
+for the routing page in the inspector. Drag output ports to input ports.
+The canvas sums incoming connections and supports several outgoing cables per card.
 
-Read **across a row**: that sound feeds every checked destination column.
-Sources can feed multiple processors or physical outputs; inputs to each
-processor are summed into one shared instance. Internal processors and external
-hardware use the same connection model.
-
-![Native routing matrix showing signal activity from a test signal](screenshots/routing-matrix/matrix-signal-activity.png)
+See [Adding effects and finding routing controls](DYNAMIC_FX.md) and the
+[FX Canvas guide](FX_CANVAS.md). The following grid instructions describe
+older builds and the corresponding project routing settings.
 
 ### Default signal path
 

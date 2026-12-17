@@ -160,7 +160,7 @@ static void snapshot_atomic_init(TsSisterRoutingSnapshotAtomic *snapshot)
     atomic_init(&snapshot->visual_enabled,0);
     for(int i=0;i<TS_SISTER_FX_SNAPSHOT_VALUES;++i)atomic_init(&snapshot->visual_fx[i],0);
     for(int i=0;i<4;++i){atomic_init(&snapshot->insert_ports[i],0);atomic_init(&snapshot->insert_values[i],0);}
-    for(int i=0;i<TS_ROUTER_COUNT+5+TS_SOURCE_SENDS*6;++i)atomic_init(&snapshot->router_state[i],0);
+    for(int i=0;i<TS_ROUTER_COUNT+6+TS_SOURCE_SENDS*6;++i)atomic_init(&snapshot->router_state[i],0);
     for(int i=0;i<TS_ROUTER_COUNT*2+2;++i)atomic_init(&snapshot->router_peaks[i],float_bits(0));
     for(int i=0;i<8+TS_ROUTER_COUNT*2;++i)atomic_init(&snapshot->router_perf_int[i],0);
     for(int i=0;i<1+TS_ROUTER_COUNT;++i)atomic_init(&snapshot->router_perf_float[i],0);
@@ -274,10 +274,11 @@ static void publish_snapshot_impl(TsSisterRuntime *runtime)
     int router_state[]={runtime->router.controls.bypass_mask,runtime->router.controls.solo,(int)router_enabled,runtime->router.handoff!=0};
     for(int i=0;i<4;++i)atomic_store_explicit(&snapshot->router_state[TS_ROUTER_COUNT+i],router_state[i],memory_order_relaxed);
     atomic_store_explicit(&snapshot->router_state[TS_ROUTER_COUNT+4],runtime->router.controls.send_mask,memory_order_relaxed);
+    atomic_store_explicit(&snapshot->router_state[TS_ROUTER_COUNT+5],runtime->router.controls.master_mix,memory_order_relaxed);
     for(int bus=0;bus<TS_SOURCE_SENDS;++bus) {
         const TsSourceRoute *r=&runtime->router.controls.return_route[bus];
         int fields[]={r->mode,r->speaker,r->second,r->pan,r->width,runtime->router.controls.return_level[bus]};
-        for(int j=0;j<6;++j)atomic_store_explicit(&snapshot->router_state[TS_ROUTER_COUNT+5+bus*6+j],fields[j],memory_order_relaxed);
+        for(int j=0;j<6;++j)atomic_store_explicit(&snapshot->router_state[TS_ROUTER_COUNT+6+bus*6+j],fields[j],memory_order_relaxed);
     }
     atomic_store_explicit(&snapshot->router_peaks[TS_ROUTER_COUNT*2],float_bits(runtime->router.source_peak),memory_order_relaxed);
     atomic_store_explicit(&snapshot->router_peaks[TS_ROUTER_COUNT*2+1],float_bits(runtime->router.master_peak),memory_order_relaxed);
@@ -2114,6 +2115,10 @@ int ts_sister_runtime_get_snapshot(const TsSisterRuntime *runtime,
         snapshot->insert.return_db=bits_float(atomic_load_explicit(&source->insert_values[1],memory_order_relaxed));
         snapshot->insert_send_peak=bits_float(atomic_load_explicit(&source->insert_values[2],memory_order_relaxed));
         snapshot->insert_return_peak=bits_float(atomic_load_explicit(&source->insert_values[3],memory_order_relaxed));
+        /* A snapshot can be read into fresh storage. Clear unrepresented send
+           fields and alignment bytes before reconstructing the return routes. */
+        memset(&snapshot->router,0,sizeof(snapshot->router));
+        snapshot->router.master_mix=atomic_load_explicit(&source->router_state[TS_ROUTER_COUNT+5],memory_order_relaxed);
         for(int i=0;i<TS_ROUTER_COUNT;++i)snapshot->router.order[i]=atomic_load_explicit(&source->router_state[i],memory_order_relaxed);
         snapshot->router.bypass_mask=atomic_load_explicit(&source->router_state[TS_ROUTER_COUNT],memory_order_relaxed);
         snapshot->router.solo=atomic_load_explicit(&source->router_state[TS_ROUTER_COUNT+1],memory_order_relaxed);
@@ -2121,7 +2126,7 @@ int ts_sister_runtime_get_snapshot(const TsSisterRuntime *runtime,
         snapshot->router_transition=atomic_load_explicit(&source->router_state[TS_ROUTER_COUNT+3],memory_order_relaxed);
         snapshot->router.send_mask=atomic_load_explicit(&source->router_state[TS_ROUTER_COUNT+4],memory_order_relaxed);
         for(int bus=0;bus<TS_SOURCE_SENDS;++bus) {
-            int fields[6];for(int j=0;j<6;++j)fields[j]=atomic_load_explicit(&source->router_state[TS_ROUTER_COUNT+5+bus*6+j],memory_order_relaxed);
+            int fields[6];for(int j=0;j<6;++j)fields[j]=atomic_load_explicit(&source->router_state[TS_ROUTER_COUNT+6+bus*6+j],memory_order_relaxed);
             snapshot->router.return_route[bus]=(TsSourceRoute){fields[0],fields[1],fields[2],fields[3],fields[4]};
             snapshot->router.return_level[bus]=fields[5];
         }

@@ -1,4 +1,8 @@
-# F9 routing matrix
+# Routing grid in earlier releases
+
+> In the dynamic effects build, F9 and Shift+F9 open [FX Canvas](FX_CANVAS.md).
+> See [Routing controls](DYNAMIC_FX.md) for the replacement controls.
+> This page preserves the previous interface and file-format reference.
 
 F9, tile right-click and TrackSister track-header right-click open the same
 modeless window. Audio and keyboard playing continue while it is open.
@@ -37,12 +41,9 @@ filtered. Undo restores those routes to the correct cards.
 
 ## Independent effect instances
 
-In Matrix mode, click **Add Effect +** and choose **Reverb, Delay, Distortion,
-Grain, Transient, or Compressor**. The first **16 added instances** use the
-existing numbered ports alongside the fixed processors and pedalboard. Further
-audio effects open the [experimental FX Rack](DYNAMIC_FX.md). You can use
-all 16 numbered ports for one type or mix types. Each has its own numbered row, input column, settings and DSP
-history. Only occupied instance ports appear in the grid.
+The legacy grid had sixteen numbered ports for independent effects. The
+current [FX Canvas](DYNAMIC_FX.md) can add further cards using the same
+controls as the first sixteen.
 
 New effects start **unpatched**. Connect a source row to the instance's input
 column, then connect its output row to another effect, Main, or a physical output.

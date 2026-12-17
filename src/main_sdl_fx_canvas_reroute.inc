@@ -4,7 +4,7 @@ static void fx_reroute_wires(int destination,SDL_AudioDeviceID device,AudioState
 {
     MatrixWindow *w=&matrix_window;
     if(!mx_editable() || !w->controls.enabled || !fx_canvas.wires.count)return;
-    if(!ts_matrix_destination_active(&w->controls,destination)) {
+    if(!ts_fx_active(&w->controls,destination)) {
         snprintf(w->status,sizeof(w->status),"UNCHANGED: CTRL+SHIFT-CLICK A DESTINATION WITH AN INPUT.");return;
     }
     int selected=fx_canvas.wires.count;
@@ -23,16 +23,22 @@ static void fx_reroute_wires(int destination,SDL_AudioDeviceID device,AudioState
         if(fx_control_source(wire.source)>=0){error="CONTROL LINK: CHANGE ITS DESTINATION IN THE MODULATOR EDITOR.";break;}
         int visual_pair=wire.source.kind==0 && mx_recall_destination(wire.destination) && mx_recall_destination(destination);
         if(!r || (!visual_pair && wire.destination!=TS_FX_MOSAIC_BUS && (r->mode==TS_SOURCE_INHERIT || mx_legacy_direct(*r)))) {
-            error="UNCHANGED: CONVERT INHERITED / LEGACY SOURCE ROWS IN THE MATRIX FIRST.";break;
+            error="UNCHANGED: CONVERT INHERITED / LEGACY SOURCE ROWS IN ROUTING FIRST.";break;
         }
         if(wire.destination==destination)continue;
         int inherited=wire.destination==TS_FX_MOSAIC_BUS;
         if(inherited)fx_disconnect_mosaic_bus(r);
         else if(!visual_pair && wire.source.kind!=2 && wire.source.kind!=4)*r=mx_display_route(*r);
-        int gain=inherited?1000:r->matrix_gain[wire.destination];
+        int gain=inherited?1000:fx_saved_gain(s,wire.source,r,wire.destination);
         if(!gain){error="UNCHANGED: A SELECTED CABLE NO LONGER EXISTS. RESELECT IT AND TRY AGAIN.";break;}
-        if(r->matrix_gain[destination]) {
+        if(fx_saved_gain(s,wire.source,r,destination)) {
             error="UNCHANGED: A SOURCE ALREADY CONNECTS TO THIS INPUT. ITS EXISTING CABLE WAS KEPT.";break;
+        }
+        if(wire.source.index>=TS_FX_FIRST_PORT || destination>=TS_FX_FIRST_PORT || wire.destination>=TS_FX_FIRST_PORT) {
+            if((!inherited && !fx_saved_connect(s,wire.source,r,wire.destination,0)) ||
+               !fx_saved_connect(s,wire.source,r,destination,gain))error="UNCHANGED: INVALID CONNECTION OR FEEDBACK LOOP.";
+            else ++moved;
+            continue;
         }
         if(!inherited)r->matrix_gain[wire.destination]=0;r->matrix_gain[destination]=gain;
         if(wire.source.kind==2 || wire.source.kind==4) {
