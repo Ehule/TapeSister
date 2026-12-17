@@ -23,6 +23,7 @@ static float mx_effect_value(const TsMatrixEffectControls *c,int position)
 static void mx_effect_value_set(TsMatrixEffectControls *c,int position,float value)
 {
     float v=SDL_clamp(value,0,1);int k=mx_effect_control_id(c,position);
+    if(c->type==TS_MATRIX_FX_SPECTRAL && k==2){c->c=v>=.5f;return;}
     if(c->type==TS_MATRIX_FX_MODULATOR && k==2){c->modulation.audio_amount=v;return;}
     if(c->type==TS_MATRIX_FX_META && k<3){ts_meta_macro_set(&c->meta,k,v);return;}
     if(c->type==TS_MATRIX_FX_FILTER && k<3){int focus=c->filter.value[TS_CF_ROUTE]>=.75f && c->filter.value[TS_CF_FOCUS]>=.5f?8:0;ts_character_filter_set(&c->filter,(int[]){TS_CF_L_CUT,TS_CF_L_RES,TS_CF_L_DRIVE}[k]+focus,v);return;}
@@ -47,6 +48,11 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
         const float v[]={c->compressor.threshold_db,c->compressor.ratio,c->compressor.attack_ms,c->compressor.release_ms,c->compressor.output_db};
         snprintf(s,n,k==1?"%s %.1f:1":k==2 || k==3?"%s %.1f MS":"%s %+.1f DB",cn[k],v[k]);
     } else if(c->type==TS_MATRIX_FX_MODULATOR && k<3)snprintf(s,n,k==2?"AUDIO KEY %.0f%%":k==0?"KEY ATTACK %.1f MS":"KEY RELEASE %.1f MS",k==2?c->modulation.audio_amount*100:(k==0?1:10)*powf(1000,k==0?c->a:c->b));
+    else if(c->type==TS_MATRIX_FX_SPECTRAL && k<3){
+        if(k==0)snprintf(s,n,"DEPTH %.0f%%",c->a*100);
+        if(k==1)snprintf(s,n,"SMOOTH %.0f MS",8+492*c->b*c->b);
+        if(k==2)snprintf(s,n,"KEY MASK %s",c->c>=.5f?"ON":"OFF");
+    }
     else if(k==4)snprintf(s,n,"OUTPUT %+.1f DB",c->gain_db);
     else if(c->type==TS_MATRIX_FX_AUTOPAN && k<3)ts_autopan_label(s,n,k,mx_effect_value(c,position));
     else if(c->type==TS_SISTER_FX_TRANSIENT && k<2)snprintf(s,n,"%s %+.1f DB",names[c->type][k],((k?c->b:c->a)-.5f)*(k?48:30)*(1+c->transient_power));
@@ -85,6 +91,7 @@ static void mx_effect_paint(void)
     else if(c->type==TS_MATRIX_FX_PEDALBOARD)mx_button(410,696,200,"OPEN PEDALBOARD",0);
     else if(c->type==TS_MATRIX_FX_MODULATOR)mx_button(410,696,200,"EDIT MODULATION",0);
     else if(c->type==TS_MATRIX_FX_SUNVOX)mx_button(410,696,200,"BROWSE SUNVOX",0);
+    else if(c->type==TS_MATRIX_FX_SPECTRAL)mx_button(410,696,200,"OPEN SPECTRAL",0);
     else if(c->type==TS_MATRIX_FX_FERRITE)mx_button(410,696,200,"EDIT FERRITE",0);
     else if(c->type==TS_MATRIX_FX_EQ)mx_button(410,696,200,"EDIT EQ",0);
     else if(c->type==TS_MATRIX_FX_AUTOPAN)mx_button(410,696,200,"EDIT AUTO PAN",0);
@@ -219,6 +226,7 @@ static void mx_effect_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
         if(c->type==TS_MATRIX_FX_SUNVOX && x>=410 && x<610){svfx_open(c->id);return;}
         if(c->type==TS_MATRIX_FX_META && x>=410 && x<610){meta_fx_open(c->id);return;}
         if(c->type==TS_MATRIX_FX_MODULATOR && x>=410 && x<610){modulation_open(c->id);return;}
+        if(c->type==TS_MATRIX_FX_SPECTRAL && x>=410 && x<610){spectral_show(w->window);return;}
         if(c->type==TS_MATRIX_FX_FERRITE && x>=410 && x<610){ferrite_editor_open(audio,ui,1,c->id,0,matrix_window.id);return;}
         if(c->type==TS_MATRIX_FX_EQ && x>=410 && x<610){eq_editor_open(device,audio,ui,1,c->id,0,matrix_window.id);return;}
         if(c->type==TS_MATRIX_FX_AUTOPAN && x>=410 && x<610){autopan_open(audio,1,c->id,0,0);return;}

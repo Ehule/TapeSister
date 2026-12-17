@@ -998,7 +998,7 @@ typedef struct {
     TsRealtimeDiagnostics realtime_diagnostics;
     uint32_t audio_health_generation; /* UI-owned output device epoch. */
     Uint32 audio_health_started; /* UI-owned measurement epoch. */
-    TsSpectral spectral;
+    TsSpectralMixer *spectral;
     float fm_output_gain;
     float fm_output_target;
     TapeLinkReader live_link;
@@ -1452,9 +1452,9 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         if(matrix_tile_audition)buses.legacy_preview=(TsStereoFrame){0,0};
         uint64_t profile_voices = ts_profile_begin(TS_PROF_VOICES);
         runtime_note_render(audio, &buses, &synth_capture);
-        if(audio->spectral.running || audio->spectral.release){
+        if(audio->spectral && audio->spectral->sounding){
             float l,r;
-            ts_spectral_sample(&audio->spectral,audio->output_rate,&l,&r);
+            ts_spectral_mix(audio->spectral,audio->output_rate,&l,&r);
             buses.fm.l+=l;buses.fm.r+=r;
             synth_capture.l+=l;synth_capture.r+=r;
         }
@@ -15265,7 +15265,7 @@ int main(int argc, char **argv)
             if(workspace_function_key_event(&event,window,device,&audio,&ui,&sample_pages,&instrument,&fm_preview,obtained.freq)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
             }
-            if(spectral_event(&event,window,device,&audio,&ui))continue;
+            if(spectral_event(&event,window,device,&audio,&ui,&instrument,&sample_pages))continue;
             if(recall_network_event(&event,window))continue;
             gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
             if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP ||
@@ -18148,7 +18148,11 @@ int main(int argc, char **argv)
                     ui.load_bank_slot = instrument.selected_slot;
                     browser_open(&ui, TS_BROWSER_LOAD_WAV);
                 } else if (y >= 205 && y < 228 && x >= 85 && x < 167) {
-                    generate_family_candidate(device, &audio, &ui, &instrument,
+                    if(mod & KMOD_ALT){
+                        int open=sp.window!=NULL;
+                        spectral_show(window);
+                        if(open)sp_create(device,&audio);
+                    }else generate_family_candidate(device, &audio, &ui, &instrument,
                                               &fm_seed_sequence, 0,
                                               (mod & KMOD_SHIFT) != 0,
                                               (mod & KMOD_CTRL) != 0, NULL);
@@ -19483,7 +19487,7 @@ int main(int argc, char **argv)
             window_drawable(spatial_window.window) || window_drawable(recall_net.window);
         unsigned service_ms = ts_ui_refresh_ms(any_visible, editing, animated);
         if ((recall_sender.socket || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
-        if ((sp.window || sp.run) && service_ms>32u) service_ms=32u;
+        if ((sp.window || sp.run || sp.filter) && service_ms>32u) service_ms=32u;
         if (window_drawable(recall_net.window) && service_ms>200u) service_ms=200u;
         if (eq_editor.visible && window_drawable(eq_editor.window) && service_ms>33u) service_ms=33u;
         if (sister_window.model.visible && window_drawable(sister_window.window) && service_ms>33u)

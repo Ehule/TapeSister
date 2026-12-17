@@ -109,7 +109,7 @@ static int fx_inspector_build(void)
         int first=c->type==TS_MATRIX_FX_META || c->type==TS_MATRIX_FX_FILTER?3:0;
         for(int i=first;i<mx_effect_controls(c);++i) {
             mx_effect_label(label,sizeof(label),c,i);
-            fx_control(FX_CONTROL_EFFECT,slot,i,mx_effect_value(c,i),mx_effect_value(&defaults,i),0,label);
+            fx_control(FX_CONTROL_EFFECT,slot,i,mx_effect_value(c,i),mx_effect_value(&defaults,i),c->type==TS_MATRIX_FX_SPECTRAL && i==2?1:0,label);
         }
         if(c->type==TS_MATRIX_FX_EQ)fx_eq_mode_controls(&c->eq,slot);
         if(c->type==TS_MATRIX_FX_COMPRESSOR)fx_control(FX_CONTROL_EXTERNAL,slot,0,c->compressor.external,0,1,c->compressor.external?"SIDECHAIN EXTERNAL":"SIDECHAIN INTERNAL");
@@ -230,6 +230,7 @@ static void fx_inspector_controls_paint(void)
     }
     if(c && c->type==TS_MATRIX_FX_SUNVOX)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("BROWSE SUNVOX",2,0)),"BROWSE SUNVOX",0);
     else if(c && c->type==TS_MATRIX_FX_PEDALBOARD)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN BOARD",2,0)),"OPEN BOARD",0);
+    else if(c && c->type==TS_MATRIX_FX_SPECTRAL)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN SPECTRAL",2,0)),"OPEN SPECTRAL",0);
     else if(c && c->type==TS_MATRIX_FX_FERRITE)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT FERRITE",2,0)),"EDIT FERRITE",0);
     else if(c && c->type==TS_MATRIX_FX_META)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN CHAIN",2,0)),"OPEN CHAIN",0);
     else fx_panel_text(x,FX_INSPECT_ACTION,width,32,"Wheel: edit / Shift: fine / RMB: reset",FX_DIM,1,2);
@@ -360,9 +361,10 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     }
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         TsMatrixEffectControls *c=&w->controls.effect[fx_inspector.slot];
-        int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
+        int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_SPECTRAL?"OPEN SPECTRAL":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
         if(x<left_x || x>=left_x+action_width)return 1;
         if(c->type==TS_MATRIX_FX_PEDALBOARD)sister_board_open(c->id);else if(c->type==TS_MATRIX_FX_SUNVOX)svfx_open(c->id);else if(c->type==TS_MATRIX_FX_META)fx_canvas.meta=c->id;
+        else if(c->type==TS_MATRIX_FX_SPECTRAL)spectral_show(w->window);
         else if(c->type==TS_MATRIX_FX_FERRITE)ferrite_editor_open(audio,ui,1,c->id,0,w->id);
         return 1;
     }

@@ -91,7 +91,7 @@ static void mosaic_poll(SDL_AudioDeviceID device,TsUiState *ui,
 static void mosaic_transport_apply(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,int stop,int panic)
 {
     if(device)SDL_LockAudioDevice(device);
-    if(panic){audio->engine_stopped=1;ts_spectral_run(&audio->spectral,0);}
+    if(panic){audio->engine_stopped=1;if(audio->spectral)ts_spectral_play(audio->spectral,0);}
     else if(!stop)audio->engine_stopped=0;
     ui->mosaic_engine_stopped=audio->engine_stopped;
     if(audio->gallery && audio->gallery->player.running) {

@@ -1,287 +1,369 @@
-/* One instrument. Networking, disk and the projector preview stay on the UI
- * thread. Only copy the bounded recipe and grid across the audio lock. */
-enum { SP_W=796, SP_H=610 };
+/* The pad recipes, photographs, network and textures belong to the UI.
+   The audio thread only sees prepared strips and running oscillators. */
+enum { SP_W=1232, SP_H=680, SP_ALL=(1<<TS_SP_PADS)-1, SP_X=784 };
+typedef struct {
+    TsSpectralRecipe p;
+    int locked;
+    TsSpectralPhoto frozen;
+} SpPad;
+typedef struct {
+    SpPad pad[TS_SP_PADS];
+    int selected, length, overlay;
+    uint32_t random;
+} SpBank;
+static TsSpectralMixer sp_mixer;
 static struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
+    SDL_Texture *texture;
     TsRecallSocket *socket;
-    TsSpectralRecipe p;
-    uint8_t frame[TS_SP_N];
-    Uint32 id,session,sent,ack,last_rx,last_tx,last_draw,retry;
-    int initialized,valid,hold,run,drag,error;
-    unsigned port;
-    char host[16],notice[65];
+    SpBank bank;
+    TsSpectralPhoto live,view;
+    TsRecallPreview preview;
+    TsSpectralField field[TS_SP_PADS];
+    uint8_t gray[TS_SP_N];
+    Uint32 id,session,sent,ack,last_rx,last_color,last_tx,last_draw,retry,last_step;
+    unsigned run,port,previous_cycle,cycles;
+    int initialized,filter,monitor,layer,drag,error,leader,dirty;
+    float scan;
+    char host[16],notice[96];
 } sp;
+static const char sp_keys[]="QWERASDFZXCV";
 static const char *const sp_note[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
 static const char *const sp_scale[]={"MINOR PENT","MINOR","MAJOR","DORIAN","PHRYGIAN","ROOT + 5","OCTAVES","CUSTOM"};
 static const char *const sp_mode[]={"NORMAL","SCREEN","MULTIPLY","OVERLAY","DARKEN","LIGHTEN","DIFFERENCE"};
 static const char *const sp_fm[]={"HARMONIC","FREE","OFF"};
+static SpPad *sp_current(void){return &sp.bank.pad[sp.bank.selected];}
+static unsigned sp_bit(void){return 1u<<sp.bank.selected;}
+static const TsSpectralPhoto *sp_input(const SpPad *pad)
+{return pad->frozen.width?&pad->frozen:sp.live.width?&sp.live:NULL;}
+
+static uint32_t sp_next(SpBank *b)
+{
+    b->random=b->random*1664525u+1013904223u;
+    return b->random;
+}
+static void sp_prepare(unsigned bits)
+{
+    for(int i=0;i<TS_SP_PADS;i++)if(bits&(1u<<i)){
+        const SpPad *pad=&sp.bank.pad[i];
+        ts_spectral_prepare(&sp.field[i],&pad->p,sp_input(pad),i==sp.bank.selected?&sp.view:NULL);
+    }
+    if(bits&sp_bit())sp.dirty=1;
+    sp.last_draw=0;
+}
+static void sp_init(void)
+{
+    if(sp.initialized)return;
+    sp.bank.overlay=38;sp.bank.length=8;sp.leader=-1;
+    sp.bank.random=ts_spectral_default().seed;
+    for(int i=0;i<TS_SP_PADS;i++){
+        sp.bank.pad[i].p=ts_spectral_default();
+        if(i)sp.bank.pad[i].p.seed=sp_next(&sp.bank);
+    }
+    sp.initialized=1;sp_prepare(SP_ALL);
+}
 static void spectral_close(void)
 {
+    if(sp.texture)SDL_DestroyTexture(sp.texture);
     if(sp.renderer)SDL_DestroyRenderer(sp.renderer);
     if(sp.window)SDL_DestroyWindow(sp.window);
-    sp.renderer=NULL;sp.window=NULL;sp.id=0;sp.drag=0;
+    sp.texture=NULL;sp.renderer=NULL;sp.window=NULL;sp.id=0;sp.drag=0;
+    sp.monitor=0;
 }
 static void spectral_disconnect(void)
 {
-    ts_recall_close(sp.socket);
-    sp.socket=NULL;sp.sent=sp.ack=sp.retry=sp.last_rx=0;
-    sp.error=0;
-    if(!sp.hold)sp.valid=0;
+    ts_recall_close(sp.socket);sp.socket=NULL;
+    sp.sent=sp.ack=sp.retry=sp.last_rx=sp.last_color=0;
+    sp.preview.sequence=sp.preview.count=0;
+    memset(sp.preview.seen,0,sizeof sp.preview.seen);
+    sp.error=0;sp.live.width=sp.live.height=0;sp.leader=-1;
 }
 static void spectral_show(SDL_Window *parent)
 {
-    if(!sp.initialized){sp.p=ts_spectral_default();sp.initialized=1;}
+    sp_init();
     if(sp.window){SDL_RaiseWindow(sp.window);return;}
     int d=parent?SDL_GetWindowDisplayIndex(parent):0;
     if(d<0)d=0;
+    SDL_Rect area;float scale=1;
+    if(!SDL_GetDisplayUsableBounds(d,&area))
+        scale=SDL_clamp(fminf((area.w-20.f)/SP_W,(area.h-48.f)/SP_H),.5f,1.f);
     sp.window=SDL_CreateWindow("TapeSister - Spectral Return",SDL_WINDOWPOS_CENTERED_DISPLAY(d),
-        SDL_WINDOWPOS_CENTERED_DISPLAY(d),SP_W,SP_H,SDL_WINDOW_ALWAYS_ON_TOP);
+        SDL_WINDOWPOS_CENTERED_DISPLAY(d),(int)(SP_W*scale),(int)(SP_H*scale),SDL_WINDOW_ALWAYS_ON_TOP);
     if(sp.window)sp.renderer=SDL_CreateRenderer(sp.window,-1,SDL_RENDERER_SOFTWARE);
     if(!sp.renderer){spectral_close();return;}
-    sp.id=SDL_GetWindowID(sp.window);sp.last_draw=0;
+    SDL_RenderSetLogicalSize(sp.renderer,SP_W,SP_H);
+    sp.texture=SDL_CreateTexture(sp.renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,384,216);
+    if(!sp.texture){spectral_close();return;}
+    sp.id=SDL_GetWindowID(sp.window);sp.last_draw=0;sp.dirty=1;
     SDL_RaiseWindow(sp.window);
 }
-static void sp_apply(SDL_AudioDeviceID device,AudioState *a,int transport)
+static void sp_publish(SDL_AudioDeviceID device,AudioState *audio,unsigned changed)
 {
     if(device)SDL_LockAudioDevice(device);
-    ts_spectral_configure(&a->spectral,&sp.p,sp.valid?sp.frame:NULL);
-    if(transport)ts_spectral_run(&a->spectral,sp.run);
+    audio->spectral=&sp_mixer;
+    for(int i=0;i<TS_SP_PADS;i++)if((changed&sp.run)&(1u<<i))
+        ts_spectral_attach(&sp_mixer.pad[i],&sp.bank.pad[i].p,&sp.field[i]);
+    if(sp.run!=sp_mixer.playing)ts_spectral_play(&sp_mixer,sp.run);
     if(device)SDL_UnlockAudioDevice(device);
     sp.last_draw=0;
 }
-static void sp_preset(int save)
+static void sp_create(SDL_AudioDeviceID device,AudioState *audio)
 {
-    char path[TS_RUNTIME_PATH_MAX+40],tmp[TS_RUNTIME_PATH_MAX+60],why[128];
-    int len=snprintf(path,sizeof path,"%s.spectral",config_file_path());
-    if(len<=0 || (size_t)len>=sizeof path)return;
-    snprintf(tmp,sizeof tmp,"%s.tmp",path);
-    TsSpectralRecipe p=sp.p;
-    int image=sp.valid,ok=0;
-    FILE *f=fopen(save?tmp:path,save?"wb":"rb");
-    if(save && f){
-        ok=fprintf(f,"SP1 %u %u %d %d %d %d %d %d %d %d %d %d\n",p.seed,p.mask,p.root,p.scale,
-            p.blend,p.fm,p.mix,p.projector,p.volume,p.seconds,p.automatic,image)>0;
-        if(image && fwrite(sp.frame,1,TS_SP_N,f)!=TS_SP_N)ok=0;
-        if(fclose(f))ok=0;
-        if(ok)ok=finish_atomic_file(tmp,path,why,sizeof why);
-        if(!ok)remove(tmp);
-    }else if(f){
-        uint8_t data[TS_SP_N];
-        ok=fscanf(f,"SP1 %10u %4u %3d %3d %3d %3d %3d %3d %3d %3d %3d %3d",&p.seed,&p.mask,&p.root,
-           &p.scale,&p.blend,&p.fm,&p.mix,&p.projector,&p.volume,&p.seconds,&p.automatic,&image)==12 &&
-           fgetc(f)=='\n' && ts_spectral_valid(&p) && (image==0 || (image==1 && fread(data,1,TS_SP_N,f)==TS_SP_N)) && fgetc(f)==EOF;
-        fclose(f);
-        if(ok){
-            sp.p=p;sp.valid=sp.hold=image;
-            if(image)memcpy(sp.frame,data,sizeof data);
+    unsigned replace=0;int made=0;
+    for(int i=0;i<TS_SP_PADS;i++)if(!sp.bank.pad[i].locked){
+        sp.bank.pad[i].p.seed=sp_next(&sp.bank);
+        replace|=1u<<i;made++;
+    }
+    sp_prepare(replace);
+    sp_publish(device,audio,replace);
+    snprintf(sp.notice,sizeof sp.notice,"CREATED %d / KEPT %d LOCKED",made,TS_SP_PADS-made);
+}
+static int sp_toggle(SDL_AudioDeviceID device,AudioState *audio,int i,int layer)
+{
+    unsigned bit=1u<<i;
+    if(!(sp.run&bit) && (!device || !ts_audio_output_is_available() || audio->engine_stopped)){
+        snprintf(sp.notice,sizeof sp.notice,"ENABLE AUDIO / RESUME DSP BEFORE PLAY");
+        return 0;
+    }
+    if(sp.run&bit)sp.run&=~bit;
+    else sp.run=layer?sp.run|bit:bit;
+    sp.leader=-1;
+    sp_prepare(bit);sp_publish(device,audio,bit);
+    return 1;
+}
+
+#include "main_sdl_spectral_store.inc"
+#include "main_sdl_spectral_draw.inc"
+
+static void sp_update_live(SDL_AudioDeviceID device,AudioState *a)
+{
+    unsigned changed=0;
+    for(int i=0;i<TS_SP_PADS;i++)if(!sp.bank.pad[i].frozen.width)changed|=1u<<i;
+    sp_prepare(changed);sp_publish(device,a,changed);
+}
+static void sp_link(SDL_AudioDeviceID device,AudioState *a,RecallSender *peer,Uint32 now,
+                    int lead,float level,float brightness)
+{
+    if(!sp.socket && (!sp.retry || now-sp.retry>=1000)){
+        sp.retry=now;sp.socket=ts_recall_open(peer->host,peer->port);
+        sp.error=!sp.socket;
+        snprintf(sp.host,sizeof sp.host,"%s",peer->host);sp.port=peer->port;
+        sp.session=(uint32_t)SDL_GetPerformanceCounter()|1u;sp.last_tx=now-100;
+    }
+    if(!sp.socket)return;
+    if(now-sp.last_tx>=83){
+        sp.last_tx=now;
+        const TsSpectralRecipe *p=&sp.bank.pad[lead].p;
+        sp.error=!ts_recall_project(sp.socket,sp.session,++sp.sent,sp.cycles,sp.field[lead].grid,
+            (uint8_t)fminf(255,level*1900),(uint8_t)(brightness*255),
+            sp.run?(uint8_t)(p->projector*255/100):0,sp.run && p->automatic);
+        if(!sp.error)ts_recall_request_preview(sp.socket,sp.session,sp.sent);
+    }
+    int changed=ts_recall_receive(sp.socket,sp.session,sp.sent,&sp.ack,sp.gray,&sp.preview,&sp.live);
+    if(changed){sp.last_rx=now;sp.error=0;}
+    if(changed&2){sp.last_color=now;sp_update_live(device,a);}
+    else if((changed&1) && (sp.live.width!=384 || now-sp.last_color>1100)){
+        sp.live.width=48;sp.live.height=24;
+        for(int i=0;i<TS_SP_N;i++)sp.live.rgb[i]=0xff000000u+sp.gray[i]*0x10101u;
+        sp_update_live(device,a);
+    }
+    if(sp.live.width && now-sp.last_rx>1200){
+        sp.live.width=sp.live.height=0;sp_update_live(device,a);
+    }
+}
+/* The selected pad drives the filter. Its raw, unmasked row is independent
+   of the generated tile, its mix amount, and whether any synth is running. */
+static void sp_feed_filter(SDL_AudioDeviceID device,AudioState *a,float row)
+{
+    const TsSpectralField *f=&sp.field[sp.bank.selected];
+    float light[48]={0};
+    if(f->photo_rows){
+        float pos=SDL_clamp(row,0,1)*(f->photo_rows-1);
+        int y=(int)pos,y2=SDL_min(y+1,f->photo_rows-1);
+        for(int x=0;x<48;x++){
+            float v=f->photo[y*48+x];
+            light[x]=(v+(pos-y)*(f->photo[y2*48+x]-v))/255.f;
         }
     }
-    snprintf(sp.notice,sizeof sp.notice,"%s",save?(ok?"SAVED RECIPE + CURRENT INPUT":"SAVE FAILED"):
-        (!ok?"NO VALID SAVED RECIPE":image?"RECALLED / INPUT HELD":"RECALLED / TILE ONLY"));
-}
-static void sp_box(int x,int y,int w,int h,int r,int g,int b)
-{
-    SDL_Rect rect={x,y,w,h};
-    SDL_SetRenderDrawColor(sp.renderer,(Uint8)r,(Uint8)g,(Uint8)b,255);
-    SDL_RenderFillRect(sp.renderer,&rect);
-}
-static void sp_text(int x,int y,const char *s,int bright)
-{
-    credits_text(sp.renderer,x,y,s,bright?245:178,bright?212:157,bright?178:194,2);
-}
-static void sp_button(int x,int y,int w,const char *s,int lit)
-{
-    sp_box(x,y,w,33,lit?130:62,lit?60:43,lit?39:78);
-    sp_text(x+9,y+10,s,1);
-}
-static const int sp_keyx[]={0,1,2,3,4,6,7,8,9,10,11,12};
-static SDL_Rect sp_key(int k)
-{
-    int black=sp_keyx[k]&1;
-    return (SDL_Rect){20+sp_keyx[k]*54-(black?29:0)+black*54,362,black?58:106,black?49:81};
-}
-static void sp_draw(const TsSpectral *s,Uint32 now)
-{
-    if(!window_drawable(sp.window) || (sp.last_draw && now-sp.last_draw<48))return;
-    sp.last_draw=now;
-    SDL_SetRenderDrawColor(sp.renderer,24,16,32,255);SDL_RenderClear(sp.renderer);
-    char t[100];
-    sp_text(20,17,"SPECTRAL RETURN / FM BUS",1);
-    sp_text(360,17,sp.hold?"HELD":!sp.run?"READY":sp.error?"TX ERROR":sp.valid?"RX LIVE":"WAIT HR",1);
-    sp_button(502,8,118,sp.run?"STOP":"RUN",sp.run);
-    sp_button(628,8,148,"HR NETWORK",0);
-    for(int y=0;y<TS_SP_H;y++)for(int x=0;x<TS_SP_W;x++){
-        int v=s->grid[y*TS_SP_W+x];
-        sp_box(20+x*10,55+y*8,10,8,12+v*240/255,6+v*v/315,14+v*v/510);
-    }
-    for(int k=1;k<12;k++)sp_box(20+40*k,55,1,192,33,19,29);
-    if(sp.run)sp_box(20,55+(int)(190*s->row),480,2,251,225,174);
-    for(int k=0;k<12;k++)sp_text(27+40*k,254,sp_note[k],(sp.p.mask>>k)&1);
-    snprintf(t,sizeof t,"SEED %08X",sp.p.seed);sp_button(516,55,260,t,0);
-    snprintf(t,sizeof t,"BLEND %s",sp_mode[sp.p.blend]);sp_button(516,95,260,t,0);
-    snprintf(t,sizeof t,"FM %s",sp_fm[sp.p.fm]);sp_button(516,135,260,t,0);
-    sp_button(516,175,124,sp.hold?"HELD":"HOLD",sp.hold);
-    sp_button(650,175,126,sp.p.automatic?"AUTO ON":"AUTO OFF",sp.p.automatic);
-    sp_button(516,215,124,"SAVE",0);sp_button(650,215,126,"RECALL",0);
-    snprintf(t,sizeof t,"ROOT %s",sp_note[sp.p.root]);sp_button(20,285,148,t,0);
-    snprintf(t,sizeof t,"SCALE %s",sp_scale[sp.p.scale]);sp_button(178,285,272,t,0);
-    snprintf(t,sizeof t,"SWEEP %2d S",sp.p.seconds);sp_button(460,285,166,t,0);
-    sp_button(636,285,140,"RESET",0);
-    sp_text(20,334,"NOTE MASK",1);
-    snprintf(t,sizeof t,"ANCHOR %s / CLICK KEYS TO INCLUDE OR EXCLUDE",sp_note[ts_spectral_anchor(&sp.p)]);
-    sp_text(198,334,t,0);
-    for(int black=0;black<=1;black++)for(int k=0;k<12;k++)if((sp_keyx[k]&1)==black){
-        SDL_Rect q=sp_key(k);int on=!!(sp.p.mask&(1u<<k)),lit=0;
-        for(int i=0;i<TS_SP_VOICES;i++)if(s->running && s->voice[i].held && s->voice[i].note%12==k)lit=1;
-        int v=black?23:84;
-        sp_box(q.x,q.y,q.w,q.h,on?(black?151:222):v,on?(black?74:153):v-4,on?(black?46:100):v+12);
-        if(lit)sp_box(q.x+3,q.y+2,q.w-6,5,247,250,178);
-        int c=on && !black?32:240;
-        credits_text(sp.renderer,q.x+q.w/2-9,q.y+q.h-22,sp_note[k],c,c,c,2);
-    }
-    const char *title[]={"ARCHIVE MIX","PROJECT","VOLUME"};
-    int value[]={sp.p.mix,sp.p.projector,sp.p.volume};
-    for(int j=0;j<3;j++){
-        int x=20+j*256;
-        snprintf(t,sizeof t,"%s %d%%",title[j],value[j]);sp_text(x,465,t,1);
-        sp_box(x,492,236,13,65,47,79);
-        sp_box(x,492,236*value[j]/(j==1?65:100),13,213,123,73);
-    }
-    snprintf(t,sizeof t,"%s / CYCLE %u / %s:%u",sp.run?"RUNNING":"STOPPED",s->cycles,
-        recall_network_sender?recall_network_sender->host:"LOCAL",recall_network_sender?recall_network_sender->port:9011);
-    sp_text(20,523,t,1);
-    sp_text(20,552,*sp.notice?sp.notice:"SEED REROLLS / RIGHT CLICK BACK / CTRL C OR V COPY PASTE SEED",0);
-    sp_text(20,579,"ESC HIDES / SPACE RUN OR STOP / SHIFT BACKSPACE PANIC",0);
-    SDL_RenderPresent(sp.renderer);
-}
-static void spectral_poll(SDL_AudioDeviceID device,AudioState *audio,RecallSender *peer)
-{
-    if(!sp.initialized || (!sp.run && !sp.window && !sp.socket))return;
-    Uint32 now=SDL_GetTicks();
-    TsSpectral snapshot;
     if(device)SDL_LockAudioDevice(device);
-    snapshot=audio->spectral;
-    int paused=audio->engine_stopped;
+    TsMatrixEffects *fx=&a->sister.matrix_effects;
+    fx->photo_mask=sp.filter && f->photo_rows?sp_current()->p.mask:0;
+    memcpy(fx->photo_row,light,sizeof light);
     if(device)SDL_UnlockAudioDevice(device);
-    if(sp.run && !snapshot.running)sp.run=0;
-    if(!sp.run || paused || strcmp(sp.host,peer->host) || sp.port!=peer->port){
-        if(sp.socket){spectral_disconnect();sp_apply(device,audio,0);return;}
-    }
-    if(sp.run && !paused && peer->configured){
-        if(!sp.socket && (!sp.retry || now-sp.retry>=1000)){
-            sp.retry=now;sp.socket=ts_recall_open(peer->host,peer->port);
-            sp.error=!sp.socket;
-            snprintf(sp.host,sizeof sp.host,"%s",peer->host);sp.port=peer->port;
-            sp.session=(uint32_t)SDL_GetPerformanceCounter()|1u;sp.last_tx=now-100;
-        }
-        if(sp.socket && now-sp.last_tx>=83){
-            sp.last_tx=now;
-            sp.error=!ts_recall_project(sp.socket,sp.session,++sp.sent,snapshot.cycles,snapshot.grid,
-                (uint8_t)fminf(255,snapshot.rms*1900),(uint8_t)(snapshot.brightness*255),
-                (uint8_t)(sp.p.projector*255/100),sp.p.automatic);
-        }
-        uint8_t data[TS_SP_N];
-        if(sp.socket && ts_recall_ingest(sp.socket,sp.session,sp.sent,&sp.ack,data)){
-            sp.last_rx=now;sp.error=0;
-            if(!sp.hold){
-                int changed=!sp.valid || memcmp(sp.frame,data,sizeof data);
-                sp.valid=1;memcpy(sp.frame,data,sizeof data);
-                if(changed && sp.p.mix)sp_apply(device,audio,0);
-            }
-        }
-        if(sp.valid && !sp.hold && now-sp.last_rx>1200){
-            sp.valid=0;sp_apply(device,audio,0);
-        }
-    }
-    if(sp.window){
-        if(!snapshot.running)ts_spectral_configure(&snapshot,&sp.p,sp.valid?sp.frame:NULL);
-        sp_draw(&snapshot,now);
-    }
 }
+static void spectral_poll(SDL_AudioDeviceID device,AudioState *a,RecallSender *peer)
+{
+    int filter=0;
+    const TsMatrixControls *c=&a->sister.matrix.controls;
+    if(c->enabled)for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;i++)
+        if(c->effect[i].type==TS_MATRIX_FX_SPECTRAL && c->effect[i].enabled){filter=1;break;}
+    if(!filter && !sp.filter && !sp.run && !sp.window && !sp.socket)return;
+    sp_init();
+    Uint32 now=SDL_GetTicks();
+    int selected=sp.bank.selected,lead=selected;
+    unsigned notes=0;
+    float row=0,level=0,brightness=0;
+    if(device)SDL_LockAudioDevice(device);
+    int paused=a->engine_stopped;
+    sp.run=sp_mixer.playing;
+    if(sp.run){
+        if(!(sp.run&sp_bit()))for(int i=0;i<TS_SP_PADS;i++)if(sp.run&(1u<<i)){lead=i;break;}
+        TsSpectral *s=&sp_mixer.pad[lead];
+        if(sp.leader==lead && s->cycles!=sp.previous_cycle)sp.cycles++;
+        sp.previous_cycle=s->cycles;sp.leader=lead;
+        level=s->rms;brightness=s->brightness;
+        if(lead==selected){
+            row=s->row;
+            for(int i=0;i<TS_SP_VOICES;i++)if(s->voice[i].held)notes|=1u<<(s->voice[i].note%12);
+        }
+    }else sp.leader=-1;
+    if(device)SDL_UnlockAudioDevice(device);
+    int was_filter=sp.filter;
+    sp.filter=filter && !paused;
+    int connect=!paused && peer->configured && (sp.run || sp.filter || sp.monitor);
+    if(sp.socket && (!connect || strcmp(peer->host,sp.host) || sp.port!=peer->port)){
+        spectral_disconnect();sp_update_live(device,a);
+    }
+    if(connect)sp_link(device,a,peer,now,lead,level,brightness);
+    if(!(sp.run&sp_bit()) && (sp.filter || sp.monitor)){
+        if(sp.last_step)sp.scan=fmodf(sp.scan+SDL_min(now-sp.last_step,250u)*.001f/sp_current()->p.seconds,2);
+        row=1-fabsf(sp.scan-1);
+    }
+    sp.last_step=now;
+    if(sp.filter || was_filter)sp_feed_filter(device,a,row);
+    if(sp.window)sp_draw(notes,row,now);
+}
+
 static void sp_slider(int x)
 {
-    int k=sp.drag-1,max=k==1?65:100;
-    int value=SDL_clamp(x-20-256*k,0,236);
-    int *fields[]={&sp.p.mix,&sp.p.projector,&sp.p.volume};
-    *fields[k]=(value*max+118)/236;
+    int k=sp.drag-1,max=k==2?65:100;
+    TsSpectralRecipe *p=&sp_current()->p;
+    int *fields[]={&p->mix,&sp.bank.overlay,&p->projector,&p->volume};
+    int value=SDL_clamp(x-16-192*k,0,176);
+    *fields[k]=(value*max+88)/176;
 }
-static int spectral_event(const SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
+static void sp_copy_mask(SDL_AudioDeviceID device,AudioState *a)
+{
+    TsSpectralRecipe from=sp_current()->p;
+    unsigned bits=0;
+    for(int i=0;i<TS_SP_PADS;i++)if(!sp.bank.pad[i].locked){
+        TsSpectralRecipe *p=&sp.bank.pad[i].p;
+        p->root=from.root;p->scale=from.scale;p->mask=from.mask;
+        bits|=1u<<i;
+    }
+    sp_prepare(bits);sp_publish(device,a,bits);
+    snprintf(sp.notice,sizeof sp.notice,"MASK COPIED TO UNLOCKED PADS");
+}
+static void sp_pad_action(SDL_AudioDeviceID device,AudioState *a,int i,int lock,int mod)
+{
+    sp.bank.selected=i;
+    sp_prepare(sp_bit());
+    if(lock)sp_current()->locked^=1;
+    else if(!(mod&KMOD_CTRL))sp_toggle(device,a,i,sp.layer || (mod&KMOD_SHIFT));
+}
+static int spectral_event(const SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,AudioState *a,
+                          TsUiState *ui,TsInstrument *bank,TsSamplePages *pages)
 {
     if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_k &&
-        (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.mod&KMOD_ALT)){
+       (e->key.keysym.mod&KMOD_CTRL) && (e->key.keysym.mod&KMOD_ALT)){
         if(!e->key.repeat)spectral_show(main);
         return 1;
     }
     if(!sp.window || event_window_id(e)!=sp.id)return 0;
     sp.last_draw=0;
-    int transport=0;
+    SpPad *pad=sp_current();TsSpectralRecipe *p=&pad->p;
     if(e->type==SDL_WINDOWEVENT && e->window.event==SDL_WINDOWEVENT_CLOSE){spectral_close();return 1;}
     if(e->type==SDL_MOUSEBUTTONUP)sp.drag=0;
     if(e->type==SDL_KEYDOWN && !e->key.repeat){
-        if(e->key.keysym.sym==SDLK_ESCAPE){spectral_close();return 1;}
-        if(e->key.keysym.sym==SDLK_BACKSPACE && (e->key.keysym.mod&KMOD_SHIFT)){
-            sp.run=0;sp_apply(device,audio,1);suspend_dsp_engine(device,audio,ui);return 1;
+        int mod=e->key.keysym.mod;SDL_Keycode key=e->key.keysym.sym;
+        sp.notice[0]=0;
+        if(key==SDLK_ESCAPE){spectral_close();return 1;}
+        if(key==SDLK_BACKSPACE){
+            sp.run=0;sp_publish(device,a,0);
+            if(mod&KMOD_SHIFT)suspend_dsp_engine(device,a,ui);
+            return 1;
         }
-        if((e->key.keysym.mod&KMOD_CTRL) && e->key.keysym.sym==SDLK_c){
-            char hex[9];snprintf(hex,sizeof hex,"%08X",sp.p.seed);
+        if(key==SDLK_SPACE){sp_toggle(device,a,sp.bank.selected,1);return 1;}
+        if(key==SDLK_RETURN){sp_create(device,a);return 1;}
+        if(key==SDLK_l){pad->locked^=1;return 1;}
+        if((mod&KMOD_CTRL) && key==SDLK_c){
+            char hex[9];snprintf(hex,sizeof hex,"%08X",p->seed);
             snprintf(sp.notice,sizeof sp.notice,"%s",SDL_SetClipboardText(hex)?"COPY FAILED":"SEED COPIED");
             return 1;
         }
-        if((e->key.keysym.mod&KMOD_CTRL) && e->key.keysym.sym==SDLK_v){
+        if((mod&KMOD_CTRL) && key==SDLK_v){
             char *hex=SDL_GetClipboardText();
             if(hex && strlen(hex)==8 && strspn(hex,"0123456789ABCDEFabcdef")==8){
-                sp.p.seed=(uint32_t)strtoul(hex,NULL,16);
+                p->seed=(uint32_t)strtoul(hex,NULL,16);
                 snprintf(sp.notice,sizeof sp.notice,"SEED SET / STOP AND RUN TO RESTART");
             }else snprintf(sp.notice,sizeof sp.notice,"PASTE EIGHT HEX DIGITS");
             SDL_free(hex);
+        }else{
+            if(key>=SDLK_a && key<=SDLK_z){
+                const char *k=strchr(sp_keys,'A'+key-SDLK_a);
+                if(k)sp_pad_action(device,a,(int)(k-sp_keys),0,mod);
+            }
+            return 1;
         }
-        if(e->key.keysym.sym==SDLK_SPACE)transport=1;
     }else if(e->type==SDL_MOUSEMOTION && sp.drag && (e->motion.state&SDL_BUTTON_LMASK))sp_slider(e->motion.x);
     else if(e->type==SDL_MOUSEBUTTONDOWN){
         int x=e->button.x,y=e->button.y,dir=e->button.button==SDL_BUTTON_RIGHT?-1:1;
         sp.notice[0]=0;
-        if(recall_net_hit(x,y,502,8,118,33))transport=1;
-        else if(recall_net_hit(x,y,628,8,148,33)){recall_network_show(main);return 1;}
-        else if(recall_net_hit(x,y,516,55,260,33))sp.p.seed=dir>0?sp.p.seed*1664525u+1013904223u:(sp.p.seed-1013904223u)*4276115653u;
-        else if(recall_net_hit(x,y,516,95,260,33))sp.p.blend=(sp.p.blend+dir+TS_SP_BLENDS)%TS_SP_BLENDS;
-        else if(recall_net_hit(x,y,516,135,260,33))sp.p.fm=(sp.p.fm+dir+3)%3;
-        else if(recall_net_hit(x,y,516,175,124,33)){
-            if(sp.valid)sp.hold=!sp.hold;
-            else snprintf(sp.notice,sizeof sp.notice,"WAIT FOR A LIVE HOSTILE RECALL FRAME");
-        }
-        else if(recall_net_hit(x,y,650,175,126,33))sp.p.automatic=!sp.p.automatic;
-        else if(recall_net_hit(x,y,516,215,124,33)){sp_preset(1);return 1;}
-        else if(recall_net_hit(x,y,650,215,126,33))sp_preset(0);
-        else if(recall_net_hit(x,y,20,285,148,33)){
-            sp.p.root=(sp.p.root+dir+12)%12;
-            unsigned m=sp.p.mask;
-            sp.p.mask=dir>0?((m<<1)|(m>>11))&4095u:(m>>1)|((m&1u)<<11);
-        }
-        else if(recall_net_hit(x,y,178,285,272,33)){
-            sp.p.scale=sp.p.scale==TS_SP_CUSTOM?(dir>0?0:TS_SP_SCALES-1):(sp.p.scale+dir+TS_SP_SCALES)%TS_SP_SCALES;
-            sp.p.mask=ts_spectral_mask(sp.p.root,sp.p.scale);
-        }
-        else if(recall_net_hit(x,y,460,285,166,33))sp.p.seconds=SDL_clamp(sp.p.seconds+dir,3,90);
-        else if(recall_net_hit(x,y,636,285,140,33)){sp.p=ts_spectral_default();sp.hold=0;}
-        else if(y>=362 && y<443){
-            SDL_Point pt={x,y};int hit=-1;
-            for(int k=0;k<12;k++){SDL_Rect rect=sp_key(k);if(SDL_PointInRect(&pt,&rect)){hit=k;if(sp_keyx[k]&1)break;}}
-            if(hit>=0){
-                unsigned mask=sp.p.mask^(1u<<hit);
-                if(mask){sp.p.mask=mask;sp.p.scale=TS_SP_CUSTOM;}
-                else snprintf(sp.notice,sizeof sp.notice,"KEEP AT LEAST ONE KEY");
+        for(int i=0;i<TS_SP_PADS;i++){
+            SDL_Rect q=sp_rect(i);
+            if(recall_net_hit(x,y,q.x,q.y,q.w,q.h)){
+                sp_pad_action(device,a,i,dir<0 || (x>=q.x+62 && y<q.y+29),SDL_GetModState());
+                return 1;
             }
         }
-        else if(x>=20 && x<768 && y>=458 && y<516){sp.drag=1+(x-20)/256;sp_slider(x);}
+#define SP_HIT(l,t,w) recall_net_hit(x,y,l,t,w,33)
+        if(SP_HIT(400,10,98)){sp_toggle(device,a,sp.bank.selected,1);return 1;}
+        if(SP_HIT(506,10,126)){sp.run=0;sp_publish(device,a,0);return 1;}
+        if(SP_HIT(640,10,130)){recall_network_show(main);return 1;}
+        if(SP_HIT(SP_X,10,136)){sp_create(device,a);return 1;}
+        if(SP_HIT(929,10,132)){sp_preset(1,device,a);return 1;}
+        if(SP_HIT(1070,10,146)){sp_preset(0,device,a);return 1;}
+        if(SP_HIT(SP_X,393,210)){sp.layer^=1;return 1;}
+        if(SP_HIT(1002,393,214)){pad->locked^=1;return 1;}
+        if(SP_HIT(SP_X,438,164)){sp.bank.length=SDL_clamp(sp.bank.length+dir,1,32);return 1;}
+        if(SP_HIT(956,438,260)){sp_to_sample(device,ui,bank,pages);return 1;}
+        if(SP_HIT(556,56,214))p->drone^=1;
+        else if(SP_HIT(556,94,214))p->seed=dir>0?p->seed*1664525u+1013904223u:(p->seed-1013904223u)*4276115653u;
+        else if(SP_HIT(556,132,214))p->blend=(p->blend+dir+TS_SP_BLENDS)%TS_SP_BLENDS;
+        else if(SP_HIT(556,170,214))p->fm=(p->fm+dir+3)%3;
+        else if(SP_HIT(556,208,214))p->detail=(p->detail+dir+TS_SP_DETAIL)%TS_SP_DETAIL;
+        else if(SP_HIT(556,246,214))p->seconds=SDL_clamp(p->seconds+dir,3,90);
+        else if(SP_HIT(556,284,103)){
+            if(pad->frozen.width)pad->frozen.width=pad->frozen.height=0;
+            else if(sp.live.width)pad->frozen=sp.live;
+            else snprintf(sp.notice,sizeof sp.notice,"MONITOR A LIVE PHOTO BEFORE FREEZING");
+        }else if(SP_HIT(667,284,103))p->automatic^=1;
+        else if(SP_HIT(556,322,214)){
+            if(!sp.filter)sp.monitor^=1;
+            else snprintf(sp.notice,sizeof sp.notice,"BYPASS THE SPECTRAL RETURN CARD TO END FX INPUT");
+        }else if(SP_HIT(16,393,124)){
+            p->root=(p->root+dir+12)%12;
+            unsigned m=p->mask;
+            p->mask=dir>0?((m<<1)|(m>>11))&4095u:(m>>1)|((m&1u)<<11);
+        }else if(SP_HIT(148,393,234)){
+            p->scale=p->scale==TS_SP_CUSTOM?(dir>0?0:TS_SP_SCALES-1):(p->scale+dir+TS_SP_SCALES)%TS_SP_SCALES;
+            p->mask=ts_spectral_mask(p->root,p->scale);
+        }else if(SP_HIT(390,393,240)){sp_copy_mask(device,a);return 1;}
+        else if(SP_HIT(638,393,132)){
+            *p=ts_spectral_default();pad->frozen.width=pad->frozen.height=0;
+        }else if(y>=438 && y<512){
+            SDL_Point pt={x,y};int hit=-1;
+            for(int k=0;k<12;k++){SDL_Rect q=sp_key(k);if(SDL_PointInRect(&pt,&q)){hit=k;if(sp_keyx[k]&1)break;}}
+            if(hit>=0){
+                unsigned mask=p->mask^(1u<<hit);
+                if(mask){p->mask=mask;p->scale=TS_SP_CUSTOM;}
+                else snprintf(sp.notice,sizeof sp.notice,"KEEP AT LEAST ONE KEY");
+            }
+        }else if(x>=16 && x<768 && y>=524 && y<588){sp.drag=1+(x-16)/192;sp_slider(x);}
+        else return 1;
+#undef SP_HIT
     }else return 1;
-    if(transport){
-        if(!sp.run && (!device || !ts_audio_output_is_available() || audio->engine_stopped)){
-            snprintf(sp.notice,sizeof sp.notice,"ENABLE AUDIO AND RESUME DSP BEFORE RUN");return 1;
-        }
-        sp.run=!sp.run;
-        spectral_disconnect();
-    }
-    sp_apply(device,audio,transport);
+    sp_prepare(sp_bit());sp_publish(device,a,sp_bit());
     return 1;
 }
