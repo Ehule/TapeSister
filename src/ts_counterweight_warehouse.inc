@@ -49,11 +49,11 @@ static int cw_search(uint64_t floor,uint64_t boxes,uint64_t player,uint64_t targ
     CwSearchNode *q=malloc(CW_SEARCH*sizeof(*q));
     unsigned *slots=calloc(CW_SEARCH*2,sizeof(*slots));
     int result=-1;unsigned size=1;
-    if(!q || !slots)goto done;
+    if(!q || !slots){result=-2;goto done;}
     q[0]=(CwSearchNode){boxes,cw_flood(player,floor&~boxes),0,0,0,0};
     for(unsigned head=0;head<size;head++){
         CwSearchNode n=q[head];
-        if(n.depth>=CW_PUSHES)continue;
+        if(n.depth>=CW_PUSHES){result=-2;continue;}
         for(int d=0;d<4;d++){
             uint64_t moves=cw_shift(n.access,d)&n.boxes&cw_shift(live&~n.boxes,d^2);
             while(moves){
@@ -67,7 +67,7 @@ static int cw_search(uint64_t floor,uint64_t boxes,uint64_t player,uint64_t targ
                 while(slots[h] && (q[slots[h]].boxes!=next || q[slots[h]].access!=access))
                     h=(h+1)%(CW_SEARCH*2);
                 if(slots[h] || (next==boxes && access==q[0].access))continue;
-                if(size==CW_SEARCH)goto done;
+                if(size==CW_SEARCH){result=-2;goto done;}
                 unsigned k=size++;
                 slots[h]=k;
                 q[k]=(CwSearchNode){next,access,head,(unsigned char)cw_first(from),
@@ -100,13 +100,16 @@ static uint64_t cw_crates(const TsCwLayout *a)
     return bits;
 }
 
-static int warehouse_solve(TsCwBoard *b)
+static int warehouse_plan(TsCwBoard *b,int *status)
 {
     TsCwLayout *a=&b->board;
     unsigned char from[CW_PUSHES],dir[CW_PUSHES];
     int len=cw_search(~(a->posts|a->voids),cw_crates(a),cw_place_bit(a->piece[0]),
                       a->goals,from,dir,NULL);
-    if(len<=0)return 0;
+    if(len<=0){
+        if(status && len==-1)*status=CW_BLOCKED;
+        return 0;
+    }
     int positions[CW_PIECES];
     for(int i=1;i<a->count;i++)positions[i]=8*a->piece[i].y+a->piece[i].x;
     for(int k=len-1;k>=0;k--){
@@ -119,6 +122,8 @@ static int warehouse_solve(TsCwBoard *b)
     a->remaining=len;
     return len;
 }
+
+static int warehouse_solve(TsCwBoard *b){return warehouse_plan(b,NULL);}
 
 /* Exterior stone is the void below the suspended floor. Keep an actual
    wall between neighbouring aisles. Neither kind permits an edge push. */
@@ -156,7 +161,13 @@ static void warehouse_move(TsCwBoard *b,TsCwAction *act)
     TsCwLayout *a=&b->board;
     unsigned was=a->groups;a->groups=0;
     for(int i=1;i<a->count;i++)a->groups+=!!(a->goals&cw_place_bit(a->piece[i]));
-    a->points=b->stage_start+250*a->groups;
+    unsigned target=250*a->groups;
+    if(target>=a->earned)award(a,target-a->earned);
+    else{
+        unsigned base=target>a->credited?target:a->credited;
+        if(a->earned>base)a->points-=a->earned-base;
+        a->earned=target;
+    }
     if(a->groups>was)act->unlocked=1;
     if(a->groups==(unsigned)a->count-1){
         uint64_t start=cw_place_bit(a->piece[0]);
@@ -216,5 +227,7 @@ int ts_cw_read_room(TsCwBoard *b,const char *text)
     room.stage_start=b->board.points;room.match=1;
     int start=(actor/12-2)*8+(actor%12-2);
     if(!warehouse_setup(&room,floor,crates,pads,start,-1))return 0;
-    room.custom=room.board;*b=room;return 1;
+    room.shape=0;room.forecast.material=-1;
+    room.slip_ms=room.under_load=0;
+    save_opening(&room);*b=room;return 1;
 }

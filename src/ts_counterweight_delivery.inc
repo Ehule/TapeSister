@@ -7,7 +7,7 @@ typedef struct {
     unsigned parent;
 } CwDeliveryNode;
 
-static int delivery_solve(TsCwBoard *b)
+static int delivery_plan(TsCwBoard *b,int *status)
 {
     TsCwLayout *a=&b->board;
     const uint64_t floor=~(a->posts|a->voids);
@@ -25,9 +25,12 @@ static int delivery_solve(TsCwBoard *b)
     CwDeliveryNode start={0};
     uint64_t boxes=0;
     for(int i=1;i<a->count;i++){
-        if(a->cleared&(1u<<i)){start.load[i-1]=128;continue;}
+        if(i==a->chute || (a->cleared&(1u<<i))){start.load[i-1]=128;continue;}
         TsCwPiece p=a->piece[i];
-        if(!(cw_place_bit(p)&live[p.material]))return 0;
+        if(!(cw_place_bit(p)&live[p.material])){
+            if(status)*status=CW_BLOCKED;
+            return 0;
+        }
         start.load[i-1]=p.y*8+p.x;
         boxes|=cw_place_bit(p);
     }
@@ -35,12 +38,12 @@ static int delivery_solve(TsCwBoard *b)
     CwDeliveryNode *q=malloc(CW_SEARCH*sizeof(*q));
     unsigned *slots=calloc(CW_SEARCH*2,sizeof(*slots));
     unsigned size=1;
-    int length=0;
+    int length=0,cutoff=0;
     if(!q || !slots)goto done;
     q[0]=start;
     for(unsigned head=0;head<size;head++){
         CwDeliveryNode cur=q[head];
-        if(cur.depth>=CW_PUSHES)continue;
+        if(cur.depth>=CW_PUSHES){cutoff=1;continue;}
         boxes=0;
         for(int j=0;j<a->count-1;j++)
             if(cur.load[j]<128)boxes|=UINT64_C(1)<<(cur.load[j]&63);
@@ -85,9 +88,12 @@ static int delivery_solve(TsCwBoard *b)
             }
         }
     }
+    if(status && !cutoff)*status=CW_BLOCKED;
 done:
     free(q);free(slots);return length;
 }
+
+static int delivery_solve(TsCwBoard *b){return delivery_plan(b,NULL);}
 
 /* Each digit is the ordinal of a pad in reading order. Two digits are
    bottom then top. Zero leaves a starting cell free. */
@@ -200,19 +206,21 @@ static void deliver(TsCwBoard *b,TsCwAction *act)
     uint64_t bit=UINT64_C(1)<<n;
     if((a->filled&bit) || a->pad[n]!=p->material+1)return;
     act->delivered=p->material+1;
-    a->filled|=bit;a->groups++;a->points+=250;
+    a->filled|=bit;a->groups++;award(a,250);
     if(a->extra[i]){
         p->material=ts_cw_top(a,i);p->kg=weight[p->material];
         a->extra[i]=a->upper[i][0]=0;
-        act->stack_bonus=100;a->points+=100;
+        act->stack_bonus=100;award(a,100);
     }else{
         act->cleared=1u<<i;
         clear_piece(a,act->cleared);
     }
+    if(ts_cw_hinged(a)){a->selected=a->chute;b->slip_ms=0;}
     if(a->goals==a->filled){
         /* Pick a reachable exit away from the last push and the pads. */
         uint64_t floors=~(a->voids|a->posts);
-        uint64_t options=cw_flood(bit,floors)&~a->goals&~cw_place_bit(a->piece[0]);
-        a->hatch=options?cw_first(options):n;
+        uint64_t start=a->chute?cw_place_bit(a->piece[0]):bit;
+        uint64_t options=cw_flood(start,floors)&~a->goals&~cw_place_bit(a->piece[0]);
+        a->hatch=cw_first(options?options:start);
     }
 }

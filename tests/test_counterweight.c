@@ -483,6 +483,62 @@ static void advanced_test(void)
     assert(action.escape);
 }
 
+static void endless_test(void)
+{
+    TsCwBoard b;ts_cw_init(&b);b.campaign=CW_ENDLESS;b.match=b.push_only=1;
+    b.clock_mode=CW_RUSH;b.puzzle_seed=0x2cd10ffu;
+    TsCwAction act;TsCwPiece drop;
+    unsigned cages=0,slides=0;
+    const int levels[]={1,2,9,12,19,26,27,38,49,51,71,82,102,129,201,310,502,513,10001,99999998};
+    for(unsigned j=0;j<sizeof levels/sizeof *levels;j++){
+        int stage=levels[j];
+        ts_cw_stage(&b,stage,500);
+        assert(!b.warehouse && b.board.remaining>0 && !!b.board.goals==!(stage%2));
+        TsCwLayout opening=b.board;
+        b.floor=(b.floor+5)%CW_PLAYER;b.seed++;
+        ts_cw_stage(&b,stage,500);
+        assert(b.board.posts==opening.posts && b.board.voids==opening.voids &&
+            !memcmp(b.board.piece,opening.piece,sizeof opening.piece));
+        assert(ts_cw_check(&b)==CW_SOLVABLE);
+        TsCwBoard saved=b;
+        assert(ts_cw_hint(&b,&act,&drop) && !memcmp(&b,&saved,sizeof b));
+        cages+=!!b.board.chute;
+        int done=0;
+        for(int k=0;k<600 && !done;k++){
+            for(int t=0;t<15;t++){
+                ts_cw_tick(&b,.1f);ts_cw_trim(&b,100);
+                if(ts_cw_gravity(&b,100,&act))slides+=act.slid && act.delivered;
+                else ts_cw_clock(&b,100,&act);
+            }
+            assert(ts_cw_pilot(&b,&act) && !act.reset);done=act.escape;
+        }
+        assert(done && ts_cw_open(&b) && b.board.points>500);
+    }
+    assert(cages>=3 && cages==slides);
+    /* Scoring a split, retrying and solving the same split again pays once. */
+    ts_cw_stage(&b,36,700);
+    do{assert(ts_cw_pilot(&b,&act));}while(!act.delivered);
+    unsigned points=b.board.points;
+    assert(points>700 && ts_cw_recover(&b,&act,1) && act.reset==2);
+    assert(b.board.points==points);
+    do{assert(ts_cw_pilot(&b,&act));}while(!act.delivered);
+    assert(b.board.points==points);
+    do{assert(ts_cw_pilot(&b,&act));}while(!act.delivered);
+    assert(b.board.points>points);
+    /* The player can still walk here. The crate on the last row cannot
+       be pushed back to its pad. Restoring an XSB must keep that room. */
+    assert(ts_cw_read_room(&b,"#######\n#     #\n# @$ .#\n#     #\n#######\n"));
+    assert(ts_cw_move(&b,0,-1,CW_STEP,&act) && ts_cw_move(&b,1,0,CW_STEP,&act));
+    assert(ts_cw_move(&b,0,1,CW_PUSH,&act) && act.body);
+    assert(ts_cw_check(&b)==CW_BLOCKED);
+    points=b.board.points;
+    assert(ts_cw_recover(&b,&act,0) && act.reset==1 && b.board.points==points);
+    assert(b.warehouse==-1 && ts_cw_check(&b)==CW_SOLVABLE);
+    assert(ts_cw_recover(&b,&act,1) && act.reset==2 && b.warehouse==-1);
+    assert(ts_cw_hint(&b,&act,&drop) && act.dx==1);
+    ts_cw_match(&b);assert(ts_cw_check(&b)==CW_UNCERTAIN && !ts_cw_recover(&b,&act,0));
+}
+
 static void music_test(void)
 {
     static TsCwSynth synth,release,reference;
@@ -738,12 +794,31 @@ static void callback_test(void)
     for(int k=0;k<250 && cw.game.stage<3;k++){cw_update(device,&sound,now+=600);render(1);}
     assert(cw.game.stage==3 && cw.pilot);
     cw_close(device,&sound,1);
+
+    launch();press(SDLK_n,0);
+    assert(cw.game.campaign==CW_ENDLESS && cw.game.match);
+    unsigned seed=cw.game.puzzle_seed;
+    click_control(CW_HINT);assert(strstr(cw.message,"HINT") && !cw.game.history);
+    press(SDLK_c,KMOD_CTRL);press(SDLK_n,KMOD_SHIFT);
+    press(SDLK_v,KMOD_CTRL);assert(cw.game.puzzle_seed==seed && cw.game.stage==1);
+    press(SDLK_SPACE,0);cw_record(device,&sound);assert(cw.writer);
+    cw.game.board.points=1250;
+    assert(ts_cw_read_room(&cw.game,"#######\n#     #\n# @$ .#\n#     #\n#######\n"));
+    press(SDLK_w,0);press(SDLK_d,0);press(SDLK_s,KMOD_SHIFT);
+    now=SDL_GetTicks();cw_update(device,&sound,now);
+    assert(cw.rescue_at && cw.game.board.piece[1].y==2);
+    cw_update(device,&sound,now+2600);
+    assert(!cw.rescue_at && cw.game.board.piece[1].y==1 && cw.game.board.points==1250);
+    assert(cw.sound.playing && cw.writer && sound.cw_recorder && render(5)>0);
+    click_control(CW_RESCUE);assert(cw.writer && cw.game.board.points==1250);
+    cw_finish_recording(device,&sound);assert(!remove(cw.capture.path));
+    cw_close(device,&sound,1);
 }
 
 int main(void)
 {
     mechanics();
-    material_test();instability_test();pressure_test();advanced_test();
+    material_test();instability_test();pressure_test();advanced_test();endless_test();
     match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
     SDL_SetMainReady();
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);

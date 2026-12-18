@@ -9,7 +9,7 @@ enum { CW_STEEL, CW_GLASS, CW_WOOD, CW_STONE, CW_WATER, CW_BRASS,
        CW_COPPER, CW_FIRE, CW_WIND, CW_SPACE, CW_GOLD, CW_ARGENT, CW_PLAYER, CW_ORB, CW_MATERIALS };
 enum { CW_SIDE=8, CW_PIECES=17, CW_PLATE=CW_PIECES, CW_HISTORY=32, CW_SCALES=6 };
 enum { CW_EMPTY=-1, CW_RIM=-2, CW_POST=-3, CW_SOCKET=-4 };
-enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ADVANCED, CW_CAMPAIGNS };
+enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ENDLESS, CW_ADVANCED, CW_CAMPAIGNS };
 enum { CW_CLOCK, CW_SLOW, CW_RUSH, CW_UNTIMED, CW_CLOCKS };
 enum { CW_STRESS_MS=5000, CW_SLIP_MS=5000, CW_RELOAD_MS=3000 };
 enum { CW_STEP, CW_PUSH, CW_PULL, CW_PRESS };
@@ -20,6 +20,8 @@ typedef struct {
     int count,selected;
     /* Slots stay put after a clear so links and undo keep their identity. */
     unsigned cleared,groups,points,combo;
+    unsigned earned,credited; /* score in this attempt and protected replay threshold */
+    int chute; /* cargo slot waiting for the last, hinged delivery */
     uint64_t posts,voids,goals;
     unsigned char extra[CW_PIECES]; /* additional cubes on each footprint */
     /* Zero means the base material. Pad codes and explicit layers use
@@ -33,6 +35,7 @@ typedef struct {
     int hatch,remaining;
     int gate,fuse; /* zero or cell index plus one */
 } TsCwLayout;
+typedef struct { int piece,dir; } TsCwPush;
 typedef struct {
     TsCwLayout board,custom,undo[CW_HISTORY];
     int history,floor,root,scale,drop,x,y,facing;
@@ -49,8 +52,9 @@ typedef struct {
     int stage,match,tone,quiet_robot,clean,push_only;
     unsigned stage_start,clock_ms,clock_mode,arrivals;
     /* A verified sequence of pushes, stored in reverse order. */
-    struct { int piece,dir; } route[120];
-    uint64_t reserved;
+    TsCwPush route[120],opening_route[120];
+    uint64_t reserved,opening_reserved;
+    uint32_t puzzle_seed;
 } TsCwBoard;
 typedef struct {
     int body,dx,dy;
@@ -58,9 +62,18 @@ typedef struct {
     unsigned cleared;
     int over,escape,space,reused,unlocked,blast,patched,stacked;
     unsigned stack_bonus,penalty,peeled;
-    int slid,returned,delivered,jammed,arrival,reset,restored;
+    int slid,returned,delivered,jammed,arrival,reset,restored,ballast;
 } TsCwAction;
+static inline int ts_cw_hinged(const TsCwLayout *a){
+    return a->chute && a->groups==3 && !(a->cleared&(1u<<a->chute));}
 static inline int ts_cw_goal(const TsCwBoard *b){
+    if(b->campaign==CW_ENDLESS){
+        if(b->stage<=10)return 2+(b->stage-1)/6;
+        if(b->stage<=25)return 3+(b->stage/2)%2;
+        if(b->stage<=50)return 4+(b->stage/2)%2;
+        if(b->stage<=100)return 5+(b->stage/2)%2;
+        return 6+(b->stage/2)%3;
+    }
     static const int sizes[]={6,4,5,7,4,6,5,8};
     return b->stage<5?b->stage+1:sizes[(b->stage-5)%8];
 }
@@ -107,6 +120,11 @@ int ts_cw_drop(TsCwBoard *,TsCwAction *);
 int ts_cw_undo(TsCwBoard *);
 void ts_cw_mass(TsCwBoard *,int delta);
 int ts_cw_pilot(TsCwBoard *,TsCwAction *);
+enum { CW_UNCERTAIN, CW_SOLVABLE, CW_BLOCKED };
+/* One-shot controller queries. A search budget is never proof of a loss. */
+int ts_cw_check(const TsCwBoard *);
+int ts_cw_recover(TsCwBoard *,TsCwAction *,int restart);
+int ts_cw_hint(const TsCwBoard *,TsCwAction *,TsCwPiece *drop);
 
 /* Control side prepares coefficients, sample-rate conversion and note choices.
    The audio side has bounded voices, no scene traversal or allocation. */

@@ -10,7 +10,8 @@ static struct {
     Uint32 id,tick,painted,next,until,started,retire,held_at;
     int pilot,pace,drag,dirty,help,fall,ready,held_x,held_y,mode,frame_failed;
     float peak[2],ring,excitation;
-    Uint32 clear_time;
+    Uint32 clear_time,rescue_at;
+    int check_moves;
     unsigned clearing,card_seen;
     char tile_name[CW_PIECES][34],card_name[CW_PIECES][26];
     unsigned seconds;
@@ -358,6 +359,7 @@ static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUi
     }
     if(cw.retire)cw_release(device,a);
     ts_performance_recorder_init(&cw.capture);ts_cw_init(&cw.game);
+    cw.game.puzzle_seed=(uint32_t)fm_session_seed_root();
     cw.ui=ui;cw.binding_material=CW_COPPER;
     cw.game.tone=SDL_clamp(ui->config.counterweight_tone,0,CW_TONES-1);
     cw.game.quiet_robot=ui->config.counterweight_quiet_robot;
@@ -425,6 +427,9 @@ static void cw_show_clear(const TsCwAction *action,Uint32 now)
     cw.blast=action->blast!=0;
     cw.burst_cell=action->blast?action->blast:action->patched?action->patched:action->unlocked;
     cw.clearing=action->cleared;cw.clear_time=now;cw.until=0;
+    if(cw.game.board.credited && cw.game.board.earned<=cw.game.board.credited){
+        cw_note("REPLAY / SCORE KEPT");return;
+    }
     if(action->stack_bonus){
         char line[64];
         snprintf(line,sizeof line,"STACK BONUS  +%u PTS",action->stack_bonus);
@@ -436,10 +441,20 @@ static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,i
 {
     if(action.reused)cw_forget(device,1u<<action.body);
     if(action.reset){
+        cw.rescue_at=0;cw.check_moves=0;cw.held_x=cw.held_y=0;
+        cw.action=action;cw.clock_at=now;
         cw.clearing=cw.over=cw.started=cw.fall=0;
         if(action.reset==2)cw_forget(device,~1u);
-        cw_note(action.reset==2?"AUTOPILOT / RETRYING THE ROOM":"AUTOPILOT / UNDO TO LAST SOLVABLE POSITION");
+        cw_note(action.reset==2?"ROOM RESTARTED / SCORE KEPT":"LAST SOLVABLE POSITION / SCORE KEPT");
         cw_publish(device,a,NULL);return;
+    }
+    if(action.ballast){
+        if(action.ballast<0)cw_note("SAFETY BRAKE / SLIDE WOULD BLOCK THE ROUTE");
+        cw_publish(device,a,NULL);return;
+    }
+    if(!cw.pilot && cw.game.match && (fall || action.slid || action.cleared ||
+        (action.body && (action.dx || action.dy)))){
+        cw.check_moves=1;cw.rescue_at=0;
     }
     if(fall && action.peeled && cw.game.history){
         /* Hold the original cap under the falling twin until impact. */
@@ -473,6 +488,11 @@ static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,i
     if(action.jammed){
         cw.held_x=cw.held_y=0;
         cw_note("JAMMED / MATCH THE TOP FROM THE SIDE");
+    }else if(action.delivered && ts_cw_hinged(&cw.game.board)){
+        cw_note("HINGE FREE / RAISE THE LAST LOAD WITH + UNTIL IT SLIDES");
+    }else if(action.delivered && cw.game.board.credited &&
+             cw.game.board.earned<=cw.game.board.credited){
+        cw_note("PAD FILLED / SCORE KEPT");
     }else if(action.delivered){
         char line[64];snprintf(line,sizeof line,"%s LOCKED / %s",ts_cw_material[action.delivered-1],
             action.stack_bonus?"PUSH THE TOP CUBE ONWARD  +350":"PAD FILLED  +250");
@@ -541,7 +561,7 @@ static void cw_undo(SDL_AudioDeviceID device,AudioState *a)
     cw_manual();cw.fall=cw.started=0;
     unsigned old=cw.game.board.cleared;
     if(!ts_cw_undo(&cw.game)){cw_note("NO PUSH OR DROP TO UNDO");return;}
-    cw.clearing=cw.over=cw.until=0;
+    cw.clearing=cw.over=cw.until=cw.rescue_at=0;cw.check_moves=1;
     cw_forget(device,(~0u<<cw.game.board.count) | (cw.game.board.cleared&~old));
     cw_publish(device,a,NULL);
 }
@@ -549,10 +569,12 @@ static void cw_undo(SDL_AudioDeviceID device,AudioState *a)
 static void cw_reset(SDL_AudioDeviceID device,AudioState *a)
 {
     if(cw.flight)return;
-    cw_manual();cw.fall=cw.started=cw.over=cw.clearing=cw.until=0;
+    cw_manual();cw.fall=cw.started=cw.over=cw.clearing=cw.until=cw.rescue_at=0;
+    cw.check_moves=0;
     cw_forget(device,~1u);
     if(cw.game.warehouse<0){
         cw.game.board=cw.game.custom;cw.game.board.remaining=0;cw.game.history=0;
+        cw.game.slip_ms=cw.game.stress_ms=cw.game.under_load=0;
     }else ts_cw_stage(&cw.game,cw.game.stage,cw.game.stage_start);
     cw.clock_at=SDL_GetTicks();cw_publish(device,a,NULL);
 }
@@ -565,6 +587,7 @@ static void cw_switch_mode(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     if(!cw.game.match)cw_land(device,a);
     unsigned before=cw.game.board.points;
     TsCwAction act=ts_cw_match(&cw.game);
+    cw.rescue_at=0;cw.check_moves=cw.game.match;
     cw.clock_at=now;
     if(act.cleared || act.peeled){
         cw_action(device,a,act,0,now);
@@ -633,10 +656,89 @@ static void cw_campaign(SDL_AudioDeviceID device,AudioState *a,int dir)
     cw.game.campaign=(cw.game.campaign+CW_CAMPAIGNS+dir)%CW_CAMPAIGNS;
     cw.game.match=1;cw.game.warehouse=0;
     cw_reset(device,a);
-    cw_note(cw.game.campaign==CW_ADVANCED?(cw.game.board.goals?
+    cw_note(cw.game.campaign==CW_ENDLESS?"ENDLESS / I HINT / R RESCUE / CTRL+C COPIES ROOM":
+        cw.game.campaign==CW_ADVANCED?(cw.game.board.goals?
         "ADVANCED / DELIVER THE BOTTOM MATERIAL FIRST":"ADVANCED / MATCH THE EXPOSED TOP TO FREE THE BASE"):
         cw.game.campaign==CW_WAREHOUSE?"WAREHOUSE / PUSH ALL CUBES ONTO THE PADS":
         cw.game.campaign?"MATCH ROOMS / NO WAREHOUSE INTERLUDES":"MIXED / MATCH AND WAREHOUSE ROOMS");
+}
+
+static void cw_rescue(SDL_AudioDeviceID device,AudioState *a,Uint32 now,int restart)
+{
+    if(cw.flight)return;
+    if(!cw.game.match){cw_note("M ENABLES MATCH / SHIFT+R RETRIES THE ROOM");return;}
+    cw_manual();cw_land(device,a);
+    TsCwAction act;
+    if(ts_cw_recover(&cw.game,&act,restart))cw_action(device,a,act,0,now);
+}
+
+/* Ask on a private board. Selecting a suggested drop is reversible and
+   leaves the player, history, score and live audio alone. */
+static void cw_hint(void)
+{
+    if(cw.flight || cw.fall)return;
+    if(!cw.game.match){cw_note("M ENABLES PUZZLE HINTS");return;}
+    if(cw.game.board.pending){cw_note("WAIT FOR THE LOADING BAY");return;}
+    if(cw.pilot)cw_manual();
+    TsCwAction act;TsCwPiece drop;char line[75];
+    if(!ts_cw_hint(&cw.game,&act,&drop)){
+        cw_note(cw.game.board.goals?"NO VERIFIED PATH / Z UNDO OR R RESCUE":
+            "TRY A DROP OR RIM PUSH / R RETURNS TO A SOLVABLE POSITION");
+        return;
+    }
+    if(act.ballast){
+        cw.game.board.selected=cw.game.board.chute;
+        cw_note("USE + ON THE LAST LOAD / HOLD 11 DEG FOR 5 SECONDS");return;
+    }
+    if(act.arrival){
+        cw.game.x=drop.x;cw.game.y=drop.y;cw.game.drop=drop.material;
+        snprintf(line,sizeof line,"HINT / ENTER TO DROP %s AT COLUMN %d ROW %d",
+                 ts_cw_material[drop.material],drop.x+1,drop.y+1);
+    }else if(!act.dx && !act.dy)snprintf(line,sizeof line,"HINT / EXIT UNDERFOOT / P TO DESCEND");
+    else{
+        char key=act.dx>0?'D':act.dx<0?'A':act.dy>0?'S':'W';
+        if(act.body)snprintf(line,sizeof line,"HINT / SHIFT + %c TO PUSH %s",key,
+                             ts_cw_material[cw.game.board.piece[act.body].material]);
+        else snprintf(line,sizeof line,"HINT / WALK ONE STEP WITH %c",key);
+    }
+    cw_note(line);
+}
+
+static void cw_endless(SDL_AudioDeviceID device,AudioState *a,int mode)
+{
+    if(cw.flight)return;
+    TsCwBoard *b=&cw.game;
+    int stage=b->stage;
+    uint32_t seed=b->puzzle_seed;
+    char line[72];
+    if(mode==2){
+        if(b->campaign!=CW_ENDLESS || b->warehouse<0){cw_note("N OPENS ENDLESS");return;}
+        snprintf(line,sizeof line,"CW-%08X-%d",(unsigned)seed,stage);
+        cw_note(SDL_SetClipboardText(line)?"CANNOT COPY ROOM CODE":"ROOM CODE COPIED / CTRL+V TO REPLAY");
+        return;
+    }
+    if(mode==3){
+        char *code=SDL_GetClipboardText();
+        int valid=code && !strncmp(code,"CW-",3) &&
+            strspn(code+3,"0123456789abcdefABCDEF")==8 && code[11]=='-' &&
+            strspn(code+12,"0123456789")>0 && strspn(code+12,"0123456789")<=8 &&
+            code[12+strspn(code+12,"0123456789")]==0;
+        if(valid){
+            seed=(uint32_t)strtoul(code+3,NULL,16);stage=atoi(code+12);
+        }
+        SDL_free(code);
+        if(!valid || !stage){cw_note("PASTE AN ENDLESS ROOM CODE / CW-1234ABCD-1");return;}
+    }else if(mode==1)seed=(uint32_t)fm_session_seed_root();
+    else if(b->campaign==CW_ENDLESS && b->warehouse>=0){
+        snprintf(line,sizeof line,"CW-%08X-%d / CTRL+C TO COPY / SHIFT+N REROLL",(unsigned)seed,stage);
+        cw_note(line);return;
+    }
+    b->campaign=CW_ENDLESS;b->warehouse=0;b->match=1;b->puzzle_seed=seed;
+    b->stage=stage;
+    if(mode==3)b->stage_start=0;
+    cw_reset(device,a);
+    snprintf(line,sizeof line,"ENDLESS / CW-%08X-%d / I HINT / R RESCUE",(unsigned)seed,stage);
+    cw_note(line);
 }
 
 static int cw_event(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
@@ -656,6 +758,7 @@ static int cw_event(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         SDL_free(e->drop.file);
         if(!cw.flight && n && n<sizeof(text)-1 && ts_cw_read_room(&cw.game,text)){
             cw_manual();cw.fall=cw.started=cw.clearing=cw.over=0;
+            cw.rescue_at=cw.check_moves=0;
             cw_forget(device,~1u);cw_publish(device,a,NULL);
             cw_note("LOCAL ROOM / PUSH ALL CUBES TO THE PADS");
         }else cw_note("USE SOLVABLE PLAIN XSB UP TO 10X10 INCLUDING WALLS");
@@ -689,6 +792,9 @@ static int cw_event(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         if(k==SDLK_BACKSPACE && (mod&KMOD_SHIFT)){
             cw_stop(device,a);suspend_dsp_engine(device,a,ui);return 1;
         }
+        if((mod&KMOD_CTRL) && (k==SDLK_c || k==SDLK_v)){
+            cw_endless(device,a,k==SDLK_c?2:3);return 1;
+        }
         if(k==SDLK_l || (k==SDLK_ESCAPE && cw.panel)){
             cw.panel^=1;cw.help=0;cw.dirty=1;return 1;
         }
@@ -706,7 +812,12 @@ static int cw_event(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
             cw_walk(device,a,x,y,cw.mode,now);
         }else if(k==SDLK_p)cw_auto(device,a);
         else if(k==SDLK_z)cw_undo(device,a);
-        else if(k==SDLK_r && (mod&KMOD_SHIFT))cw_reset(device,a);
+        else if(k==SDLK_n)cw_endless(device,a,!!(mod&KMOD_SHIFT));
+        else if(k==SDLK_i)cw_hint();
+        else if(k==SDLK_r && (mod&KMOD_SHIFT)){
+            if(b->campaign==CW_ENDLESS && b->match)cw_rescue(device,a,now,1);
+            else cw_reset(device,a);
+        }else if(k==SDLK_r)cw_rescue(device,a,now,0);
         else if(k==SDLK_m)cw_switch_mode(device,a,now);
         else if(k==SDLK_b)cw_player_hits(ui);
         else if(k==SDLK_c)cw.sasna^=1;
@@ -739,6 +850,8 @@ static int cw_event(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         cw.panel=0;return 1;
     }
     switch(action){
+    case CW_HINT:cw_hint();break;
+    case CW_RESCUE:cw_rescue(device,a,now,0);break;
     case CW_CAMPAIGN:cw_campaign(device,a,dir);break;
     case CW_PANEL:case CW_DISMISS:cw.panel^=1;break;
     case CW_FM_OCT:b->fm_octave=1+(b->fm_octave+4+dir)%5;break;
@@ -818,6 +931,8 @@ static void cw_update(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     if(cw.flight==1 && now-cw.flight_at>=700){
         TsCwPiece player=cw.game.board.piece[0];
         if(!cw.game.pin_floor)cw.game.floor=(cw.game.floor+7)%CW_PLAYER;
+        cw.check_moves=cw.rescue_at=0;
+        if(cw.game.stage>=99999999){cw.game.stage=0;cw.game.puzzle_seed++;}
         ts_cw_stage(&cw.game,cw.game.stage+1,cw.game.board.points);
         if(device)SDL_LockAudioDevice(device);
         ts_cw_transition(&cw.sound,&cw.release,cw.game.fade_seconds);
@@ -831,7 +946,18 @@ static void cw_update(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
         cw.flight=0;cw_publish(device,a,&(TsCwAction){.hit=.68f});
     }
     Uint32 elapsed=now-cw.clock_at;cw.clock_at=now;
-    if(cw.sound.playing && !cw.flight && !cw.fall && !cw.clearing && !cw.over){
+    /* Check changed positions once. Never poll the solver on idle frames. */
+    if(cw.game.match && !cw.flight && !cw.fall && !cw.clearing && !cw.over && !cw.pilot){
+        if(cw.check_moves){
+            cw.check_moves=0;cw.rescue_at=0;
+            if(ts_cw_check(&cw.game)==CW_BLOCKED){
+                cw.rescue_at=(now+2500)|1u;cw.held_x=cw.held_y=0;
+                cw_note("NO ROUTE / Z UNDO / RESCUE IN 2.5 S / SCORE KEPT");
+            }
+        }
+        if(cw.rescue_at && SDL_TICKS_PASSED(now,cw.rescue_at))cw_rescue(device,a,now,0);
+    }else if(cw.pilot || !cw.game.match || cw.flight)cw.rescue_at=0;
+    if(cw.sound.playing && !cw.flight && !cw.fall && !cw.clearing && !cw.over && !cw.rescue_at){
         TsCwAction drop;
         if(cw.pilot && ts_cw_trim(&cw.game,elapsed))cw_publish(device,a,NULL);
         unsigned stress=cw.game.stress_ms/100,slip=cw.game.slip_ms/100;
@@ -856,7 +982,8 @@ static void cw_update(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
         TsCwAction act;
         if(ts_cw_pilot(&cw.game,&act))
             cw_action(device,a,act,act.hit==1.f,now);
-        else {cw_manual();cw_note("PATH BLOCKED / UNDO OR SHIFT+R TO RESET");}
+        else if(cw.game.match && ts_cw_recover(&cw.game,&act,0))cw_action(device,a,act,0,now);
+        else {cw_manual();cw_note("PATH BLOCKED / Z UNDO OR R RESCUE");}
         cw.next=now+cw_pace[cw.pace];
     }
     if((int)cw.sound.program.rate!=a->output_rate && a->output_rate>0){

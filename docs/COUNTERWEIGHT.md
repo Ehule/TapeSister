@@ -24,18 +24,46 @@ Connect like materials along their edges. Bent groups count. Diagonals do not. E
 
 A repair or delivery consumes the load, opens a walkable square and scores 300 points plus any stack bonus. The material is shown at the upper left. The patch remembers the floor at the start of the room even if you change its sound later. Striped wall blocks are solid. Empty space outside the cut edge is a drop. A fresh push over a rim costs 100 points per cube down to zero, resets the multiplier and sweeps a one-second low-pass filter over the instrument. Spheres stay on the plate. **G** shows the same board from above when stacks overlap.
 
-### Four ways to play
+### Five campaigns
 
 Press **J** to start the current level again in the next campaign. **Shift+J** reverses the order. Changing campaign enables Match and restores the level's opening score. The recorder continues.
 
 - **Mixed** alternates matching rooms and the warehouse sequence starting on level 7, then 10, 13 and so on.
 - **Warehouse** plays 64 warehouse rooms in sequence, then cycles. From a fresh board press J to go straight to the first one. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
 - **Match** keeps the matches, changing decks and locks without warehouse interludes.
+- **Endless** builds new matching and cargo puzzles from a room code. Press **N** to jump directly to it. The original **J** and **Shift+J** shortcuts from Mixed still reach Warehouse and Advanced.
 - **Advanced** alternates material-specific delivery rooms with mixed-stack matches. Press **Shift+J** once from Mixed, then **P** to hear a complete run. The first 128 stages include all 64 delivery layouts. The warehouse sequence cycles after that and match puzzles continue to vary.
 
-The warehouse rooms use generated [Boxoban](https://github.com/google-deepmind/boxoban-levels) puzzle data. The outer wall becomes an impassable edge. Inside it the walls, initial player, four crate positions and targets retain the original coordinates. The 64 selected puzzles range from five to 44 shortest pushes, excluding walking. See [data credits](../THIRD_PARTY_NOTICES.md) and [license](BOXOBAN-LICENSE.txt).
+The 64 classic warehouse rooms and their Advanced variants use generated [Boxoban](https://github.com/google-deepmind/boxoban-levels) puzzle data. The outer wall becomes an impassable edge. Inside it the walls, initial player, four crate positions and targets retain the original coordinates. The 64 selected puzzles range from five to 44 shortest pushes, excluding walking. See [data credits](../THIRD_PARTY_NOTICES.md) and [license](BOXOBAN-LICENSE.txt).
 
 **Custom rooms.** Drop a plain XSB text file onto Counterweight. The first room must fit within 10 columns and 10 rows including enclosing walls. Use standard symbols for walls (#), floor (space, hyphen or underscore), boxes ($), targets (.), player (@), box on target (*) and player on target (+). The file must be under 4 KB. A single connected room needs one player and equal counts of boxes and targets. Parsing and a bounded solver run before replacing the current board. An unsolved or overly complex map stays out of play. **Shift+R** retries the imported room. Taking the exit resumes your campaign. No network access is needed.
+
+### Endless
+
+From a fresh board press **N** for Endless, then **P** for Autopilot or **I** for a single hint. You can also enter Endless at the current level from another campaign. The run seed is the eight-digit code at upper left. It is independent of the sound settings. The level number selects a room within that run.
+
+| Control | Action |
+| --- | --- |
+| N | Enter Endless, or show the current room code. |
+| Shift+N | Roll a new puzzle sequence at the current level with the level's starting score. |
+| Ctrl+C | Copy the current Endless room code. |
+| Ctrl+V | Start a practice run from a copied room code with a fresh score. This restores the opening puzzle and leaves your sound settings alone. |
+| I or Hint | Show one step along a verified route. For excavation it selects the target and material. Press Enter to make that drop. |
+| R or Rescue | Restore a verified position or restart the same room with the score kept. |
+| Shift+R | Retry the room from its opening. During an Endless puzzle this also protects the score. |
+
+Odd levels are matches. Even levels are cargo puzzles. Early rooms teach short pushes and plain pads. From level 11 you see more walls and locks. From 26, excavate stacks and deliver the correct material to each pad. After 50, look for interacting locks and multiple deliveries from one stack. Later rooms use more chambers, narrower crossings and longer solutions. Difficulty varies within each band. The generator chooses among verified candidates, so different routes can be shorter. The campaign continues past 500 and rolls to a new run after level 99,999,999.
+
+**Hinge rooms.** Try pasting `CW-02CD10FF-102` into Counterweight with Ctrl+V. The final load sits in a separate chute. Fill the other three pads to release the hinge. The last load is selected automatically. Click **+** to add weight until the plate holds at least 11° for five seconds. Your position also contributes to the tilt. The load slides to its pad and the hatch opens on the accessible deck. Autopilot can do this with the same mass controls.
+
+### When you feel stuck
+
+- In Warehouse and delivery rooms every load matters. Direct pushes over the edge are blocked. A player may still be able to walk after a crate is stranded. If the search proves there is no push route, the game gives you 2.5 seconds to undo with **Z**, then rescues the position automatically.
+- In matching rooms you can push ordinary pieces over the rim for a penalty. Check for a useful pull, a matching drop or a side match. If an alternative is still possible, the game leaves the choice to you. A stopped search alone never declares a loss. If a hint cannot verify the current path, use **R** to return to a known solution.
+- Rescue looks through recent positions, then falls back to the same opening, including an imported local room. It keeps your current score and penalties. Replaying points already credited within that room does not pay them again. A rescue starts a new undo history. Gameplay and the recorder stay live.
+- The regular **Z** command still rewinds one edit and its score. **M** still gives you Free Play without automatic rescue.
+
+The generator works backward from connected sets or destinations. A separate forward pass checks real pushes, exposed layers, locks, pad order and the walk to the hatch. Search and generation run on the control thread. A timed arrival in Endless needs a verified continuation. If a slide would lose the route, the safety brake holds the load. A manual move can still create a dead end.
 
 ### Advanced deliveries
 
@@ -117,6 +145,7 @@ The cube faces, stacked layers, walls and floor share a single perspective. Clic
 | K | Toggle push-only play. Pulling is allowed initially. |
 | T | Change the drop clock. The active timer panel is also clickable. |
 | Click an empty square or eligible cube | Set the landing target. E chooses the next material and Enter drops or stacks it. |
+| I / R | Hint / rescue during puzzle play. |
 | Z | Undo a push, pull, drop or weight edit, including the player position at that point. |
 | Q or F | Cycle the floor through the twelve materials. |
 | B | Toggle the player's movement and contact knocks. Scraping, falling loads and the player's mass remain. |

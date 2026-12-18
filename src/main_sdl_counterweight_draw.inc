@@ -4,7 +4,7 @@ enum {
     CW_EXIT,CW_AUTO,CW_SPEED,CW_PLAY,CW_REC,CW_LESS,CW_MORE,CW_RES,CW_LEVEL,
     CW_FLOOR,CW_KEY,CW_SCALE,CW_TILE,CW_LINK,CW_UNDO,CW_NEXT,CW_DROP,CW_HELP,
     CW_MOSAIC,CW_MATCH,CW_HITS,CW_TONE,CW_DRIVE,CW_ACTOR,CW_TIMER,CW_LOCK,CW_GRID,
-    CW_CAMPAIGN,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
+    CW_CAMPAIGN,CW_HINT,CW_RESCUE,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
     CW_BIND_MAT,CW_BIND,CW_CONTROLS
 };
 static const SDL_Rect cw_rect[CW_CONTROLS]={
@@ -14,7 +14,7 @@ static const SDL_Rect cw_rect[CW_CONTROLS]={
     {176,672,108,34},{294,672,172,34},{476,672,92,34},{958,672,50,34},{1030,672,232,34},
     {18,672,148,34},{578,672,164,34},{752,672,196,34},{1104,66,150,27},
     {670,612,118,33},{750,72,205,56},{796,612,159,33},{550,612,112,33},
-    {381,612,161,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
+    {381,612,161,33},{19,180,120,31},{146,180,138,31},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
     {420,187,371,37},{610,242,210,35},{150,242,210,35},{380,242,210,35},
     {371,458,199,35},{592,458,228,35}
 };
@@ -23,7 +23,7 @@ enum { CW_INK=0x120f19,CW_WHITE=0xe8ddef,CW_MINT=0x85ded0,CW_SILVER=0xbfaccc,
 static int cw_hit(int x,int y)
 {
     SDL_Point p={x,y};
-    for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++)if((i!=CW_CAMPAIGN || !cw.until) && (i!=CW_TIMER || cw.game.match) && SDL_PointInRect(&p,&cw_rect[i]))return i;
+    for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++)if((i!=CW_CAMPAIGN || !cw.until) && ((i!=CW_TIMER && i!=CW_HINT && i!=CW_RESCUE) || cw.game.match) && SDL_PointInRect(&p,&cw_rect[i]))return i;
     return -1;
 }
 static int cw_direction(int k,int *x,int *y)
@@ -592,7 +592,9 @@ static void cw_board(Uint32 now)
     if(b->match && !cw.panel && !cw.help){
         char row[48];
         cw_box(19,72,265,100,CW_INK);cw_box(19,72,3,100,CW_MINT);
-        if(a->goals)snprintf(row,sizeof row,"LV %02d  %s",b->stage,a->advanced?"DELIVERY":"WAREHOUSE");
+        cw_button(CW_HINT,"I HINT",0);cw_button(CW_RESCUE,"R RESCUE",cw.rescue_at!=0);
+        if(a->chute)snprintf(row,sizeof row,"LV %02d  HINGE",b->stage);
+        else if(a->goals)snprintf(row,sizeof row,"LV %02d  %s",b->stage,a->advanced?"DELIVERY":"WAREHOUSE");
         else snprintf(row,sizeof row,"LV %02d   JOIN %d",b->stage,ts_cw_goal(b));
         cw_text(33,80,row,CW_MINT);
         if(a->goals)snprintf(row,sizeof row,"%u/%d PADS %u PTS",a->groups,a->advanced?4:a->count-1,a->points);
@@ -601,6 +603,8 @@ static void cw_board(Uint32 now)
         if(cw.flight)snprintf(row,sizeof row,"%s",cw.flight==1?"LEVEL CLEAR":"LANDING");
         else if(ts_cw_open(b))snprintf(row,sizeof row,"WALK TO EXIT");
         else if(a->pending)snprintf(row,sizeof row,"RELOAD IN %u S",(a->reload_ms+999)/1000);
+        else if(ts_cw_hinged(a))snprintf(row,sizeof row,"+ WEIGHT TO SLIDE");
+        else if(a->chute)snprintf(row,sizeof row,"SIDE CHUTE LAST");
         else if(a->advanced && a->goals)snprintf(row,sizeof row,"BASE TO ITS PAD");
         else if(a->goals)snprintf(row,sizeof row,"COVER AMBER PADS");
         else if(ts_cw_mixed(a,a->selected))snprintf(row,sizeof row,"%s %s",a->extra[a->selected]==2?
@@ -615,6 +619,7 @@ static void cw_board(Uint32 now)
         cw_text(33,126,row,a->gate?0xff86cd:CW_AMBER);
         if(b->warehouse>0)snprintf(row,sizeof row,"BOXOBAN   %02d / 64",b->warehouse);
         else if(b->warehouse<0)snprintf(row,sizeof row,"LOCAL ROOM");
+        else if(b->campaign==CW_ENDLESS)snprintf(row,sizeof row,"ENDLESS   %08X",(unsigned)b->puzzle_seed);
         else if(a->socket && (a->gate || a->fuse))
             snprintf(row,sizeof row,"%s %s",a->delivery?"DELIVER":"PATCH WITH",ts_cw_material[a->required]);
         else snprintf(row,sizeof row,"%s   /   %s",ts_cw_room(b),ts_cw_material[b->floor]);
@@ -650,7 +655,7 @@ static void cw_board(Uint32 now)
         }else cw_center(852,94,ts_cw_open(b)?"HATCH OPEN":a->goals?"PUSH ONLY":b->clock_mode==CW_UNTIMED?"T DROPS OFF":"DROPS HELD",CW_MINT);
     }
     if(cw.fade_pct && cw.sound.playing)cw_box(8,654,960*(100-cw.fade_pct)/100,3,CW_MINT);
-    static const char *const names[]={"J MIXED","J WAREHOUSE","J MATCH","J ADVANCED"};
+    static const char *const names[]={"J MIXED","J WAREHOUSE","J MATCH","J ENDLESS","J ADVANCED"};
     if(!cw.until)cw_button(CW_CAMPAIGN,names[b->campaign],b->campaign!=CW_MIXED);
     cw_button(CW_GRID,"G GRID",cw.grid);
     cw_button(CW_ACTOR,cw.sasna?"C SASNA":"C ZOYA",1);
@@ -794,18 +799,20 @@ static void cw_sound_draw(void)
 static void cw_help_draw(void)
 {
     static const char *const lines[]={
-        "M MATCH NOW   J CAMPAIGN   SHIFT+J REVERSE",
+        "M MATCH    J CAMPAIGN   SHIFT+J REVERSE",
+        "N ENDLESS   SHIFT+N REROLL   CTRL+C/V ROOM CODE",
+        "I ONE HINT    R RESCUE WITH SCORE    Z UNDO",
         "ADVANCED  BASE TO LABELED PAD THEN PUSH TOP ON",
         "PAIR CAPS FROM SIDE OR ABOVE   11 DEG SLIPS IN 5S",
         "WAREHOUSE   PUSH ONE CUBE ONTO EACH AMBER PAD",
-        "DROP A SMALL XSB FILE ON THE WINDOW FOR A ROOM",
+        "HINGE   ADD WEIGHT TO THE LAST CUBE WITH +",
         "PINK PAIR OPENS A GATE   FIRE AT A FUSE BLASTS",
         "PUSH THE NAMED CUBE INTO A HOLE OR DELIVERY PAD",
         "WASD OR ARROWS   MOVE     SHIFT PUSH   ALT PULL",
         "K PUSH ONLY    CTRL PRESS     B PLAYER HITS",
-        "E MATERIAL  CLICK CELL OR LIKE CUBE  ENTER DROP",
-        "STACKS PUSH ONLY IN MATCH    +100 PER EXTRA CUBE",
-        "RIM -100 PER CUBE    Z UNDO    SHIFT+R RETRY",
+        "E MATERIAL  CLICK CELL OR CUBE  ENTER DROP",
+        "STACKS PUSH ONLY   +100 PER EXTRA   RIM -100",
+        "SHIFT+R RETRY   DRAG IN A SMALL XSB ROOM",
         "T TIMER   Q FLOOR   X DRIVE   C ZOYA/SASNA   G GRID",
         "P AUTOPILOT   MOVE TO TAKE OVER   SPACE PLAY",
         "L SOUND   FM BLEND / OCTAVES / BPM / DECK FADE",
@@ -816,7 +823,7 @@ static void cw_help_draw(void)
     };
     cw_box(106,80,760,536,CW_EDGE);cw_box(109,83,754,530,CW_INK);
     for(unsigned i=0;i<sizeof lines/sizeof *lines;i++)
-        cw_text(143,98+i*27,lines[i],i?CW_WHITE:CW_MINT);
+        cw_text(143,94+i*24,lines[i],i?CW_WHITE:CW_MINT);
 }
 /* Fractional SDL scaling rounds individual strokes and mesh edges. Draw at
    native resolution first so those edges meet, then scale the finished image.
