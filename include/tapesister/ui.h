@@ -18,6 +18,16 @@ const char *ts_ui_glyph(char character);
 #include "tapesister/sample.h"
 #include "tapesister/mosaic.h"
 #include "tapesister/mosaic_gallery.h"
+enum { TS_SET_ROWS=4, TS_SET_LENGTH=1, TS_SET_COUNT, TS_SET_MIN, TS_SET_MAX,
+       TS_SET_COPY, TS_SET_RENAME, TS_SET_KEEP };
+typedef struct {
+    int open,edit,confirm,page,variable;
+    int count,index,preview;
+    TsGalleryShuffle shuffle;
+    char names[TS_SET_ROWS][TS_GALLERY_NAME],active[TS_GALLERY_NAME],input[TS_GALLERY_NAME];
+    double duration;
+    uint32_t seed;
+} TsGallerySetsUi;
 #include "tapesister/sister_tracker.h"
 #include "tapesister/tracker_edit.h"
 #include "tapesister/transform.h"
@@ -618,6 +628,7 @@ typedef struct {
     int gallery_sequence_open,gallery_sequence_selected,gallery_sequence_page;
     int gallery_sequence_edit; /* 1 IN time, 2 OUT time, 3 fade seconds. */
     char gallery_sequence_text[32];
+    TsGallerySetsUi gallery_sets;
     TsGallerySequence gallery_sequence;
     TsGallerySequencePlayer gallery_player;
     int gallery_step_canvas[TS_GALLERY_SEQUENCE_STEPS],gallery_step_valid[TS_GALLERY_SEQUENCE_STEPS];
@@ -1042,7 +1053,7 @@ double ts_ui_mosaic_volume_y(const TsUiState *ui, double time);
 double ts_ui_mosaic_volume_time(const TsUiState *ui, double y);
 enum { TS_GALLERY_PRESS_MS=220 };
 static inline int ts_ui_gallery_view(const TsUiState *ui)
-{return ui->gallery_sequence_open?3:ui->mosaic_canvas_import_count?2:1;}
+{return ui->gallery_sequence_open?(ui->gallery_sets.open?4:3):ui->mosaic_canvas_import_count?2:1;}
 void ts_ui_render_gallery(TsFramebuffer *fb,const TsUiState *ui);
 void ts_ui_render_mosaic_choice(TsFramebuffer *fb, const TsUiState *ui);
 void ts_ui_render(TsFramebuffer *fb, const TsUiState *ui, const TsInstrument *instrument);

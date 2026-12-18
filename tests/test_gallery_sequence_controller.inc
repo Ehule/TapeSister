@@ -9,6 +9,25 @@ static void test_gallery_sequence_controls(SDL_Window *window,SDL_AudioDeviceID 
     g->sequence.step[0]=(TsGalleryStep){.canvas_id=g->canvas[g->active].id,.in_marker=2,.out_marker=3,.fade_seconds=.02,.repeats=2};
     u->mosaic_gallery_open=1;u->mosaic_canvas_import_count=0;u->mosaic_gallery_rename=0;
     gallery_pointer(window,device,a,input,u,c,510,360);assert(u->gallery_sequence_open);
+    /* The same editor handles audition, named copies and recall. */
+    gallery_pointer(window,device,a,input,u,c,200,26);assert(u->gallery_sets.open);
+    gallery_pointer(window,device,a,input,u,c,370,84);assert(u->gallery_sets.edit==TS_SET_LENGTH);
+    SDL_Event entry={0};entry.type=SDL_TEXTINPUT;strcpy(entry.text.text,"0:00.100");
+    gallery_sequence_event(&entry,device,a,u,&instrument,c,0,0,KMOD_NONE);
+    gallery_key(window,device,a,input,u,c,SDLK_RETURN,KMOD_NONE);
+    assert(fabs(u->gallery_sets.shuffle.seconds-.1)<1e-8);
+    gallery_pointer(window,device,a,input,u,c,530,114);assert(u->gallery_sets.variable);
+    gallery_pointer(window,device,a,input,u,c,380,166);assert(u->gallery_sets.shuffle.pin_first);
+    gallery_pointer(window,device,a,input,u,c,530,202);assert(g->preview && g->set_count==1);
+    gallery_pointer(window,device,a,input,u,c,44,304);assert(g->player.running);
+    gallery_pointer(window,device,a,input,u,c,44,304);assert(!g->player.running);
+    gallery_pointer(window,device,a,input,u,c,200,304);assert(u->gallery_sets.edit==TS_SET_KEEP);
+    strcpy(entry.text.text,"Friday");
+    gallery_sequence_event(&entry,device,a,u,&instrument,c,0,0,KMOD_NONE);
+    gallery_key(window,device,a,input,u,c,SDLK_RETURN,KMOD_NONE);
+    assert(!g->preview && g->set_count==2 && !strcmp(g->sets[1].name,"Friday"));
+    gallery_pointer(window,device,a,input,u,c,210,84);assert(g->set_index==0 && g->sequence.step[0].in_marker==2);
+    gallery_key(window,device,a,input,u,c,SDLK_ESCAPE,KMOD_NONE);assert(!u->gallery_sets.open && u->gallery_sequence_open);
     gallery_pointer(window,device,a,input,u,c,120,326);assert(g->sequence.length==2 && u->gallery_sequence_selected==1);
     gallery_pointer(window,device,a,input,u,c,170,58);assert(g->sequence.loop);
     /* Enter an exact timestamp through the actual text-edit handler. */

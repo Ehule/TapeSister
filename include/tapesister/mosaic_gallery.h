@@ -27,6 +27,14 @@ typedef struct {
     int length,loop,first,last;
 } TsGallerySequence;
 typedef struct {
+    char name[TS_GALLERY_NAME];
+    TsGallerySequence plan;
+} TsGallerySet;
+typedef struct {
+    double seconds,min_fade,max_fade; /* Equal bounds select a fixed crossfade. */
+    int movements,pin_first,pin_last,allow_repeats;
+} TsGalleryShuffle;
+typedef struct {
     int running,paused,step,visit,queued,next,next_visit;
     int continuation; /* When step == -1, finish the removed visit, then enter this slot (length means end). */
     double start,end,fade_start,fade_end,next_fade;
@@ -68,7 +76,20 @@ typedef struct TsMosaicGallery {
     unsigned diagnostic_count,diagnostic_overflow;
     uint64_t diagnostic_serial;
     TsGalleryDiagnosticTransition diagnostic[TS_GALLERY_DIAGNOSTIC_TRANSITIONS];
+    /* Control thread only. The renderer still sees one contiguous sequence. */
+    TsGallerySet *sets;
+    int set_count,set_index,preview;
 } TsMosaicGallery;
+/* Non-playing changes, under the same audio exclusion as manual edits.
+   Saving while previewing serializes the original arrangement. */
+const TsGallerySequence *ts_gallery_set_plan(const TsMosaicGallery *,int);
+int ts_gallery_set_select(TsMosaicGallery *,int,char *,size_t);
+int ts_gallery_set_keep(TsMosaicGallery *,const char *,char *,size_t);
+int ts_gallery_set_rename(TsMosaicGallery *,const char *,char *,size_t);
+int ts_gallery_set_delete(TsMosaicGallery *,char *,size_t);
+int ts_gallery_shuffle(TsMosaicGallery *,const TsGalleryShuffle *,uint32_t,char *,size_t);
+/* Nominal wall seconds at target tape speeds. Negative for loops or invalid ranges. */
+double ts_gallery_duration(const TsMosaicGallery *,const TsGallerySequence *);
 void ts_gallery_sequence_default(TsGallerySequence *,uint64_t);
 int ts_gallery_sequence_valid(const TsGallerySequence *);
 int ts_gallery_step_bounds(const TsMosaicGallery *,const TsGalleryStep *,int *,double *,double *,char *,size_t);

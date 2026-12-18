@@ -56,6 +56,7 @@ static int gallery_sequence_start(SDL_AudioDeviceID device,AudioState *a,TsUiSta
     if(ok)gallery_sequence_follow(device,a,ui,bank,c);
     return ok;
 }
+#include "main_sdl_gallery_sets.inc"
 static int gallery_sequence_event(const SDL_Event *event,SDL_AudioDeviceID device,AudioState *a,TsUiState *ui,
     TsInstrument *bank,MosaicController *c,int x,int y,SDL_Keymod mod)
 {
@@ -64,6 +65,9 @@ static int gallery_sequence_event(const SDL_Event *event,SDL_AudioDeviceID devic
     SDL_Keycode k=key?event->key.keysym.sym:0;
     int right=click && event->button.button==SDL_BUTTON_RIGHT;
     int change=wheel?(event->wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-event->wheel.y:event->wheel.y):right?-1:1;
+    if(ui->gallery_sets.open || (!ui->gallery_sequence_edit && click && !right &&
+       x>=106 && x<458 && y>=16 && y<40))
+        return gallery_sets_event(event,device,a,ui,bank,c,x,y,mod);
     if(ui->gallery_sequence_edit) {
         size_t length=strlen(ui->gallery_sequence_text);
         if(event->type==SDL_TEXTINPUT)for(const char *p=event->text.text;*p && length<30;++p)
@@ -83,7 +87,7 @@ static int gallery_sequence_event(const SDL_Event *event,SDL_AudioDeviceID devic
             if(ui->gallery_sequence_edit==3)p->fade_seconds=value;
             mosaic_gallery_snapshot(ui,g);
             if(device)SDL_UnlockAudioDevice(device);
-            ui->project_modified=1;ui->gallery_sequence_edit=0;SDL_StopTextInput();
+            if(!g->preview)ui->project_modified=1;ui->gallery_sequence_edit=0;SDL_StopTextInput();
         }
         if(key && k==SDLK_ESCAPE){ui->gallery_sequence_edit=0;SDL_StopTextInput();}
         return 1;
@@ -158,7 +162,7 @@ static int gallery_sequence_event(const SDL_Event *event,SDL_AudioDeviceID devic
         }
         ui->gallery_sequence_page=ui->gallery_sequence_selected/16;
     }
-    if(modified){ui->project_modified=1;g->player.error[0]=0;snprintf(ui->mosaic_gallery_status,sizeof(ui->mosaic_gallery_status),"STEP EDITED / PLAYING SECTION KEPT / APPLIES ON NEXT VISIT");}
+    if(modified){if(!g->preview)ui->project_modified=1;g->player.error[0]=0;snprintf(ui->mosaic_gallery_status,sizeof(ui->mosaic_gallery_status),"STEP EDITED / PLAYING SECTION KEPT / APPLIES ON NEXT VISIT");}
     if(g->player.running){a->mosaic=ts_gallery_active(g);a->engine_stopped=ui->mosaic_engine_stopped=0;}
     mosaic_gallery_snapshot(ui,g);
     if(device)SDL_UnlockAudioDevice(device);

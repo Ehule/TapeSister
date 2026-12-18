@@ -93,7 +93,7 @@ static int gallery_windows_event(const SDL_Event *event,SDL_AudioDeviceID device
     if(event->type==SDL_WINDOWEVENT){
         if(event->window.event==SDL_WINDOWEVENT_FOCUS_LOST)ui->gallery_release_action=0;
         if(event->window.event==SDL_WINDOWEVENT_CLOSE){
-            if(index){ui->gallery_sequence_open=ui->gallery_sequence_edit=0;}
+            if(index){ui->gallery_sequence_open=ui->gallery_sequence_edit=0;ui->gallery_sets.open=ui->gallery_sets.edit=0;}
             else {ui->mosaic_gallery_open=ui->mosaic_gallery_rename=0;}
             SDL_StopTextInput();gallery_windows_sync(ui);
         }
