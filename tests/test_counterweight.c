@@ -281,6 +281,12 @@ static void material_test(void)
     a->advanced=1;a->count=2;a->remaining=0;
     a->piece[1]=(TsCwPiece){4,5,CW_STONE,100};
     ts_cw_prepare(&b,48000,&base);
+    b.x=4;b.y=5;b.drop=CW_STONE;
+    assert(ts_cw_drop(&b,&action) && ts_cw_load(a,1)==200);
+    assert(!ts_cw_move(&b,-1,0,CW_PULL,&action));
+    ts_cw_prepare(&b,48000,&cap);
+    assert(cap.tone[1].decay>base.tone[1].decay);
+    assert(ts_cw_undo(&b));
     b.forecast=(TsCwPiece){4,5,CW_GLASS,20};
     assert(ts_cw_clock(&b,b.clock_ms,&action) && action.stacked && action.body==1);
     assert(ts_cw_top(a,1)==CW_GLASS && ts_cw_load(a,1)==120);
@@ -294,6 +300,9 @@ static void material_test(void)
     b.drop=CW_STEEL;
     assert(ts_cw_drop(&b,&action) && ts_cw_jammed(a,1));
     assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && action.jammed && a->piece[1].x==4);
+    b.tilt[0]=9;b.tilt[1]=8;
+    assert(!ts_cw_gravity(&b,5000,&action) && a->piece[1].x==4);
+    b.tilt[0]=b.tilt[1]=0;
     ts_cw_prepare(&b,48000,&cap);
     assert(cap.tone[1].flutter>1 && cap.tone[1].grain>0);
     b.y=4;
@@ -313,11 +322,21 @@ static void material_test(void)
     a->piece[1].material=CW_COPPER;a->upper[1][0]=CW_FIRE+1;
     ts_cw_prepare(&b,48000,&cap);
     assert(cap.units[CW_COPPER]==1 && cap.units[CW_FIRE]==1);
-    assert(cap.rhythm[0].heat && cap.rhythm[0].steps==0x1111);
+    /* 0, 6, 11, 14 accelerate into the following downbeat. */
+    assert(cap.rhythm[0].heat && cap.rhythm[0].steps==0x4841);
     a->piece[1].material=CW_GLASS;a->upper[1][0]=CW_WIND+1;
     ts_cw_prepare(&b,96000,&cap);assert(cap.tone[1].sweep==1);
     a->upper[1][0]=CW_SPACE+1;
     ts_cw_prepare(&b,48000,&cap);assert(cap.space>.4f);
+
+    /* Same-material stacks peel on contact too. Their four units would
+       otherwise finish this set and swallow both bottom cubes. */
+    a->piece[1]=(TsCwPiece){4,5,CW_STONE,100};
+    a->piece[2]=(TsCwPiece){6,5,CW_STONE,100};a->count=3;
+    a->upper[1][0]=a->upper[2][0]=0;a->extra[1]=a->extra[2]=1;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && action.peeled==6);
+    assert(!action.cleared && !a->extra[1] && !a->extra[2] && !a->groups);
+    assert(ts_cw_undo(&b) && a->extra[1] && a->extra[2]);
 }
 
 static void instability_test(void)
@@ -330,10 +349,11 @@ static void instability_test(void)
     b.tilt[0]=9;b.tilt[1]=8;
     assert(!ts_cw_gravity(&b,6000,&action)); /* classic rules */
     a->advanced=1;a->extra[1]=1;a->upper[1][0]=CW_WATER+1;
-    a->hatch=-1;a->goals=UINT64_C(1)<<38;a->pad[38]=CW_WATER+1;
+    b.loading[1]=35;a->hatch=-1;a->goals=UINT64_C(3)<<37;
+    a->pad[37]=CW_STEEL+1;a->pad[38]=CW_WATER+1;
     assert(!ts_cw_gravity(&b,4900,&action));
     b.tilt[1]=0;
-    assert(!ts_cw_gravity(&b,100,&action) && !b.stress_ms);
+    assert(!ts_cw_gravity(&b,100,&action) && !b.slip_ms && b.stress_ms==CW_STRESS_MS);
     b.tilt[1]=8;
     assert(!ts_cw_gravity(&b,4999,&action));
     assert(ts_cw_gravity(&b,1,&action) && action.slid && !action.over && a->piece[1].x==7);
@@ -341,7 +361,7 @@ static void instability_test(void)
     assert(a->pending==1 && a->cleared==2 && a->points==300);
     assert(!ts_cw_gravity(&b,2999,&action));
     assert(ts_cw_gravity(&b,1,&action) && action.returned && !a->pending && !a->cleared);
-    assert(ts_cw_top(a,1)==CW_WATER && ts_cw_at(a,0,0)==1);
+    assert(ts_cw_top(a,1)==CW_WATER && ts_cw_at(a,3,4)==1);
     assert(ts_cw_undo(&b) && a->piece[1].x==7 && a->points==500 && !a->pending);
     b.loading[1]=43; /* The player occupies the original bay. */
     assert(ts_cw_gravity(&b,5000,&action) && action.over && a->load_cell==39);
@@ -350,12 +370,60 @@ static void instability_test(void)
     assert(ts_cw_undo(&b));
     /* Wrong bottom crosses a pad. Correct bottom settles, top rolls on. */
     a->piece[1].x=4;a->piece[1].y=5;
+    a->pad[37]=a->pad[38]=0;
     a->goals=(UINT64_C(1)<<45)|(UINT64_C(1)<<46);
     a->pad[45]=CW_WATER+1;a->pad[46]=CW_STEEL+1;
     assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && !action.delivered && !a->filled);
     assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && action.delivered==CW_STEEL+1);
     assert(a->groups==1 && !a->extra[1] && a->piece[1].material==CW_WATER);
+    float anchored[2],loose[2];ts_cw_balance(a,anchored);
+    TsCwLayout free_load=*a;free_load.groups=0;ts_cw_balance(&free_load,loose);
+    assert(hypotf(anchored[0],anchored[1])<hypotf(loose[0],loose[1]));
     assert(ts_cw_undo(&b) && !a->filled && ts_cw_mixed(a,1));
+
+    /* On delivery floor 7 a free loading bay can strand the cargo.
+       Reserve the other square and finish without resetting the room. */
+    b.campaign=CW_ADVANCED;ts_cw_stage(&b,13,1000);
+    for(int k=0;k<4;k++)assert(ts_cw_pilot(&b,&action));
+    b.tilt[0]=9;b.tilt[1]=-9;
+    assert(ts_cw_gravity(&b,CW_SLIP_MS,&action) && action.over);
+    assert(a->pending==3 && a->load_cell==28 && b.loading[3]==52);
+    assert(ts_cw_gravity(&b,CW_RELOAD_MS,&action) && action.returned);
+    for(int k=0;k<300 && !action.escape;k++)
+        assert(ts_cw_pilot(&b,&action) && !action.reset);
+    assert(action.escape && a->filled==a->goals);
+}
+
+static void pressure_test(void)
+{
+    TsCwBoard b;TsCwAction action;TsCwProgram p;
+    ts_cw_init(&b);b.match=1;
+    TsCwLayout *a=&b.board;a->advanced=1;a->count=3;
+    a->piece[1]=(TsCwPiece){5,4,CW_STONE,100};
+    a->piece[2]=(TsCwPiece){5,5,CW_GLASS,20};a->extra[2]=1;
+    b.tilt[0]=7;assert(!ts_cw_strain(&b));
+    b.tilt[0]=8;assert(!ts_cw_gravity(&b,6000,&action) && !b.stress_ms);
+    ts_cw_prepare(&b,48000,&p);assert(p.creak>0 && p.strain>0 && p.strain<.5f);
+    b.tilt[0]=9;float drive=ts_cw_strain(&b);
+    assert(!ts_cw_gravity(&b,2500,&action) && b.stress_ms==2500 && !b.slip_ms);
+    assert(ts_cw_strain(&b)>drive && ts_cw_strain(&b)<1);
+    b.tilt[0]=10.99f;
+    assert(!ts_cw_gravity(&b,30000,&action) && b.stress_ms==CW_STRESS_MS && !b.slip_ms);
+    b.tilt[0]=11;
+    assert(!ts_cw_gravity(&b,4999,&action) && b.slip_ms==4999);
+    ts_cw_prepare(&b,48000,&p);assert(p.creak>1 && p.strain==1);
+    b.clean=1;ts_cw_prepare(&b,48000,&p);assert(!p.strain && !p.creak);
+    assert(ts_cw_gravity(&b,1,&action) && action.slid && action.body==2);
+    b.clean=0;b.tilt[0]=7;
+    assert(ts_cw_gravity(&b,1,&action) && action.restored && !b.stress_ms && !b.slip_ms);
+    TsCwSynth s={0};ts_cw_prepare(&b,48000,&s.program);ts_cw_start(&s);
+    ts_cw_strike(&s,action);assert(s.voice[CW_PLATE].ring && s.burst && !s.voice[0].hit);
+    assert(!ts_cw_gravity(&b,1000,&action));
+    ts_cw_strike(&s,(TsCwAction){.body=2,.slid=1,.over=1});
+    assert(s.sweep && s.voice[CW_PLATE].hit && s.voice[CW_PLATE].rub);
+    for(int i=0;i<48000;i++){
+        TsStereoFrame f=ts_cw_mix(&s);assert(isfinite(f.l) && isfinite(f.r));
+    }
 }
 
 static void advanced_test(void)
@@ -675,7 +743,7 @@ static void callback_test(void)
 int main(void)
 {
     mechanics();
-    material_test();instability_test();advanced_test();
+    material_test();instability_test();pressure_test();advanced_test();
     match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
     SDL_SetMainReady();
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);

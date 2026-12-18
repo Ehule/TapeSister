@@ -11,6 +11,7 @@ enum { CW_SIDE=8, CW_PIECES=17, CW_PLATE=CW_PIECES, CW_HISTORY=32, CW_SCALES=6 }
 enum { CW_EMPTY=-1, CW_RIM=-2, CW_POST=-3, CW_SOCKET=-4 };
 enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ADVANCED, CW_CAMPAIGNS };
 enum { CW_CLOCK, CW_SLOW, CW_RUSH, CW_UNTIMED, CW_CLOCKS };
+enum { CW_STRESS_MS=5000, CW_SLIP_MS=5000, CW_RELOAD_MS=3000 };
 enum { CW_STEP, CW_PUSH, CW_PULL, CW_PRESS };
 enum { CW_AUTO_TONE, CW_PLATE_TONE, CW_SUB_TONE, CW_BELL_TONE, CW_TONES };
 typedef struct { int x,y,material,kg; } TsCwPiece;
@@ -39,7 +40,8 @@ typedef struct {
     unsigned seed,visits[64],turn,rest,walking;
     int path[65],steps;
     int campaign,warehouse; /* Warehouse -1 is a local room. */
-    unsigned stress_ms,trim_ms;
+    unsigned stress_ms,slip_ms,trim_ms;
+    int under_load;
     unsigned char loading[CW_PIECES];
     int shape,initial_count,octave,fm_octave,bpm,fade_seconds,pin_floor;
     float fm_blend;
@@ -56,7 +58,7 @@ typedef struct {
     unsigned cleared;
     int over,escape,space,reused,unlocked,blast,patched,stacked;
     unsigned stack_bonus,penalty,peeled;
-    int slid,returned,delivered,jammed,arrival,reset;
+    int slid,returned,delivered,jammed,arrival,reset,restored;
 } TsCwAction;
 static inline int ts_cw_goal(const TsCwBoard *b){
     static const int sizes[]={6,4,5,7,4,6,5,8};

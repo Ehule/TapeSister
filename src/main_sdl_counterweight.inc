@@ -834,8 +834,17 @@ static void cw_update(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     if(cw.sound.playing && !cw.flight && !cw.fall && !cw.clearing && !cw.over){
         TsCwAction drop;
         if(cw.pilot && ts_cw_trim(&cw.game,elapsed))cw_publish(device,a,NULL);
-        if(ts_cw_gravity(&cw.game,elapsed,&drop))cw_action(device,a,drop,drop.returned,now);
-        else if(ts_cw_clock(&cw.game,elapsed,&drop))cw_action(device,a,drop,1,now);
+        unsigned stress=cw.game.stress_ms/100,slip=cw.game.slip_ms/100;
+        int event=ts_cw_gravity(&cw.game,elapsed,&drop);
+        if(event && !drop.restored)cw_action(device,a,drop,drop.returned,now);
+        else{
+            /* A stationary tilted deck still builds pressure. Publish
+               the warning without moving the player or retriggering hits. */
+            if(event)cw_publish(device,a,cw.game.clean?NULL:&drop);
+            else if(stress!=cw.game.stress_ms/100 || slip!=cw.game.slip_ms/100)
+                cw_publish(device,a,NULL);
+            if(ts_cw_clock(&cw.game,elapsed,&drop))cw_action(device,a,drop,1,now);
+        }
     }
     if(cw.fall && now-cw.started>=290)cw_land(device,a);
     if(cw.started && now-cw.started>220 && !cw.fall){cw.started=0;cw.dirty=1;}

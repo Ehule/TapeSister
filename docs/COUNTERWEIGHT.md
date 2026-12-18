@@ -48,14 +48,22 @@ These layouts use the original warehouse floors and targets with a separate assi
 Select a stack to see the bottom-to-top order at lower left. The base supplies the pitch and stays out of ordinary matches while covered by a different material. Choose a material with **E**, click a square or cube and press **Enter**. A timed arrival can land on a different material at its marked square, up to three high.
 
 - **Concrete → Glass** moves together when pushed. Land another Glass on top and both Glass layers disappear. The exposed Concrete can now join a set, repair a gap or reach a delivery socket.
-- **Concrete → Glass → Steel** is jammed. Put Steel on a neighboring square, or bring another exposed Steel top alongside it. Both exposed layers clear. The rest of each stack stays in place. A side match can start a chain of new matches.
-- A top pair earns 100 points per upper layer removed. The pair does not count as a complete set. Ordinary like-material stacks still contribute their whole height. **M** resolves ready caps and sets together on entry. Switch Match off to listen to stacks without clearing them.
+- **Concrete → Concrete** weighs twice as much and rings longer. Push it from behind. It can join a set with loose Concrete.
+- **Concrete → Glass → Steel** is jammed. Neither a push nor a downhill slide moves it. Put Steel on a neighboring square, or bring another exposed Steel top alongside it. Both exposed layers clear. The rest of each stack stays in place. A side match can start a chain of new matches.
+- Two neighboring stacks with the same top shed one layer each, even if both stacks are solid Concrete. This happens before counting the exposed group. Each upper layer removed earns 100 points. The pair itself does not count as a complete set. **M** resolves ready caps and sets together on entry. Switch Match off to listen to stacks without clearing them.
 
 ### Balance and recovery
 
-In Advanced Match, the gauge starts warning at 7° and shows **Stress** at 9°. At 11° a five-second **Slip** countdown begins. Get below 11° to cancel it. Try moving uphill, pushing a load toward the middle, reducing its weight or completing a delivery. Each filled pad steadies the suspension. **X** turns off saturation and creaking while leaving gravity active.
+In Advanced, leave Match and playback on to hear the suspension respond. The strip under **Balance** shows the warning, accumulated stress and time approaching a slip. **X** silences the tilt effects while leaving gravity active.
 
-If time runs out, an exposed downhill load slides one square. Height increases its risk. Walls and occupied spaces block the slide. Sustained overload can send it over the rim, costing 100 points per layer and sweeping the low-pass filter. In a delivery room the missing load returns after three seconds at its marked **IN** bay. If the original bay was occupied, it returns to the vacated square. In a matching room use **Z** or replace lost material with **E** and **Enter**.
+| Tilt | What to listen for | What to do |
+| --- | --- | --- |
+| Up to 7° | Clean plate. A sustained strain resolves with a single ringing tail. | Keep the weight near the pivot. |
+| Above 7° to below 9° | Saturation and mechanical creaks begin. Stored stress drains. | Move uphill or shift a load inward. |
+| 9° to below 11° | The amber stress meter fills over five seconds. Holding the angle increases drive. | Reduce weight or complete a delivery. Filled pads steady the suspension. |
+| 11° and up | Faster creaks and a red **Slip** countdown. | Get below 11° to cancel. You always get five continuous seconds, even at full amber stress. |
+
+If time runs out, an exposed downhill load slides one square. Height increases its risk. Walls and occupied spaces block the slide. Sustained overload can send it over the rim with a crash and a low-pass sweep, costing 100 points per layer. In a delivery room the missing load returns after three seconds at the marked **IN** bay. If the original bay is occupied or the solver cannot find a route from there, the vacated square becomes the bay. In a matching room use **Z** or replace lost material with **E** and **Enter**.
 
 Autopilot uses the same pushes, drops and 5 kg adjustments as a player. It can lighten a load during sustained tilt even at slow walking speeds. After a detour it searches for a fresh delivery route. If the position is blocked it can undo to a solvable position or restart the room, retaining any rim penalty. The recorder continues.
 
@@ -87,7 +95,7 @@ A mixed stack shares one three-mode voice. The base retains its fundamental. The
 | --- | --- |
 | Concrete and Glass | Low concrete tone with bright, ringing overtones |
 | Steel and Water | Wavering metal partials over the steady root |
-| Copper and Fire | Three extra saturated strikes per heated stack in the 16-step bar |
+| Copper and Fire | A saturated roll that accelerates into the next downbeat. One heated stack strikes steps 1, 7, 12 and 15. |
 | Glass and Wind | A moving low-pass filter on the glass voice |
 | Any material and Space | A wider, sustained reverb tail |
 | Three different materials | Stronger pitch movement and rough beating |

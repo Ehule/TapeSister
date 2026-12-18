@@ -718,17 +718,20 @@ static void cw_balance_dial(void)
     char line[32];
     if(d<.85f)snprintf(line,sizeof line,"BALANCED");
     else snprintf(line,sizeof line,"%.1f DEG  %s",d,fabsf(u)>fabsf(v)?(u<0?"LEFT":"RIGHT"):(v<0?"BACK":"FRONT"));
-    if(cw.game.board.advanced && cw.game.match){
+    if(cw.game.board.advanced && cw.game.match && !ts_cw_open(&cw.game)){
         cw_box(1000,279,250,5,CW_EDGE);
-        float warn=SDL_clamp((d-7.f)*.125f,0.f,.5f);
-        cw_box(1000,279,(int)(250*warn),5,d<9?CW_MINT:CW_AMBER);
-        if(d>=9)snprintf(line,sizeof line,"%.1f DEG  STRESS",d);
-        if(cw.game.stress_ms){
-            cw_box(1125,279,(int)(cw.game.stress_ms*.025f),5,CW_RED);
-            snprintf(line,sizeof line,"%.1f DEG  SLIP %.1f S",d,5.f-.001f*cw.game.stress_ms);
+        unsigned stress=100*cw.game.stress_ms/CW_STRESS_MS;
+        cw_box(1000,279,(int)(50*SDL_clamp((d-7.f)*.5f,0.f,1.f)),5,CW_MINT);
+        cw_box(1050,279,(int)stress,5,CW_AMBER);
+        if(d>=9 || stress)snprintf(line,sizeof line,"%.1f DEG  STRESS %u%%",d,stress);
+        else if(d>7)snprintf(line,sizeof line,"%.1f DEG  WARNING",d);
+        if(cw.game.slip_ms){
+            cw_box(1150,279,100*cw.game.slip_ms/CW_SLIP_MS,5,CW_RED);
+            unsigned tenths=(CW_SLIP_MS-cw.game.slip_ms+99)/100;
+            snprintf(line,sizeof line,"%.1f DEG  SLIP %u.%u S",d,tenths/10,tenths%10);
         }
     }
-    cw_center(x,259,line,d<.85f?CW_MINT:cw.game.stress_ms?CW_RED:CW_WHITE);
+    cw_center(x,259,line,d<.85f?CW_MINT:cw.game.slip_ms?CW_RED:cw.game.stress_ms?CW_AMBER:CW_WHITE);
 }
 static void cw_fader(int id,const char *label,float level)
 {

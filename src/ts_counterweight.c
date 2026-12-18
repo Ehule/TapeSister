@@ -64,6 +64,9 @@ static int add_gate(TsCwBoard *b,uint64_t targets,int kind);
 static int row_width(const TsCwBoard *b)
 {
     int n=ts_cw_goal(b);
+    /* One single between doubles lets a full set form without a side
+       pair stripping its required layers during the verified solution. */
+    if(b->campaign==CW_ADVANCED && n>=7)return 5;
     return b->stage<=5?n:n>4?4:3;
 }
 
@@ -78,6 +81,7 @@ static void arrange(TsCwBoard *b,int attempt)
     int stage=b->stage,rotation=(stage-1)%4;
     TsCwLayout *a=&b->board;
     *a=(TsCwLayout){.count=1,.selected=1,.points=b->stage_start,.hatch=cell(7,6,rotation)};
+    a->advanced=b->campaign==CW_ADVANCED;
     int start=stage==1?43:a->hatch;
     a->piece[0]=(TsCwPiece){start%8,start/8,CW_PLAYER,weight[CW_PLAYER]};
     int width=row_width(b),sets=(int)ts_cw_sets(b);
@@ -89,7 +93,8 @@ static void arrange(TsCwBoard *b,int attempt)
         for(int j=0;j<width;j++){
             int x=stage==1?opening[i][j]:(8-width)/2+j,y=5-i*(sets==2?4:2);
             int pos=cell(x,y,rotation);
-            a->extra[a->count]=j<ts_cw_goal(b)-width;
+            int doubles=ts_cw_goal(b)-width;
+            a->extra[a->count]=a->advanced?(!(j%2) && j/2<doubles):j<doubles;
             a->piece[a->count++]=(TsCwPiece){pos%8,pos/8,m,weight[m]};
         }
     }
@@ -116,7 +121,6 @@ static void arrange(TsCwBoard *b,int attempt)
 static void cover_load(TsCwBoard *b)
 {
     TsCwLayout *a=&b->board;
-    a->advanced=1;
     int used[CW_PLAYER+2]={0};
     for(int i=1;i<a->count;i++)used[a->piece[i].material]=1;
     for(int pass=0;pass<2;pass++)for(int k=0;k<a->count-1;k++){
@@ -144,9 +148,14 @@ static void cover_load(TsCwBoard *b)
     }
 }
 
+static void reset_stress(TsCwBoard *b)
+{
+    b->stress_ms=b->slip_ms=b->under_load=0;
+}
+
 void ts_cw_stage(TsCwBoard *b,int stage,unsigned points)
 {
-    b->stress_ms=b->trim_ms=0;
+    reset_stress(b);b->trim_ms=0;
     b->stage=stage;b->stage_start=points;b->shape=b->warehouse=0;
     b->history=b->turn=b->rest=b->walking=b->steps=b->arrivals=0;
     b->clock_ms=ts_cw_interval(b);b->x=2;b->y=7;b->facing=(stage-1)%4;
@@ -265,7 +274,10 @@ void ts_cw_balance(const TsCwLayout *a,float target[2])
 float ts_cw_strain(const TsCwBoard *b)
 {
     float x=fminf(1,fmaxf(0,(hypotf(b->tilt[0],b->tilt[1])-7.f)/4.f));
-    return x*x*(3-2*x);
+    float drive=x*x*(3-2*x);
+    /* A held lean grows rougher. The two ends remain clean at 7 and
+       fully driven at 11 even when the deck has just changed direction. */
+    return drive+drive*(1-drive)*(.8f*b->stress_ms/CW_STRESS_MS);
 }
 
 int ts_cw_tick(TsCwBoard *b,float dt)
@@ -310,7 +322,7 @@ int ts_cw_undo(TsCwBoard *b)
 {
     if(!b->history)return 0;
     b->board=b->undo[--b->history];b->steps=0;b->forecast.material=-1;
-    b->stress_ms=0;
+    reset_stress(b);
     if(b->board.goals)b->board.remaining=0;
     return 1;
 }
@@ -397,13 +409,14 @@ static void resolve_caps(TsCwBoard *b,TsCwAction *act,int on_entry)
     for(;;){
         int first=0,other=0;
         for(int i=1;i<a->count && !first;i++){
-            if((a->cleared&(1u<<i)) || !ts_cw_mixed(a,i))continue;
+            if((a->cleared&(1u<<i)) || !a->extra[i])continue;
+            int mixed=ts_cw_mixed(a,i);
             int m=ts_cw_top(a,i);
-            if(a->extra[i]==2 && ts_cw_layer(a,i,1)==m){first=other=i;break;}
+            if(mixed && a->extra[i]==2 && ts_cw_layer(a,i,1)==m){first=other=i;break;}
             TsCwPiece p=a->piece[i];
             for(int d=0;d<4;d++){
                 int j=ts_cw_at(a,p.x+dx[d],p.y+dy[d]);
-                if(j>0 && ts_cw_top(a,j)==m){first=i;other=j;break;}
+                if(j>0 && (mixed || a->extra[j]) && ts_cw_top(a,j)==m){first=i;other=j;break;}
             }
         }
         if(!first)break;
@@ -423,7 +436,7 @@ TsCwAction ts_cw_match(TsCwBoard *b)
 {
     TsCwAction act={0};
     TsCwLayout *a=&b->board;
-    b->match^=1;b->steps=0;b->stress_ms=0;
+    b->match^=1;b->steps=0;reset_stress(b);
     if(!b->match || a->goals)return act;
 
     if(a->advanced)resolve_caps(b,&act,1);
@@ -512,6 +525,10 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
             int bump=mode!=CW_PULL && ts_cw_at(a,p->x+x,p->y+y)!=CW_EMPTY;
             act->hit=bump?.78f:.18f;act->rub=.55f+.002f*p->kg;
             act->space=space_contact(a,i);
+            /* Resolve contact before counting units, just as on a drop.
+               A pair can clear the moving piece or expose a new set. */
+            if(!a->goals && b->match && a->advanced)resolve_caps(b,act,0);
+            if(a->cleared&(1u<<i))goto moved;
             unsigned group=match_group(a,i,p->material==CW_ORB?2:ts_cw_goal(b));
             if(a->goals && a->advanced)deliver(b,act);
             else if(a->goals)warehouse_move(b,act);
@@ -531,7 +548,7 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
             }else if(group && !b->match)a->remaining=0;
         }
     }
-    if(i>0 && !act->over && !a->goals && b->match && a->advanced)resolve_caps(b,act,0);
+moved:
     r->x+=x;r->y+=y;
     act->escape=ts_cw_open(b) && r->y*8+r->x==a->hatch;
     b->visits[r->y*8+r->x]=++b->turn;
@@ -681,6 +698,21 @@ int ts_cw_trim(TsCwBoard *b,unsigned elapsed)
     return 1;
 }
 
+/* After a split the upper material may no longer be deliverable from
+   the original bay. Only move the reload there if the remaining cargo
+   still has a route. Otherwise reserve the exact pre-spill square. */
+static int reload_cell(const TsCwBoard *b,int i)
+{
+    const TsCwLayout *a=&b->board;
+    int bay=b->loading[i],old=a->piece[i].y*8+a->piece[i].x;
+    if(bay==old || !ts_cw_vacant(a,bay%8,bay/8))return old;
+    TsCwBoard test={.board=*a};
+    test.board.cleared&=~(1u<<i);
+    test.board.piece[i].x=bay%8;
+    test.board.piece[i].y=bay/8;
+    return delivery_solve(&test)>0?bay:old;
+}
+
 /* Stress is elapsed playback time, independent of rendering cadence. Use
    the inverse of the 40 degree camera rotation to find the downhill axis. */
 int ts_cw_gravity(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
@@ -688,7 +720,7 @@ int ts_cw_gravity(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
     TsCwLayout *a=&b->board;
     if(!elapsed)return 0;
     if(!a->advanced || !b->match || ts_cw_open(b)){
-        b->stress_ms=0;return 0;
+        reset_stress(b);return 0;
     }
     if(a->pending){
         if(a->reload_ms>elapsed){a->reload_ms-=elapsed;return 0;}
@@ -701,9 +733,24 @@ int ts_cw_gravity(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
         return 1;
     }
     float tx=b->tilt[0],ty=b->tilt[1],angle=hypotf(tx,ty);
-    if(angle<11){b->stress_ms=0;return 0;}
-    if(elapsed<5000-b->stress_ms){b->stress_ms+=elapsed;return 0;}
-    b->stress_ms=0;
+    /* Stress colors the voice at 9 degrees, but only continuous severe
+       tilt can slip a load. A long warning never spends the grace period. */
+    if(angle>=9){
+        b->stress_ms+=elapsed<CW_STRESS_MS-b->stress_ms?elapsed:CW_STRESS_MS-b->stress_ms;
+        if(b->stress_ms>=1000)b->under_load=1;
+    }else{
+        b->stress_ms=angle<=7 || elapsed>=b->stress_ms?0:b->stress_ms-elapsed;
+    }
+    if(angle<11){
+        b->slip_ms=0;
+        if(b->under_load && angle<=7){
+            b->under_load=0;
+            *act=(TsCwAction){.restored=1};return 1;
+        }
+        return 0;
+    }
+    if(elapsed<CW_SLIP_MS-b->slip_ms){b->slip_ms+=elapsed;return 0;}
+    b->slip_ms=0;
     float x=.76604444f*tx+.64278761f*ty,y=-.64278761f*tx+.76604444f*ty;
     int dir=fabsf(x)>fabsf(y)?(x<0?2:0):(y<0?3:1);
     int chosen=0,over=0;
@@ -711,7 +758,7 @@ int ts_cw_gravity(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
     for(int i=1;i<a->count;i++){
         if(a->cleared&(1u<<i))continue;
         TsCwPiece p=a->piece[i];
-        if(p.material==CW_ORB)continue;
+        if(p.material==CW_ORB || ts_cw_jammed(a,i))continue;
         int nx=p.x+dx[dir],ny=p.y+dy[dir];
         int rim=(unsigned)nx>=8 || (unsigned)ny>=8 || (a->voids&(UINT64_C(1)<<(ny*8+nx)));
         if(!rim && !ts_cw_vacant(a,nx,ny))continue;
@@ -732,11 +779,8 @@ int ts_cw_gravity(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
         a->points-=act->penalty;a->combo=0;
         clear_piece(a,1u<<i);
         if(a->goals){
-            /* Keep the slot and both materials. Reload at its original
-               loading bay, falling back to the vacated rim if occupied. */
-            int n=b->loading[i];
-            a->load_cell=ts_cw_vacant(a,n%8,n/8)?n:p->y*8+p->x;
-            a->pending=i;a->reload_ms=3000;
+            a->load_cell=reload_cell(b,i);
+            a->pending=i;a->reload_ms=CW_RELOAD_MS;
         }
     }else{
         p->x+=act->dx;p->y+=act->dy;a->selected=i;
@@ -901,6 +945,12 @@ static int scramble(TsCwBoard *b,int attempt)
                 if(dest!=CW_EMPTY && dest!=0)continue;
                 p->x+=dx[d];p->y+=dy[d];
                 int connected=match_group(a,i,need)!=0;
+                /* An opening side pair would peel during excavation,
+                   before the first planned push can separate it. */
+                if(a->advanced && a->extra[i])for(int side=0;side<4;side++){
+                    int j=ts_cw_at(a,x+dx[side],y+dy[side]);
+                    if(j>0 && a->extra[j] && ts_cw_top(a,j)==p->material)connected=1;
+                }
                 p->x-=dx[d];p->y-=dy[d];
                 if(connected)continue;
                 seed=seed*1664525u+1013904223u;

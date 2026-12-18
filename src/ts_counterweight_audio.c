@@ -54,8 +54,13 @@ static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
             n+=3*hot; /* a four-stroke roll per heated load */
         }
         if(n>16)n=16;
-        for(int k=0;k<n;k++)
-            v->steps|=1u<<((spec[m].step+(16*k+n/2)/n)%16);
+        for(int k=0;k<n;k++){
+            /* Reserve one step per hit, then spend the spare steps early
+               in a heated bar. One Copper + Fire has gaps of 6,5,3,2.
+               Even at high counts every requested hit has its own bit. */
+            int step=v->heat?k+((16-n)*k*(2*n-k)+n*n/2)/(n*n):(16*k+n/2)/n;
+            v->steps|=1u<<((spec[m].step+step)%16);
+        }
         v->pan=n?balance[mat]/p->units[mat]:0;
         v->level=spec[m].gain/sqrtf(1+.24f*n);
         double hz=32.7031956626*exp2((b->root+locked(b->scale,spec[m].offset)+12*b->octave)/12.);
@@ -139,7 +144,8 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         .impact_decay=expf(-1.f/(.014f*rate)),.rub_decay=expf(-1.f/(.11f*rate))};
     /* Keep all four taps distinct, even above 96 kHz. */
     prepare_metals(b,p);
-    if(b->board.advanced && !b->clean)p->creak=p->strain;
+    if(b->board.advanced && !b->clean)
+        p->creak=p->strain*(1.f+.75f*b->slip_ms/CW_SLIP_MS);
     unsigned room=rate>80000?80000:rate;
     const unsigned lengths[]={291,337,411,503};
     for(int i=0;i<4;i++)p->delay[i]=(room*lengths[i]/10000)|1u;
@@ -169,7 +175,10 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
                     p->space+=.17f;
             }
         }
-        t->decay=expf(-1.f/(rate*mat[m].tail*(.18f+1.85f*b->resonance)));
+        float sustain=1;
+        if(!floor && b->board.advanced && !ts_cw_mixed(&b->board,i))
+            sustain+=.55f*b->board.extra[i];
+        t->decay=expf(-1.f/(rate*mat[m].tail*sustain*(.18f+1.85f*b->resonance)));
         int base=floor?0:mat[m].base+(i && m!=CW_STONE?(7-obj.y):0);
         if(b->tone==CW_SUB_TONE){
             if(base>=12)base-=12;
@@ -227,6 +236,19 @@ void ts_cw_start(TsCwSynth *s)
 void ts_cw_strike(TsCwSynth *s,TsCwAction a)
 {
     if((unsigned)a.body>=s->program.count)return;
+    TsCwVoice *floor=&s->voice[CW_PLATE];
+    if(a.restored){
+        /* Let the clean plate ring into the room once, without an impact. */
+        if(s->playing){floor->ring=1;s->burst=1;}
+        return;
+    }
+    if(a.slid && a.over){
+        floor->hit=1;floor->rub=1;floor->ring=1;
+    }
+    if(a.jammed){
+        s->voice[a.body].ring=1;
+        s->voice[a.body].rub=.78f;
+    }
     if(a.over)s->sweep=1;
     if(a.space || a.escape || a.patched)s->burst=1;
     if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
@@ -237,7 +259,7 @@ void ts_cw_strike(TsCwSynth *s,TsCwAction a)
         if(!a.body)return;
         a.hit=0;
     }
-    TsCwVoice *v=&s->voice[a.body],*floor=&s->voice[CW_PLATE];
+    TsCwVoice *v=&s->voice[a.body];
     if(a.cleared)floor->ring=fminf(1,floor->ring+.6f);
     v->hit=fmaxf(v->hit,a.hit);v->rub=fmaxf(v->rub,a.rub);
     v->ring=fminf(1,v->ring+a.hit+.24f*a.rub);
@@ -403,7 +425,7 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
             s->noise=1664525u*s->noise+1013904223u;
             float noise=(s->noise>>8)*(1.f/8388608.f)-1;
             v->filter+=t->friction*(noise-v->filter);
-            contact=v->filter*(.43f*v->hit+(.18f+.10f*a)*v->rub);
+            contact+=v->filter*(.43f*v->hit+(.18f+.10f*a)*v->rub);
             contact+=.032f*v->rub*(a*b+.6f*c);
             v->hit*=p->impact_decay;v->rub*=p->rub_decay;
             if(v->hit<1e-6f)v->hit=0;
