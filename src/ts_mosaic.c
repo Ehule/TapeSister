@@ -545,7 +545,8 @@ static TsStereoFrame mosaic_sample_read(const TsMosaicEvent *e,const TsMosaicVoi
 static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,TsMosaicVoice *v,double time,
     int rate,double speed,float level,int audible,TsSourceRouteMix *routes,uint64_t serial)
 {
-    void *pattern_engine=scene->pattern_engine;
+    /* The standalone envelope renderer has no scene or pattern engine. */
+    void *pattern_engine=scene?scene->pattern_engine:NULL;
     if(!v->active || v->id!=e->id || v->revision!=e->revision || v->start!=e->start) {
         int entering=!v->active || v->id!=e->id || v->start!=e->start;
         voice_begin(v,e,fmax(0,time-e->start),rate);
@@ -558,7 +559,7 @@ static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,Ts
     }
     if(v->control_serial!=serial) {
         event_balance(e,&v->target_left,&v->target_right);
-        if(live_trim)live_trim(trim_context,scene->epoch,e->id,&v->target_left,&v->target_right);
+        if(live_trim && scene)live_trim(trim_context,scene->epoch,e->id,&v->target_left,&v->target_right);
         v->base_mode=ts_loop_base_mode(e->mode);v->starts_at_sample=ts_loop_starts_at_sample(e->mode);
         /* Fades are stable within this buffer; editing them retains voice phase. */
         ts_mosaic_event_fades(e,&v->fade_in,&v->fade_out);
