@@ -397,6 +397,22 @@ static void advanced_test(void)
         if(action.escape)break;
     }
     assert(action.escape);
+
+    /* A changed room may still have a plausible final push, even if
+       those pieces can no longer satisfy the set quota. Never repeat
+       that push and its undo indefinitely. */
+    ts_cw_stage(&b,2,0);
+    for(int i=0;i<200 && b.board.remaining>1;i++)assert(ts_cw_pilot(&b,&action));
+    assert(b.board.remaining==1 && b.board.groups==2);
+    b.board.groups=0;
+    int recovered=0;
+    for(int i=0;i<200;i++){
+        assert(ts_cw_pilot(&b,&action));
+        recovered+=!!action.reset;
+        if(action.escape)break;
+    }
+    assert(recovered==1);
+    assert(action.escape);
 }
 
 static void music_test(void)

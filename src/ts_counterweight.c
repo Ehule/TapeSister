@@ -1024,7 +1024,11 @@ static int pilot_recover(TsCwBoard *b,TsCwAction *act)
     while(b->history){
         ts_cw_undo(b);
         if(b->board.pending)continue;
-        if(b->board.goals?delivery_solve(b)>0:b->board.remaining>0){
+        /* An interrupted match can still have pushes left even though
+           a manual clear has made that sequence insufficient. Replay it
+           on a copy before choosing this undo as a recovery point. */
+        if(b->board.goals?delivery_solve(b)>0:
+           b->board.remaining>0 && verify_route(b,NULL)){
             if(b->board.points>points)b->board.points=points;
             *act=(TsCwAction){.reset=1};return 1;
         }
@@ -1045,7 +1049,11 @@ int ts_cw_pilot(TsCwBoard *b,TsCwAction *act)
     }
     if(!b->steps){
         if(ts_cw_open(b) || (a->goals && a->hatch>=0)){
-            path(b,a->hatch,NULL);
+            int reachable=path(b,a->hatch,NULL);
+            if(a->advanced && b->match){
+                if(!reachable)return pilot_recover(b,act);
+                if(!b->steps){*act=(TsCwAction){.escape=1};return 1;}
+            }
         }else if(a->goals){
             if(a->advanced){
                 if(!a->remaining && !delivery_solve(b))return pilot_recover(b,act);
