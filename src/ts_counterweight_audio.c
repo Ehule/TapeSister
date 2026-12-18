@@ -19,16 +19,27 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
     static const struct { int base,a,b;float tail,bright,grain; } mat[]={
         {12,19,36,1.13f,.60f,.26f},{36,12,27,1.5f,.86f,.48f},
         {19,12,22,.30f,.27f,.13f},{0,12,19,.42f,.18f,.09f},
-        {12,7,17,.78f,.45f,.07f},{7,12,31,.17f,.24f,.32f}
+        {12,7,17,.78f,.45f,.07f},  /* water */
+        {19,12,31,1.95f,.82f,.31f}, /* brass */
+        {12,7,24,1.41f,.51f,.19f},  /* copper */
+        {24,19,31,.24f,.63f,.81f},  /* fire */
+        {12,12,19,1.52f,.29f,.06f}, /* wind */
+        {0,19,36,2.25f,.41f,.12f},  /* space */
+        {7,12,31,.17f,.24f,.32f}, /* player */
+        {24,7,24,1.2f,.74f,.42f} /* sphere */
     };
     if(rate<8000 || rate>384000)rate=48000;
     *p=(TsCwProgram){.count=b->board.count,.rate=rate,.level=b->level,
-        .cleared=b->board.cleared,.bank=ts_cw_slot(b,0),.quiet_robot=b->quiet_robot,
+        .cleared=b->board.cleared,.quiet_robot=b->quiet_robot,
         .strain=b->clean?0:ts_cw_strain(b),.follow_fm=b->tone==CW_AUTO_TONE,
         /* FM Logic renders at C4. Play its preview at the root in octave 2. */
         .fm_step=(float)exp2((b->root-24)/12.),
         .slew=1.f/(.025f*rate),.fade=1.f/(.012f*rate),
         .impact_decay=expf(-1.f/(.014f*rate)),.rub_decay=expf(-1.f/(.11f*rate))};
+    /* Keep all four taps distinct, even above 96 kHz. */
+    unsigned room=rate>80000?80000:rate;
+    const unsigned lengths[]={291,337,411,503};
+    for(int i=0;i<4;i++)p->delay[i]=(room*lengths[i]/10000)|1u;
     for(int i=0;i<=b->board.count;i++){
         int floor=i==b->board.count;
         TsCwPiece obj=floor?(TsCwPiece){0,0,b->floor,150}:b->board.piece[i];
@@ -42,6 +53,15 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         t->drive=floor?.064f+.016f*force:(i?.018f:.009f);
         t->brightness=mat[m].bright*(.40f+.65f*b->resonance+force*.5f);
         t->friction=.55f*mat[m].grain+.45f*mat[b->floor].grain;
+        if(m==CW_WIND || m==CW_FIRE)t->air=1-expf(-(m==CW_FIRE?16000.f:1700.f)/rate);
+        if(m==CW_SPACE && !(p->cleared&(1u<<i))){
+            if(floor)p->space+=.20f;
+            else for(int j=1;j<b->board.count;j++){
+                TsCwPiece other=b->board.piece[j];
+                if(!(p->cleared&(1u<<j)) && abs(obj.x-other.x)+abs(obj.y-other.y)==1)
+                    p->space+=.17f;
+            }
+        }
         t->decay=expf(-1.f/(rate*mat[m].tail*(.18f+1.85f*b->resonance)));
         int base=floor?0:mat[m].base+(i && m!=CW_STONE?(7-obj.y):0);
         if(b->tone==CW_SUB_TONE){
@@ -61,6 +81,7 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
             t->cosine[k]=cos(phase);t->sine[k]=sin(phase);
         }
     }
+    p->space=fminf(.68f,p->space);
 }
 
 void ts_cw_start(TsCwSynth *s)
@@ -77,6 +98,10 @@ void ts_cw_start(TsCwSynth *s)
 void ts_cw_strike(TsCwSynth *s,TsCwAction a)
 {
     if((unsigned)a.body>=s->program.count)return;
+    if(a.over)s->sweep=1;
+    if(a.space || a.escape)s->burst=1;
+    if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
+    if(a.unlocked)s->burst=fmaxf(.54f,s->burst);
     /* A full-strength drop belongs to the falling load. Turning off the
        robot's motor and knock leaves that impact and deliberate scrapes. */
     if(s->program.quiet_robot && a.hit<1){
@@ -119,8 +144,7 @@ void ts_cw_modulate(void *state,uint64_t epoch,uint64_t id,float *left,float *ri
 {
     TsCwSynth *s=state;
     for(unsigned i=0;i<s->program.count;i++){
-        unsigned slot=s->program.bank+i;
-        if((s->program.cleared&(1u<<i)) || s->link[slot].id!=id || s->link[slot].epoch!=epoch)continue;
+        if((s->program.cleared&(1u<<i)) || s->link[i].id!=id || s->link[i].epoch!=epoch)continue;
         const TsCwTone *t=&s->program.tone[i];
         s->card_seen|=1u<<i;
         *left*=.18f+.82f*t->left;*right*=.18f+.82f*t->right;
@@ -163,6 +187,33 @@ static float plate_output(float x,float strain)
     return limit(x);
 }
 
+/* Four cross-fed taps with an orthogonal feedback matrix. Space excites the
+   room while touching other blocks. Release the tail and skip it at rest. */
+static void room_mix(TsCwSynth *s,TsStereoFrame *out)
+{
+    TsCwProgram *p=&s->program;
+    if(!p->space && !s->burst && !s->tail)return;
+    s->space+=.22f*p->slew*(fmaxf(p->space,s->burst)-s->space);
+    if(s->burst>0)s->burst=fmaxf(0,s->burst-.018f*p->slew);
+    if(p->space || s->burst || s->space>.0001f)s->tail=5*p->rate;
+    else s->space=0;
+    float sum=0;
+    for(int k=0;k<4;k++){
+        float x=s->delay[k][s->cursor[k]];
+        s->damped[k]+=.44f*(x-s->damped[k]);
+        sum+=s->damped[k];
+    }
+    for(int k=0;k<4;k++){
+        float in=(k&1?out->r:out->l)*s->space*(k>=2?-.37f:.37f);
+        float feedback=.84f*(.5f*sum-s->damped[k]);
+        s->delay[k][s->cursor[k]]=s->tail>4096?in+feedback:0;
+        if(++s->cursor[k]>=p->delay[k])s->cursor[k]=0;
+    }
+    out->l+=.52f*(s->damped[0]-s->damped[3]);
+    out->r+=.52f*(s->damped[1]-s->damped[2]);
+    if(s->tail)--s->tail;
+}
+
 TsStereoFrame ts_cw_mix(TsCwSynth *s)
 {
     TsStereoFrame out={0,0};
@@ -195,8 +246,14 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
             if(v->hit<1e-6f)v->hit=0;
             if(v->rub<1e-6f)v->rub=0;
         }
-        if(j<CW_PIECES && s->texture[p->bank+j].frames){
-            const TsCwTexture *tex=&s->texture[p->bank+j];
+        if(t->air){
+            s->noise=1664525u*s->noise+1013904223u;
+            float noise=(s->noise>>8)*(1.f/8388608.f)-1;
+            v->air+=t->air*(noise-v->air);
+            contact+=v->air*(.019f+.043f*v->ring)*(.65f+.35f*a*b);
+        }
+        if(j<CW_PIECES && s->texture[j].frames){
+            const TsCwTexture *tex=&s->texture[j];
             float sample=tex->data[v->pos];
             if(++v->pos==tex->frames)v->pos=0;
             /* Source envelope excites tuned modes without importing its pitch. */
@@ -210,7 +267,16 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
         if(v->ring<1e-6f)v->ring=0;
         out.l+=value*v->left;out.r+=value*v->right;
     }
+    room_mix(s,&out);
     out.l=plate_output(out.l*s->gain,s->strain);out.r=plate_output(out.r*s->gain,s->strain);
+    /* One-second dip as a cube goes over the edge. Filter the game bus
+       after saturation, before its existing recorder and FX Canvas route. */
+    if(s->sweep>0){
+        float u=1-fminf(1,fminf((1-s->sweep)*3.f,s->sweep*1.78f));
+        float c=fminf(1,900.f/p->rate+u*u*u);
+        s->low[0]+=c*(out.l-s->low[0]);s->low[1]+=c*(out.r-s->low[1]);
+        out.l=s->low[0];out.r=s->low[1];s->sweep-=1.f/p->rate;
+    }else {s->low[0]=out.l;s->low[1]=out.r;}
     if(fabsf(out.l)>s->peak[0])s->peak[0]=fabsf(out.l);
     if(fabsf(out.r)>s->peak[1])s->peak[1]=fabsf(out.r);
     ++s->frames;return out;

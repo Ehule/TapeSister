@@ -313,6 +313,8 @@ if(TAPESISTER_BUILD_SDL)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-stage.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-shaft.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-elements.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-gates.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-pieces.png"
             "$<TARGET_FILE_DIR:tapesister>/assets/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
