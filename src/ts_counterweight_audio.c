@@ -32,16 +32,27 @@ static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
     p->bpm=b->bpm;
     const TsCwLayout *a=&b->board;
     float balance[CW_MATERIALS]={0};
+    int hot=0;
     for(int j=1;j<a->count;j++)if(!(a->cleared&(1u<<j))){
         TsCwPiece obj=a->piece[j];
-        int units=ts_cw_units(a,j);
-        p->units[obj.material]+=units;
-        balance[obj.material]+=(obj.x-obj.y)*.09f*units;
+        unsigned present=0;
+        for(int k=0;k<=a->extra[j];k++){
+            int m=ts_cw_layer(a,j,k);
+            p->units[m]++;
+            balance[m]+=(obj.x-obj.y)*.09f;
+            present|=1u<<m;
+        }
+        if((present&(1u<<CW_COPPER)) && (present&(1u<<CW_FIRE)))hot++;
+        if((present&(1u<<CW_SPACE)) && ts_cw_mixed(a,j))p->space+=.44f;
     }
     p->wind=fminf(1.f,p->units[CW_WIND]*.41f);
     for(int m=0;m<CW_METALS;m++){
         TsCwMetal *v=p->rhythm+m;
         int mat=spec[m].material,n=p->units[mat];
+        if(mat==CW_COPPER && hot){
+            v->heat=fminf(1,.65f*hot);
+            n+=3*hot; /* a four-stroke roll per heated load */
+        }
         if(n>16)n=16;
         for(int k=0;k<n;k++)
             v->steps|=1u<<((spec[m].step+(16*k+n/2)/n)%16);
@@ -86,6 +97,7 @@ static void metals(TsCwSynth *s,TsStereoFrame *out)
             y[k]=u*v->poles[k].b+w*v->poles[k].a;
             sum+=y[k];power+=u*u+w*w;
         }
+        if(v->heat)sum+=v->heat*(3*sum/(1+9*fabsf(sum))-sum);
         if(power<1.e-12f)s->metal[m].peak=0;
         out->l+=sum*(1-v->pan);out->r+=sum*(1+v->pan);
     }
@@ -127,6 +139,7 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         .impact_decay=expf(-1.f/(.014f*rate)),.rub_decay=expf(-1.f/(.11f*rate))};
     /* Keep all four taps distinct, even above 96 kHz. */
     prepare_metals(b,p);
+    if(b->board.advanced && !b->clean)p->creak=p->strain;
     unsigned room=rate>80000?80000:rate;
     const unsigned lengths[]={291,337,411,503};
     for(int i=0;i<4;i++)p->delay[i]=(room*lengths[i]/10000)|1u;
@@ -167,6 +180,28 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         }
         if(!floor && (p->cleared&(1u<<i)))t->left=t->right=0;
         int interval[]={base,base+mat[m].a,base+mat[m].b};
+        /* Keep the fundamental. Revoice the two existing upper modes in
+           layer order. All note choices still pass through locked(). */
+        if(!floor && ts_cw_mixed(&b->board,i)){
+            unsigned present=1u<<m;
+            float tail=mat[m].tail;
+            for(int k=1;k<=b->board.extra[i];k++){
+                int cap=ts_cw_layer(&b->board,i,k);
+                present|=1u<<cap;
+                interval[k]=base+mat[cap].base+mat[cap].a;
+                if(k==1)interval[2]=base+mat[cap].base+mat[cap].b;
+                t->brightness=.45f*t->brightness+mat[cap].bright*(.65f+.61f*b->resonance);
+                t->friction=.5f*(t->friction+mat[cap].grain);
+                tail=.45f*tail+.55f*mat[cap].tail;
+            }
+            if((present&(1u<<CW_GLASS)) && (present&(1u<<CW_STONE)))t->brightness*=1.44f;
+            if(present&(1u<<CW_WATER))t->flutter=present&(1u<<CW_STEEL)?.92f:.45f;
+            if(present&(1u<<CW_WIND))t->sweep=present&(1u<<CW_GLASS)?1.f:.66f;
+            if(present&(1u<<CW_FIRE)){t->air=1-expf(-16000.f/rate);t->grain=.48f;}
+            else if(present&(1u<<CW_WIND))t->air=1-expf(-1700.f/rate);
+            if(ts_cw_jammed(&b->board,i)){t->flutter=1.25f;t->grain=.85f;}
+            t->decay=expf(-1.f/(rate*tail*(.18f+1.85f*b->resonance)*(b->tone==CW_BELL_TONE?2:1)));
+        }
         for(int k=0;k<3;k++){
             int note=locked(b->scale,interval[k]);
             double hz=32.7031956626*exp2((b->root+note+12*(b->octave-1))/12.);
@@ -195,7 +230,7 @@ void ts_cw_strike(TsCwSynth *s,TsCwAction a)
     if(a.over)s->sweep=1;
     if(a.space || a.escape || a.patched)s->burst=1;
     if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
-    if(a.unlocked)s->burst=fmaxf(.54f,s->burst);
+    if(a.unlocked || a.delivered || a.peeled)s->burst=fmaxf(.54f,s->burst);
     /* A full-strength drop belongs to the falling load. Turning off the
        player's footsteps and knocks leaves that impact and deliberate scrapes. */
     if(s->program.quiet_robot && a.hit<1){
@@ -333,6 +368,10 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
     s->fm_mix+=p->slew*(p->fm_blend-s->fm_mix);
     float fm=fm_layer(s);
     float native=1.f-s->fm_mix*s->fm_level;
+    s->drift+=.43f/p->rate;
+    if(s->drift>=1)s->drift-=1;
+    float wave=1-4*fabsf(s->drift-.5f);
+    float sway=wave*(1.5f-.5f*wave*wave);
     /* A rotating pair per mode avoids sin/cos in the render loop. Double
        state preserves the low fundamental over long unattended sessions. */
     for(int i=(int)p->count;i>=0;i--){
@@ -346,7 +385,20 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
             v->y[k]=x*t->sine[k]+y*t->cosine[k];
         }
         float a=(float)v->y[0],b=(float)v->y[1],c=(float)v->y[2];
+        /* Phase modulation of the upper modes leaves the root steady.
+           Quadrature signals come from the same three oscillators. */
+        if(t->flutter){
+            float bend=t->flutter*sway;
+            b=b*(1-.5f*bend*bend)+(float)v->x[1]*bend;
+            c=c*(1-.5f*bend*bend)-(float)v->x[2]*bend;
+        }
         float contact=0,drive=t->drive;
+        if(j==CW_PLATE && p->creak){
+            s->creak+=(.52f+p->creak*.86f+.2f*sway)/p->rate;
+            if(s->creak>=1)s->creak-=1;
+            float pulse=fmaxf(0,1-7*s->creak);
+            contact+=.055f*p->creak*pulse*pulse*(b+.65f*a*c);
+        }
         if(v->rub>0 || v->hit>0){
             s->noise=1664525u*s->noise+1013904223u;
             float noise=(s->noise>>8)*(1.f/8388608.f)-1;
@@ -375,6 +427,13 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
         if(t->air)contact*=.58f+.42f*native;
         float value=contact+(drive+.086f*v->ring)*a+
             t->brightness*(drive*.46f+.12f*v->ring)*(b+.53f*c);
+        if(t->grain)value+=t->grain*(.032f+.05f*v->ring)*b*c*sway;
+        if(t->sweep){
+            float open=.5f+.5f*sway;
+            float coef=fminf(1,(550.f+44000.f*open*open*open)/p->rate);
+            v->shade+=coef*(value-v->shade);
+            value+=t->sweep*(v->shade-value);
+        }else v->shade=value;
         if(j==CW_PLATE)value+=fm;
         v->ring*=t->decay;
         if(v->ring<1e-6f)v->ring=0;

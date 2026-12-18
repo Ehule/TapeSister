@@ -6,7 +6,7 @@ Press **F11** and choose **Counterweight** in the Control Center. Start at a com
 
 Press **M** and then **Shift+D**. Zoya pushes one steel block against the other. The pair disappears, the load comes off the deck and you earn 200 points. **Z** restores the position and score. Press **P** to let Zoya take over. A manual move gives control back to you.
 
-**M** enables matching on the same live board. Every group that already meets the current size clears immediately, including stacks. A matching pair of pink spheres also releases its gate. **Z** undoes the entire batch in one step. Try **Shift+D** in Free Play, then press **M** to collect the steel pair without pushing again. Warehouse crates always stay on the board.
+**M** enables matching on the same live board. Every group that already meets the current size clears immediately, including stacks. A matching pair of pink spheres also releases its gate. **Z** undoes the entire batch in one step. Try **Shift+D** in Free Play, then press **M** to collect the steel pair without pushing again. Classic Warehouse crates stay on the board.
 
 Switch Match off for Free Play. The timer pauses and you can arrange pieces without clearing them. Switching modes keeps the instrument, tilt and recording running. The musical layers follow the pieces that remain. During Match, an arrival on an empty square waits for a move. A landing on a like cube can complete a group immediately.
 
@@ -24,21 +24,44 @@ Connect like materials along their edges. Bent groups count. Diagonals do not. E
 
 A repair or delivery consumes the load, opens a walkable square and scores 300 points plus any stack bonus. The material is shown at the upper left. The patch remembers the floor at the start of the room even if you change its sound later. Striped wall blocks are solid. Empty space outside the cut edge is a drop. A fresh push over a rim costs 100 points per cube down to zero, resets the multiplier and sweeps a one-second low-pass filter over the instrument. Spheres stay on the plate. **G** shows the same board from above when stacks overlap.
 
-### Three ways to play
+### Four ways to play
 
 Press **J** to start the current level again in the next campaign. **Shift+J** reverses the order. Changing campaign enables Match and restores the level's opening score. The recorder continues.
 
 - **Mixed** alternates matching rooms and the warehouse sequence starting on level 7, then 10, 13 and so on.
 - **Warehouse** plays 64 warehouse rooms in sequence, then cycles. From a fresh board press J to go straight to the first one. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
 - **Match** keeps the matches, changing decks and locks without warehouse interludes.
+- **Advanced** alternates material-specific delivery rooms with mixed-stack matches. Press **Shift+J** once from Mixed, then **P** to hear a complete run. The first 128 stages include all 64 delivery layouts. The warehouse sequence cycles after that and match puzzles continue to vary.
 
 The warehouse rooms use generated [Boxoban](https://github.com/google-deepmind/boxoban-levels) puzzle data. The outer wall becomes an impassable edge. Inside it the walls, initial player, four crate positions and targets retain the original coordinates. The 64 selected puzzles range from five to 44 shortest pushes, excluding walking. See [data credits](../THIRD_PARTY_NOTICES.md) and [license](BOXOBAN-LICENSE.txt).
 
 **Custom rooms.** Drop a plain XSB text file onto Counterweight. The first room must fit within 10 columns and 10 rows including enclosing walls. Use standard symbols for walls (#), floor (space, hyphen or underscore), boxes ($), targets (.), player (@), box on target (*) and player on target (+). The file must be under 4 KB. A single connected room needs one player and equal counts of boxes and targets. Parsing and a bounded solver run before replacing the current board. An unsolved or overly complex map stays out of play. **Shift+R** retries the imported room. Taking the exit resumes your campaign. No network access is needed.
 
+### Advanced deliveries
+
+Read a stack from the bottom up. The opening load is **Steel → Water**. Push it onto **ST**. The Steel locks flush with the deck and scores 250 points, plus 100 for splitting the double. Walk or push across a filled pad. Push the remaining Water to **WA**. Send Copper to **CU** and Fire to **FI**. The side list identifies each code. When all four pads read **OK**, walk to the square exit. Crossing the wrong pad leaves the load intact. Use **G** to see behind a stack.
+
+These layouts use the original warehouse floors and targets with a separate assignment for each of four materials. In 62 rooms one or two starting cells hold doubles. Warehouse layouts 19 and 24 use four singles. Each opening position has a verified push-only solution. Random drops and manual discards stay off during deliveries.
+
+### Advanced matching
+
+Select a stack to see the bottom-to-top order at lower left. The base supplies the pitch and stays out of ordinary matches while covered by a different material. Choose a material with **E**, click a square or cube and press **Enter**. A timed arrival can land on a different material at its marked square, up to three high.
+
+- **Concrete → Glass** moves together when pushed. Land another Glass on top and both Glass layers disappear. The exposed Concrete can now join a set, repair a gap or reach a delivery socket.
+- **Concrete → Glass → Steel** is jammed. Put Steel on a neighboring square, or bring another exposed Steel top alongside it. Both exposed layers clear. The rest of each stack stays in place. A side match can start a chain of new matches.
+- A top pair earns 100 points per upper layer removed. The pair does not count as a complete set. Ordinary like-material stacks still contribute their whole height. **M** resolves ready caps and sets together on entry. Switch Match off to listen to stacks without clearing them.
+
+### Balance and recovery
+
+In Advanced Match, the gauge starts warning at 7° and shows **Stress** at 9°. At 11° a five-second **Slip** countdown begins. Get below 11° to cancel it. Try moving uphill, pushing a load toward the middle, reducing its weight or completing a delivery. Each filled pad steadies the suspension. **X** turns off saturation and creaking while leaving gravity active.
+
+If time runs out, an exposed downhill load slides one square. Height increases its risk. Walls and occupied spaces block the slide. Sustained overload can send it over the rim, costing 100 points per layer and sweeping the low-pass filter. In a delivery room the missing load returns after three seconds at its marked **IN** bay. If the original bay was occupied, it returns to the vacated square. In a matching room use **Z** or replace lost material with **E** and **Enter**.
+
+Autopilot uses the same pushes, drops and 5 kg adjustments as a player. It can lighten a load during sustained tilt even at slow walking speeds. After a detour it searches for a fresh delivery route. If the position is blocked it can undo to a solvable position or restart the room, retaining any rim penalty. The recorder continues.
+
 ### Stacks and timed arrivals
 
-**T** cycles normal (30 seconds on deck 1 down to 12 on deck 10), slow (45 seconds), rush (8 seconds) and off. During Match playback the upper right shows the next material. Watch the marked landing square during the last five seconds. If a matching cube is there, the load stacks to a maximum of three. A player, different material, full stack or blocked space redirects the landing or holds the drop. Arrivals pause during transitions, once the exit opens and throughout warehouses.
+**T** cycles normal (30 seconds on deck 1 down to 12 on deck 10), slow (45 seconds), rush (8 seconds) and off. During Match playback the upper right shows the next material. Watch the marked landing square during the last five seconds. If a matching cube is there, the load stacks to a maximum of three. A player, full stack or blocked space redirects the landing or holds the drop. Outside Advanced, a different material also redirects it. Arrivals pause during transitions, once the exit opens and throughout warehouses.
 
 To make a stack yourself, choose a material with **E**, click a cube of that material, then press **Enter** or **Stack**. A stack moves as a unit. Its entire weight counts and each layer contributes to the connected group and rhythm. Five connected glass cubes plus a glass cube landing on one of them can complete a group of six. **G** shows the exact heights on the overhead grid.
 
@@ -56,9 +79,22 @@ Press **L** or click **Sound**. You can keep playing while the panel is open. Le
 - **BPM** controls a local 16-step bar from 30 to 160 BPM in steps of five. Cycle below 30 for Off. There is one resonator per metal. Each Copper, Silver, Gold, Brass or Steel layer adds one evenly spaced strike per bar up to 16. Each metal enters on its own step. A moving white mark follows the clock. Metal positions influence pan. Wind deepens a low-pass sweep, Fire adds noise and touching Space adds reverb.
 - **Mosaic Group** links a material to the currently selected audio cards. Select one or more in Mosaic, choose the material in Sound, then click **Link Selected**. While both are playing, the cards retain 40% level with no cubes and gain 10 percentage points per layer up to unity at six. Click **Unlink** for that material to restore the mix. A card follows one material at a time. A separate piece link multiplies this trim. Material bindings are scoped to the active scene and survive deck changes.
 
+### Listening to layers
+
+A mixed stack shares one three-mode voice. The base retains its fundamental. The materials above it tune the upper modes and change decay, brightness and contact texture. Metal rhythms and Mosaic group links count the actual layers of each material.
+
+| Bottom and upper material | What to listen for |
+| --- | --- |
+| Concrete and Glass | Low concrete tone with bright, ringing overtones |
+| Steel and Water | Wavering metal partials over the steady root |
+| Copper and Fire | Three extra saturated strikes per heated stack in the 16-step bar |
+| Glass and Wind | A moving low-pass filter on the glass voice |
+| Any material and Space | A wider, sustained reverb tail |
+| Three different materials | Stronger pitch movement and rough beating |
+
 ## Playing the board
 
-The center rings mark the pivot. Move the amber dot toward the crosshair by moving weights, including Zoya. The balance gauge responds to the sum of the moments about the pivot. The floor rocks past equilibrium and settles. Staying off balance is allowed.
+The cube faces, stacked layers, walls and floor share a single perspective. Clicking an exposed upper layer selects the entire stack. The center rings mark the pivot. Move the amber dot toward the crosshair by moving weights, including Zoya. The balance gauge responds to the sum of the moments about the pivot. The floor rocks past equilibrium and settles. Staying off balance is allowed.
 
 | Control | Action |
 | --- | --- |
@@ -72,7 +108,7 @@ The center rings mark the pivot. Move the amber dot toward the crosshair by movi
 | C | Switch between Zoya and Sasna. Both keep the same position, mass, sound and links. |
 | K | Toggle push-only play. Pulling is allowed initially. |
 | T | Change the drop clock. The active timer panel is also clickable. |
-| Click an empty square or like cube | Set the landing target. E chooses the next material and Enter drops or stacks it. |
+| Click an empty square or eligible cube | Set the landing target. E chooses the next material and Enter drops or stacks it. |
 | Z | Undo a push, pull, drop or weight edit, including the player position at that point. |
 | Q or F | Cycle the floor through the twelve materials. |
 | B | Toggle the player's movement and contact knocks. Scraping, falling loads and the player's mass remain. |
@@ -89,7 +125,7 @@ Left-click a key, scale, speed or material to cycle forward and right-click to r
 
 Steel, Glass, Wood, Concrete and the half-full Water cube are joined by Brass, Copper, Gold, Silver, Fire, Wind and Space. Brass rings brightly. Copper has a darker, shorter decay. Fire and Wind add filtered noise. Each cube touching Space sends more of the board into a stereo reverb. Press against a Space cube with Ctrl and a direction to swell the tail. Space is also available as a floor.
 
-In Free Play, Autopilot balances the deck, adds loads and moves the existing pieces when all sixteen object slots are full. In Match it follows the verified route and walks to the exit. Warehouses always preserve the original number of crates. After an unplanned move it can look for nearby matches and releases, but it cannot guarantee a solution from every hand-built position.
+In Free Play, Autopilot balances the deck, adds loads and moves the existing pieces when all sixteen object slots are full. In Match it follows the verified route and walks to the exit. Classic warehouses preserve the original number of crates. After an unplanned move it can look for nearby matches and releases, but it cannot guarantee a solution from every hand-built position.
 
 ## Working with TapeSister
 

@@ -18,6 +18,8 @@ static struct {
     TsCwBoard game;
     int sasna,grid,flight,over,edge_dx,edge_dy,falling_layers;
     TsCwPiece falling;
+    int falling_material[3];
+    TsCwLayout landing;
     int burst_cell,blast;
     Uint32 edge_at,flight_at,clock_at;
     TsCwAction action;
@@ -433,10 +435,28 @@ static void cw_show_clear(const TsCwAction *action,Uint32 now)
 static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,int fall,Uint32 now)
 {
     if(action.reused)cw_forget(device,1u<<action.body);
+    if(action.reset){
+        cw.clearing=cw.over=cw.started=cw.fall=0;
+        if(action.reset==2)cw_forget(device,~1u);
+        cw_note(action.reset==2?"AUTOPILOT / RETRYING THE ROOM":"AUTOPILOT / UNDO TO LAST SOLVABLE POSITION");
+        cw_publish(device,a,NULL);return;
+    }
+    if(fall && action.peeled && cw.game.history){
+        /* Hold the original cap under the falling twin until impact. */
+        cw.landing=cw.game.undo[cw.game.history-1];
+        int i=action.body;
+        if(action.stacked)cw.landing.upper[i][cw.landing.extra[i]++]=action.arrival;
+        else{
+            cw.landing.cleared&=~(1u<<i);
+            cw.landing.count=cw.game.board.count;
+            cw.landing.extra[i]=0;cw.landing.piece[i]=cw.game.board.piece[i];
+        }
+    }
     cw.action=action;cw.started=now;cw.fall=fall;
     if(action.over){
         cw.over=1;cw.falling=cw.game.board.piece[action.body];cw.edge_at=now;
         cw.falling_layers=ts_cw_units(&cw.game.board,action.body);
+        for(int k=0;k<cw.falling_layers;k++)cw.falling_material[k]=ts_cw_layer(&cw.game.board,action.body,k);
         cw.edge_dx=action.dx;cw.edge_dy=action.dy;
         cw.held_x=cw.held_y=0;
         char line[64];
@@ -450,6 +470,15 @@ static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,i
             cw.held_x=cw.held_y=0; /* Require a fresh push over the edge. */
     }
     if(action.cleared && !fall)cw_show_clear(&action,now);
+    if(action.jammed){
+        cw.held_x=cw.held_y=0;
+        cw_note("JAMMED / MATCH THE TOP FROM THE SIDE");
+    }else if(action.delivered){
+        char line[64];snprintf(line,sizeof line,"%s LOCKED / %s",ts_cw_material[action.delivered-1],
+            action.stack_bonus?"PUSH THE TOP CUBE ONWARD  +350":"PAD FILLED  +250");
+        cw_note(line);
+    }else if(action.slid && !action.over)cw_note("OVERLOAD / CUBE SLID DOWNHILL");
+    else if(action.returned)cw_note("CARGO RETURNED TO THE LOADING BAY");
     cw_publish(device,a,fall?NULL:&action);
 }
 
@@ -459,7 +488,8 @@ static void cw_land(SDL_AudioDeviceID device,AudioState *a)
     cw.fall=0;cw.started=0;
     TsCwPiece obj=cw.game.board.piece[cw.action.body];
     if(cw.action.cleared)cw_show_clear(&cw.action,SDL_GetTicks());
-    obj.kg*=ts_cw_units(&cw.game.board,cw.action.body);
+    if(cw.action.peeled && !cw.action.cleared)cw_note("CAP PAIR CLEARED / BASE RELEASED");
+    obj.kg=ts_cw_load(cw.action.peeled?&cw.landing:&cw.game.board,cw.action.body);
     cw.game.speed[0]+=.02f*obj.kg*(obj.x-obj.y);
     cw.game.speed[1]+=.02f*obj.kg*(obj.x+obj.y-7);
     cw_publish(device,a,&cw.action);
@@ -536,7 +566,7 @@ static void cw_switch_mode(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     unsigned before=cw.game.board.points;
     TsCwAction act=ts_cw_match(&cw.game);
     cw.clock_at=now;
-    if(act.cleared){
+    if(act.cleared || act.peeled){
         cw_action(device,a,act,0,now);
         cw.started=0; /* No player step on a stationary match. */
         if(!act.escape){
@@ -549,6 +579,7 @@ static void cw_switch_mode(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
         return;
     }
     cw_note(!cw.game.match?"FREE PLAY / MATCHES AND CLOCK PAUSED":
+        cw.game.board.goals && cw.game.board.advanced?"DELIVER THE BOTTOM MATERIAL FIRST":
         cw.game.board.goals?"WAREHOUSE / COVER THE AMBER PADS":"MATCH / JOIN LIKE CUBES THEN WALK TO THE HATCH");
 }
 
@@ -599,10 +630,12 @@ static void cw_slider(SDL_AudioDeviceID device,AudioState *a,int x)
 static void cw_campaign(SDL_AudioDeviceID device,AudioState *a,int dir)
 {
     if(cw.flight)return;
-    cw.game.campaign=(cw.game.campaign+3+dir)%3;
+    cw.game.campaign=(cw.game.campaign+CW_CAMPAIGNS+dir)%CW_CAMPAIGNS;
     cw.game.match=1;cw.game.warehouse=0;
     cw_reset(device,a);
-    cw_note(cw.game.campaign==1?"WAREHOUSE / PUSH ALL CUBES ONTO THE PADS":
+    cw_note(cw.game.campaign==CW_ADVANCED?(cw.game.board.goals?
+        "ADVANCED / DELIVER THE BOTTOM MATERIAL FIRST":"ADVANCED / MATCH THE EXPOSED TOP TO FREE THE BASE"):
+        cw.game.campaign==CW_WAREHOUSE?"WAREHOUSE / PUSH ALL CUBES ONTO THE PADS":
         cw.game.campaign?"MATCH ROOMS / NO WAREHOUSE INTERLUDES":"MIXED / MATCH AND WAREHOUSE ROOMS");
 }
 
@@ -800,7 +833,9 @@ static void cw_update(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     Uint32 elapsed=now-cw.clock_at;cw.clock_at=now;
     if(cw.sound.playing && !cw.flight && !cw.fall && !cw.clearing && !cw.over){
         TsCwAction drop;
-        if(ts_cw_clock(&cw.game,elapsed,&drop))cw_action(device,a,drop,1,now);
+        if(cw.pilot && ts_cw_trim(&cw.game,elapsed))cw_publish(device,a,NULL);
+        if(ts_cw_gravity(&cw.game,elapsed,&drop))cw_action(device,a,drop,drop.returned,now);
+        else if(ts_cw_clock(&cw.game,elapsed,&drop))cw_action(device,a,drop,1,now);
     }
     if(cw.fall && now-cw.started>=290)cw_land(device,a);
     if(cw.started && now-cw.started>220 && !cw.fall){cw.started=0;cw.dirty=1;}
@@ -808,7 +843,7 @@ static void cw_update(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
         cw_walk(device,a,cw.held_x,cw.held_y,cw.mode,now);
         cw.held_at=now+(cw.mode==CW_PRESS?85:175);
     }
-    if(cw.pilot && !cw.fall && !cw.clearing && !cw.flight && SDL_TICKS_PASSED(now,cw.next)){
+    if(cw.pilot && !cw.fall && !cw.over && !cw.game.board.pending && !cw.clearing && !cw.flight && SDL_TICKS_PASSED(now,cw.next)){
         TsCwAction act;
         if(ts_cw_pilot(&cw.game,&act))
             cw_action(device,a,act,act.hit==1.f,now);

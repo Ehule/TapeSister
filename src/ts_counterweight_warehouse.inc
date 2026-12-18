@@ -212,6 +212,7 @@ int ts_cw_read_room(TsCwBoard *b,const char *text)
     if(found!=boxes || pads==crates)return 0;
     TsCwBoard room=*b;
     room.history=room.turn=room.rest=room.walking=0;
+    room.stress_ms=room.trim_ms=0;
     room.stage_start=b->board.points;room.match=1;
     int start=(actor/12-2)*8+(actor%12-2);
     if(!warehouse_setup(&room,floor,crates,pads,start,-1))return 0;

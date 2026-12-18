@@ -9,6 +9,7 @@ enum { CW_STEEL, CW_GLASS, CW_WOOD, CW_STONE, CW_WATER, CW_BRASS,
        CW_COPPER, CW_FIRE, CW_WIND, CW_SPACE, CW_GOLD, CW_ARGENT, CW_PLAYER, CW_ORB, CW_MATERIALS };
 enum { CW_SIDE=8, CW_PIECES=17, CW_PLATE=CW_PIECES, CW_HISTORY=32, CW_SCALES=6 };
 enum { CW_EMPTY=-1, CW_RIM=-2, CW_POST=-3, CW_SOCKET=-4 };
+enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ADVANCED, CW_CAMPAIGNS };
 enum { CW_CLOCK, CW_SLOW, CW_RUSH, CW_UNTIMED, CW_CLOCKS };
 enum { CW_STEP, CW_PUSH, CW_PULL, CW_PRESS };
 enum { CW_AUTO_TONE, CW_PLATE_TONE, CW_SUB_TONE, CW_BELL_TONE, CW_TONES };
@@ -20,6 +21,12 @@ typedef struct {
     unsigned cleared,groups,points,combo;
     uint64_t posts,voids,goals;
     unsigned char extra[CW_PIECES]; /* additional cubes on each footprint */
+    /* Zero means the base material. Pad codes and explicit layers use
+       material + 1 so a zero-initialized homogeneous stack stays valid. */
+    unsigned char upper[CW_PIECES][2],pad[64];
+    uint64_t filled;
+    int advanced,pending,load_cell;
+    unsigned reload_ms;
     float center_x,center_y; /* relative to the 8x8 centre */
     int socket,delivery,required; /* cell+1, cargo dock vs floor patch, material */
     int hatch,remaining;
@@ -31,7 +38,9 @@ typedef struct {
     float tilt[2],speed[2],resonance,level;
     unsigned seed,visits[64],turn,rest,walking;
     int path[65],steps;
-    int campaign,warehouse; /* 0 mixed, 1 warehouses, 2 matches. Warehouse -1 is local. */
+    int campaign,warehouse; /* Warehouse -1 is a local room. */
+    unsigned stress_ms,trim_ms;
+    unsigned char loading[CW_PIECES];
     int shape,initial_count,octave,fm_octave,bpm,fade_seconds,pin_floor;
     float fm_blend;
     TsCwPiece forecast;
@@ -46,13 +55,28 @@ typedef struct {
     float hit,rub;
     unsigned cleared;
     int over,escape,space,reused,unlocked,blast,patched,stacked;
-    unsigned stack_bonus,penalty;
+    unsigned stack_bonus,penalty,peeled;
+    int slid,returned,delivered,jammed,arrival,reset;
 } TsCwAction;
 static inline int ts_cw_goal(const TsCwBoard *b){
     static const int sizes[]={6,4,5,7,4,6,5,8};
     return b->stage<5?b->stage+1:sizes[(b->stage-5)%8];
 }
 static inline int ts_cw_units(const TsCwLayout *a,int i){return 1+a->extra[i];}
+static inline int ts_cw_layer(const TsCwLayout *a,int i,int k){
+    return k && a->upper[i][k-1]?a->upper[i][k-1]-1:a->piece[i].material;}
+static inline int ts_cw_top(const TsCwLayout *a,int i){
+    return ts_cw_layer(a,i,a->extra[i]);}
+static inline int ts_cw_mixed(const TsCwLayout *a,int i){
+    for(int k=1;k<=a->extra[i];k++)if(ts_cw_layer(a,i,k)!=a->piece[i].material)return 1;
+    return 0;}
+static inline int ts_cw_jammed(const TsCwLayout *a,int i){
+    if(a->extra[i]!=2)return 0;
+    int bottom=a->piece[i].material,middle=ts_cw_layer(a,i,1),top=ts_cw_top(a,i);
+    return bottom!=middle && middle!=top && top!=bottom;}
+int ts_cw_load(const TsCwLayout *,int);
+int ts_cw_trim(TsCwBoard *,unsigned elapsed);
+int ts_cw_gravity(TsCwBoard *,unsigned elapsed,TsCwAction *);
 static inline int ts_cw_stack_locked(const TsCwBoard *b,int i){
     return b->match && i>0 && i<b->board.count && b->board.extra[i];}
 int ts_cw_read_room(TsCwBoard *,const char *text);
@@ -87,11 +111,12 @@ int ts_cw_pilot(TsCwBoard *,TsCwAction *);
 typedef struct {
     double cosine[3],sine[3];
     float decay,brightness,friction,left,right,drive,air;
+    float flutter,sweep,grain;
 } TsCwTone;
 enum { CW_METALS=5, CW_PARTIALS=5 };
 typedef struct {
     uint16_t steps;
-    float pan,level;
+    float pan,level,heat;
     struct { float a,b; } poles[CW_PARTIALS];
 } TsCwMetal;
 typedef struct {
@@ -100,7 +125,7 @@ typedef struct {
     float slew,fade,impact_decay,rub_decay,level;
     unsigned cleared;
     int quiet_robot,follow_fm;
-    float strain,fm_step,space,fm_blend,wind;
+    float strain,fm_step,space,fm_blend,wind,creak;
     unsigned char units[CW_MATERIALS];
     int bpm;
     TsCwMetal rhythm[CW_METALS];
@@ -108,7 +133,7 @@ typedef struct {
 } TsCwProgram;
 typedef struct {
     double x[3],y[3];
-    float left,right,hit,rub,ring,filter,excitation,air;
+    float left,right,hit,rub,ring,filter,excitation,air,shade;
     unsigned pos;
 } TsCwVoice;
 typedef struct { float *data; unsigned frames; } TsCwTexture;
@@ -120,7 +145,7 @@ typedef struct TsCwSynth {
     uint64_t binding_epoch;
     uint32_t phase;
     unsigned step;
-    float fm_mix,wind,air_lp[2];
+    float fm_mix,wind,air_lp[2],drift,creak;
     struct {float x[CW_PARTIALS],y[CW_PARTIALS],peak;} metal[CW_METALS];
     struct TsCwSynth *previous; /* optional caller-owned release bank */
     unsigned fade_left,fade_length;

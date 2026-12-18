@@ -39,7 +39,7 @@ static SDL_Vertex cw_vertex(float u,float v,int below,SDL_Color tint)
     float inv=1/(1-.00978332f*u-.16595406f*v);
     float x=(469+439.0287f*u-443.1446f*v)*inv;
     float y=(28+204.7009f*u+228.8862f*v)*inv;
-    SDL_FPoint where=cw_project(8.4f*u-.7f,8.4f*v-.7f,below?-.49f:0);
+    SDL_FPoint where=cw_project(8*u-.5f,8*v-.5f,below?-.49f:0);
     return (SDL_Vertex){where,tint,{x/960.f,(y+below*30)/640.f}};
 }
 
@@ -114,4 +114,32 @@ static void cw_pivot(void)
     }
     SDL_Point mid=cw_site(3.5f,3.5f);
     cw_box(mid.x-15,mid.y,31,2,CW_WHITE);cw_box(mid.x,mid.y-10,2,22,CW_WHITE);
+}
+
+/* The outer six points run clockwise from the far top corner. Point six
+   is the near top corner. The hidden eighth corner is never visible at
+   this camera angle. Use the same world units for height and width. */
+#define CW_CUBE .74f
+static void cw_corners(SDL_FPoint z[7],float x,float y,float base,float size)
+{
+    float r=size*.5f,h=base+size;
+    z[0]=cw_project(x-r,y-r,h);z[1]=cw_project(x+r,y-r,h);
+    z[2]=cw_project(x+r,y-r,base);z[3]=cw_project(x+r,y+r,base);
+    z[4]=cw_project(x-r,y+r,base);z[5]=cw_project(x-r,y+r,h);
+    z[6]=cw_project(x+r,y+r,h);
+}
+
+static int cw_cube_hit(TsCwPiece p,int layers,SDL_Point mouse)
+{
+    SDL_FPoint z[7];
+    for(int k=0;k<layers;k++){
+        cw_corners(z,p.x,p.y,k*CW_CUBE,CW_CUBE);
+        int j=0;
+        for(;j<6;j++){
+            SDL_FPoint a=z[j],b=z[(j+1)%6];
+            if((mouse.x-a.x)*(b.y-a.y)>(mouse.y-a.y)*(b.x-a.x))break;
+        }
+        if(j==6)return 1;
+    }
+    return 0;
 }
