@@ -1,6 +1,7 @@
 #include "tapesister/counterweight.h"
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* Choose partials from pitch classes rather than rounding the instantaneous
    waveform. Noise attacks and contact texture are deliberately unpitched. */
@@ -14,6 +15,92 @@ static int locked(int scale,int note)
     return note;
 }
 
+/* One damped resonator bank per metal. Box count sets attacks in a bar,
+   position sets pan. None of this coefficient work runs on the device. */
+static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
+{
+    static const struct {
+        int material,offset,step;
+        float gain,decay,ratio[CW_PARTIALS];
+    } spec[]={
+        {CW_COPPER,12,0,.060f,.26f,{1,1.502f,2.004f,3.077f,7.19f}},
+        {CW_ARGENT,31,2,.033f,.65f,{1,1.006f,2.01f,2.71f,4.04f}},
+        {CW_GOLD,0,7,.055f,1.28f,{1,1.004f,2,3.01f,5.98f}},
+        {CW_BRASS,19,5,.039f,.62f,{1,2.01f,2.98f,4.07f,6.03f}},
+        {CW_STEEL,7,11,.044f,.17f,{1,1.45f,2.75f,4.13f,8.35f}}
+    };
+    p->bpm=b->bpm;
+    const TsCwLayout *a=&b->board;
+    float balance[CW_MATERIALS]={0};
+    for(int j=1;j<a->count;j++)if(!(a->cleared&(1u<<j))){
+        TsCwPiece obj=a->piece[j];
+        int units=ts_cw_units(a,j);
+        p->units[obj.material]+=units;
+        balance[obj.material]+=(obj.x-obj.y)*.09f*units;
+    }
+    p->wind=fminf(1.f,p->units[CW_WIND]*.41f);
+    for(int m=0;m<CW_METALS;m++){
+        TsCwMetal *v=p->rhythm+m;
+        int mat=spec[m].material,n=p->units[mat];
+        if(n>16)n=16;
+        for(int k=0;k<n;k++)
+            v->steps|=1u<<((spec[m].step+(16*k+n/2)/n)%16);
+        v->pan=n?balance[mat]/p->units[mat]:0;
+        v->level=spec[m].gain/sqrtf(1+.24f*n);
+        double hz=32.7031956626*exp2((b->root+locked(b->scale,spec[m].offset)+12*b->octave)/12.);
+        for(int k=0;k<CW_PARTIALS;k++){
+            double w=hz*spec[m].ratio[k];
+            while(w>.42*p->rate)w*=.5;
+            double phase=6.28318530718*w/p->rate;
+            double loss=exp(-(1+.45*k)/(spec[m].decay*(.4+1.15*b->resonance)*p->rate));
+            v->poles[k].a=(float)(loss*cos(phase));
+            v->poles[k].b=(float)(loss*sin(phase));
+        }
+    }
+}
+
+static void metals(TsCwSynth *s,TsStereoFrame *out)
+{
+    const TsCwProgram *p=&s->program;
+    int hit=0;
+    if(p->bpm){
+        if(!s->frames)hit=1;
+        s->phase+=4*p->bpm;
+        if(s->phase>=60*p->rate){
+            s->phase-=60*p->rate;s->step=(s->step+1)&15;hit=1;
+        }
+    }
+    for(int m=0;m<CW_METALS;m++){
+        const TsCwMetal *v=p->rhythm+m;
+        float *x=s->metal[m].x,*y=s->metal[m].y;
+        if(hit && (v->steps&(1u<<s->step))){
+            static const float strength[CW_PARTIALS]={.97f,.65f,.52f,.39f,.22f};
+            for(int k=0;k<CW_PARTIALS;k++)x[k]+=strength[k]*v->level;
+            s->metal[m].peak=1;
+        }
+        if(!s->metal[m].peak)continue;
+        float sum=0,power=0;
+        for(int k=0;k<CW_PARTIALS;k++){
+            float u=x[k],w=y[k];
+            x[k]=u*v->poles[k].a-w*v->poles[k].b;
+            y[k]=u*v->poles[k].b+w*v->poles[k].a;
+            sum+=y[k];power+=u*u+w*w;
+        }
+        if(power<1.e-12f)s->metal[m].peak=0;
+        out->l+=sum*(1-v->pan);out->r+=sum*(1+v->pan);
+    }
+    /* Triangle sweep over a bar. More Wind lowers the bottom of the sweep. */
+    s->wind+=p->slew*.12f*(p->wind-s->wind);
+    if(s->wind>.0001f){
+        float t=(s->step+s->phase/(60.f*p->rate))*.125f-1;
+        float depth=s->wind*(1-t*t);
+        float bright=1.f-depth;
+        float k=fminf(1,(640.f+54000.f*bright*bright*bright*bright)/p->rate);
+        s->air_lp[0]+=k*(out->l-s->air_lp[0]);s->air_lp[1]+=k*(out->r-s->air_lp[1]);
+        out->l=s->air_lp[0];out->r=s->air_lp[1];
+    }else{s->air_lp[0]=out->l;s->air_lp[1]=out->r;}
+}
+
 void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
 {
     static const struct { int base,a,b;float tail,bright,grain; } mat[]={
@@ -25,6 +112,8 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         {24,19,31,.24f,.63f,.81f},  /* fire */
         {12,12,19,1.52f,.29f,.06f}, /* wind */
         {0,19,36,2.25f,.41f,.12f},  /* space */
+        {0,19,36,2.54f,.64f,.19f},  /* gold */
+        {36,12,31,1.25f,.99f,.41f}, /* silver */
         {7,12,31,.17f,.24f,.32f}, /* player */
         {24,7,24,1.2f,.74f,.42f} /* sphere */
     };
@@ -32,11 +121,12 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
     *p=(TsCwProgram){.count=b->board.count,.rate=rate,.level=b->level,
         .cleared=b->board.cleared,.quiet_robot=b->quiet_robot,
         .strain=b->clean?0:ts_cw_strain(b),.follow_fm=b->tone==CW_AUTO_TONE,
-        /* FM Logic renders at C4. Play its preview at the root in octave 2. */
-        .fm_step=(float)exp2((b->root-24)/12.),
+        /* FM Logic previews at C4. Keep this register independent of the plate. */
+        .fm_step=(float)exp2((b->root+12*b->fm_octave-48)/12.),.fm_blend=b->fm_blend,
         .slew=1.f/(.025f*rate),.fade=1.f/(.012f*rate),
         .impact_decay=expf(-1.f/(.014f*rate)),.rub_decay=expf(-1.f/(.11f*rate))};
     /* Keep all four taps distinct, even above 96 kHz. */
+    prepare_metals(b,p);
     unsigned room=rate>80000?80000:rate;
     const unsigned lengths[]={291,337,411,503};
     for(int i=0;i<4;i++)p->delay[i]=(room*lengths[i]/10000)|1u;
@@ -45,15 +135,19 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         TsCwPiece obj=floor?(TsCwPiece){0,0,b->floor,150}:b->board.piece[i];
         int m=obj.material;
         TsCwTone *t=&p->tone[floor?CW_PLATE:i];
-        float pan=floor?b->tilt[0]*.034f:(obj.x-obj.y)*.105f;
-        float distance=floor?0:(fabsf(obj.x-3.5f)+fabsf(obj.y-3.5f))/7;
+        float pan=floor?b->tilt[0]*.034f:(obj.x-obj.y-b->board.center_x+b->board.center_y)*.105f;
+        float distance=floor?0:(fabsf(obj.x-3.5f-b->board.center_x)+fabsf(obj.y-3.5f-b->board.center_y))/7;
         float force=(fabsf(b->tilt[0])+fabsf(b->tilt[1]))*.06f;
-        float amp=(floor?1.f:.57f+.002f*obj.kg)*(1-.42f*distance);
+        float amp=(floor?1.f:.57f+.002f*obj.kg+.06f*b->board.extra[i])*(1-.42f*distance);
         t->left=amp*(1-(pan>0?pan:0));t->right=amp*(1+(pan<0?pan:0));
         t->drive=floor?.064f+.016f*force:(i?.018f:.009f);
         t->brightness=mat[m].bright*(.40f+.65f*b->resonance+force*.5f);
         t->friction=.55f*mat[m].grain+.45f*mat[b->floor].grain;
         if(m==CW_WIND || m==CW_FIRE)t->air=1-expf(-(m==CW_FIRE?16000.f:1700.f)/rate);
+        if(floor){
+            static const float spectrum[]={.89f,1.5f,.32f,.23f,.74f,1.28f,.59f,.72f,.36f,1.16f,.64f,1.75f};
+            t->brightness*=spectrum[m];
+        }
         if(m==CW_SPACE && !(p->cleared&(1u<<i))){
             if(floor)p->space+=.20f;
             else for(int j=1;j<b->board.count;j++){
@@ -75,7 +169,7 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         int interval[]={base,base+mat[m].a,base+mat[m].b};
         for(int k=0;k<3;k++){
             int note=locked(b->scale,interval[k]);
-            double hz=32.7031956626*exp2((b->root+note)/12.);
+            double hz=32.7031956626*exp2((b->root+note+12*(b->octave-1))/12.);
             while(hz>.44*rate)hz*=.5;
             double phase=6.283185307179586*hz/rate;
             t->cosine[k]=cos(phase);t->sine[k]=sin(phase);
@@ -99,7 +193,7 @@ void ts_cw_strike(TsCwSynth *s,TsCwAction a)
 {
     if((unsigned)a.body>=s->program.count)return;
     if(a.over)s->sweep=1;
-    if(a.space || a.escape)s->burst=1;
+    if(a.space || a.escape || a.patched)s->burst=1;
     if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
     if(a.unlocked)s->burst=fmaxf(.54f,s->burst);
     /* A full-strength drop belongs to the falling load. Turning off the
@@ -143,6 +237,20 @@ int ts_cw_texture(TsCwTexture *out,const TsSample *s,size_t first,size_t last,un
 void ts_cw_modulate(void *state,uint64_t epoch,uint64_t id,float *left,float *right)
 {
     TsCwSynth *s=state;
+    if(s->binding_count && s->binding_epoch==epoch){
+        int lo=0,hi=s->binding_count;
+        while(lo<hi){
+            int mid=(lo+hi)/2;
+            if(s->bindings[mid].id<id)lo=mid+1;
+            else hi=mid;
+        }
+        if(lo<s->binding_count && s->bindings[lo].id==id){
+            int m=s->bindings[lo].material;
+            /* Keep a linked bed audible when its material disappears. */
+            float trim=.40f+.10f*fminf(6,s->program.units[m]);
+            *left*=trim;*right*=trim;
+        }
+    }
     for(unsigned i=0;i<s->program.count;i++){
         if((s->program.cleared&(1u<<i)) || s->link[i].id!=id || s->link[i].epoch!=epoch)continue;
         const TsCwTone *t=&s->program.tone[i];
@@ -171,14 +279,14 @@ static float fm_layer(TsCwSynth *s)
         unsigned next=n+1<s->fm.frames?n+1:0;
         sample=s->fm.data[n]+(s->fm.data[next]-s->fm.data[n])*(s->fm_position-n);
         s->fm_position+=s->program.fm_step;
-        if(s->fm_position>=s->fm.frames)s->fm_position-=s->fm.frames;
+        while(s->fm_position>=s->fm.frames)s->fm_position-=s->fm.frames;
     }
     if(s->fm_fade>0){
         sample+=s->fm_fade*(s->fm_from-sample);
         s->fm_fade-=s->program.fade;
     }
     s->fm_value=sample;
-    return s->fm_level*sample*.18f;
+    return s->fm_level*sample*s->fm_mix*.24f;
 }
 
 static float plate_output(float x,float strain)
@@ -214,7 +322,7 @@ static void room_mix(TsCwSynth *s,TsStereoFrame *out)
     if(s->tail)--s->tail;
 }
 
-TsStereoFrame ts_cw_mix(TsCwSynth *s)
+static TsStereoFrame mix_deck(TsCwSynth *s)
 {
     TsStereoFrame out={0,0};
     TsCwProgram *p=&s->program;
@@ -222,6 +330,9 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
     float target=s->playing?p->level:0;
     s->gain+=fmaxf(-p->fade,fminf(p->fade,target-s->gain));
     s->strain+=fmaxf(-p->slew,fminf(p->slew,p->strain-s->strain));
+    s->fm_mix+=p->slew*(p->fm_blend-s->fm_mix);
+    float fm=fm_layer(s);
+    float native=1.f-s->fm_mix*s->fm_level;
     /* A rotating pair per mode avoids sin/cos in the render loop. Double
        state preserves the low fundamental over long unattended sessions. */
     for(int i=(int)p->count;i>=0;i--){
@@ -260,13 +371,16 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
             v->excitation+=(fabsf(sample)-v->excitation)*p->slew*3;
             drive=.35f*drive+.17f*v->excitation;
         }
+        drive*=native;
+        if(t->air)contact*=.58f+.42f*native;
         float value=contact+(drive+.086f*v->ring)*a+
             t->brightness*(drive*.46f+.12f*v->ring)*(b+.53f*c);
-        if(j==CW_PLATE)value+=fm_layer(s);
+        if(j==CW_PLATE)value+=fm;
         v->ring*=t->decay;
         if(v->ring<1e-6f)v->ring=0;
         out.l+=value*v->left;out.r+=value*v->right;
     }
+    metals(s,&out);
     room_mix(s,&out);
     out.l=plate_output(out.l*s->gain,s->strain);out.r=plate_output(out.r*s->gain,s->strain);
     /* One-second dip as a cube goes over the edge. Filter the game bus
@@ -277,7 +391,50 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
         s->low[0]+=c*(out.l-s->low[0]);s->low[1]+=c*(out.r-s->low[1]);
         out.l=s->low[0];out.r=s->low[1];s->sweep-=1.f/p->rate;
     }else {s->low[0]=out.l;s->low[1]=out.r;}
+    ++s->frames;return out;
+}
+
+/* Loan the previous DSP state to a short fade. Keep no borrowed tile,
+   Mosaic or preview pointers in the tail. A single live FM buffer can
+   be read by both banks during a callback under the same device lock. */
+void ts_cw_transition(TsCwSynth *s,TsCwSynth *previous,unsigned seconds)
+{
+    if(!s->playing || !s->program.rate || !seconds || !previous || previous==s){
+        s->fade_left=0;s->previous=NULL;return;
+    }
+    *previous=*s;
+    previous->previous=NULL;
+    previous->fade_left=0;
+    previous->bindings=NULL;previous->binding_count=0;
+    for(int i=0;i<CW_PIECES;i++)if(previous->texture[i].frames){
+        TsCwTone *tone=&previous->program.tone[i];
+        tone->drive=.35f*tone->drive+.17f*previous->voice[i].excitation;
+    }
+    memset(previous->texture,0,sizeof previous->texture);
+    previous->fm=(TsCwTexture){0};
+    s->previous=previous;
+    s->fade_left=s->fade_length=s->program.rate*(seconds>12?12:seconds);
+    memset(s->metal,0,sizeof s->metal);
+}
+
+TsStereoFrame ts_cw_mix(TsCwSynth *s)
+{
+    TsStereoFrame out;
+    if(!s->playing){s->fade_left=0;s->previous=NULL;}
+    if(s->fade_left && s->previous){
+        TsCwSynth *old=s->previous;
+        old->fm=s->fm;old->fm_position=s->fm_position;
+        old->program.level=s->program.level;old->program.fm_step=s->program.fm_step;
+        old->program.bpm=s->program.bpm;
+        TsStereoFrame a=mix_deck(old);
+        old->fm=(TsCwTexture){0};
+        TsStereoFrame b=mix_deck(s);
+        float t=1.f-s->fade_left/(float)s->fade_length;
+        float k=t*t*(3-2*t);
+        out.l=a.l+k*(b.l-a.l);out.r=a.r+k*(b.r-a.r);
+        if(!--s->fade_left)s->previous=NULL;
+    }else out=mix_deck(s);
     if(fabsf(out.l)>s->peak[0])s->peak[0]=fabsf(out.l);
     if(fabsf(out.r)>s->peak[1])s->peak[1]=fabsf(out.r);
-    ++s->frames;return out;
+    return out;
 }

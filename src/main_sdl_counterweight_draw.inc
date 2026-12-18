@@ -3,7 +3,9 @@
 enum {
     CW_EXIT,CW_AUTO,CW_SPEED,CW_PLAY,CW_REC,CW_LESS,CW_MORE,CW_RES,CW_LEVEL,
     CW_FLOOR,CW_KEY,CW_SCALE,CW_TILE,CW_LINK,CW_UNDO,CW_NEXT,CW_DROP,CW_HELP,
-    CW_MOSAIC,CW_MATCH,CW_HITS,CW_TONE,CW_DRIVE,CW_ACTOR,CW_TIMER,CW_LOCK,CW_GRID,CW_CONTROLS
+    CW_MOSAIC,CW_MATCH,CW_HITS,CW_TONE,CW_DRIVE,CW_ACTOR,CW_TIMER,CW_LOCK,CW_GRID,
+    CW_CAMPAIGN,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
+    CW_BIND_MAT,CW_BIND,CW_CONTROLS
 };
 static const SDL_Rect cw_rect[CW_CONTROLS]={
     {18,12,161,34},{502,12,150,34},{659,12,80,34},{757,12,85,34},{947,12,87,34},
@@ -11,14 +13,17 @@ static const SDL_Rect cw_rect[CW_CONTROLS]={
     {997,535,254,35},{997,576,82,34},{1086,576,165,34},{997,616,118,32},{1122,616,129,32},
     {176,672,108,34},{294,672,172,34},{476,672,92,34},{958,672,50,34},{1030,672,232,34},
     {18,672,148,34},{578,672,164,34},{752,672,196,34},{1104,66,150,27},
-    {670,612,118,33},{750,72,205,56},{796,612,159,33},{550,612,112,33}
+    {670,612,118,33},{750,72,205,56},{796,612,159,33},{550,612,112,33},
+    {381,612,161,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
+    {420,187,371,37},{610,242,210,35},{150,242,210,35},{380,242,210,35},
+    {371,458,199,35},{592,458,228,35}
 };
 enum { CW_INK=0x120f19,CW_WHITE=0xe8ddef,CW_MINT=0x85ded0,CW_SILVER=0xbfaccc,
        CW_AMBER=0xffb56d,CW_EDGE=0x584960,CW_RED=0xff7377 };
 static int cw_hit(int x,int y)
 {
     SDL_Point p={x,y};
-    for(int i=0;i<CW_CONTROLS;i++)if((i!=CW_TIMER || cw.game.match) && SDL_PointInRect(&p,&cw_rect[i]))return i;
+    for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++)if((i!=CW_CAMPAIGN || !cw.until) && (i!=CW_TIMER || cw.game.match) && SDL_PointInRect(&p,&cw_rect[i]))return i;
     return -1;
 }
 static int cw_direction(int k,int *x,int *y)
@@ -76,7 +81,10 @@ static void cw_pick(int x,int y)
     if(cw.grid){
         if(x<CW_GX || y<CW_GY)return;
         int col=(x-CW_GX)/CW_CELL,row=(y-CW_GY)/CW_CELL,i=ts_cw_at(a,col,row);
-        if(i>=0)a->selected=i;
+        if(i>=0){
+            a->selected=i;
+            if(ts_cw_can_stack(a,i,cw.game.drop)){cw.game.x=col;cw.game.y=row;}
+        }
         else if(ts_cw_vacant(a,col,row)){cw.game.x=col;cw.game.y=row;}
         return;
     }
@@ -85,9 +93,15 @@ static void cw_pick(int x,int y)
         if(a->cleared&(1u<<i))continue;
         SDL_Point p=cw_site(a->piece[i].x,a->piece[i].y);
         SDL_Rect box=cw_bounds(i,p);
+        int above=a->extra[i]*box.h/3;
+        box.y-=above;box.h+=above;
         if(SDL_PointInRect(&click,&box) && p.y>front){front=p.y;found=i;}
     }
-    if(found>=0){a->selected=found;return;}
+    if(found>=0){
+        a->selected=found;
+        if(ts_cw_can_stack(a,found,cw.game.drop)){cw.game.x=a->piece[found].x;cw.game.y=a->piece[found].y;}
+        return;
+    }
     int best=150;
     for(int j=0;j<8;j++)for(int i=0;i<8;i++){
         SDL_Point p=cw_site(i,j);
@@ -96,8 +110,61 @@ static void cw_pick(int x,int y)
     }
 }
 
+/* Faceted bullion catches the light in different bands on each face.
+   Project around the same foot and roll as the other cubic pieces. */
+static void cw_bullion(int mat,SDL_Rect dst,float roll)
+{
+    const int yellow[]={0x6c3011,0xb15d0e,0xee9c12,0xffce39,0xffed8a,0xfffbd1};
+    const int white[]={0x293553,0x586994,0x8398bc,0xb3cae6,0xe3f5ff,0xffffff};
+    const int *pal=mat==CW_GOLD?yellow:white;
+    float c=cosf(roll*.01745329f),s=sinf(roll*.01745329f);
+    SDL_FPoint z[7];
+    static const float u[]={0,.43f,.43f,0,-.43f,-.43f,0};
+    static const float v[]={-.73f,-.515f,-.06f,.16f,-.06f,-.515f,-.30f};
+    for(int i=0;i<7;i++){
+        z[i].x=dst.x+.5f*dst.w+dst.w*(c*u[i]-s*v[i]);
+        z[i].y=dst.y+.79f*dst.h+dst.h*(s*u[i]+c*v[i]);
+    }
+    const int faces[3][4]={{5,0,1,6},{4,5,6,3},{3,6,1,2}};
+    const int bands[3][11]={{3,4,4,5,4,3,3,4,5,4,3},{1,2,2,3,3,4,3,2,1,1,2},{0,1,1,2,1,1,2,3,2,1,0}};
+    for(int i=0;i<3;i++){
+        SDL_FPoint a=z[faces[i][0]],b=z[faces[i][1]],d=z[faces[i][3]],e=z[faces[i][2]];
+        cw_quad(a,b,e,d,pal[1]);
+        for(int j=0;j<11;j++){
+            float l=j/11.f,r=(j+1)/11.f;
+            cw_quad((SDL_FPoint){a.x+(d.x-a.x)*l,a.y+(d.y-a.y)*l},
+                    (SDL_FPoint){b.x+(e.x-b.x)*l,b.y+(e.y-b.y)*l},
+                    (SDL_FPoint){b.x+(e.x-b.x)*r,b.y+(e.y-b.y)*r},
+                    (SDL_FPoint){a.x+(d.x-a.x)*r,a.y+(d.y-a.y)*r},pal[bands[i][j]]);
+        }
+        SDL_FPoint center={(a.x+e.x)*.5f,(a.y+e.y)*.5f};
+        for(int k=0;k<3;k++){
+            float inset=k==0?1.f:k==1?.91f:.77f;
+            SDL_FPoint line[5];
+            for(int j=0;j<=4;j++){
+                SDL_FPoint f=z[faces[i][j%4]];
+                line[j]=(SDL_FPoint){center.x+(f.x-center.x)*inset,center.y+(f.y-center.y)*inset};
+            }
+            cw_color(k==1?pal[5]:pal[0],240);SDL_RenderDrawLinesF(cw.r,line,5);
+        }
+        if(i){
+            int x=(int)center.x,y=(int)center.y,r=dst.h/11;
+            if(r>1){
+                cw_disc(x,y,r*3/4,r,pal[0],255);
+                cw_disc(x,y,r*3/4-1,r-1,pal[3],255);
+                if(mat==CW_ARGENT)cw_disc(x-r/4,y-1,r/2,r-1,pal[0],255);
+                else cw_disc(x,y,r/3,r/2,pal[5],255);
+            }
+        }
+    }
+    int x=(int)z[6].x,y=(int)z[6].y;
+    cw_box(x-1,y-dst.h/13,2,dst.h/7,pal[5]);
+    cw_box(x-dst.w/14,y-1,dst.w/7,2,pal[5]);
+}
+
 static void cw_sprite(int mat,SDL_Rect dst,int flip,float roll,int pose)
 {
+    if(mat==CW_GOLD || mat==CW_ARGENT){cw_bullion(mat,dst,roll);return;}
     SDL_Texture *sheet=cw.atlas;
     int old=mat==CW_ROBOT?5:mat;
     SDL_Rect src={(old%3)*192+31,(old/3)*192+22,130,150};
@@ -152,40 +219,73 @@ static void cw_post(int cell,SDL_Point base)
         SDL_RenderCopyEx(cw.r,cw.gates,&src,&dst,cw_pose.roll,&foot,SDL_FLIP_NONE);
         return;
     }
-    SDL_FPoint top=cw_project(cell%8,cell/8,.39f);
-    for(int k=0;k<=8;k++){
-        int x=base.x+(int)((top.x-base.x)*k/8),y=base.y+(int)((top.y-base.y)*k/8);
-        cw_disc(x,y,26,13,k==3 || k==4?0xee8b36:0x2f2437,255);
+    float i=cell%8,j=cell/8;
+    const float r=.5f,h=.49f;
+    for(int side=0;side<2;side++){
+        float x=i+(side?-r:r),y=j+(side?r:-r);
+        for(int k=0;k<4;k++){
+            const float edge[]={0,.07f,.28f,.31f,h};
+            const int color[2][4]={{0x251929,0x35283f,0xbd793e,0x44324a},
+                                   {0x32253d,0x503a50,0xffb858,0x64475b}};
+            cw_quad(cw_project(x,y,edge[k]),cw_project(i+r,j+r,edge[k]),
+                    cw_project(i+r,j+r,edge[k+1]),cw_project(x,y,edge[k+1]),color[side][k]);
+        }
     }
-    int x=(int)top.x,y=(int)top.y;
-    cw_oval(x,y,26,13,CW_AMBER,255);cw_disc(x,y,21,10,0x5a4150,255);
-    cw_oval(x,y,20,10,0x987080,255);
-    for(int k=-1;k<=1;k++){
-        cw_color(CW_AMBER,255);
-        SDL_RenderDrawLine(cw.r,x-9,y-4+k,x+9,y+4+k);
-        SDL_RenderDrawLine(cw.r,x-9,y+4+k,x+9,y-4+k);
+    cw_face(cell,.5f,h,0x261d30);cw_face(cell,.47f,h,0xa08193);
+    cw_face(cell,.44f,h,0x61495f);cw_face(cell,.34f,h,0x423044);
+    for(int t=-1;t<=1;t++){
+        float f=t*.17f;
+        cw_quad(cw_project(i+f-.12f,j+.22f,h),cw_project(i+f-.04f,j+.22f,h),
+                cw_project(i+f+.12f,j-.22f,h),cw_project(i+f+.04f,j-.22f,h),0xc38150);
+    }
+    for(int k=0;k<4;k++){
+        SDL_FPoint stud=cw_project(i+(k&1?.38f:-.38f),j+(k&2?.38f:-.38f),h);
+        cw_box((int)stud.x-1,(int)stud.y-1,3,3,0xe5ceb8);
     }
 }
 
 static void cw_hatch(const TsCwBoard *b)
 {
-    int n=b->board.hatch,open=ts_cw_open(b);
+    const TsCwLayout *a=&b->board;
+    for(int n=0;n<64;n++)if(a->goals&(UINT64_C(1)<<n)){
+        int on=ts_cw_at(a,n%8,n/8)>0;
+        cw_face(n,.47f,0,on?CW_MINT:CW_AMBER);cw_face(n,.39f,0,0x291d32);
+        cw_face(n,.23f,0,on?CW_MINT:CW_AMBER);cw_face(n,.15f,0,0x291d32);
+    }
+    if(a->socket){
+        int n=a->socket-1,c=a->delivery?CW_MINT:CW_AMBER;
+        cw_face(n,.49f,0,c);cw_face(n,.44f,0,0x332137);
+        cw_face(n,.39f,0,0x070614);
+        if(a->delivery)cw_face(n,.26f,0,0x1b4b50);
+        SDL_Point p=cw_site(n%8,n/8);
+        cw_center(p.x,p.y-7,a->delivery?"IN":"+",c);
+    }
+    int n=a->hatch,open=ts_cw_open(b);
+    if(n<0)return;
     SDL_Point p=cw_site(n%8,n/8);
-    int x=p.x,y=p.y;
-    cw_disc(x,y,41,22,0x100b17,245);
-    cw_oval(x,y,40,21,open?CW_MINT:CW_SILVER,255);
-    cw_disc(x,y,35,18,open?0x0c433f:0x58475a,255);
-    cw_oval(x,y,34,18,open?CW_MINT:CW_EDGE,255);
+    cw_face(n,.49f,0,CW_INK);cw_face(n,.45f,0,open?CW_MINT:CW_SILVER);
+    cw_face(n,.41f,0,open?0x166665:0x251928);
+    cw_face(n,.36f,0,open?0x080713:0x674854);
+    float x=n%8,y=n/8;
     if(open){
-        cw_disc(x,y+1,30,15,0x050510,255);
         for(int i=-1;i<=1;i++){
             cw_color(CW_MINT,255);
-            SDL_RenderDrawLine(cw.r,x-11,y-4+i,x,y+3+i);
-            SDL_RenderDrawLine(cw.r,x+11,y-4+i,x,y+3+i);
+            SDL_RenderDrawLine(cw.r,p.x-10,p.y-3+i,p.x,p.y+3+i);
+            SDL_RenderDrawLine(cw.r,p.x+10,p.y-3+i,p.x,p.y+3+i);
         }
-    }else {
-        for(int k=-2;k<=2;k++)cw_box(x-23+abs(k)*3,y+5*k-1,47-abs(k)*6,3,CW_INK);
-        cw_box(x-5,y-4,10,8,CW_AMBER);
+    }else{
+        for(int k=-2;k<=2;k++){
+            float f=k*.145f;
+            cw_quad(cw_project(x-.36f,y+f,0),cw_project(x+.36f,y+f,0),
+                    cw_project(x+.36f,y+f+.04f,0),cw_project(x-.36f,y+f+.04f,0),0x241725);
+        }
+        cw_quad(cw_project(x-.025f,y-.38f,0),cw_project(x+.025f,y-.38f,0),
+                cw_project(x+.025f,y+.38f,0),cw_project(x-.025f,y+.38f,0),CW_INK);
+        cw_face(n,.14f,0,CW_INK);cw_face(n,.09f,0,CW_AMBER);
+        for(int k=-1;k<=1;k+=2)for(int j=-1;j<=1;j+=2){
+            SDL_Point v=cw_site(x+.40f*k,y+.21f*j);
+            cw_box(v.x-4,v.y-2,8,5,CW_AMBER);
+        }
     }
 }
 
@@ -193,36 +293,41 @@ static void cw_grid(Uint32 now)
 {
     const TsCwBoard *b=&cw.game;
     const TsCwLayout *a=&b->board;
-    cw_box(CW_GX-6,CW_GY-6,8*CW_CELL+12,8*CW_CELL+12,CW_EDGE);
-    cw_box(CW_GX-3,CW_GY-3,8*CW_CELL+6,8*CW_CELL+6,CW_INK);
+
     cw_center(CW_GX+4*CW_CELL,CW_GY-27,"W",CW_MINT);
     cw_center(CW_GX+4*CW_CELL,CW_GY+8*CW_CELL+14,"S",CW_MINT);
     cw_center(CW_GX-24,CW_GY+4*CW_CELL-7,"A",CW_MINT);
     cw_center(CW_GX+8*CW_CELL+24,CW_GY+4*CW_CELL-7,"D",CW_MINT);
     for(int n=0;n<64;n++){
         int x=n%8,y=n/8,l=CW_GX+CW_CELL*x,t=CW_GY+CW_CELL*y;
+        if(a->voids&(UINT64_C(1)<<n))continue;
         int i=ts_cw_at(a,x,y);
         int selected=i==a->selected,goal=n==a->hatch;
         int target=!goal && i==CW_EMPTY && b->x==x && b->y==y && !ts_cw_full(a);
-        int color=selected?CW_AMBER:target?CW_MINT:CW_EDGE;
+        int pad=!!(a->goals&(UINT64_C(1)<<n));
+        int color=pad?(i>0?CW_MINT:CW_AMBER):selected?CW_AMBER:target?CW_MINT:CW_EDGE;
         cw_box(l,t,CW_CELL-1,CW_CELL-1,color);
-        int rim=target || selected?3:1;
+        int rim=target || selected || pad?3:1;
         cw_box(l+rim,t+rim,CW_CELL-1-rim*2,CW_CELL-1-rim*2,(x+y)%2?0x292235:0x35283f);
         SDL_Point p={l+CW_CELL/2,t+CW_CELL/2};
         if(goal){
-            cw_disc(p.x,p.y,23,23,0x090613,255);
-            cw_oval(p.x,p.y,22,22,ts_cw_open(b)?CW_MINT:CW_EDGE,255);
+            cw_box(l+5,t+5,45,45,ts_cw_open(b)?CW_MINT:CW_EDGE);
+            cw_box(l+8,t+8,39,39,0x090613);
             cw_center(p.x,p.y-7,ts_cw_open(b)?"OUT":"---",ts_cw_open(b)?CW_MINT:CW_SILVER);
         }
-        if(i==CW_POST){
+        if(pad && i<=0){cw_box(l+17,t+17,21,21,CW_AMBER);cw_box(l+21,t+21,13,13,CW_INK);}
+        if(i==CW_SOCKET){
+            cw_box(l+4,t+4,47,47,a->delivery?CW_MINT:CW_AMBER);cw_box(l+7,t+7,41,41,0x080511);
+            cw_center(p.x,p.y-7,a->delivery?"IN":"+",CW_WHITE);
+        }else if(i==CW_POST){
             int fuse=a->fuse==n+1;
             if((fuse || a->gate==n+1) && cw.gates){
                 SDL_Rect src=fuse?(SDL_Rect){457,1,163,203}:(SDL_Rect){241,31,167,164};
                 SDL_RenderCopy(cw.r,cw.gates,&src,&(SDL_Rect){l+5,t+4,46,48});
             }else{
-                cw_disc(p.x,p.y,20,20,0x543545,255);
-                cw_oval(p.x,p.y,20,20,CW_AMBER,255);
-                cw_center(p.x,p.y-7,"X",CW_AMBER);
+                cw_box(l+1,t+1,53,53,0x714e5d);
+                cw_box(l+5,t+5,45,45,0x493446);
+                cw_center(p.x,p.y-7,"///",CW_AMBER);
             }
         }else if(i>=0){
             SDL_Rect dst={l+4,t+5,48,48};
@@ -231,6 +336,10 @@ static void cw_grid(Uint32 now)
                 dst.y-=(int)(55*(1-f*f));
             }
             cw_sprite(a->piece[i].material,dst,0,0,0);
+            if(a->extra[i]){
+                cw_box(l+33,t+2,20,19,CW_INK);
+                cw_center(l+43,t+5,a->extra[i]==1?"2":"3",CW_AMBER);
+            }
             if(cw.sound.texture[i].data)cw_box(l+5,t+5,6,6,CW_MINT);
             if(cw.sound.link[i].id)cw_box(l+13,t+5,6,6,CW_AMBER);
         }
@@ -244,17 +353,18 @@ static void cw_scene(Uint32 now)
     TsCwBoard *b=&cw.game;TsCwLayout *a=&b->board;
     static const SDL_Color shade[]={{255,255,255,255},{175,255,247,255},{255,201,147,255},
         {198,204,202,255},{140,202,255,255},{255,223,114,255},{255,167,124,255},
-        {255,110,85,255},{191,255,229,255},{184,140,255,255}};
+        {255,110,85,255},{191,255,229,255},{184,140,255,255},{255,209,93,255},{194,216,255,255}};
     cw_pose_update();
     if(cw.shaft)SDL_RenderCopy(cw.r,cw.shaft,NULL,&viewport);
     if(cw.grid){
         cw_grid(now);SDL_RenderSetClipRect(cw.r,NULL);return;
     }
     if(!cw.stage || !cw_plate(shade[b->floor]))
-        for(int i=0;i<8;i++)for(int j=0;j<8;j++)cw_mark(i,j,CW_EDGE,1);
-    cw_pivot();
+        for(int i=0;i<8;i++)for(int j=0;j<8;j++)
+            if(!(a->voids&(UINT64_C(1)<<(j*8+i))))cw_mark(i,j,CW_EDGE,1);
+    if(!a->voids)cw_pivot();
     cw_hatch(b);
-    if(ts_cw_vacant(a,b->x,b->y) && !ts_cw_full(a))cw_mark(b->x,b->y,CW_MINT,1);
+    if(!a->goals && ts_cw_vacant(a,b->x,b->y) && !ts_cw_full(a))cw_mark(b->x,b->y,CW_MINT,1);
     TsCwPiece robot=a->piece[0],sel=a->piece[a->selected];
     int dx=sel.x-robot.x,dy=sel.y-robot.y;
     if(abs(dx)+abs(dy)==1 && ts_cw_vacant(a,sel.x+dx,sel.y+dy)){
@@ -275,7 +385,7 @@ static void cw_scene(Uint32 now)
         pos[CW_PIECES+n]=p;order[visible++]=CW_PIECES+n;
     }
     for(int i=0;i<a->count;i++){
-        if((a->cleared&~cw.clearing)&(1u<<i))continue;
+        if(((a->cleared&~cw.clearing)&(1u<<i)) && !(cw.fall && cw.action.stacked && (cw.action.cleared&(1u<<i))))continue;
         TsCwPiece obj=a->piece[i];
         float f=cw.started && !cw.fall && (i==0 || i==cw.action.body)?
             fmaxf(0,1-(now-cw.started)/158.f):0;
@@ -300,6 +410,13 @@ static void cw_scene(Uint32 now)
         }else if(!i && cw.flight==2){
             float t=fminf(1,(now-cw.flight_at)/420.f);dst.y-=(int)(370*(1-t*t));
         }
+        int stack=a->extra[i];
+        if(stack && !(cw.clearing&(1u<<i))){
+            int rise=dst.h/3;
+            for(int k=0;k<stack;k++){
+                cw_sprite(a->piece[i].material,dst,0,cw_pose.roll,0);dst.y-=rise;
+            }
+        }
         if(cw.fall && i==cw.action.body){
             float t=fminf(1,(now-cw.started)/290.f);dst.y-=(int)(160*(1-t*t));
         }
@@ -311,6 +428,12 @@ static void cw_scene(Uint32 now)
         }
         int pose=!i && cw.started && !cw.fall && !cw.flight?(cw.action.body?2:1):0;
         if(dst.w>0)cw_sprite(a->piece[i].material,dst,!i && (b->facing==1 || b->facing==2),cw_pose.roll,pose);
+        if(stack && !cw.fall && !(cw.clearing&(1u<<i))){
+            int x=dst.x+dst.w/2,y=dst.y+10;
+            cw_box(x-12,y-1,24,20,CW_INK);cw_center(x,y+2,stack==1?"2":"3",CW_AMBER);
+        }
+        if(i && (a->goals&(UINT64_C(1)<<(a->piece[i].y*8+a->piece[i].x))))
+            cw_mark(a->piece[i].x,a->piece[i].y,CW_MINT,1);
         int slot=i;
         int tile=cw.sound.texture[slot].data!=NULL,card=cw.sound.link[slot].id!=0;
         if((tile || card) && (i || !cw.flight)){
@@ -337,6 +460,9 @@ static void cw_scene(Uint32 now)
         int size=(int)(98*(1-t*t));
         if(size>0)cw_sprite(cw.falling.material,(SDL_Rect){p.x-size/2,p.y-size*4/5+(int)(230*t*t),size,size},
             0,cw_pose.roll+145*t*(cw.edge_dx-cw.edge_dy),0);
+    }
+    if(a->socket && !cw.flight){
+        int n=a->socket-1;cw_mark(n%8,n/8,a->delivery?CW_MINT:CW_AMBER,1);
     }
     if(ts_cw_open(b) && !cw.flight){
         SDL_Point p=cw_site(a->hatch%8,a->hatch/8);
@@ -366,19 +492,32 @@ static void cw_board(Uint32 now)
     if(cw.cached)SDL_RenderCopy(cw.r,cw.scene,&viewport,&viewport);
     else cw_scene(now);
     TsCwBoard *b=&cw.game;TsCwLayout *a=&b->board;
-    if(b->match){
+    if(b->match && !cw.panel && !cw.help){
         char row[48];
-        cw_box(19,72,265,76,CW_INK);cw_box(19,72,3,76,CW_MINT);
-        snprintf(row,sizeof row,"LV %02d   JOIN %d",b->stage,ts_cw_goal(b));cw_text(33,80,row,CW_MINT);
-        snprintf(row,sizeof row,"%u/%u SETS  %u PTS",a->groups,ts_cw_sets(b),a->points);cw_text(33,103,row,CW_WHITE);
+        cw_box(19,72,265,100,CW_INK);cw_box(19,72,3,100,CW_MINT);
+        if(a->goals)snprintf(row,sizeof row,"LV %02d  WAREHOUSE",b->stage);
+        else snprintf(row,sizeof row,"LV %02d   JOIN %d",b->stage,ts_cw_goal(b));
+        cw_text(33,80,row,CW_MINT);
+        if(a->goals)snprintf(row,sizeof row,"%u/%d PADS %u PTS",a->groups,a->count-1,a->points);
+        else snprintf(row,sizeof row,"%u/%u SETS  %u PTS",a->groups,ts_cw_sets(b),a->points);
+        cw_text(33,103,row,CW_WHITE);
         if(cw.flight)snprintf(row,sizeof row,"%s",cw.flight==1?"LEVEL CLEAR":"LANDING");
         else if(ts_cw_open(b))snprintf(row,sizeof row,"WALK TO EXIT");
-        else if(cw.clearing && cw.burst_cell)snprintf(row,sizeof row,"%s",cw.blast?"BLAST  +250":"GATE OPEN  +150");
+        else if(a->goals)snprintf(row,sizeof row,"COVER AMBER PADS");
+        else if(cw.clearing && cw.burst_cell)snprintf(row,sizeof row,"%s",cw.blast?"BLAST  +250":
+            cw.action.patched?"LOCK OPEN  +300":"GATE OPEN  +150");
         else if(a->gate)snprintf(row,sizeof row,"PAIR PINK SPHERES");
         else if(a->fuse)snprintf(row,sizeof row,"FIRE NEXT TO FUSE");
+        else if(a->socket)snprintf(row,sizeof row,"%s %s",a->delivery?"DELIVER":"PATCH WITH",ts_cw_material[a->required]);
         else if(cw.clearing)snprintf(row,sizeof row,"MATCH   X%u",a->combo);
         else snprintf(row,sizeof row,"NEXT SCORE  X%u",a->combo+1);
         cw_text(33,126,row,a->gate?0xff86cd:CW_AMBER);
+        if(b->warehouse>0)snprintf(row,sizeof row,"BOXOBAN   %02d / 64",b->warehouse);
+        else if(b->warehouse<0)snprintf(row,sizeof row,"LOCAL ROOM");
+        else if(a->socket && (a->gate || a->fuse))
+            snprintf(row,sizeof row,"%s %s",a->delivery?"DELIVER":"PATCH WITH",ts_cw_material[a->required]);
+        else snprintf(row,sizeof row,"%s   /   %s",ts_cw_room(b),ts_cw_material[b->floor]);
+        cw_text(33,149,row,CW_SILVER);
         TsCwPiece incoming;
         int timed=b->clock_mode!=CW_UNTIMED && ts_cw_incoming(b,&incoming);
         int color=timed && b->clock_ms<=5000?CW_RED:CW_AMBER;
@@ -387,7 +526,9 @@ static void cw_board(Uint32 now)
             cw_sprite(incoming.material,(SDL_Rect){758,76,46,47},0,0,0);
             snprintf(row,sizeof row,"T DROP %2u S",(b->clock_ms+999)/1000);
             cw_text(811,81,row,color);
-            cw_text(811,103,ts_cw_material[incoming.material],CW_WHITE);
+            int on=ts_cw_at(a,incoming.x,incoming.y);
+            snprintf(row,sizeof row,"%s%s",on>0?"ADD ":"",ts_cw_material[incoming.material]);
+            cw_text(811,103,row,CW_WHITE);
             cw_box(750,126,205*b->clock_ms/ts_cw_interval(b),2,color);
             if(b->clock_ms<=5000){
                 if(cw.grid){
@@ -395,11 +536,13 @@ static void cw_board(Uint32 now)
                     SDL_RenderDrawRect(cw.r,&(SDL_Rect){CW_GX+CW_CELL*incoming.x+2,CW_GY+CW_CELL*incoming.y+2,51,51});
                 }else cw_mark(incoming.x,incoming.y,color,1);
             }
-        }else cw_center(852,94,ts_cw_open(b)?"HATCH OPEN":b->clock_mode==CW_UNTIMED?"T DROPS OFF":"DROPS HELD",CW_MINT);
+        }else cw_center(852,94,ts_cw_open(b)?"HATCH OPEN":a->goals?"PUSH ONLY":b->clock_mode==CW_UNTIMED?"T DROPS OFF":"DROPS HELD",CW_MINT);
     }
+    if(cw.fade_pct && cw.sound.playing)cw_box(8,654,960*(100-cw.fade_pct)/100,3,CW_MINT);
+    if(!cw.until)cw_button(CW_CAMPAIGN,b->campaign==1?"J WAREHOUSE":b->campaign?"J MATCH":"J MIXED",b->campaign!=0);
     cw_button(CW_GRID,"G GRID",cw.grid);
     cw_button(CW_ACTOR,cw.robot?"C ROBOT":"C ZOYA",!cw.robot);
-    cw_button(CW_LOCK,b->push_only?"K PUSH ONLY":"K PULL OK",b->push_only);
+    cw_button(CW_LOCK,a->goals && b->match?"PUSH ONLY":b->push_only?"K PUSH ONLY":"K PULL OK",b->push_only || (a->goals && b->match));
     int slot=a->selected;
     int tile=cw.sound.texture[slot].data!=NULL,card=cw.sound.link[slot].id!=0;
     if(!cw.until){
@@ -462,30 +605,79 @@ static void cw_fader(int id,const char *label,float level)
     cw_box(1002,y,244,6,CW_EDGE);cw_box(1002,y,end-1001,6,CW_MINT);
     cw_box(end-6,y-7,12,20,CW_MINT);cw_box(end-4,y-5,8,16,CW_INK);
 }
+static void cw_sound_draw(void)
+{
+    const TsCwBoard *b=&cw.game;
+    int fm=!b->tone && cw.sound.fm.data;
+    char line[60];
+    cw_box(122,77,728,506,CW_EDGE);cw_box(125,80,722,500,CW_INK);
+    cw_box(125,80,722,3,CW_MINT);
+    cw_text(149,101,"SOUND   /   COUNTERWEIGHT",CW_MINT);
+    cw_text(509,101,fm?"FM LOGIC LIVE":b->tone?"V  FIXED VOICE":"OPEN FM LOGIC",fm?CW_MINT:CW_AMBER);
+    cw_button(CW_DISMISS,"BACK",0);
+    snprintf(line,sizeof line,"PLATE OCT %d",b->octave);cw_button(CW_FLOOR_OCT,line,0);
+    snprintf(line,sizeof line,"FM OCT %d",b->fm_octave);cw_button(CW_FM_OCT,line,fm);
+    snprintf(line,sizeof line,"FM BLEND  %3d%%",(int)lroundf(100*b->fm_blend));
+    cw_text(150,198,line,fm?CW_MINT:CW_WHITE);
+    cw_box(430,202,350,6,CW_EDGE);
+    int x=(int)lroundf(350*b->fm_blend);
+    cw_box(430,202,x,6,CW_MINT);cw_box(425+x,195,10,20,CW_WHITE);
+    cw_box(149,229,674,2,CW_EDGE);
+    snprintf(line,sizeof line,"FADE  %d S",b->fade_seconds);cw_button(CW_FADE,line,b->fade_seconds>0);
+    cw_button(CW_PIN,b->pin_floor?"FLOOR HOLD":"FLOOR AUTO",!b->pin_floor);
+    snprintf(line,sizeof line,"BPM  %d",b->bpm);cw_button(CW_BPM,b->bpm?line:"BEAT OFF",b->bpm>0);
+    cw_text(150,296,"CUBES",CW_SILVER);cw_text(351,296,"STRIKES PER BAR",CW_SILVER);
+    static const int material[]={CW_COPPER,CW_ARGENT,CW_GOLD,CW_BRASS,CW_STEEL};
+    static const int color[]={0xf28e69,0xcef3ff,0xffd351,0xe9ab54,0xc6abbf};
+    const TsCwProgram *prog=&cw.sound.program;
+    for(int m=0;m<CW_METALS;m++){
+        int y=322+24*m,n=prog->units[material[m]];
+        snprintf(line,sizeof line,"%-7s %2d",ts_cw_material[material[m]],n);
+        cw_text(150,y,line,n?color[m]:CW_SILVER);
+        for(int j=0;j<16;j++){
+            int l=350+29*j,active=prog->rhythm[m].steps&(1u<<j);
+            cw_box(l,y-1,24,16,active?color[m]:j%4?0x33283c:0x56425b);
+            if(cw.sound.playing && b->bpm && cw.step==(unsigned)j)
+                cw_box(l,y+16,24,3,CW_WHITE);
+        }
+    }
+    cw_box(149,449,674,2,CW_EDGE);
+    int count=cw.bound[cw.binding_material];
+    cw_text(150,468,"MOSAIC GROUP",CW_MINT);
+    cw_button(CW_BIND_MAT,ts_cw_material[cw.binding_material],0);
+    snprintf(line,sizeof line,"UNLINK  %d",count);
+    cw_button(CW_BIND,count?line:"LINK SELECTED",count>0);
+    if(count)snprintf(line,sizeof line,"%d CARD%s FOLLOW %s   /   LEVEL %d%%",count,
+        count==1?"":"S",ts_cw_material[cw.binding_material],
+        40+10*SDL_min(6,prog->units[cw.binding_material]));
+    else snprintf(line,sizeof line,"SELECT AUDIO CARDS IN MOSAIC TO LINK THEIR LEVEL");
+    cw_text(150,507,line,count?CW_MINT:CW_WHITE);
+    cw_text(150,545,"LEFT / RIGHT CLICK TO CYCLE    L OR ESC TO RETURN",CW_SILVER);
+}
+
 static void cw_help_draw(void)
 {
     static const char *const lines[]={
-        "M  MATCH ON THE SAME DECK   JOIN LIKE CUBES",
-        "2 TO 6 PER SET   CLEAR SETS THEN WALK TO EXIT",
-        "PAIR TWO PINK SPHERES TO LOWER THE PINK GATE",
-        "PUSH FIRE BESIDE THE FUSE TO BREAK THE BARRIER",
-        "WASD / ARROWS   MOVE     SHIFT PUSH    ALT PULL",
-        "K PUSH ONLY   CTRL PRESS   C ZOYA / ROBOT   G GRID",
-        "CLICK A CUBE   +/- MASS   Z UNDO   SHIFT+R RETRY",
-        "CLICK CELL    E MATERIAL   ENTER DROP   Q FLOOR",
-        "T  DROPS   LEVEL / SLOW / RUSH / OFF    X DRIVE",
-        "RIM PUSH   -100 PTS AND A LOW PASS SWEEP",
-        "PRESS SPACE CUBES FOR REVERB   B  PLAYER HITS",
-        "P  AUTOPILOT   MOVE TO TAKE OVER   SPACE PLAY/STOP",
-        "V  AUTO FOLLOWS FM LOGIC / PLATE / SUB / BELL",
-        "SELECT A CANVAS TILE THEN A PIECE AND + TILE",
-        "TILE ENVELOPE   FIRST 4 S SHAPE THE VOLUME",
-        "SELECT A MOSAIC CARD THEN A PIECE AND + CARD",
-        "WAIT / PLAY BOTH   LIVE PAN / MOVE FOR PAN + LEVEL",
+        "M  LIVE MATCH      J  MIXED / WAREHOUSE / MATCH",
+        "PUSH LIKE CUBES TOGETHER THEN WALK TO THE EXIT",
+        "WAREHOUSE   PUSH ONE CUBE ONTO EACH AMBER PAD",
+        "DROP A SMALL XSB FILE ON THE WINDOW FOR A ROOM",
+        "PINK PAIR OPENS A GATE   FIRE AT A FUSE BLASTS",
+        "PUSH THE NAMED CUBE INTO A HOLE OR DELIVERY PAD",
+        "WASD OR ARROWS   MOVE     SHIFT PUSH   ALT PULL",
+        "K PUSH ONLY    CTRL PRESS     B PLAYER HITS",
+        "E MATERIAL  CLICK CELL OR LIKE CUBE  ENTER DROP",
+        "STACK UP TO THREE    Z UNDO    SHIFT+R RETRY",
+        "T TIMER   Q FLOOR    X DRIVE    C ZOYA    G GRID",
+        "P AUTOPILOT   MOVE TO TAKE OVER   SPACE PLAY",
+        "L SOUND   FM BLEND / OCTAVES / BPM / DECK FADE",
+        "V AUTO FM / PLATE / SUB / BELL    O FM OCTAVE",
+        "SELECT A TILE OR CARD THEN A PIECE AND LINK",
+        "LINK A GROUP IN SOUND FOR COUNT-BASED LEVELS",
         "REC  WAV IN CAPTURES     TO MOSAIC  ADD TAKE",
         "SHIFT+BACKSPACE  DSP PANIC    H  CLOSE HELP"
     };
-    cw_box(106,80,760,554,CW_EDGE);cw_box(109,83,754,548,CW_INK);
+    cw_box(106,80,760,536,CW_EDGE);cw_box(109,83,754,530,CW_INK);
     for(unsigned i=0;i<sizeof lines/sizeof *lines;i++)
         cw_text(143,100+i*28,lines[i],i?CW_WHITE:CW_MINT);
 }
@@ -533,17 +725,21 @@ static void cw_draw(Uint32 now)
     cw_sprite(obj.material,(SDL_Rect){994,298,76,79},0,0,0);
     cw_text(1085,301,!i && !cw.robot?"ZOYA":ts_cw_material[obj.material],CW_WHITE);
     cw_button(CW_LESS,"-",0);cw_button(CW_MORE,"+",0);
-    snprintf(line,sizeof line,"%d KG",obj.kg);cw_center(1168,336,line,CW_WHITE);
+    snprintf(line,sizeof line,"%d KG",obj.kg*ts_cw_units(&b->board,i));cw_center(1168,336,line,CW_WHITE);
     cw_box(991,381,267,2,CW_EDGE);
-    SDL_Point points[251];
-    for(int x=0;x<=250;x++){
-        double val=sin((.18+obj.material*.021)*x)*exp(-x*(.035-.026*b->resonance));
-        points[x]=(SDL_Point){998+x,404+(int)round(val*(12+9*cw.ring))};
+    cw_button(CW_PANEL,"L SOUND",cw.panel);
+    for(int n=0;n<16;n++){
+        int l=1126+8*n;
+        for(int m=0;m<CW_METALS;m++){
+            int active=(cw.sound.program.rhythm[m].steps>>n)&1u;
+            int color=m==0?0xe28962:m==1?0xdef3ff:m==2?0xffcf48:m==3?CW_AMBER:CW_SILVER;
+            cw_box(l,390+m*5,6,4,active?color:CW_EDGE);
+        }
+        if(cw.sound.playing && b->bpm && cw.step==(unsigned)n)cw_box(l,416,6,3,CW_MINT);
     }
-    cw_color(CW_AMBER,255);SDL_RenderDrawLines(cw.r,points,251);
     cw_fader(CW_RES,"RESONANCE",b->resonance);cw_fader(CW_LEVEL,"LEVEL",b->level);
     snprintf(line,sizeof line,"Q FLOOR  %s",ts_cw_material[b->floor]);cw_button(CW_FLOOR,line,0);
-    snprintf(line,sizeof line,"%s1",notes[b->root]);cw_button(CW_KEY,line,0);
+    snprintf(line,sizeof line,"%s%d",notes[b->root],b->octave);cw_button(CW_KEY,line,0);
     cw_button(CW_SCALE,ts_cw_scale[b->scale],0);
     int slot=i;
     int tile=cw.sound.texture[slot].data!=NULL,card=cw.sound.link[slot].id!=0;
@@ -552,12 +748,15 @@ static void cw_draw(Uint32 now)
     cw_button(CW_MATCH,"M MATCH",b->match);
     cw_button(CW_UNDO,"Z UNDO",0);
     snprintf(line,sizeof line,"E %s",ts_cw_material[b->drop]);cw_button(CW_NEXT,line,0);
-    cw_button(CW_DROP,"DROP",0);
+    int on=ts_cw_at(&b->board,b->x,b->y);
+    int stack=ts_cw_can_stack(&b->board,on,b->drop);
+    cw_button(CW_DROP,b->board.goals?"LOCK":stack?"STACK":"DROP",stack);
     cw_button(CW_HITS,b->quiet_robot?"B HITS OFF":"B HITS ON",!b->quiet_robot);
     const char *voices[]={"V AUTO PLATE","V PLATE","V SUB","V BELL"};
     cw_button(CW_TONE,!b->tone && cw.sound.fm.data?"V AUTO FM":voices[b->tone],!b->tone && cw.sound.fm.data);
     cw_button(CW_HELP,"?",cw.help);
-    cw_button(CW_MOSAIC,"TO MOSAIC",cw.ready);
+    cw_button(CW_MOSAIC,cw.reader?"LOADING...":"TO MOSAIC",cw.ready);
+    if(cw.panel)cw_sound_draw();
     if(cw.help)cw_help_draw();
     if(scaled){
         SDL_SetRenderTarget(cw.r,NULL);

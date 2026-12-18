@@ -5,7 +5,7 @@ for Windows and Linux. It combines independent sample tiles, generative six-voic
 Mosaic event sequencing, waveform editing, native DSP and curated CDP8 processes, real-time recording, Sister
 Machine's rolling tape memory, real-time Prism refraction, Fallout deterioration, and a four-slot effects pedalboard.
 
-Press **F11 → Counterweight** to play the tilting drone instrument. Press **M** for the matching puzzle, **Shift+D** for your first pair, **G** for the grid, or **P** to let Zoya play through the sphere gates, Fire barriers and exit hatches. See the [controls, FM and Mosaic guide](docs/COUNTERWEIGHT.md).
+Press **F11 → Counterweight** to play the tilting drone instrument. Try **M** then **Shift+D** for your first match. **J** switches campaigns, including 64 warehouse puzzles. **L** opens Sound, where metal counts become rhythms. **G** shows the overhead grid and **P** lets Zoya play. See the [controls, FM and Mosaic guide](docs/COUNTERWEIGHT.md).
 
 Its basic creative loop is simple:
 

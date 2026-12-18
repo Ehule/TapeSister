@@ -28,7 +28,8 @@ static void mechanics(void)
     assert(before[0]!=after[0] && before[1]!=after[1]); /* Robot alone. */
     for(int k=0;k<250;k++)ts_cw_tick(&b,.033f);
     assert(fabsf(b.tilt[0]-after[0])<.001f);
-    assert(ts_cw_drop(&b,&act) && !ts_cw_drop(&b,&act));
+    assert(ts_cw_drop(&b,&act) && ts_cw_drop(&b,&act) && act.stacked);
+    assert(ts_cw_undo(&b) && !b.board.extra[7]);
     assert(ts_cw_undo(&b) && b.board.count==7);
     for(int seed=0;seed<40;seed++){
         ts_cw_init(&b);b.seed=seed;
@@ -79,15 +80,19 @@ static void match_test(void)
     assert(ts_cw_undo(&b) && !b.board.cleared && !b.board.points && !b.board.groups);
     b.board.piece[2].y=4; /* Only diagonal contact after this push. */
     assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && !act.cleared);
-    b.push_only=1;
+    b.push_only=1;b.campaign=2;
     for(int stage=1;stage<=120;stage++){
         ts_cw_stage(&b,stage,500);
-        int size=stage<5?stage+1:6;
+        int size=ts_cw_goal(&b);
+        int socket=b.board.socket;
+        if(stage==5 || stage==6)assert(socket && b.board.delivery==(stage==6));
+        if(stage>1)assert(b.board.voids && b.board.posts);
+        assert(size>=2 && size<=8);
         unsigned sets=ts_cw_sets(&b);
         int gate=b.board.gate,fuse=b.board.fuse;
         if(stage==2 || stage==4)assert(gate);
         if(stage==3 || stage==4)assert(fuse);
-        assert(ts_cw_goal(&b)==size && !b.history && b.board.remaining>0);
+        assert(!b.history && b.board.remaining>0);
         int done=0,opened=0,broken=0;
         for(int n=0;n<300 && !done;n++){
             if(stage%2)ts_cw_clock(&b,8000,&act);
@@ -102,7 +107,7 @@ static void match_test(void)
             }
         }
         assert(done && ts_cw_open(&b) && opened==!!gate && broken==!!fuse);
-        assert(b.board.groups==sets && b.board.points==500u+50u*sets*(sets+1)*size+150u*opened+250u*broken);
+        assert(b.board.groups==sets && b.board.points==500u+50u*sets*(sets+1)*size+150u*opened+250u*broken+(socket?300:0));
         assert(!ts_cw_clock(&b,60000,&act));
     }
 }
@@ -147,6 +152,94 @@ static void challenge_test(void)
     assert(s.space>.3f && s.tail && fabsf(s.damped[0])>0);
     assert(ts_cw_move(&b,1,0,CW_PUSH,&act));ts_cw_prepare(&b,48000,&s.program);
     assert(s.program.space>0);
+}
+
+static void room_test(void)
+{
+    TsCwBoard b;TsCwAction a;ts_cw_init(&b);ts_cw_match(&b);
+    b.campaign=1;
+    for(int level=1;level<=64;level++){
+        ts_cw_stage(&b,level,0);
+        assert(b.board.goals && b.warehouse==level && b.board.hatch==-1);
+        int pushes=b.board.remaining,done=0;
+        assert(pushes>=5 && pushes<=44 && !ts_cw_drop(&b,&a));
+        assert(!ts_cw_clock(&b,60000,&a));
+        for(int step=0;step<500 && !done;step++){
+            assert(ts_cw_pilot(&b,&a));
+            if(a.body)pushes--;
+            assert(!a.cleared && !a.over);
+            done=a.escape;
+        }
+        assert(done && !pushes && b.board.groups==4 && b.board.points==1000);
+    }
+    assert(ts_cw_read_room(&b,"; a small room\r\n#####\r\n#@$.#\r\n#####\r\n"));
+    assert(b.warehouse==-1 && b.board.remaining==1);
+    TsCwLayout old=b.board;
+    assert(!ts_cw_read_room(&b,"#####\n#$@.#\n#####\n"));
+    assert(!ts_cw_read_room(&b,"###\n#$@.\n###\n"));
+    assert(!memcmp(&old,&b.board,sizeof old));
+    assert(ts_cw_pilot(&b,&a) && b.board.groups==1 && ts_cw_open(&b));
+    assert(ts_cw_undo(&b) && !ts_cw_open(&b));
+    assert(ts_cw_pilot(&b,&a) && ts_cw_open(&b));
+
+    ts_cw_init(&b);ts_cw_match(&b);b.stage=5;
+    b.board.count=6;b.board.remaining=0;
+    for(int i=1;i<6;i++)b.board.piece[i]=(TsCwPiece){i,2,CW_GLASS,20};
+    b.x=2;b.y=2;b.drop=CW_STEEL;
+    assert(!ts_cw_drop(&b,&a)); /* occupied by a different material */
+    b.forecast=(TsCwPiece){2,2,CW_GLASS,20};
+    assert(ts_cw_clock(&b,b.clock_ms,&a) && a.stacked && a.cleared==62);
+    assert(b.board.groups==1 && b.board.points==600);
+    assert(ts_cw_undo(&b) && !b.board.extra[2] && !b.board.cleared);
+    ts_cw_match(&b);b.drop=CW_GLASS;
+    assert(ts_cw_drop(&b,&a) && a.stacked && !a.cleared);
+    assert(ts_cw_drop(&b,&a) && b.board.extra[2]==2 && !ts_cw_drop(&b,&a));
+    assert(b.board.count==6);
+    ts_cw_match(&b);
+    b.board.required=CW_GLASS;
+    b.board.piece[1]=(TsCwPiece){4,5,CW_STEEL,80};
+    b.board.socket=5*8+6;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && !a.patched && b.board.socket);
+    b.board.piece[1].material=CW_GLASS;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && a.patched && !b.board.socket);
+    assert(ts_cw_undo(&b) && b.board.socket && !b.board.points);
+}
+
+static void music_test(void)
+{
+    static TsCwSynth synth,release,reference;
+    TsCwBoard b;ts_cw_init(&b);
+    ts_cw_start(&synth);
+    for(int i=1;i<=5;i++){
+        b.board.count=i+1;b.board.piece[i].material=CW_COPPER;
+        ts_cw_prepare(&b,48000,&synth.program);
+        int beats=0;
+        for(int j=0;j<16;j++)beats+=(synth.program.rhythm[0].steps>>j)&1;
+        assert(beats==i && synth.program.units[CW_COPPER]==i);
+    }
+    b.board.extra[2]=1;
+    b.board.piece[5].material=CW_WIND;
+    ts_cw_prepare(&b,48000,&synth.program);
+    assert(synth.program.wind>0 && synth.program.units[CW_COPPER]==5);
+    float ratio=synth.program.fm_step;
+    double floor=synth.program.tone[CW_PLATE].sine[0];
+    b.fm_octave++;ts_cw_prepare(&b,48000,&synth.program);
+    assert(fabs(synth.program.fm_step-2*ratio)<.00001);
+    assert(synth.program.tone[CW_PLATE].sine[0]==floor);
+    ts_cw_mix(&synth);assert(synth.metal[0].peak>0);
+    for(int i=0;i<777;i++)ts_cw_mix(&synth);
+    reference=synth;
+    ts_cw_transition(&synth,&release,1);
+    b.floor=CW_FIRE;ts_cw_prepare(&b,48000,&synth.program);
+    TsStereoFrame r=ts_cw_mix(&reference),x=ts_cw_mix(&synth);
+    assert(r.l==x.l && r.r==x.r && synth.fade_left==47999);
+    for(int i=0;i<47999;i++){x=ts_cw_mix(&synth);assert(isfinite(x.l) && isfinite(x.r));}
+    assert(!synth.fade_left && !synth.previous && synth.step==4);
+    TsCwBinding list[]={{5,CW_GOLD},{8,CW_COPPER}};
+    synth.bindings=list;synth.binding_count=2;synth.binding_epoch=9;
+    float l=1,rgt=1;
+    ts_cw_modulate(&synth,10,5,&l,&rgt);assert(l==1 && rgt==1);
+    ts_cw_modulate(&synth,9,8,&l,&rgt);assert(fabsf(l-.9f)<.0001 && l==rgt);
 }
 
 static void timbre_test(void)
@@ -254,7 +347,13 @@ static void callback_test(void)
     cw_update(device,&sound,SDL_GetTicks()+400);assert(!cw.fall);
     cw_record(device,&sound);assert(cw.writer && sound.cw_recorder);
     assert(render(30)>1);
+    view.fm_open=1;view.mosaic_recording=1;
     cw_mosaic(device,&sound,&view);
+    assert(cw.ready && !cw.writer && strstr(cw.message,"STOP MOSAIC RECORDING"));
+    view.mosaic_recording=0;
+    cw_mosaic(device,&sound,&view);
+    assert(!cw.ready && view.fm_open);
+    view.fm_open=0;
     assert(!cw.writer && !sound.cw_recorder);
     TsMosaic *m=view.mosaic;
     TsMosaicEvent *card=ts_mosaic_find(m,view.mosaic_selected);
@@ -309,15 +408,27 @@ static void callback_test(void)
     Uint32 now=SDL_GetTicks();
     for(int k=0;k<100 && cw.game.stage==1;k++){cw_update(device,&sound,now+=600);assert(render(1)>0);}
     assert(cw.game.stage==2 && cw.game.board.points==1200 && cw.pilot);
+    assert(cw.game.floor==CW_FIRE && cw.sound.previous && cw.sound.fade_left);
     assert(cw.writer && sound.cw_recorder);
     cw_finish_recording(device,&sound);assert(!remove(cw.capture.path));
+    press(SDLK_l,0);assert(cw.panel);cw_draw(now);press(SDLK_ESCAPE,0);assert(!cw.panel);
+    cw_update(device,&sound,now+=500);assert(!cw.flight);
+    press(SDLK_j,0);assert(cw.game.warehouse && !cw.pilot);
+    cw_draw(now);press(SDLK_g,0);cw_draw(now);
+    cw_record(device,&sound);assert(cw.writer);
+    for(int i=0;i<1100;i++){render(1);if(i%50==0)SDL_Delay(1);}
+    cw_mosaic(device,&sound,&view);assert(cw.reader);
+    for(int i=0;i<2000 && cw.reader;i++){SDL_Delay(1);cw_update(device,&sound,now++);}
+    card=ts_mosaic_find(view.mosaic,view.mosaic_selected);
+    assert(!cw.reader && card && card->source->sample.frames==1100*256);
+    assert(!remove(cw.capture.path));
     cw_close(device,&sound,1);assert(!sound.counterweight);
 }
 
 int main(void)
 {
     mechanics();
-    match_test();challenge_test();timbre_test();
+    match_test();challenge_test();timbre_test();room_test();music_test();
     SDL_SetMainReady();
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);
     SDL_setenv("SDL_RENDER_DRIVER","software",1);

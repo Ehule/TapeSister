@@ -1,4 +1,4 @@
-/* Rigid square plate, in cells. X goes across the view, Z towards the
+/* Rigid suspended plate, in cells. X goes across the view, Z towards the
    camera, Y up. Rotate about the horizontal axis perpendicular to the
    load. Objects, hit tests, rim, shadows and markings share these axes. */
 typedef struct {
@@ -17,6 +17,7 @@ static void cw_pose_update(void)
 static SDL_FPoint cw_project(float i,float j,float height)
 {
     const CwPose p=cw_pose;
+    i-=cw.game.board.center_x;j-=cw.game.board.center_y;
     float x=.76604444f*(i-3.5f)-.64278761f*(j-3.5f);
     float z=.64278761f*(i-3.5f)+.76604444f*(j-3.5f);
     float along=p.x*x+p.z*z,delta=along*(p.cosine-1)+height*p.sine;
@@ -32,9 +33,7 @@ static SDL_Point cw_site(float x,float y)
     return (SDL_Point){(int)lroundf(p.x),(int)lroundf(p.y)};
 }
 
-/* UVs are calibrated to the four corners of the existing deck artwork.
-   The shaft has its own stationary texture. Only the top face and two
-   exposed steel edges enter this mesh. The bevel is a fifth of a cell. */
+/* UVs are calibrated to the original deck. */
 static SDL_Vertex cw_vertex(float u,float v,int below,SDL_Color tint)
 {
     float inv=1/(1-.00978332f*u-.16595406f*v);
@@ -44,25 +43,64 @@ static SDL_Vertex cw_vertex(float u,float v,int below,SDL_Color tint)
     return (SDL_Vertex){where,tint,{x/960.f,(y+below*30)/640.f}};
 }
 
+/* Cut the suspended plate into its real silhouette. Share top vertices.
+   The two visible risers use a dark band along every exposed edge. */
 static int cw_plate(SDL_Color tint)
 {
-    enum { N=8, W=N+1 };
-    SDL_Vertex verts[W*W+2*W];
-    int indices[6*(N*N+2*N)],count=0;
-    for(int row=0;row<W;row++){
-        float v=row/(float)N;
-        for(int col=0;col<W;col++)verts[row*W+col]=cw_vertex(col/(float)N,v,0,tint);
-        verts[W*W+row]=cw_vertex(1,v,1,tint);
-        verts[W*W+W+row]=cw_vertex(v,1,1,tint);
+    const TsCwLayout *a=&cw.game.board;
+    SDL_Vertex v[162];
+    int ix[64*18],count=0;
+    for(int y=0;y<=8;y++)for(int x=0;x<=8;x++){
+        int k=y*9+x;
+        v[k]=cw_vertex(x/8.f,y/8.f,0,tint);
+        v[k+81]=cw_vertex(x/8.f,y/8.f,1,(SDL_Color){98,78,109,255});
     }
-    for(int row=0;row<N+2;row++)for(int i=0;i<N;i++){
-        int a=row*W+i,b=a+1,c=a+W,d=c+1;
-        if(row==N){a=i*W+N;b=a+W;c=W*W+i;d=c+1;}
-        if(row==N+1){a=N*W+i;b=a+1;c=W*W+W+i;d=c+1;}
-        indices[count++]=a;indices[count++]=b;indices[count++]=c;
-        indices[count++]=b;indices[count++]=d;indices[count++]=c;
+    for(int y=0;y<8;y++)for(int x=0;x<8;x++){
+        int k=y*9+x,n=y*8+x;
+        if(a->voids&(UINT64_C(1)<<n))continue;
+        int corners[3][4]={{k,k+1,k+9,k+10},{k+1,k+10,k+82,k+91},{k+9,k+10,k+90,k+91}};
+        for(int side=0;side<3;side++){
+            if(side==1 && x<7 && !(a->voids&(UINT64_C(1)<<(n+1))))continue;
+            if(side==2 && y<7 && !(a->voids&(UINT64_C(1)<<(n+8))))continue;
+            int *c=corners[side];
+            ix[count++]=c[0];ix[count++]=c[1];ix[count++]=c[2];
+            ix[count++]=c[1];ix[count++]=c[3];ix[count++]=c[2];
+        }
     }
-    return SDL_RenderGeometry(cw.r,cw.stage,verts,W*W+2*W,indices,count)==0;
+    if(SDL_RenderGeometry(cw.r,cw.stage,v,162,ix,count))return 0;
+    if(a->voids)for(int y=0;y<8;y++)for(int x=0;x<8;x++){
+        int n=y*8+x,k=y*9+x;
+        if(a->voids&(UINT64_C(1)<<n))continue;
+        int end[]={k+1,k+10,k+9,k},start[]={k,k+1,k+10,k+9};
+        const int shift[]={-8,1,8,-1},outer[]={!y,x==7,y==7,!x};
+        for(int i=0;i<4;i++)if(outer[i] || (a->voids&(UINT64_C(1)<<(n+shift[i])))){
+            SDL_FPoint p=v[start[i]].position,q=v[end[i]].position;
+            for(int h=0;h<4;h++){
+                cw_color(h==0?0xf2b973:h==1?0x916045:0x382334,255);
+                SDL_RenderDrawLineF(cw.r,p.x,p.y+h,q.x,q.y+h);
+            }
+            for(int j=1;j<9;j+=3){
+                float l=j/10.f,r=l+.13f;
+                cw_color(CW_INK,255);
+                SDL_RenderDrawLineF(cw.r,p.x+(q.x-p.x)*l,p.y+(q.y-p.y)*l,
+                                         p.x+(q.x-p.x)*r,p.y+2+(q.y-p.y)*r);
+            }
+        }
+    }
+    return 1;
+}
+static void cw_quad(SDL_FPoint a,SDL_FPoint b,SDL_FPoint c,SDL_FPoint d,int color)
+{
+    SDL_Color tint={color>>16,color>>8,color,255};
+    SDL_Vertex v[]={{a,tint,{0,0}},{b,tint,{0,0}},{c,tint,{0,0}},{d,tint,{0,0}}};
+    int order[]={0,1,2,0,2,3};
+    SDL_RenderGeometry(cw.r,NULL,v,4,order,6);
+}
+static void cw_face(int cell,float r,float h,int color)
+{
+    float x=cell%8,y=cell/8;
+    cw_quad(cw_project(x-r,y-r,h),cw_project(x+r,y-r,h),
+            cw_project(x+r,y+r,h),cw_project(x-r,y+r,h),color);
 }
 static void cw_pivot(void)
 {

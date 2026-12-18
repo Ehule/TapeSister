@@ -4,10 +4,12 @@
 #include <string.h>
 
 const char *const ts_cw_material[]={"STEEL","GLASS","WOOD","CONCRETE","WATER",
-    "BRASS","COPPER","FIRE","WIND","SPACE","ROBOT","SPHERE"};
+    "BRASS","COPPER","FIRE","WIND","SPACE","GOLD","SILVER","ROBOT","SPHERE"};
 const char *const ts_cw_scale[]={"ROOT + 5","OCTAVES","MINOR","PHRYGIAN","DORIAN","MAJOR"};
-static const int weight[]={80,20,30,100,55,85,90,15,10,5,35,25};
+static const int weight[]={80,20,30,100,55,85,90,15,10,5,120,60,35,25};
 static const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
+
+#include "ts_counterweight_warehouse.inc"
 
 static int cell(int x,int y,int rotation)
 {
@@ -31,15 +33,40 @@ void ts_cw_match(TsCwBoard *b)
     b->match^=1;b->steps=0;
 }
 
+/* The silhouettes rotate with the room. Dashes are open shaft, # is a
+   fixed wall. The generator works back from two completed groups, then
+   proves a push-only route through the actual floor, including its locks. */
+static const struct {const char *name,*row[8];} rooms[]={
+    {"DECK",{"........","........","........","........","........","........","........","........"}},
+    {"BAYS",{"--....--","........","...##...","........",".##.....","........","--......","---...--"}},
+    {"CROSS",{"--....--","-......-","..#.....","..#..#..",".....#..","........","-.......","--....--"}},
+    {"BRIDGE",{"...--...","........","...--...","##....##","...--...","........","...--...","...--..."}},
+    {"ELBOW",{".....---",".......-","..##..--","......--",".##.....","........","---.....","---..#.."}},
+    {"LOCKS",{"-......-","........","###..#..","--...#..","..#..###","........","........","--..----"}},
+    {"RING",{"--.....-","........","..#..#..","..----..","..----..","........","...##...","-......-"}},
+    {"TEETH",{"-..--..-","........","..#..#..","-.#..#.-","-.#..#.-","........","..#..#..","--....--"}},
+    {"FORK",{"..----..","........","..#..#..","--#..#--","..#..#..","........","........","..----.."}},
+    {"CHANNEL",{"....----",".......-","--.###..","--....#.",".....##.","........","----....","----...."}}
+};
+const char *ts_cw_room(const TsCwBoard *b){return rooms[b->shape].name;}
+
 static int scramble(TsCwBoard *b,int tries);
 static int verify_route(TsCwBoard *b,uint64_t *targets);
-static int add_gate(TsCwBoard *b,uint64_t targets,int fire);
+enum { PINK_GATE,FIRE_GATE,PATCH,DOCK };
+static int add_gate(TsCwBoard *b,uint64_t targets,int kind);
+
+static int row_width(const TsCwBoard *b)
+{
+    int n=ts_cw_goal(b);
+    return b->stage<=5?n:n>4?4:3;
+}
 
 static void arrange(TsCwBoard *b,int attempt)
 {
     static const int palette[][3]={
         {CW_STEEL,CW_GLASS,CW_WATER},{CW_BRASS,CW_COPPER,CW_WOOD},
-        {CW_FIRE,CW_WIND,CW_SPACE},{CW_STONE,CW_SPACE},{CW_WATER,CW_FIRE}
+        {CW_FIRE,CW_WIND,CW_SPACE},{CW_STONE,CW_SPACE},{CW_GOLD,CW_ARGENT},
+        {CW_COPPER,CW_WIND}
     };
     static const int opening[3][2]={{4,6},{2,5},{2,4}};
     int stage=b->stage,rotation=(stage-1)%4;
@@ -47,12 +74,16 @@ static void arrange(TsCwBoard *b,int attempt)
     *a=(TsCwLayout){.count=1,.selected=1,.points=b->stage_start,.hatch=cell(7,6,rotation)};
     int start=stage==1?43:a->hatch;
     a->piece[0]=(TsCwPiece){start%8,start/8,CW_ROBOT,weight[CW_ROBOT]};
-    int need=ts_cw_goal(b),sets=(int)ts_cw_sets(b);
+    int width=row_width(b),sets=(int)ts_cw_sets(b);
+    int last=-1;
     for(int i=0;i<sets;i++){
-        int m=stage<=5?palette[stage-1][i]:(stage+3*i)%CW_ROBOT;
-        for(int j=0;j<need;j++){
-            int x=stage==1?opening[i][j]:(8-need)/2+j,y=5-i*(sets==2?4:2);
+        int m=stage<=6?palette[stage-1][i]:(stage*5+3*i)%CW_ROBOT;
+        if(stage>=5)while(m==b->floor || m==last || m==CW_FIRE)m=(m+1)%CW_ROBOT;
+        last=m;
+        for(int j=0;j<width;j++){
+            int x=stage==1?opening[i][j]:(8-width)/2+j,y=5-i*(sets==2?4:2);
             int pos=cell(x,y,rotation);
+            a->extra[a->count]=j<ts_cw_goal(b)-width;
             a->piece[a->count++]=(TsCwPiece){pos%8,pos/8,m,weight[m]};
         }
     }
@@ -62,50 +93,82 @@ static void arrange(TsCwBoard *b,int attempt)
         for(int k=0;k<4;k++){b->route[k].piece=route[k];b->route[k].dir=0;}
         return;
     }
-    int n=stage<7?stage-1:6+stage%5;
-    if(attempt>=5)n/=2;
-    if(attempt>=8)n=0;
-    for(int i=0;i<64 && n;i++){
-        int pos=cell((i*23+stage*13+attempt*7)%8,((i*23+stage*13+attempt*7)%64)/8,rotation);
+    b->shape=stage<=4 && !attempt?stage-1:1+(stage+attempt*5)%9;
+    if(attempt>=12 || (stage==3 && attempt==4) || (stage==4 && attempt==5))b->shape=0;
+    for(int i=0;i<64;i++){
+        int pos=cell(i%8,i/8,rotation);
+        char ch=rooms[b->shape].row[i/8][i%8];
         if(!ts_cw_vacant(a,pos%8,pos/8))continue;
-        a->posts|=UINT64_C(1)<<pos;n--;
+        if(ch=='-')a->voids|=UINT64_C(1)<<pos;
+        if(ch=='#')a->posts|=UINT64_C(1)<<pos;
     }
 }
 
 void ts_cw_stage(TsCwBoard *b,int stage,unsigned points)
 {
-    b->stage=stage;b->stage_start=points;
+    b->stage=stage;b->stage_start=points;b->shape=b->warehouse=0;
     b->history=b->turn=b->rest=b->walking=b->steps=b->arrivals=0;
     b->clock_ms=ts_cw_interval(b);b->x=2;b->y=7;b->facing=(stage-1)%4;
+    b->forecast.material=-1;
     memset(b->visits,0,sizeof b->visits);
-    /* Build from complete sets. Accept only a deck whose pushes can be
-       replayed and whose hatch can be reached. No searches during mix. */
-    for(int attempt=0;attempt<10;attempt++){
+    if(b->campaign==1 || (!b->campaign && stage>=7 && (stage-7)%3==0)){
+        int index=(b->campaign==1?stage-1:(stage-7)/3)%(int)(sizeof warehouses/sizeof *warehouses);
+        if(warehouse_setup(b,warehouses[index].floor,warehouses[index].boxes,
+                           warehouses[index].goals,warehouses[index].start,index+1))return;
+        b->warehouse=0;
+    }
+    for(int attempt=0;attempt<=13;attempt++){
         arrange(b,attempt);
-        if(stage>1 && !scramble(b,attempt))continue;
+        if(stage>1 && attempt<13 && !scramble(b,attempt))continue;
+        if(attempt==13){
+            /* A pair of short vertical returns in the roomy fallback. */
+            int n=row_width(b);
+            for(int i=0;i<(int)ts_cw_sets(b);i++){
+                int dir=(b->facing+(i==2?1:3))%4;
+                int k=1+i*n;
+                b->board.piece[k].x-=dx[dir];b->board.piece[k].y-=dy[dir];
+                b->route[i].piece=k;b->route[i].dir=dir;b->board.remaining++;
+            }
+        }
         uint64_t targets=0;
         if(!verify_route(b,&targets))continue;
-        int fire=stage==3 || (stage>=4 && stage%4!=1);
-        int spheres=stage==2 || (stage>=4 && stage%4!=3);
-        if(fire && !add_gate(b,targets,1) && attempt<9)continue;
-        if(spheres && !add_gate(b,targets,0) && attempt<9)continue;
+        int fire=stage==3 || stage==4 || (stage>=7 && stage%4==3);
+        int pink=stage==2 || stage==4 || (stage>=7 && stage%4==0);
+        if(stage>=5 && !add_gate(b,targets,stage%2?PATCH:DOCK) && attempt<12)continue;
+        if(fire && !add_gate(b,targets,FIRE_GATE) && (attempt<6 || (stage<=4 && attempt<13)))continue;
+        if(pink && !add_gate(b,targets,PINK_GATE) && (attempt<6 || (stage<=4 && attempt<13)))continue;
+        if(stage>1 && !b->shape){
+            /* A late fallback may have needed the whole board while
+               scrambling. Cut only unused exterior squares afterwards. */
+            b->shape=1;
+            for(int i=0;i<64;i++){
+                if((b->reserved&(UINT64_C(1)<<i)) || !ts_cw_vacant(&b->board,i%8,i/8))continue;
+                char c=rooms[1].row[i/8][i%8];
+                if(c=='-')b->board.voids|=UINT64_C(1)<<i;
+                if(c=='#')b->board.posts|=UINT64_C(1)<<i;
+            }
+        }
+        if(stage>1 && !b->board.posts){
+            /* Try a contiguous partition, keeping the solved route valid.
+               Walks can reroute even when the sequence of pushes is fixed. */
+            for(int k=0;k<64;k++){
+                int n=(k*17+stage)%64,j=n+(n%8<7?1:8);
+                if(j>=64 || !ts_cw_vacant(&b->board,n%8,n/8) ||
+                   !ts_cw_vacant(&b->board,j%8,j/8))continue;
+                b->board.posts=(UINT64_C(1)<<n)|(UINT64_C(1)<<j);
+                if(verify_route(b,NULL))break;
+                b->board.posts=0;
+            }
+            if(!b->board.posts)verify_route(b,NULL);
+        }
+        b->initial_count=b->board.count;
         return;
     }
-    /* Deterministic fallback. Pull one end cube out of each completed row. */
-    arrange(b,10);
-    TsCwLayout *a=&b->board;int n=ts_cw_goal(b);
-    for(int i=0;i<(int)ts_cw_sets(b);i++){
-        int piece=1+i*n,dir=(b->facing+(n<=4?0:3))%4;
-        a->piece[piece].x-=dx[dir];a->piece[piece].y-=dy[dir];
-        b->route[i].piece=piece;b->route[i].dir=dir;a->remaining++;
-    }
-    a->piece[0].x=a->hatch%8;a->piece[0].y=a->hatch/8;
-    verify_route(b,NULL);
 }
 
 void ts_cw_init(TsCwBoard *b)
 {
-    *b=(TsCwBoard){.root=2,.drop=CW_WOOD,.resonance=.64f,.level=.62f,.seed=1369};
+    *b=(TsCwBoard){.root=2,.drop=CW_WOOD,.resonance=.64f,.level=.62f,.seed=1369,.fm_octave=3,.octave=1,.fm_blend=.72f,.bpm=60,.fade_seconds=6};
     ts_cw_stage(b,1,0);
 }
 
@@ -113,6 +176,8 @@ int ts_cw_at(const TsCwLayout *a,int x,int y)
 {
     if((unsigned)x>=CW_SIDE || (unsigned)y>=CW_SIDE)return CW_RIM;
     int pos=8*y+x;
+    if(a->voids&(UINT64_C(1)<<pos))return a->goals?CW_POST:CW_RIM;
+    if(a->socket==pos+1)return CW_SOCKET;
     if((a->posts&(UINT64_C(1)<<pos)) || a->gate==pos+1 || a->fuse==pos+1)return CW_POST;
     for(int i=0;i<a->count;i++)if(!(a->cleared&(1u<<i)) && a->piece[i].x==x && a->piece[i].y==y)return i;
     return CW_EMPTY;
@@ -127,11 +192,13 @@ int ts_cw_vacant(const TsCwLayout *a,int x,int y)
    axes. Limit the combined deflection so a corner cannot sink through the mount. */
 void ts_cw_balance(const TsCwLayout *a,float target[2])
 {
-    int x=0,y=0;
+    float x=0,y=0;
     for(int i=0;i<a->count;i++){
         if(a->cleared&(1u<<i))continue;
         TsCwPiece p=a->piece[i];
-        x+=p.kg*(p.x-p.y); y+=p.kg*(p.x+p.y-7);
+        p.kg*=ts_cw_units(a,i);
+        x+=p.kg*(p.x-p.y-a->center_x+a->center_y);
+        y+=p.kg*(p.x+p.y-7-a->center_x-a->center_y);
     }
     float length=hypotf(x,y),gain=12.5f*tanhf(length/900.f)/fmaxf(1,length);
     target[0]=x*gain;target[1]=y*gain;
@@ -184,7 +251,9 @@ static void remember(TsCwBoard *b)
 int ts_cw_undo(TsCwBoard *b)
 {
     if(!b->history)return 0;
-    b->board=b->undo[--b->history];b->steps=0;return 1;
+    b->board=b->undo[--b->history];b->steps=0;b->forecast.material=-1;
+    if(b->board.goals)b->board.remaining=0;
+    return 1;
 }
 
 void ts_cw_mass(TsCwBoard *b,int delta)
@@ -209,7 +278,9 @@ static unsigned match_group(const TsCwLayout *a,int first,int need)
             }
         }
     }
-    return n>=need?mask:0;
+    int units=0;
+    for(int k=0;k<n;k++)units+=ts_cw_units(a,queue[k]);
+    return units>=need?mask:0;
 }
 
 static void clear_piece(TsCwLayout *a,unsigned mask)
@@ -217,6 +288,21 @@ static void clear_piece(TsCwLayout *a,unsigned mask)
     a->cleared|=mask;
     a->selected=0;
     for(int k=1;k<a->count;k++)if(!(a->cleared&(1u<<k))){a->selected=k;break;}
+}
+
+static void score_set(TsCwBoard *b,TsCwAction *act,unsigned group)
+{
+    TsCwLayout *a=&b->board;
+    act->cleared=group;clear_piece(a,group);a->groups++;a->combo++;
+    for(int k=1;k<a->count;k++)if(group&(1u<<k))
+        a->points+=100u*a->combo*ts_cw_units(a,k);
+    b->steps=0;
+}
+
+static int fits(const TsCwBoard *b,const TsCwLayout *a,int i,int x,int y)
+{
+    return b->match && a->socket && a->required==a->piece[i].material &&
+        ts_cw_at(a,x,y)==CW_SOCKET;
 }
 
 static int space_contact(const TsCwLayout *a,int body)
@@ -245,13 +331,13 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
     }
     if(i<CW_EMPTY)return 0;
     if(mode==CW_PULL){
-        if(b->push_only || i!=CW_EMPTY || r->y*8+r->x==a->hatch)return 0;
+        if((a->goals && b->match) || b->push_only || i!=CW_EMPTY || r->y*8+r->x==a->hatch)return 0;
         i=ts_cw_at(a,r->x-x,r->y-y);
         if(i<=0)return 0;
     }else if(i>0){
         int nx=r->x+2*x,ny=r->y+2*y;
-        if(mode!=CW_PUSH || (!ts_cw_vacant(a,nx,ny) &&
-           (ts_cw_at(a,nx,ny)!=CW_RIM || a->piece[i].material==CW_ORB))){
+        if(mode!=CW_PUSH || (!ts_cw_vacant(a,nx,ny) && !fits(b,a,i,nx,ny) &&
+           (a->goals || ts_cw_at(a,nx,ny)!=CW_RIM || a->piece[i].material==CW_ORB))){
             a->selected=i;*act=(TsCwAction){.body=i,.hit=.29f,.space=space_contact(a,i)};
             return 1;
         }
@@ -275,7 +361,11 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
             act->hit=bump?.78f:.18f;act->rub=.55f+.002f*p->kg;
             act->space=space_contact(a,i);
             unsigned group=match_group(a,i,p->material==CW_ORB?2:ts_cw_goal(b));
-            if(b->match && a->gate && p->material==CW_ORB && group){
+            if(a->goals)warehouse_move(b,act);
+            else if(fits(b,a,i,p->x,p->y)){
+                act->patched=a->socket;a->socket=0;a->points+=300;
+                act->cleared=1u<<i;clear_piece(a,act->cleared);b->steps=0;
+            }else if(b->match && a->gate && p->material==CW_ORB && group){
                 act->unlocked=a->gate;a->gate=0;
                 act->cleared=group;clear_piece(a,group);a->points+=150;b->steps=0;
             }else if(b->match && a->fuse && p->material==CW_FIRE &&
@@ -283,9 +373,7 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
                 act->blast=a->fuse;a->fuse=0;
                 act->cleared=1u<<i;clear_piece(a,act->cleared);a->points+=250;b->steps=0;
             }else if(group && b->match && a->groups<ts_cw_sets(b)){
-                act->cleared=group;clear_piece(a,group);a->groups++;a->combo++;
-                for(unsigned bits=group;bits;bits&=bits-1)a->points+=100u*a->combo;
-                b->steps=0;
+                score_set(b,act,group);
             }else if(group && !b->match)a->remaining=0;
         }
     }
@@ -295,16 +383,35 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
     return 1;
 }
 
+int ts_cw_can_stack(const TsCwLayout *a,int i,int material)
+{
+    return !a->goals && i>0 && i<a->count && material<CW_ROBOT && !(a->cleared&(1u<<i)) &&
+        a->piece[i].material==material && a->extra[i]<2;
+}
+
 static int place(TsCwBoard *b,int x,int y,int mat,TsCwAction *act)
 {
     TsCwLayout *a=&b->board;
+    int i=ts_cw_at(a,x,y);
+    if(ts_cw_can_stack(a,i,mat)){
+        remember(b);
+        a->extra[i]++;
+        *act=(TsCwAction){.body=i,.hit=1,.stacked=1};
+        if(i<b->initial_count)a->remaining=0;
+        if(b->match && a->groups<ts_cw_sets(b)){
+            unsigned group=match_group(a,i,ts_cw_goal(b));
+            if(group)score_set(b,act,group);
+        }
+        b->steps=0;return 1;
+    }
     if(ts_cw_full(a) || !ts_cw_vacant(a,x,y))return 0;
     remember(b);
-    int i=a->count,reused=i==CW_PIECES;
+    i=a->count;int reused=i==CW_PIECES;
     if(reused){
         for(i=1;!(a->cleared&(1u<<i));i++){}
         a->cleared&=~(1u<<i);
     }else a->count++;
+    a->extra[i]=0;
     a->piece[i]=(TsCwPiece){x,y,mat,weight[mat]};
     *act=(TsCwAction){.body=i,.hit=1,.reused=reused};
     b->steps=0;return 1;
@@ -312,19 +419,23 @@ static int place(TsCwBoard *b,int x,int y,int mat,TsCwAction *act)
 
 int ts_cw_drop(TsCwBoard *b,TsCwAction *act)
 {
+    if(b->board.goals)return 0;
     if(!place(b,b->x,b->y,b->drop,act))return 0;
-    b->board.selected=act->body;
+    if(b->reserved&(UINT64_C(1)<<(b->y*8+b->x)))b->board.remaining=0;
+    if(!act->cleared)b->board.selected=act->body;
     return 1;
 }
 
-/* Prefer a replacement for an incomplete set. Otherwise the incoming
-   material is a new obstacle, clearable by building another group. */
+/* Announce one material and square. A player can slide a like cube under
+   the drop. For a blocked landing, find a safe alternative of that type.
+   Keep an intact solution free of unplanned early clears. */
 int ts_cw_incoming(const TsCwBoard *b,TsCwPiece *next)
 {
     const TsCwLayout *a=&b->board;
-    if(ts_cw_full(a) || ts_cw_open(b))return 0;
+    if(a->goals || ts_cw_open(b))return 0;
     int count[CW_MATERIALS]={0},need=ts_cw_goal(b);
-    for(int i=1;i<a->count;i++)if(!(a->cleared&(1u<<i)))count[a->piece[i].material]++;
+    for(int i=1;i<a->count;i++)if(!(a->cleared&(1u<<i)))
+        count[a->piece[i].material]+=ts_cw_units(a,i);
     int m=(b->stage+3)%CW_ROBOT,most=0;
     for(int k=0;k<CW_ROBOT;k++){
         int j=(k+b->stage+3)%CW_ROBOT;
@@ -332,22 +443,49 @@ int ts_cw_incoming(const TsCwBoard *b,TsCwPiece *next)
         if(count[j]<need && count[j]>most){most=count[j];m=j;}
     }
     if(a->fuse && !count[CW_FIRE])m=CW_FIRE;
+    if(a->socket && !count[a->required])m=a->required;
+    if(a->remaining){
+        /* A loose cube cannot become part of a scheduled set. */
+        for(int tries=0;tries<CW_ROBOT;tries++){
+            int used=0;
+            for(int i=1;i<b->initial_count;i++)if(a->piece[i].material==m)used=1;
+            if(!used)break;
+            m=(m+1)%CW_ROBOT;
+        }
+    }
+    if(b->forecast.material>=0)m=b->forecast.material;
+    int vacant=-1,stack=-1;
     for(int i=0;i<64;i++){
         int n=(b->stage*17u+b->arrivals*19u+29u*i)&63;
         if(a->remaining && (b->reserved&(UINT64_C(1)<<n)))continue;
-        if(!ts_cw_vacant(a,n%8,n/8))continue;
-        *next=(TsCwPiece){n%8,n/8,m,weight[m]};return 1;
+        int j=ts_cw_at(a,n%8,n/8);
+        int like=ts_cw_can_stack(a,j,m) && (!a->remaining || j>=b->initial_count);
+        if(like && a->remaining && match_group(a,j,need-1))like=0;
+        if(!like && (j!=CW_EMPTY || n==a->hatch || ts_cw_full(a)))continue;
+        if(b->forecast.material>=0 && n==b->forecast.y*8+b->forecast.x){
+            *next=b->forecast;return 1;
+        }
+        if(like){if(stack<0)stack=n;}
+        else if(vacant<0)vacant=n;
     }
-    return 0;
+    int n=stack>=0 && (vacant<0 || b->arrivals%2)?stack:vacant;
+    if(n<0)return 0;
+    *next=(TsCwPiece){n%8,n/8,m,weight[m]};return 1;
 }
 
 int ts_cw_clock(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
 {
-    if(!b->match || !elapsed || b->clock_mode==CW_UNTIMED || ts_cw_open(b))return 0;
-    if(b->clock_ms>elapsed){b->clock_ms-=elapsed;return 0;}
+    if(b->board.goals || !b->match || !elapsed || b->clock_mode==CW_UNTIMED || ts_cw_open(b))return 0;
+    if(b->clock_ms>elapsed){
+        b->clock_ms-=elapsed;
+        if(b->forecast.material<0)ts_cw_incoming(b,&b->forecast);
+        return 0;
+    }
     b->clock_ms=ts_cw_interval(b);
     TsCwPiece next;
-    if(!ts_cw_incoming(b,&next) || !place(b,next.x,next.y,next.material,act))return 0;
+    int ok=ts_cw_incoming(b,&next);
+    b->forecast.material=-1;
+    if(!ok || !place(b,next.x,next.y,next.material,act))return 0;
     b->arrivals++;
     return 1;
 }
@@ -394,7 +532,8 @@ static int route_push(TsCwBoard *b,uint64_t *used)
     int x=p.x-dx[d],y=p.y-dy[d];
     if((b->board.cleared&(1u<<i)) || (unsigned)x>=8 || (unsigned)y>=8 ||
        (ts_cw_at(&b->board,p.x+dx[d],p.y+dy[d])!=0 &&
-        !ts_cw_vacant(&b->board,p.x+dx[d],p.y+dy[d])))return 0;
+        !ts_cw_vacant(&b->board,p.x+dx[d],p.y+dy[d]) &&
+        !fits(b,&b->board,i,p.x+dx[d],p.y+dy[d])))return 0;
     b->path[b->steps++]=d;
     if(!path(b,y*8+x,used)){b->steps=0;return 0;}
     if(used)*used|=(UINT64_C(1)<<(p.y*8+p.x)) | (UINT64_C(1)<<((p.y+dy[d])*8+p.x+dx[d]));
@@ -421,38 +560,52 @@ static int verify_route(TsCwBoard *b,uint64_t *targets)
     return ts_cw_open(&test) && path(&test,test.board.hatch,&b->reserved);
 }
 
-/* A barrier must occupy a real push destination. Prepend its key move,
-   then replay the entire puzzle again, including the escape walk. */
-static int add_gate(TsCwBoard *b,uint64_t targets,int fire)
+/* Recover a real square used by a later push. For a repair or delivery,
+   try to leave a multi-push approach. Replay every previous lock as well. */
+static int add_gate(TsCwBoard *b,uint64_t targets,int kind)
 {
     TsCwLayout before=b->board,*a=&b->board;
     uint64_t reserved=b->reserved;
-    if(a->count+(fire?1:2)>CW_PIECES)return 0;
+    int pink=kind==PINK_GATE,fire=kind==FIRE_GATE;
+    if(a->count+(pink?2:1)>CW_PIECES)return 0;
+    int mat=pink?CW_ORB:fire?CW_FIRE:b->floor;
+    if(kind==DOCK){
+        mat=b->stage%3?CW_GOLD:CW_ARGENT;
+        for(int i=1;i<a->count;i++)if(a->piece[i].material==mat){
+            mat=mat==CW_GOLD?CW_ARGENT:mat==CW_ARGENT?CW_COPPER:CW_BRASS;
+            i=0;
+        }
+    }
     int trials=0;
-    for(int i=0;i<64 && trials<32;i++){
+    for(int length=kind>=PATCH?3:1;length;length--)
+    for(int i=0;i<64 && trials<48;i++){
         int gate=(17*i+11*b->stage)%64;
         if(!(targets&(UINT64_C(1)<<gate)) || !ts_cw_vacant(&before,gate%8,gate/8))continue;
-        /* A Fire cube moves beside its fuse. The two spheres start a cell
-           apart and their resting places become usable floor on release. */
-        for(int j=0;j<(fire?4:256) && trials<32;j++){
+        for(int j=0;j<(pink?256:4) && trials<48;j++){
             int d=(j+b->stage)%4;
-            int end=fire?gate:(29*(j/4)+7*b->stage)%64;
-            int x=end%8-2*dx[d],y=end/8-2*dy[d];
+            int end=pink?(29*(j/4)+7*b->stage)%64:gate;
+            int range=length+(fire||pink);
+            int x=end%8-range*dx[d],y=end/8-range*dy[d];
             int sx=x-dx[d],sy=y-dy[d];
             if((unsigned)sx>=8 || (unsigned)sy>=8)continue;
             *a=before;
-            if(fire)a->fuse=gate+1;else a->gate=gate+1;
-            if(!ts_cw_vacant(a,x,y) || !ts_cw_vacant(a,x+dx[d],y+dy[d]) ||
-               (!fire && !ts_cw_vacant(a,end%8,end/8)))continue;
+            if(fire)a->fuse=gate+1;
+            else if(pink)a->gate=gate+1;
+            else {a->socket=gate+1;a->delivery=kind==DOCK;a->required=mat;}
+            int clear=1;
+            for(int k=0;k<range+pink;k++)
+                if(!ts_cw_vacant(a,x+k*dx[d],y+k*dy[d]))clear=0;
+            if(!clear)continue;
             int stand=ts_cw_at(a,sx,sy);
             if(stand!=CW_EMPTY && stand!=0)continue;
             if(b->stage<=3){a->piece[0].x=sx;a->piece[0].y=sy;}
-            int mat=fire?CW_FIRE:CW_ORB;
-            b->route[a->remaining].piece=a->count;
-            b->route[a->remaining++].dir=d;
+            for(int k=0;k<length;k++){
+                b->route[a->remaining].piece=a->count;
+                b->route[a->remaining++].dir=d;
+            }
             a->selected=a->count;
             a->piece[a->count++]=(TsCwPiece){x,y,mat,weight[mat]};
-            if(!fire)a->piece[a->count++]=(TsCwPiece){end%8,end/8,mat,weight[mat]};
+            if(pink)a->piece[a->count++]=(TsCwPiece){end%8,end/8,mat,weight[mat]};
             trials++;
             if(verify_route(b,NULL))return 1;
         }
@@ -468,12 +621,12 @@ static int scramble(TsCwBoard *b,int attempt)
     TsCwLayout *a=&b->board;
     unsigned seed=0x81ab9fu+197u*b->stage+31u*attempt;
     int sets=(int)ts_cw_sets(b),need=ts_cw_goal(b);
-    int turns=sets+(b->stage<10?b->stage:10);
+    int turns=sets+(b->stage<10?b->stage:12+b->stage%7);
     for(int k=0;k<turns;k++){
         int prev[64],best=-1,body=0,dir=0;
         reach(a,prev);
         for(int i=1;i<a->count;i++){
-            if(k<sets && (i-1)/need!=k)continue;
+            if(k<sets && (i-1)/row_width(b)!=k)continue;
             TsCwPiece *p=&a->piece[i];
             for(int d=0;d<4;d++){
                 int x=p->x+dx[d],y=p->y+dy[d];
@@ -505,6 +658,12 @@ static float match_cost(const TsCwBoard *b,const TsCwLayout *a,int body)
 {
     if(body<=0)return 500;
     TsCwPiece prev=b->board.piece[body],now=a->piece[body];
+    if(a->socket && now.material==a->required){
+        int x=(a->socket-1)%8,y=(a->socket-1)/8;
+        int travel=abs(now.x-x)+abs(now.y-y);
+        if(!travel)return -650;
+        if(travel<abs(prev.x-x)+abs(prev.y-y))return -80+travel;
+    }
     if(a->fuse && now.material==CW_FIRE){
         int x=(a->fuse-1)%8,y=(a->fuse-1)/8;
         int travel=abs(now.x-x)+abs(now.y-y),old=abs(prev.x-x)+abs(prev.y-y);
@@ -545,7 +704,7 @@ static void plan(TsCwBoard *b)
                 int body=pull?ts_cw_at(&a,r->x-dx[j],r->y-dy[j]):i;
                 if(pull && body<=0)continue;
                 if(body>0){
-                    if(pull?at==a.hatch:!ts_cw_vacant(&a,x+dx[j],y+dy[j]))continue;
+                    if(pull?at==a.hatch:(!ts_cw_vacant(&a,x+dx[j],y+dy[j]) && !fits(b,&a,body,x+dx[j],y+dy[j])))continue;
                     a.piece[body].x+=dx[j];a.piece[body].y+=dy[j];
                 }
                 float tilt[2];r->x=x;r->y=y;ts_cw_balance(&a,tilt);
@@ -573,8 +732,11 @@ int ts_cw_pilot(TsCwBoard *b,TsCwAction *act)
 {
     TsCwLayout *a=&b->board;
     if(!b->steps){
-        if(ts_cw_open(b)){
+        if(ts_cw_open(b) || (a->goals && a->hatch>=0)){
             path(b,a->hatch,NULL);
+        }else if(a->goals){
+            if(!a->remaining && !warehouse_solve(b))return 0;
+            if(!route_push(b,NULL))return 0;
         }else if(b->match && a->remaining){
             route_push(b,NULL);
         }else if(!b->match){
