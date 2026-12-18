@@ -1417,7 +1417,8 @@ if(TAPESISTER_BUILD_SDL)
   if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(tapesister_counterweight_tests PRIVATE -O1)
   endif()
-  add_test(NAME tapesister_counterweight_tests COMMAND tapesister_counterweight_tests)
-  set_tests_properties(tapesister_counterweight_tests PROPERTIES TIMEOUT 60
+  # Include this F11 performance instrument in the native release test filter.
+  add_test(NAME tapesister_counterweight_performance_tests COMMAND tapesister_counterweight_tests)
+  set_tests_properties(tapesister_counterweight_performance_tests PROPERTIES TIMEOUT 60
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

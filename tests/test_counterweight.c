@@ -64,7 +64,8 @@ static void mechanics(void)
 
 static void press(int k,int mod)
 {
-    SDL_Event e={0};e.type=SDL_KEYDOWN;e.key.windowID=cw.id;e.key.keysym.sym=k;e.key.keysym.mod=mod;
+    SDL_Event e;SDL_zero(e);
+    e.type=SDL_KEYDOWN;e.key.windowID=cw.id;e.key.keysym.sym=k;e.key.keysym.mod=mod;
     assert(cw_event(&e,host,device,&sound,&view,&bank));
     e.type=SDL_KEYUP;
     if(cw.window)assert(cw_event(&e,host,device,&sound,&view,&bank));
@@ -80,11 +81,13 @@ static double render(int blocks)
 }
 static void launch(void)
 {
-    SDL_Event e={0};
+    /* Clear the entire event union, including modifier and repeat fields. */
+    SDL_Event e;SDL_zero(e);
     e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_F11;e.key.windowID=SDL_GetWindowID(host);
     if(!performance_transport.visible)
         assert(workspace_function_key_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000));
-    e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=performance_transport.id;
+    assert(performance_transport.visible && performance_transport.id);
+    SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=performance_transport.id;
     e.button.x=610;e.button.y=26;e.button.button=SDL_BUTTON_LEFT;
     assert(performance_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000));
     assert(cw.window && cw.atlas && cw.stage && !sound.counterweight);
