@@ -30,9 +30,11 @@ typedef struct {
     char name[TS_GALLERY_NAME];
     TsGallerySequence plan;
 } TsGallerySet;
+enum { TS_GALLERY_FREE, TS_GALLERY_MARKER_AWARE, TS_GALLERY_MARKERS_ONLY, TS_GALLERY_MODES };
 typedef struct {
     double seconds,min_fade,max_fade; /* Equal bounds select a fixed crossfade. */
     int movements,pin_first,pin_last,allow_repeats;
+    int in_mode,out_mode; /* Independent endpoint policies. Zero preserves Free. */
 } TsGalleryShuffle;
 typedef struct {
     int running,paused,step,visit,queued,next,next_visit;
@@ -88,6 +90,10 @@ int ts_gallery_set_keep(TsMosaicGallery *,const char *,char *,size_t);
 int ts_gallery_set_rename(TsMosaicGallery *,const char *,char *,size_t);
 int ts_gallery_set_delete(TsMosaicGallery *,char *,size_t);
 int ts_gallery_shuffle(TsMosaicGallery *,const TsGalleryShuffle *,uint32_t,char *,size_t);
+/* The UI can plan from control-owned canvas edits without holding off audio.
+   Publish under output exclusion, rechecking the stopped transport. */
+int ts_gallery_shuffle_plan(const TsMosaicGallery *,const TsGalleryShuffle *,uint32_t,TsGallerySequence *,char *,size_t);
+int ts_gallery_shuffle_preview(TsMosaicGallery *,const TsGallerySequence *,char *,size_t);
 /* Nominal wall seconds at target tape speeds. Negative for loops or invalid ranges. */
 double ts_gallery_duration(const TsMosaicGallery *,const TsGallerySequence *);
 void ts_gallery_sequence_default(TsGallerySequence *,uint64_t);

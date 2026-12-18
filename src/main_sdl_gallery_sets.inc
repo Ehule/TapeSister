@@ -57,6 +57,16 @@ static int gallery_sets_event(const SDL_Event *event,SDL_AudioDeviceID device,Au
         }
     } else {
         if(key && event->key.repeat)return 1;
+        if((click || wheel) && y>=222 && y<246 && ((x>=16 && x<306) || (x>=328 && x<618))) {
+            int *mode=x<306?&q->in_mode:&q->out_mode;
+            int delta=wheel?change:event->button.button==SDL_BUTTON_LEFT?1:-1;
+            *mode=(*mode+TS_GALLERY_MODES+delta%TS_GALLERY_MODES)%TS_GALLERY_MODES;
+            s->confirm=0;
+            snprintf(status,n,"%s",*mode==TS_GALLERY_FREE?"FREE / USE TIMED CUTS":
+                *mode==TS_GALLERY_MARKER_AWARE?"MARKER AWARE / PREFER MARKERS, USE TIME WHEN NEEDED":
+                "MARKERS ONLY / REQUIRE STORED MARKERS / CHECK PREVIEW LENGTH");
+            return 1;
+        }
         if(click && event->button.button!=SDL_BUTTON_LEFT)return 1;
 #define SET_HIT(X,Y,W) ts_ui_rect_contains((TsUiRect){X,Y,W,24},x,y)
         if(escape || (click && SET_HIT(16,16,82))) {
@@ -110,8 +120,24 @@ static int gallery_sets_event(const SDL_Event *event,SDL_AudioDeviceID device,Au
         if(!s->variable)spec.max_fade=spec.min_fade;
         if(!s->seed)s->seed=SDL_GetTicks();
         s->seed=s->seed*1664525u+1013904223u;
-        ok=ts_gallery_shuffle(g,&spec,s->seed,status,n);
-        if(ok){reset=1;snprintf(status,n,"PREVIEW ONLY / AUDITION, SHUFFLE AGAIN OR KEEP AS A NEW SET");}
+        if(g->player.running || g->outgoing>=0 || ui->file_busy) {
+            ok=0;snprintf(status,n,"STOP PLAYBACK AND FINISH THE CURRENT OPERATION FIRST");
+        } else {
+            /* Canvas edits are owned by this thread. Never hold an audio lock
+               across the marker search or its scratch allocation. */
+            TsGallerySequence plan;
+            if(device)SDL_UnlockAudioDevice(device);
+            ok=ts_gallery_shuffle_plan(g,&spec,s->seed,&plan,status,n);
+            if(device)SDL_LockAudioDevice(device);
+            if(ok)ok=ts_gallery_shuffle_preview(g,&plan,status,n);
+        }
+        if(ok) {
+            reset=1;s->preview_target=spec.seconds;
+            double delta=ts_gallery_duration(g,&g->sequence)-spec.seconds;
+            if(fabs(delta)>1e-6)
+                snprintf(status,n,"CLOSEST FOUND / %.3f S %s TARGET / CHECK BEFORE KEEPING",fabs(delta),delta>0?"OVER":"UNDER");
+            else snprintf(status,n,"PREVIEW ONLY / AUDITION, SHUFFLE AGAIN OR KEEP AS A NEW SET");
+        }
     } else if(select>=0) {
         changed=select!=g->set_index;
         ok=ts_gallery_set_select(g,select,status,n);

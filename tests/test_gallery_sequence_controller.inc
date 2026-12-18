@@ -18,7 +18,16 @@ static void test_gallery_sequence_controls(SDL_Window *window,SDL_AudioDeviceID 
     assert(fabs(u->gallery_sets.shuffle.seconds-.1)<1e-8);
     gallery_pointer(window,device,a,input,u,c,530,114);assert(u->gallery_sets.variable);
     gallery_pointer(window,device,a,input,u,c,380,166);assert(u->gallery_sets.shuffle.pin_first);
+    for(int j=0;j<2;++j)gallery_pointer(window,device,a,input,u,c,160,235);
+    gallery_pointer(window,device,a,input,u,c,473,235);
+    assert(u->gallery_sets.shuffle.in_mode==TS_GALLERY_MARKERS_ONLY);
+    assert(u->gallery_sets.shuffle.out_mode==TS_GALLERY_MARKER_AWARE);
     gallery_pointer(window,device,a,input,u,c,530,202);assert(g->preview && g->set_count==1);
+    assert(g->sequence.step[0].in_marker>=0 && fabs(u->gallery_sets.duration-.1)<1e-7);
+    gallery_pointer(window,device,a,input,u,c,473,235);
+    assert(u->gallery_sets.shuffle.out_mode==TS_GALLERY_MARKERS_ONLY);
+    gallery_pointer(window,device,a,input,u,c,530,202);
+    assert(g->sequence.step[0].in_marker>=0 && g->sequence.step[0].out_marker>=0);
     gallery_pointer(window,device,a,input,u,c,44,304);assert(g->player.running);
     gallery_pointer(window,device,a,input,u,c,44,304);assert(!g->player.running);
     gallery_pointer(window,device,a,input,u,c,200,304);assert(u->gallery_sets.edit==TS_SET_KEEP);

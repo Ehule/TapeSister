@@ -25,7 +25,7 @@ typedef struct {
     int count,index,preview;
     TsGalleryShuffle shuffle;
     char names[TS_SET_ROWS][TS_GALLERY_NAME],active[TS_GALLERY_NAME],input[TS_GALLERY_NAME];
-    double duration;
+    double duration,preview_target;
     uint32_t seed;
 } TsGallerySetsUi;
 #include "tapesister/sister_tracker.h"

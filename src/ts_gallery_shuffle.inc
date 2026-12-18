@@ -27,10 +27,15 @@ static double gallery_capacity(const int *pool,int count,const double *available
     }
     return slots?-1:sum;
 }
-int ts_gallery_shuffle(TsMosaicGallery *g,const TsGalleryShuffle *q,uint32_t seed,char *e,size_t n)
+#include "ts_gallery_marker_plan.inc"
+int ts_gallery_shuffle_plan(const TsMosaicGallery *g,const TsGalleryShuffle *q,uint32_t seed,
+                            TsGallerySequence *plan,char *e,size_t n)
 {
-    if(!gallery_can_select(g,e,n))return 0;
-    if(!q || q->movements<1 || q->movements>TS_GALLERY_SEQUENCE_STEPS ||
+    if(!g || !g->sets || !plan)return gallery_error(e,n,"OPEN GALLERY FIRST");
+    if(!q || q->in_mode<0 || q->in_mode>=TS_GALLERY_MODES ||
+       q->out_mode<0 || q->out_mode>=TS_GALLERY_MODES)
+        return gallery_error(e,n,"CHECK IN AND OUT MODES");
+    if(q->movements<1 || q->movements>TS_GALLERY_SEQUENCE_STEPS ||
        !isfinite(q->seconds) || q->seconds<=0 || q->seconds>86400 ||
        !isfinite(q->min_fade) || !isfinite(q->max_fade) || q->min_fade<0 ||
        q->max_fade<q->min_fade || q->max_fade>3600)
@@ -40,6 +45,8 @@ int ts_gallery_shuffle(TsMosaicGallery *g,const TsGalleryShuffle *q,uint32_t see
     if(!seed)seed=0x93bc715du;
     const TsGallerySequence *source=ts_gallery_set_plan(g,g->set_index);
     if(!ts_gallery_sequence_valid(source))return gallery_error(e,n,"INVALID SOURCE SET");
+    if(q->in_mode || q->out_mode)
+        return gallery_marker_plan(g,source,q,seed,plan,e,n);
     double available[TS_GALLERY_LIMIT]={0},speed[TS_GALLERY_LIMIT];
     int pool[TS_GALLERY_LIMIT],size=0;
     for(int c=0;c<g->count;++c) {
@@ -132,8 +139,21 @@ int ts_gallery_shuffle(TsMosaicGallery *g,const TsGalleryShuffle *q,uint32_t see
     }
     if(fabs(ts_gallery_duration(g,&candidate)-q->seconds)>1e-6)
         return gallery_error(e,n,"CANNOT FIT THIS SHOW / CHECK SECTION LENGTHS");
+    *plan=candidate;
+    return 1;
+}
+int ts_gallery_shuffle_preview(TsMosaicGallery *g,const TsGallerySequence *plan,char *e,size_t n)
+{
+    if(!gallery_can_select(g,e,n))return 0;
+    if(ts_gallery_duration(g,plan)<0)return gallery_error(e,n,"CHECK SECTION LENGTHS AND MARKERS");
     gallery_store_current(g);
-    g->preview=1;g->sequence=candidate;
+    g->preview=1;g->sequence=*plan;
     g->player=(TsGallerySequencePlayer){.queued=-1};
     return 1;
+}
+int ts_gallery_shuffle(TsMosaicGallery *g,const TsGalleryShuffle *q,uint32_t seed,char *e,size_t n)
+{
+    TsGallerySequence plan;
+    return gallery_can_select(g,e,n) && ts_gallery_shuffle_plan(g,q,seed,&plan,e,n) &&
+           ts_gallery_shuffle_preview(g,&plan,e,n);
 }

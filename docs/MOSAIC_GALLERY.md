@@ -152,8 +152,8 @@ Stop the sequencer before changing sets or shuffling, even when paused.
   Click fields to type, Enter to apply, Escape to cancel. The wheel also
   adjusts values. Hold Shift for finer increments.
 - Shuffle draws from all nonempty canvases, including material outside
-  the current cuts. **Pin Opener** uses the saved set’s first canvas from
-  its start. **Pin Closer** uses its last canvas through the end. Enable
+  the current cuts. **Pin Opener** keeps the saved set’s first canvas.
+  **Pin Closer** keeps its last canvas. Enable
   **Repeats** to permit more than one visit to a canvas.
 - **Shuffle** prepares a stopped preview. Audition it, edit the steps,
   shuffle again, or **Discard** to restore the saved plan. **Keep As**
@@ -161,10 +161,41 @@ Stop the sequencer before changing sets or shuffling, even when paused.
   to disk. Saving during a preview preserves the underlying set. An unkept
   preview is temporary and will disappear on reload.
 
+#### Choosing where movements enter and leave
+
+Click or scroll **IN** and **OUT** separately before shuffling. Each cycles
+through three choices. Both default to **Free**, preserving previous behavior.
+
+| Mode | What happens at that end of each section |
+| --- | --- |
+| Free | Choose a time within the canvas. |
+| Marker Aware | Prefer a stored marker. Allow a timed cut to fit the show, including when markers are missing. |
+| Markers Only | Require a stored marker on that side. Skip canvases without a usable cut. |
+
+Try **IN → Markers Only** and **OUT → Free** to start at a musical landmark
+and leave at a different time each night. The preview counts the linked
+endpoints. **View / Edit Steps** shows their original marker numbers. Kept
+sets save the references. Moving a marker changes linked cuts and may
+change the runtime. Removing it flags the step for repair.
+
+Pins normally use the canvas start or end. On a **Markers Only** side a
+pinned opener uses the earliest stored marker and a pinned closer uses the
+latest. Only stored markers within the material count. An unmarked canvas
+edge never substitutes for a required marker. The OUT point is where the
+fade finishes.
+
+Shuffle accounts for tape speed, required overlaps and both neighboring
+section lengths. With strict endpoints, some durations may be unreachable.
+The search tries alternate arrangements and variable fades within the chosen
+limits. If it cannot hit the target, **Closest Found** shows the best runtime
+found and how far over or under it is. The search is bounded for longer
+shows, so a different shuffle can find a closer fit. Check the preview before
+keeping a set for a hard cutoff. If there are too few valid cuts, the
+current set or preview stays intact.
+
 The planned length includes overlaps, even at different canvas speeds.
 For eight movements and seven 16-second fades, a 39-minute show uses 40:52
-of sections. Fade lengths fit both neighbors. Impossible requests leave
-the prior plan intact. The estimate assumes continuous playback at the
+of sections. The estimate assumes continuous playback at the
 current tape speeds. Manual jumps, pauses, loops and effect tails can
 change the actual end time.
 

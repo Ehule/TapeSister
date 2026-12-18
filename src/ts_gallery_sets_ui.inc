@@ -41,25 +41,35 @@ static void gallery_sets_overlay(TsFramebuffer *fb,const TsUiState *ui,
     gallery_full_button(fb,ui,476,158,142,"PIN CLOSER",q->pin_last);
     gallery_full_button(fb,ui,328,192,142,q->allow_repeats?"REPEATS ON":"NO REPEATS",q->allow_repeats);
     gallery_full_button(fb,ui,476,192,142,s->preview?"SHUFFLE AGAIN":"SHUFFLE",1);
-    rect(fb,16,228,602,56,panel);
+    const char *modes[]={"FREE","MARKER AWARE","MARKERS ONLY"};
+    snprintf(label,sizeof(label),"IN   /   %s",modes[q->in_mode]);
+    gallery_full_button(fb,ui,16,222,290,label,q->in_mode!=TS_GALLERY_FREE);
+    snprintf(label,sizeof(label),"OUT   /   %s",modes[q->out_mode]);
+    gallery_full_button(fb,ui,328,222,290,label,q->out_mode!=TS_GALLERY_FREE);
+    rect(fb,16,251,602,39,panel);
     if(s->duration<0)snprintf(time,sizeof(time),"%s",ui->gallery_sequence.loop?"LOOP":"CHECK STEPS");
     else {
         double rounded=floor(s->duration*100+.5)/100;
         snprintf(time,sizeof(time),"%02d:%05.2f",(int)(rounded/60),fmod(rounded,60));
     }
-    snprintf(label,sizeof(label),"%s%.47s  /  %d STEPS  /  %s",s->preview?"PREVIEW FROM  ":"",s->active,ui->gallery_sequence.length,time);
-    text(fb,24,236,label,s->preview?gold:ink,1);
+    snprintf(label,sizeof(label),"%s%.34s  /  %d STEPS  /  %s",s->preview?"PREVIEW FROM  ":"",s->active,ui->gallery_sequence.length,time);
+    text(fb,24,254,label,s->preview?gold:ink,1);
+    if(s->preview && s->duration>=0 && s->preview_target>0 && fabs(s->duration-s->preview_target)>1e-6) {
+        double delta=s->duration-s->preview_target;
+        snprintf(label,sizeof(label),"%s %.3f S",delta>0?"OVER":"UNDER",fabs(delta));
+        text(fb,608-6*(int)strlen(label),254,label,gold,1);
+    }
     int first=p->running && p->step>=0?(p->step/12)*12:0;
-    text(fb,24,252,"CANVAS",dim,1);text(fb,24,267,"FADE S",dim,1);
+    text(fb,24,266,"CANVAS",dim,1);text(fb,24,279,"FADE S",dim,1);
     for(int i=first;i<first+12 && i<ui->gallery_sequence.length;++i) {
         int x=76+(i-first)*43;
         snprintf(label,sizeof(label),"%02d",ui->gallery_step_canvas[i]+1);
-        text(fb,x,252,label,!ui->gallery_step_valid[i]?gold:p->running && p->step==i?plum:teal,1);
+        text(fb,x,266,label,!ui->gallery_step_valid[i]?gold:p->running && p->step==i?plum:teal,1);
         if(i+1<ui->gallery_sequence.length)snprintf(label,sizeof(label),"%.1f",ui->gallery_sequence.step[i].fade_seconds);
         else strcpy(label,"-");
-        text(fb,x,267,label,ink,1);
+        text(fb,x,279,label,ink,1);
     }
-    if(first+12<ui->gallery_sequence.length)text(fb,595,252,"...",dim,1);
+    if(first+12<ui->gallery_sequence.length)text(fb,595,266,"...",dim,1);
     gallery_full_button(fb,ui,16,294,132,p->running?"STOP":"AUDITION",p->running);
     if(s->preview) {
         gallery_full_button(fb,ui,154,294,142,"KEEP AS...",s->edit==TS_SET_KEEP);
@@ -72,7 +82,16 @@ static void gallery_sets_overlay(TsFramebuffer *fb,const TsUiState *ui,
     } else if(p->running) {
         snprintf(label,sizeof(label),"STEP %02d / %s / %.2f S",p->step+1,ui->mosaic_gallery_fading?"CROSSFADING":"NEXT FADE",ui->mosaic_gallery_fading?ui->mosaic_gallery_fade:p->next_fade);
         text(fb,18,330,label,teal,1);
-    } else text(fb,18,330,"SHUFFLE USES THE FULL CANVASES / PINS FOLLOW THE SAVED SET",dim,1);
+    } else if(s->preview) {
+        int ins=0,outs=0;
+        for(int i=0;i<ui->gallery_sequence.length;++i) {
+            ins+=ui->gallery_sequence.step[i].in_marker>=0;
+            outs+=ui->gallery_sequence.step[i].out_marker>=0;
+        }
+        snprintf(label,sizeof(label),"LINKED MARKERS   IN %d/%d   OUT %d/%d   /   VIEW STEPS FOR SLOTS",
+            ins,ui->gallery_sequence.length,outs,ui->gallery_sequence.length);
+        text(fb,18,330,label,teal,1);
+    } else text(fb,18,330,"CLICK IN OR OUT TO CYCLE / FREE, MARKER AWARE, MARKERS ONLY",dim,1);
     snprintf(label,sizeof(label),"%.98s",ui->mosaic_gallery_status[0]?ui->mosaic_gallery_status:p->error);
     text(fb,18,348,label,gold,1);
     text(fb,18,370,s->edit?"ENTER APPLY / CTRL+A CLEAR / ESC CANCEL":
