@@ -6,7 +6,7 @@
 /* The player is piece zero. The plate has a separate, permanently rooted voice.
    Neither the board nor its history contains a project or audio pointer. */
 enum { CW_STEEL, CW_GLASS, CW_WOOD, CW_STONE, CW_WATER, CW_BRASS,
-       CW_COPPER, CW_FIRE, CW_WIND, CW_SPACE, CW_GOLD, CW_ARGENT, CW_ROBOT, CW_ORB, CW_MATERIALS };
+       CW_COPPER, CW_FIRE, CW_WIND, CW_SPACE, CW_GOLD, CW_ARGENT, CW_PLAYER, CW_ORB, CW_MATERIALS };
 enum { CW_SIDE=8, CW_PIECES=17, CW_PLATE=CW_PIECES, CW_HISTORY=32, CW_SCALES=6 };
 enum { CW_EMPTY=-1, CW_RIM=-2, CW_POST=-3, CW_SOCKET=-4 };
 enum { CW_CLOCK, CW_SLOW, CW_RUSH, CW_UNTIMED, CW_CLOCKS };
@@ -46,12 +46,15 @@ typedef struct {
     float hit,rub;
     unsigned cleared;
     int over,escape,space,reused,unlocked,blast,patched,stacked;
+    unsigned stack_bonus,penalty;
 } TsCwAction;
 static inline int ts_cw_goal(const TsCwBoard *b){
     static const int sizes[]={6,4,5,7,4,6,5,8};
     return b->stage<5?b->stage+1:sizes[(b->stage-5)%8];
 }
 static inline int ts_cw_units(const TsCwLayout *a,int i){return 1+a->extra[i];}
+static inline int ts_cw_stack_locked(const TsCwBoard *b,int i){
+    return b->match && i>0 && i<b->board.count && b->board.extra[i];}
 int ts_cw_read_room(TsCwBoard *,const char *text);
 const char *ts_cw_room(const TsCwBoard *);
 int ts_cw_can_stack(const TsCwLayout *,int,int);
@@ -60,7 +63,8 @@ static inline int ts_cw_open(const TsCwBoard *b){
     if(b->board.goals)return b->match && b->board.hatch>=0;
     return b->match && !b->board.gate && !b->board.fuse && !b->board.socket && b->board.groups>=ts_cw_sets(b);}
 static inline int ts_cw_full(const TsCwLayout *a){return a->count==CW_PIECES && !a->cleared;}
-void ts_cw_match(TsCwBoard *);
+/* Toggle matching and report any groups resolved on entry as one action. */
+TsCwAction ts_cw_match(TsCwBoard *);
 unsigned ts_cw_interval(const TsCwBoard *);
 int ts_cw_incoming(const TsCwBoard *,TsCwPiece *);
 int ts_cw_clock(TsCwBoard *,unsigned elapsed,TsCwAction *);

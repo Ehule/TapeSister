@@ -4,7 +4,7 @@
 #include <string.h>
 
 const char *const ts_cw_material[]={"STEEL","GLASS","WOOD","CONCRETE","WATER",
-    "BRASS","COPPER","FIRE","WIND","SPACE","GOLD","SILVER","ROBOT","SPHERE"};
+    "BRASS","COPPER","FIRE","WIND","SPACE","GOLD","SILVER","PLAYER","SPHERE"};
 const char *const ts_cw_scale[]={"ROOT + 5","OCTAVES","MINOR","PHRYGIAN","DORIAN","MAJOR"};
 static const int weight[]={80,20,30,100,55,85,90,15,10,5,120,60,35,25};
 static const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
@@ -25,12 +25,6 @@ unsigned ts_cw_interval(const TsCwBoard *b)
     case CW_SLOW:return 45000;
     default:return b->stage>=10?12000:32000-2000*b->stage;
     }
-}
-
-/* Toggling the rule never edits the layout, voices, history or running clock. */
-void ts_cw_match(TsCwBoard *b)
-{
-    b->match^=1;b->steps=0;
 }
 
 /* The silhouettes rotate with the room. Dashes are open shaft, # is a
@@ -73,12 +67,12 @@ static void arrange(TsCwBoard *b,int attempt)
     TsCwLayout *a=&b->board;
     *a=(TsCwLayout){.count=1,.selected=1,.points=b->stage_start,.hatch=cell(7,6,rotation)};
     int start=stage==1?43:a->hatch;
-    a->piece[0]=(TsCwPiece){start%8,start/8,CW_ROBOT,weight[CW_ROBOT]};
+    a->piece[0]=(TsCwPiece){start%8,start/8,CW_PLAYER,weight[CW_PLAYER]};
     int width=row_width(b),sets=(int)ts_cw_sets(b);
     int last=-1;
     for(int i=0;i<sets;i++){
-        int m=stage<=6?palette[stage-1][i]:(stage*5+3*i)%CW_ROBOT;
-        if(stage>=5)while(m==b->floor || m==last || m==CW_FIRE)m=(m+1)%CW_ROBOT;
+        int m=stage<=6?palette[stage-1][i]:(stage*5+3*i)%CW_PLAYER;
+        if(stage>=5)while(m==b->floor || m==last || m==CW_FIRE)m=(m+1)%CW_PLAYER;
         last=m;
         for(int j=0;j<width;j++){
             int x=stage==1?opening[i][j]:(8-width)/2+j,y=5-i*(sets==2?4:2);
@@ -290,13 +284,58 @@ static void clear_piece(TsCwLayout *a,unsigned mask)
     for(int k=1;k<a->count;k++)if(!(a->cleared&(1u<<k))){a->selected=k;break;}
 }
 
+static void reward_stack(TsCwLayout *a,TsCwAction *act,int i)
+{
+    /* A flat reward for upper layers, independent of the set multiplier. */
+    unsigned bonus=100u*a->extra[i];
+    act->stack_bonus+=bonus;
+    a->points+=bonus;
+}
+
 static void score_set(TsCwBoard *b,TsCwAction *act,unsigned group)
 {
     TsCwLayout *a=&b->board;
-    act->cleared=group;clear_piece(a,group);a->groups++;a->combo++;
-    for(int k=1;k<a->count;k++)if(group&(1u<<k))
+    act->cleared|=group;clear_piece(a,group);
+    /* One activation can finish more groups than the remaining quota. */
+    if(a->groups<ts_cw_sets(b))a->groups++;
+    if(a->combo<3)a->combo++;
+    for(int k=1;k<a->count;k++)if(group&(1u<<k)){
         a->points+=100u*a->combo*ts_cw_units(a,k);
+        reward_stack(a,act,k);
+    }
     b->steps=0;
+}
+
+static void open_gate(TsCwLayout *a,TsCwAction *act,unsigned group)
+{
+    act->unlocked=a->gate;a->gate=0;
+    act->cleared|=group;clear_piece(a,group);a->points+=150;
+}
+
+TsCwAction ts_cw_match(TsCwBoard *b)
+{
+    TsCwAction act={0};
+    TsCwLayout *a=&b->board;
+    b->match^=1;b->steps=0;
+    if(!b->match || a->goals)return act;
+
+    /* The quota controls the hatch, not how many simultaneous groups
+       disappear. Cleared pieces are invisible to subsequent flood fills. */
+    for(int i=1;i<a->count;i++){
+        if(a->cleared&(1u<<i))continue;
+        int orb=a->piece[i].material==CW_ORB;
+        if(orb && !a->gate)continue;
+        unsigned group=match_group(a,i,orb?2:ts_cw_goal(b));
+        if(!group)continue;
+        if(!act.cleared)remember(b);
+        if(orb)open_gate(a,&act,group);
+        else score_set(b,&act,group);
+    }
+    if(act.cleared){
+        a->remaining=0;b->forecast.material=-1;
+        act.escape=ts_cw_open(b) && a->piece[0].y*8+a->piece[0].x==a->hatch;
+    }
+    return act;
 }
 
 static int fits(const TsCwBoard *b,const TsCwLayout *a,int i,int x,int y)
@@ -333,7 +372,7 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
     if(mode==CW_PULL){
         if((a->goals && b->match) || b->push_only || i!=CW_EMPTY || r->y*8+r->x==a->hatch)return 0;
         i=ts_cw_at(a,r->x-x,r->y-y);
-        if(i<=0)return 0;
+        if(i<=0 || ts_cw_stack_locked(b,i))return 0;
     }else if(i>0){
         int nx=r->x+2*x,ny=r->y+2*y;
         if(mode!=CW_PUSH || (!ts_cw_vacant(a,nx,ny) && !fits(b,a,i,nx,ny) &&
@@ -353,7 +392,9 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
         if(act->over){
             /* Keep the last on-deck coordinates for the fall and undo. */
             clear_piece(a,1u<<i);
-            a->points=a->points>=100?a->points-100:0;
+            unsigned cost=100u*ts_cw_units(a,i);
+            act->penalty=a->points<cost?a->points:cost;
+            a->points-=act->penalty;
             a->combo=0;act->hit=.12f;b->steps=0;
         }else{
             p->x+=x;p->y+=y;
@@ -364,13 +405,14 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
             if(a->goals)warehouse_move(b,act);
             else if(fits(b,a,i,p->x,p->y)){
                 act->patched=a->socket;a->socket=0;a->points+=300;
+                reward_stack(a,act,i);
                 act->cleared=1u<<i;clear_piece(a,act->cleared);b->steps=0;
             }else if(b->match && a->gate && p->material==CW_ORB && group){
-                act->unlocked=a->gate;a->gate=0;
-                act->cleared=group;clear_piece(a,group);a->points+=150;b->steps=0;
+                open_gate(a,act,group);b->steps=0;
             }else if(b->match && a->fuse && p->material==CW_FIRE &&
                      abs(p->x-(a->fuse-1)%8)+abs(p->y-(a->fuse-1)/8)==1){
                 act->blast=a->fuse;a->fuse=0;
+                reward_stack(a,act,i);
                 act->cleared=1u<<i;clear_piece(a,act->cleared);a->points+=250;b->steps=0;
             }else if(group && b->match && a->groups<ts_cw_sets(b)){
                 score_set(b,act,group);
@@ -385,7 +427,7 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
 
 int ts_cw_can_stack(const TsCwLayout *a,int i,int material)
 {
-    return !a->goals && i>0 && i<a->count && material<CW_ROBOT && !(a->cleared&(1u<<i)) &&
+    return !a->goals && i>0 && i<a->count && material<CW_PLAYER && !(a->cleared&(1u<<i)) &&
         a->piece[i].material==material && a->extra[i]<2;
 }
 
@@ -436,9 +478,9 @@ int ts_cw_incoming(const TsCwBoard *b,TsCwPiece *next)
     int count[CW_MATERIALS]={0},need=ts_cw_goal(b);
     for(int i=1;i<a->count;i++)if(!(a->cleared&(1u<<i)))
         count[a->piece[i].material]+=ts_cw_units(a,i);
-    int m=(b->stage+3)%CW_ROBOT,most=0;
-    for(int k=0;k<CW_ROBOT;k++){
-        int j=(k+b->stage+3)%CW_ROBOT;
+    int m=(b->stage+3)%CW_PLAYER,most=0;
+    for(int k=0;k<CW_PLAYER;k++){
+        int j=(k+b->stage+3)%CW_PLAYER;
         if(!count[j] && !most)m=j;
         if(count[j]<need && count[j]>most){most=count[j];m=j;}
     }
@@ -446,11 +488,11 @@ int ts_cw_incoming(const TsCwBoard *b,TsCwPiece *next)
     if(a->socket && !count[a->required])m=a->required;
     if(a->remaining){
         /* A loose cube cannot become part of a scheduled set. */
-        for(int tries=0;tries<CW_ROBOT;tries++){
+        for(int tries=0;tries<CW_PLAYER;tries++){
             int used=0;
             for(int i=1;i<b->initial_count;i++)if(a->piece[i].material==m)used=1;
             if(!used)break;
-            m=(m+1)%CW_ROBOT;
+            m=(m+1)%CW_PLAYER;
         }
     }
     if(b->forecast.material>=0)m=b->forecast.material;
@@ -606,6 +648,9 @@ static int add_gate(TsCwBoard *b,uint64_t targets,int kind)
             a->selected=a->count;
             a->piece[a->count++]=(TsCwPiece){x,y,mat,weight[mat]};
             if(pink)a->piece[a->count++]=(TsCwPiece){end%8,end/8,mat,weight[mat]};
+            /* Keep the fuse key separate from any existing Fire set when
+               the player starts this room in Free Play and toggles Match. */
+            if(fire && match_group(a,before.count,ts_cw_goal(b)))continue;
             trials++;
             if(verify_route(b,NULL))return 1;
         }
@@ -698,11 +743,11 @@ static void plan(TsCwBoard *b)
                 queue[tail++]=dest;prev[dest]=j+1;dist[dest]=dist[at]+1;
             }
             /* If the destination is free, also consider dragging the
-               load behind the robot. This can rescue a boxed-in corner. */
+               load behind the player. This can rescue a boxed-in corner. */
             for(int pull=0;pull<=1;pull++){
                 if(pull && (i!=-1 || b->push_only))continue;
                 int body=pull?ts_cw_at(&a,r->x-dx[j],r->y-dy[j]):i;
-                if(pull && body<=0)continue;
+                if(pull && (body<=0 || ts_cw_stack_locked(b,body)))continue;
                 if(body>0){
                     if(pull?at==a.hatch:(!ts_cw_vacant(&a,x+dx[j],y+dy[j]) && !fits(b,&a,body,x+dx[j],y+dy[j])))continue;
                     a.piece[body].x+=dx[j];a.piece[body].y+=dy[j];
@@ -749,7 +794,7 @@ int ts_cw_pilot(TsCwBoard *b,TsCwAction *act)
                         int n=(first+i)%36;
                         b->x=1+n%6;b->y=1+n/6;
                         if(ts_cw_drop(b,act)){
-                            b->drop=next_choice(b)%CW_ROBOT;return 1;
+                            b->drop=next_choice(b)%CW_PLAYER;return 1;
                         }
                     }
                 }

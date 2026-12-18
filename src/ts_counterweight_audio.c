@@ -197,7 +197,7 @@ void ts_cw_strike(TsCwSynth *s,TsCwAction a)
     if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
     if(a.unlocked)s->burst=fmaxf(.54f,s->burst);
     /* A full-strength drop belongs to the falling load. Turning off the
-       robot's motor and knock leaves that impact and deliberate scrapes. */
+       player's footsteps and knocks leaves that impact and deliberate scrapes. */
     if(s->program.quiet_robot && a.hit<1){
         if(!a.body)return;
         a.hit=0;

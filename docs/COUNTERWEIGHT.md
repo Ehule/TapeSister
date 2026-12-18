@@ -6,7 +6,9 @@ Press **F11** and choose **Counterweight** in the Control Center. Start at a com
 
 Press **M** and then **Shift+D**. Zoya pushes one steel block against the other. The pair disappears, the load comes off the deck and you earn 200 points. **Z** restores the position and score. Press **P** to let Zoya take over. A manual move gives control back to you.
 
-**M** enables matching on the same live board. Switch it off for Free Play. The positions, sound, tilt, playing voices, undo history, tile envelopes and card links stay in place. Existing groups wait for a push or pull. An arrival on an empty square waits for a move. An arrival on a like cube can complete a group immediately. The timer pauses in Free Play.
+**M** enables matching on the same live board. Every group that already meets the current size clears immediately, including stacks. A matching pair of pink spheres also releases its gate. **Z** undoes the entire batch in one step. Try **Shift+D** in Free Play, then press **M** to collect the steel pair without pushing again. Warehouse crates always stay on the board.
+
+Switch Match off for Free Play. The timer pauses and you can arrange pieces without clearing them. Switching modes keeps the instrument, tilt and recording running. The musical layers follow the pieces that remain. During Match, an arrival on an empty square waits for a move. A landing on a like cube can complete a group immediately.
 
 Connect like materials along their edges. Bent groups count. Diagonals do not. Each block is worth 100 points, with multipliers of ×1, ×2 and ×3 for consecutive sets. Meet the set quota, release any gates, then **walk Zoya onto the glowing hatch**. She drops onto the next deck and the recorder keeps going.
 
@@ -20,7 +22,7 @@ Connect like materials along their edges. Bent groups count. Diagonals do not. E
 | 6 | Two groups of four | Deliver the indicated metal to the mint IN socket. |
 | 7 onward | Mixed campaign | A warehouse every third room. Other rooms vary between four and eight per group, with walls, stacks, patches and deliveries. |
 
-A repair or delivery consumes the load, opens a walkable square and scores 300 points. The material is shown at the upper left. The patch remembers the floor at the start of the room even if you change its sound later. Striped wall blocks are solid. Empty space outside the cut edge is a drop. A fresh push over a rim costs 100 points down to zero, resets the multiplier and sweeps a one-second low-pass filter over the instrument. Spheres stay on the plate. **G** shows the same board from above when stacks overlap.
+A repair or delivery consumes the load, opens a walkable square and scores 300 points plus any stack bonus. The material is shown at the upper left. The patch remembers the floor at the start of the room even if you change its sound later. Striped wall blocks are solid. Empty space outside the cut edge is a drop. A fresh push over a rim costs 100 points per cube down to zero, resets the multiplier and sweeps a one-second low-pass filter over the instrument. Spheres stay on the plate. **G** shows the same board from above when stacks overlap.
 
 ### Three ways to play
 
@@ -38,7 +40,9 @@ The warehouse rooms use generated [Boxoban](https://github.com/google-deepmind/b
 
 **T** cycles normal (30 seconds on deck 1 down to 12 on deck 10), slow (45 seconds), rush (8 seconds) and off. During Match playback the upper right shows the next material. Watch the marked landing square during the last five seconds. If a matching cube is there, the load stacks to a maximum of three. A player, different material, full stack or blocked space redirects the landing or holds the drop. Arrivals pause during transitions, once the exit opens and throughout warehouses.
 
-To make a stack yourself, choose a material with **E**, click a cube of that material, then press **Enter** or **Stack**. A stack moves as a unit. Its entire weight counts and each layer contributes to the connected group and rhythm. Five connected glass cubes plus a glass cube landing on one of them can complete a group of six. Free Play keeps the stack intact. **Z** undoes the drop, including a resulting clear.
+To make a stack yourself, choose a material with **E**, click a cube of that material, then press **Enter** or **Stack**. A stack moves as a unit. Its entire weight counts and each layer contributes to the connected group and rhythm. Five connected glass cubes plus a glass cube landing on one of them can complete a group of six. **G** shows the exact heights on the overhead grid.
+
+**Stacks are push-only in Match.** Plan an approach before adding weight. In Free Play you can still pull them with **Alt** when pulls are enabled. Each layer above the bottom earns **100 bonus points** when you match the stack, deliver it, patch a hole or set off a fuse. This bonus is added after the multiplier. A three-high stack earns 200 extra points, but pushing it over the rim costs 300. Select a stack in Match to see both amounts. **Z** restores the previous position and score.
 
 The original matching generator uses the reverse-play principle illustrated by [gym-sokoban](https://github.com/mpSchrader/gym-sokoban). It works back from completed groups, places barriers on push destinations and checks a legal push-only solution with a walk to the hatch. Timed arrivals avoid the verified route and premature group clears while that route is intact. Manual moves can create dead ends. Warehouse Autopilot can search again from the current position. Use Undo or retry if blocked.
 
@@ -65,7 +69,7 @@ The center rings mark the pivot. Move the amber dot toward the crosshair by movi
 | Click a body or Tab | Select a piece, including Zoya. Adjust its mass with the on-screen minus and plus controls. |
 | M | Toggle Match on the live board. |
 | G | Toggle the overhead grid. The same keys and click targets work in either view. |
-| C | Change between Zoya and the original robot. Mass and sound stay the same. |
+| C | Switch between Zoya and Sasna. Both keep the same position, mass, sound and links. |
 | K | Toggle push-only play. Pulling is allowed initially. |
 | T | Change the drop clock. The active timer panel is also clickable. |
 | Click an empty square or like cube | Set the landing target. E chooses the next material and Enter drops or stacks it. |
@@ -96,7 +100,7 @@ In Free Play, Autopilot balances the deck, adds loads and moves the existing pie
 - **Rec** streams Counterweight, including its internal reverb, drive and falling filter, to a unique stereo WAV in Captures. A one-hour take at 48 kHz needs about 1.38 GB. Switching modes, retrying a deck and taking the hatch keep the recording running. It excludes downstream effects and the rest of Mosaic. Press Rec again to finish. Use TapeSister's program recorder to include other players and effects.
 - **To Mosaic** finishes the current take or uses the last completed one. It adds a single EVENT ONCE card at the current playhead of the active scene, with normal Mosaic undo. Switch the event to Loop before extending it for repetition. FM Logic can stay open during transfer. A conflicting edit, recording, Gallery sequence or full scene leaves the WAV available for retry. Above 262,144 frames the WAV loads in the background at the playhead position where you requested it. Above 16,777,216 frames (about 5 min 50 s at 48 kHz), check the memory estimate and click **To Mosaic** again within ten seconds to confirm. Keep Counterweight open until the import finishes. A scene change prevents placement in the wrong project. You can always drag the archived WAV from Captures to the Mosaic timeline.
 
-Closing Counterweight or replacing the project clears the live layout, score, links and snapshots. A cleared piece stops controlling its card. Undo can restore the link until its slot is reused or the deck changes. Links assigned to Zoya travel with her between decks. Record a performance to keep it. Project files and offline rendering use the resulting audio cards.
+Closing Counterweight or replacing the project clears the live layout, score, links and snapshots. A cleared piece stops controlling its card. Undo can restore the link until its slot is reused or the deck changes. Player links travel with Zoya or Sasna between decks. Record a performance to keep it. Project files and offline rendering use the resulting audio cards.
 
 ## Performance checks
 

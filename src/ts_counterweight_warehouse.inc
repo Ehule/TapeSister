@@ -138,7 +138,7 @@ static int warehouse_setup(TsCwBoard *b,uint64_t floor,uint64_t boxes,
         if(n/8>y1)y1=n/8;
     }
     a->center_x=.5f*(x0+x1-7);a->center_y=.5f*(y0+y1-7);
-    a->piece[0]=(TsCwPiece){start%8,start/8,CW_ROBOT,weight[CW_ROBOT]};
+    a->piece[0]=(TsCwPiece){start%8,start/8,CW_PLAYER,weight[CW_PLAYER]};
     while(boxes){
         if(a->count>=CW_PIECES)return 0;
         int n=cw_first(boxes),m=voices[(a->count/2+b->stage)%7];

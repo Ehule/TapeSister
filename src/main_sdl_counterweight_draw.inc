@@ -69,7 +69,7 @@ static void cw_disc(int x,int y,int w,int h,int color,int alpha)
 static SDL_Rect cw_bounds(int i,SDL_Point p)
 {
     TsCwPiece obj=cw.game.board.piece[i];
-    int h=(i?100:cw.robot?80:98)+2*(obj.x+obj.y-7);
+    int h=(i?100:98)+2*(obj.x+obj.y-7);
     return (SDL_Rect){p.x-h/2,p.y-h*79/100,h,h};
 }
 
@@ -166,18 +166,19 @@ static void cw_sprite(int mat,SDL_Rect dst,int flip,float roll,int pose)
 {
     if(mat==CW_GOLD || mat==CW_ARGENT){cw_bullion(mat,dst,roll);return;}
     SDL_Texture *sheet=cw.atlas;
-    int old=mat==CW_ROBOT?5:mat;
-    SDL_Rect src={(old%3)*192+31,(old/3)*192+22,130,150};
-    if(mat==CW_ROBOT){src.x-=5;src.w+=10;}
+    SDL_Rect src={(mat%3)*192+31,(mat/3)*192+22,130,150};
     if(mat==CW_ORB){
         sheet=cw.gates;src=(SDL_Rect){39,42,140,140};
         int pad=dst.w/8;dst.x+=pad;dst.y+=pad;dst.w-=2*pad;dst.h-=2*pad;
-    }else if(cw.elements && mat==CW_ROBOT && !cw.robot){
-        static const SDL_Rect poses[]={{47,10,146,194},{219,24,187,174},{422,10,196,192}};
-        sheet=cw.elements;src=poses[pose];
-        int width=dst.w*(pose?94:76)/100;
+    }else if(mat==CW_PLAYER){
+        static const SDL_Rect zoya[]={{47,10,146,194},{219,24,187,174},{422,10,196,192}};
+        static const SDL_Rect sasna[]={{195,210,98,156},{296,210,120,156},{419,210,156,156}};
+        sheet=cw.sasna?cw.atlas:cw.elements;
+        src=cw.sasna?sasna[pose]:zoya[pose];
+        int width=cw.sasna?dst.w*src.w/src.h:dst.w*(pose?94:76)/100;
         dst.x+=(dst.w-width)/2;dst.w=width;dst.y-=dst.h/10;
-    }else if(mat>=CW_WATER && mat<CW_ROBOT){
+        if(cw.sasna && pose==2)dst.x+=(flip?-1:1)*dst.w/8;
+    }else if(mat>=CW_WATER && mat<CW_PLAYER){
         static const SDL_Rect cubes[]={{24,215,173,191},{228,212,171,191},{430,212,172,192},
             {24,420,173,189},{227,420,172,189},{429,420,174,189}};
         sheet=cw.elements;src=cubes[mat-CW_WATER];
@@ -185,7 +186,7 @@ static void cw_sprite(int mat,SDL_Rect dst,int flip,float roll,int pose)
     }
     if(!sheet){
         cw_box(dst.x,dst.y,dst.w,dst.h,0x574360);
-        if(dst.w>=50)cw_center(dst.x+dst.w/2,dst.y+dst.h/2,mat==CW_ROBOT?"BOT":ts_cw_material[mat],CW_WHITE);
+        if(dst.w>=50)cw_center(dst.x+dst.w/2,dst.y+dst.h/2,mat==CW_PLAYER?(cw.sasna?"SASNA":"ZOYA"):ts_cw_material[mat],CW_WHITE);
         return;
     }
     SDL_Point foot={dst.w/2,dst.h*79/100};
@@ -365,8 +366,8 @@ static void cw_scene(Uint32 now)
     if(!a->voids)cw_pivot();
     cw_hatch(b);
     if(!a->goals && ts_cw_vacant(a,b->x,b->y) && !ts_cw_full(a))cw_mark(b->x,b->y,CW_MINT,1);
-    TsCwPiece robot=a->piece[0],sel=a->piece[a->selected];
-    int dx=sel.x-robot.x,dy=sel.y-robot.y;
+    TsCwPiece player=a->piece[0],sel=a->piece[a->selected];
+    int dx=sel.x-player.x,dy=sel.y-player.y;
     if(abs(dx)+abs(dy)==1 && ts_cw_vacant(a,sel.x+dx,sel.y+dy)){
         SDL_Point p=cw_site(sel.x+dx,sel.y+dy);
         cw_disc(p.x,p.y,18,13,CW_AMBER,35);
@@ -411,27 +412,22 @@ static void cw_scene(Uint32 now)
             float t=fminf(1,(now-cw.flight_at)/420.f);dst.y-=(int)(370*(1-t*t));
         }
         int stack=a->extra[i];
-        if(stack && !(cw.clearing&(1u<<i))){
-            int rise=dst.h/3;
-            for(int k=0;k<stack;k++){
-                cw_sprite(a->piece[i].material,dst,0,cw_pose.roll,0);dst.y-=rise;
-            }
-        }
-        if(cw.fall && i==cw.action.body){
-            float t=fminf(1,(now-cw.started)/290.f);dst.y-=(int)(160*(1-t*t));
-        }
         if(cw.clearing&(1u<<i)){
             float t=SDL_clamp(((float)(now-cw.clear_time)-140)/380.f,0.f,1.f);
             int shrink=(int)(dst.w*t*t);
             dst.x+=shrink/2;dst.y+=shrink/2-(int)(38*t);dst.w-=shrink;dst.h-=shrink;
             cw_oval(pos[i].x,pos[i].y,15+(int)(51*t),9+(int)(25*t),CW_AMBER,(int)(255*(1-t)));
         }
+        /* Draw the actual layers through a clear. Only the incoming top
+           layer falls. The overhead grid has a count for obscured stacks. */
+        for(int k=0;k<stack && dst.w>0;k++){
+            cw_sprite(a->piece[i].material,dst,0,cw_pose.roll,0);dst.y-=dst.h/3;
+        }
+        if(cw.fall && i==cw.action.body){
+            float t=fminf(1,(now-cw.started)/290.f);dst.y-=(int)(160*(1-t*t));
+        }
         int pose=!i && cw.started && !cw.fall && !cw.flight?(cw.action.body?2:1):0;
         if(dst.w>0)cw_sprite(a->piece[i].material,dst,!i && (b->facing==1 || b->facing==2),cw_pose.roll,pose);
-        if(stack && !cw.fall && !(cw.clearing&(1u<<i))){
-            int x=dst.x+dst.w/2,y=dst.y+10;
-            cw_box(x-12,y-1,24,20,CW_INK);cw_center(x,y+2,stack==1?"2":"3",CW_AMBER);
-        }
         if(i && (a->goals&(UINT64_C(1)<<(a->piece[i].y*8+a->piece[i].x))))
             cw_mark(a->piece[i].x,a->piece[i].y,CW_MINT,1);
         int slot=i;
@@ -458,8 +454,12 @@ static void cw_scene(Uint32 now)
         float t=fminf(1,(now-cw.edge_at)/670.f),d=t*2.4f;
         SDL_Point p=cw_site(cw.falling.x+cw.edge_dx*d,cw.falling.y+cw.edge_dy*d);
         int size=(int)(98*(1-t*t));
-        if(size>0)cw_sprite(cw.falling.material,(SDL_Rect){p.x-size/2,p.y-size*4/5+(int)(230*t*t),size,size},
-            0,cw_pose.roll+145*t*(cw.edge_dx-cw.edge_dy),0);
+        for(int k=0;k<cw.falling_layers && size>0;k++){
+            int x=p.x-size/2+(int)(k*t*size*.25f*(cw.edge_dx-cw.edge_dy));
+            int y=p.y-size*4/5+(int)(230*t*t)-k*size/3;
+            cw_sprite(cw.falling.material,(SDL_Rect){x,y,size,size},0,
+                      cw_pose.roll+(145+30*k)*t*(cw.edge_dx-cw.edge_dy),0);
+        }
     }
     if(a->socket && !cw.flight){
         int n=a->socket-1;cw_mark(n%8,n/8,a->delivery?CW_MINT:CW_AMBER,1);
@@ -541,9 +541,10 @@ static void cw_board(Uint32 now)
     if(cw.fade_pct && cw.sound.playing)cw_box(8,654,960*(100-cw.fade_pct)/100,3,CW_MINT);
     if(!cw.until)cw_button(CW_CAMPAIGN,b->campaign==1?"J WAREHOUSE":b->campaign?"J MATCH":"J MIXED",b->campaign!=0);
     cw_button(CW_GRID,"G GRID",cw.grid);
-    cw_button(CW_ACTOR,cw.robot?"C ROBOT":"C ZOYA",!cw.robot);
-    cw_button(CW_LOCK,a->goals && b->match?"PUSH ONLY":b->push_only?"K PUSH ONLY":"K PULL OK",b->push_only || (a->goals && b->match));
+    cw_button(CW_ACTOR,cw.sasna?"C SASNA":"C ZOYA",1);
     int slot=a->selected;
+    int locked=(a->goals && b->match) || ts_cw_stack_locked(b,slot);
+    cw_button(CW_LOCK,locked?"PUSH ONLY":b->push_only?"K PUSH ONLY":"K PULL OK",b->push_only || locked);
     int tile=cw.sound.texture[slot].data!=NULL,card=cw.sound.link[slot].id!=0;
     if(!cw.until){
         cw_box(19,592,352,54,CW_INK);cw_box(19,592,3,54,tile || card?CW_MINT:CW_EDGE);
@@ -557,7 +558,11 @@ static void cw_board(Uint32 now)
             int active=cw.card_seen&(1u<<a->selected);
             snprintf(line,sizeof line,"%s %.18s",active?"LIVE PAN":"WAIT FOR",cw.card_name[slot]);
             cw_text(33,624,line,active?CW_MINT:CW_AMBER);
-        }else cw_text(33,624,b->push_only?"PUSH ONLY    CTRL PRESS":"ALT PULL     CTRL PRESS",CW_SILVER);
+        }else if(a->extra[slot] && b->match){
+            char line[40];
+            snprintf(line,sizeof line,"STACK BONUS +%d   RIM -%d",100*a->extra[slot],100*ts_cw_units(a,slot));
+            cw_text(33,624,line,CW_AMBER);
+        }else cw_text(33,624,b->push_only || locked?"PUSH ONLY    CTRL PRESS":"ALT PULL     CTRL PRESS",CW_SILVER);
     }
     if(cw.until){
         char line[75];snprintf(line,sizeof line,"%s",cw.message);
@@ -658,7 +663,7 @@ static void cw_sound_draw(void)
 static void cw_help_draw(void)
 {
     static const char *const lines[]={
-        "M  LIVE MATCH      J  MIXED / WAREHOUSE / MATCH",
+        "M  MATCH NOW       J  MIXED / WAREHOUSE / MATCH",
         "PUSH LIKE CUBES TOGETHER THEN WALK TO THE EXIT",
         "WAREHOUSE   PUSH ONE CUBE ONTO EACH AMBER PAD",
         "DROP A SMALL XSB FILE ON THE WINDOW FOR A ROOM",
@@ -667,8 +672,9 @@ static void cw_help_draw(void)
         "WASD OR ARROWS   MOVE     SHIFT PUSH   ALT PULL",
         "K PUSH ONLY    CTRL PRESS     B PLAYER HITS",
         "E MATERIAL  CLICK CELL OR LIKE CUBE  ENTER DROP",
-        "STACK UP TO THREE    Z UNDO    SHIFT+R RETRY",
-        "T TIMER   Q FLOOR    X DRIVE    C ZOYA    G GRID",
+        "STACKS PUSH ONLY IN MATCH    +100 PER EXTRA CUBE",
+        "RIM -100 PER CUBE    Z UNDO    SHIFT+R RETRY",
+        "T TIMER   Q FLOOR   X DRIVE   C ZOYA/SASNA   G GRID",
         "P AUTOPILOT   MOVE TO TAKE OVER   SPACE PLAY",
         "L SOUND   FM BLEND / OCTAVES / BPM / DECK FADE",
         "V AUTO FM / PLATE / SUB / BELL    O FM OCTAVE",
@@ -679,7 +685,7 @@ static void cw_help_draw(void)
     };
     cw_box(106,80,760,536,CW_EDGE);cw_box(109,83,754,530,CW_INK);
     for(unsigned i=0;i<sizeof lines/sizeof *lines;i++)
-        cw_text(143,100+i*28,lines[i],i?CW_WHITE:CW_MINT);
+        cw_text(143,98+i*27,lines[i],i?CW_WHITE:CW_MINT);
 }
 /* Fractional SDL scaling rounds individual strokes and mesh edges. Draw at
    native resolution first so those edges meet, then scale the finished image.
@@ -723,7 +729,9 @@ static void cw_draw(Uint32 now)
     cw_board(now);cw_balance_dial();
     cw_box(991,289,267,2,CW_EDGE);
     cw_sprite(obj.material,(SDL_Rect){994,298,76,79},0,0,0);
-    cw_text(1085,301,!i && !cw.robot?"ZOYA":ts_cw_material[obj.material],CW_WHITE);
+    snprintf(line,sizeof line,"%s%s",!i?(cw.sasna?"SASNA":"ZOYA"):ts_cw_material[obj.material],
+             b->board.extra[i]?" STACK":"");
+    cw_text(1085,301,line,CW_WHITE);
     cw_button(CW_LESS,"-",0);cw_button(CW_MORE,"+",0);
     snprintf(line,sizeof line,"%d KG",obj.kg*ts_cw_units(&b->board,i));cw_center(1168,336,line,CW_WHITE);
     cw_box(991,381,267,2,CW_EDGE);
