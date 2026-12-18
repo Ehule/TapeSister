@@ -217,7 +217,7 @@ static TsStereoFrame mosaic_live_read(TsMosaic *m,int rate,TsSourceRouteMix *rou
             if(release==0){l->state=0;m->voices[i].active=0;continue;}
         }
         m->live_envelope_running=1;
-        TsStereoFrame card=mosaic_event_read(m->pattern_engine,&e,&m->voices[i],l->elapsed,rate,speed,
+        TsStereoFrame card=mosaic_event_read(m,&e,&m->voices[i],l->elapsed,rate,speed,
             m->gain*release*(float)m->live_pause_gain*m->live_envelope_gain,!e.muted && (!m->schedule.any_solo || e.solo),routes,m->control_serial);
         out.l+=card.l;out.r+=card.r;
         l->elapsed+=speed/rate;l->phase=(m->voices[i].position[0]-e.first)/(e.last-e.first);

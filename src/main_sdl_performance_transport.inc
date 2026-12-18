@@ -318,6 +318,9 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         return 1;
     }
     int left=e->button.button==SDL_BUTTON_LEFT;
+    if(left && x>=580 && x<764 && y>=12 && y<42) {
+        cw_show(window,device,audio,ui);return 1;
+    }
     if(left && y>=104 && y<134 && x>=20 && x<20+PERF_PAGES*PERF_TAB_STEP && (x-20)%PERF_TAB_STEP<PERF_TAB_W) {
         performance_page_set(audio,(x-20)/PERF_TAB_STEP);return 1;
     }

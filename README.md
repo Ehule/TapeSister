@@ -5,6 +5,8 @@ for Windows and Linux. It combines independent sample tiles, generative six-voic
 Mosaic event sequencing, waveform editing, native DSP and curated CDP8 processes, real-time recording, Sister
 Machine's rolling tape memory, real-time Prism refraction, Fallout deterioration, and a four-slot effects pedalboard.
 
+Press **F11 → Counterweight** to play a weighted drone instrument or let Autopilot move the robot. See the [controls and Mosaic recording guide](docs/COUNTERWEIGHT.md).
+
 Its basic creative loop is simple:
 
 > Create or load → sculpt → vary → perform → capture → repeat.

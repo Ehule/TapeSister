@@ -8,6 +8,9 @@
 struct TsMatrixEffects;
 /* Audio thread only: bracket routed reads, including Gallery crossfades. */
 void ts_mosaic_recall_capture(struct TsMatrixEffects *effects);
+/* Optional per-block live trim. No event edits, no stored document pointers. */
+typedef void (*TsMosaicTrim)(void *,uint64_t epoch,uint64_t id,float *left,float *right);
+void ts_mosaic_live_trim(TsMosaicTrim trim,void *context);
 
 #define TS_MOSAIC_EVENTS 1024
 #define TS_MOSAIC_FINISH_FADE_MAX 300.0

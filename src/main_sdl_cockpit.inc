@@ -218,6 +218,7 @@ static void performance_update(SDL_AudioDeviceID device,AudioState *audio)
     perf_rect(0,0,PERF_W,PERF_H,ts_theme_color(&performance_palette,TS_THEME_TRANSPORT,TS_COLOR_PANEL,0xff151c20u));
     perf_text(22,20,"TAPESISTER / CONTROL CENTER",accent,2);
     perf_rect(786,20,12,12,m.always_on_top?accent:dim);perf_small(808,20,"ON TOP",text);
+    perf_button(580,12,184,30,"COUNTERWEIGHT",127,0,0);
     const char *commands[]={"PLAY GROUP","PAUSE GROUP","RESET GROUP"};
     for(int i=0;i<3;++i)perf_button(20+i*190,54,180,34,commands[i],PERF_BUTTON_PLAY+i,0,1);
     char line[160];snprintf(line,sizeof(line),"%u JOINED / %u RUNNING",performance_popcount(s.selected),performance_popcount(s.running&s.selected));perf_small(606,64,line,dim);

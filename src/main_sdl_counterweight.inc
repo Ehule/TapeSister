@@ -1,0 +1,452 @@
+/* Modeless performance instrument. SDL, navigation, spring integration and
+   storage belong to the host thread. The callback borrows only the prepared
+   voice bank and optional SPSC recording sink under device exclusion. */
+enum { CW_W=1280, CW_H=720 };
+static struct {
+    SDL_Window *window;
+    SDL_Renderer *r;
+    SDL_Texture *stage,*atlas;
+    Uint32 id,tick,painted,next,until,started,retire,held_at;
+    int pilot,pace,drag,dirty,help,fall,ready,held_x,held_y,mode;
+    float peak[2],ring;
+    unsigned seconds;
+    char message[75];
+    TsCwBoard game;
+    TsCwAction action;
+    TsCwSynth sound;
+    TsPerformanceRecorder capture;
+    SDL_Thread *writer;
+} cw;
+static const unsigned cw_pace[]={500,1500,4000,10000};
+static const char *const cw_speed[]={"0.5 S","1.5 S","4 S","10 S"};
+
+#include "main_sdl_counterweight_draw.inc"
+
+static void cw_note(const char *s)
+{
+    snprintf(cw.message,sizeof cw.message,"%.73s",s);
+    cw.dirty=1;cw.until=SDL_GetTicks()+2800;
+}
+
+static void cw_finish_recording(SDL_AudioDeviceID device,AudioState *a)
+{
+    if(!cw.writer)return;
+    if(device)SDL_LockAudioDevice(device);
+    a->cw_recorder=NULL;
+    ts_performance_recorder_request_stop(&cw.capture);
+    if(device)SDL_UnlockAudioDevice(device);
+    SDL_WaitThread(cw.writer,NULL);cw.writer=NULL;
+    int error=ts_performance_recorder_dropped(&cw.capture)>0 ||
+              ts_performance_recorder_state(&cw.capture)==TS_PERFORMANCE_FILE_FAILED;
+    cw.ready=ts_performance_recorder_frames(&cw.capture)>=2;
+    cw_note(error?"RECORDING INTERRUPTED / CHECK WAV IN CAPTURES":
+        cw.ready?"WAV IN CAPTURES / TO MOSAIC ADDS THIS TAKE":"NO AUDIO RECEIVED");
+    free(cw.capture.ring);cw.capture.ring=NULL;
+}
+
+static void cw_stop(SDL_AudioDeviceID device,AudioState *a)
+{
+    cw_finish_recording(device,a);
+    cw.pilot=0;cw.held_x=cw.held_y=cw.game.steps=0;
+    if(device)SDL_LockAudioDevice(device);
+    cw.sound.playing=0;
+    if(device)SDL_UnlockAudioDevice(device);
+    cw.retire=(SDL_GetTicks()+120)|1u;cw.dirty=1;
+}
+
+/* Drain the 12 ms release when returning to the host. Project replacement,
+   re-open and shutdown detach immediately, before any storage is retired. */
+static void cw_release(SDL_AudioDeviceID device,AudioState *a)
+{
+    if(device)SDL_LockAudioDevice(device);
+    a->counterweight=NULL;cw.sound.gain=0;
+    if(device)SDL_UnlockAudioDevice(device);
+    cw.retire=0;
+    if(!cw.window){
+        for(int i=0;i<CW_PIECES;i++)free(cw.sound.texture[i].data);
+        ts_performance_recorder_free(&cw.capture);
+        memset(&cw,0,sizeof cw);
+    }
+}
+
+static void cw_close(SDL_AudioDeviceID device,AudioState *a,int immediate)
+{
+    if(!cw.window && !cw.retire)return;
+    cw_stop(device,a);
+    if(cw.atlas)SDL_DestroyTexture(cw.atlas);
+    if(cw.stage)SDL_DestroyTexture(cw.stage);
+    if(cw.r)SDL_DestroyRenderer(cw.r);
+    if(cw.window)SDL_DestroyWindow(cw.window);
+    cw.window=NULL;cw.r=NULL;cw.atlas=cw.stage=NULL;cw.id=0;
+    if(immediate || !device)cw_release(device,a);
+}
+
+static void cw_publish(SDL_AudioDeviceID device,AudioState *a,TsCwAction *action)
+{
+    TsCwProgram prepared;
+    ts_cw_prepare(&cw.game,a->output_rate,&prepared);
+    if(device)SDL_LockAudioDevice(device);
+    cw.sound.program=prepared;
+    if(action)ts_cw_strike(&cw.sound,*action);
+    if(device)SDL_UnlockAudioDevice(device);
+    cw.dirty=1;
+}
+
+static int cw_play(SDL_AudioDeviceID device,AudioState *a)
+{
+    if(a->engine_stopped || !device || !ts_audio_output_is_available()){
+        cw_note("RESUME TAPESISTER AUDIO BEFORE PLAY");return 0;
+    }
+    if(!cw.sound.playing){
+        cw_publish(device,a,NULL);
+        SDL_LockAudioDevice(device);
+        a->counterweight=&cw.sound;ts_cw_start(&cw.sound);
+        SDL_UnlockAudioDevice(device);
+        cw.retire=0;
+    }
+    return 1;
+}
+
+static void cw_record(SDL_AudioDeviceID device,AudioState *a)
+{
+    if(cw.writer){cw_finish_recording(device,a);return;}
+    if(!cw_play(device,a))return;
+    char path[1200],error[160]="CANNOT START RECORDER";
+    if(!ts_capture_archive_unique_path(capture_archive_directory(),"COUNTERWEIGHT",path,sizeof path,error,sizeof error)){
+        cw_note(error);return;
+    }
+    ts_performance_recorder_free(&cw.capture);
+    ts_performance_recorder_init(&cw.capture);cw.ready=0;
+    if(!ts_performance_recorder_start(&cw.capture,path,a->output_rate,2,a->output_rate,error,sizeof error)){
+        cw_note(error);return;
+    }
+    cw.writer=SDL_CreateThread(sister_performance_writer_main,"cw-wav",&cw.capture);
+    if(!cw.writer){
+        ts_performance_recorder_request_stop(&cw.capture);
+        while(ts_performance_recorder_pump(&cw.capture,8192)){}
+        ts_performance_recorder_free(&cw.capture);
+        cw_note("CANNOT START WAV WRITER");return;
+    }
+    SDL_LockAudioDevice(device);a->cw_recorder=&cw.capture;SDL_UnlockAudioDevice(device);
+    cw_note("RECORDING COUNTERWEIGHT ONLY / PRE FX");
+}
+
+static void cw_mosaic(SDL_AudioDeviceID device,AudioState *a,TsUiState *ui)
+{
+    cw_finish_recording(device,a);
+    if(!cw.ready){cw_note("USE REC TO RECORD A TAKE FIRST");return;}
+    TsMosaic *m=ui->mosaic;
+    if(!m || ui_dialog_open(ui) || project_save_worker || ui->mosaic_editing || ui->mosaic_recording ||
+       (a->gallery && a->gallery->player.running) || !mosaic_record_has_space(m)){
+        cw_note("MOSAIC BUSY OR FULL / WAV KEPT IN CAPTURES");return;
+    }
+    /* Keep long sessions streamed. Never implicitly load a multi-GB file. */
+    if(ts_performance_recorder_frames(&cw.capture)>UINT64_C(16777216)){
+        cw_note("LONG TAKE / IMPORT THE WAV FROM CAPTURES");return;
+    }
+    TsSample sample={0};char error[160];
+    if(!ts_performance_recorder_load(&cw.capture,&sample,error,sizeof error)){cw_note(error);return;}
+    snprintf(sample.name,sizeof sample.name,"Counterweight %llu",(unsigned long long)m->next_id);
+    TsMosaicSource *src=ts_mosaic_source_prepare(&sample);
+    ts_sample_free(&sample);
+    if(!src){cw_note("NOT ENOUGH MEMORY / WAV KEPT");return;}
+    ts_mosaic_source_attach(m,src);
+    if(device)SDL_LockAudioDevice(device);
+    ts_mosaic_checkpoint(m);
+    TsMosaicEvent *e=ts_mosaic_add(m,src,m->time,ui->mosaic_xscroll);
+    if(e)e->looping=0;
+    if(device)SDL_UnlockAudioDevice(device);
+    if(!e){cw_note("NO SPACE ON MOSAIC / WAV KEPT");return;}
+    mosaic_select_only(ui,e->id);cw.ready=0;
+    cw_note("ADDED TO MOSAIC AT PLAYHEAD / EVENT ONCE");
+}
+
+static void cw_tile(SDL_AudioDeviceID device,const TsInstrument *bank)
+{
+    int i=cw.game.board.selected;
+    TsCwTexture old=cw.sound.texture[i],next={0};
+    if(!old.data && !ts_cw_texture(&next,&bank->current,0,bank->current.frames,cw.sound.program.rate)){
+        cw_note("SELECT A NONEMPTY SAMPLE TILE FIRST");return;
+    }
+    if(device)SDL_LockAudioDevice(device);
+    cw.sound.texture[i]=next;cw.sound.voice[i].pos=0;cw.sound.voice[i].excitation=0;
+    if(device)SDL_UnlockAudioDevice(device);
+    free(old.data);
+    cw_note(next.data?"TILE ENVELOPE DRIVES THIS BODY / UP TO 4 S":"TILE DETACHED");
+}
+
+static void cw_link(SDL_AudioDeviceID device,TsUiState *ui)
+{
+    int i=cw.game.board.selected;
+    TsMosaic *m=ui->mosaic;
+    uint64_t id=cw.sound.link[i].id?0:ui->mosaic_selected;
+    if(!cw.sound.link[i].id && (!m || !id || !ts_mosaic_find(m,id))){
+        cw_note("SELECT A MOSAIC CARD FIRST");return;
+    }
+    if(device)SDL_LockAudioDevice(device);
+    if(id)for(int j=0;j<CW_PIECES;j++)
+        if(cw.sound.link[j].id==id && cw.sound.link[j].epoch==m->epoch)cw.sound.link[j].id=0;
+    cw.sound.link[i].id=id;cw.sound.link[i].epoch=id?m->epoch:0;
+    if(device)SDL_UnlockAudioDevice(device);
+    cw_note(id?"LINKED / LIVE CARD LEVEL AND PAN WHILE PLAYING":"CARD RETURNED TO ORIGINAL MIX");
+}
+
+static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUiState *ui)
+{
+    if(cw.window){
+        if(SDL_GetWindowFlags(cw.window)&SDL_WINDOW_MINIMIZED)SDL_RestoreWindow(cw.window);
+        SDL_RaiseWindow(cw.window);return;
+    }
+    if(cw.retire)cw_release(device,a);
+    ts_performance_recorder_init(&cw.capture);ts_cw_init(&cw.game);
+    int d=host?SDL_GetWindowDisplayIndex(host):0;
+    if(d<0)d=0;
+    SDL_Rect area;float scale=1;
+    if(!SDL_GetDisplayUsableBounds(d,&area))
+        scale=SDL_clamp(fminf((area.w-20.f)/CW_W,(area.h-56.f)/CW_H),.5f,1.f);
+    cw.window=SDL_CreateWindow("TapeSister - Counterweight",SDL_WINDOWPOS_CENTERED_DISPLAY(d),
+        SDL_WINDOWPOS_CENTERED_DISPLAY(d),(int)(CW_W*scale),(int)(CW_H*scale),
+        SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+    if(cw.window){
+        SDL_SetWindowMinimumSize(cw.window,640,360);
+        cw.r=SDL_CreateRenderer(cw.window,-1,SDL_RENDERER_ACCELERATED);
+        if(!cw.r)cw.r=SDL_CreateRenderer(cw.window,-1,SDL_RENDERER_SOFTWARE);
+    }
+    if(!cw.r){
+        cw_close(device,a,1);snprintf(ui->status,sizeof ui->status,"CANNOT OPEN COUNTERWEIGHT");return;
+    }
+    SDL_RenderSetLogicalSize(cw.r,CW_W,CW_H);SDL_SetRenderDrawBlendMode(cw.r,SDL_BLENDMODE_BLEND);
+    cw.id=SDL_GetWindowID(cw.window);cw.dirty=1;cw.pace=1;
+    int w,h;
+    cw.stage=load_presentation_texture(cw.r,"assets/counterweight-stage.png",&w,&h);
+    cw.atlas=load_presentation_texture(cw.r,"assets/counterweight-pieces.png",&w,&h);
+    if(cw.atlas)SDL_SetTextureScaleMode(cw.atlas,SDL_ScaleModeLinear);
+    cw.tick=SDL_GetTicks();
+    cw_publish(device,a,NULL);
+    cw_draw(cw.tick);SDL_RaiseWindow(cw.window);
+}
+
+static void cw_manual(void)
+{cw.pilot=0;cw.game.steps=0;cw.held_x=cw.held_y=0;cw.dirty=1;}
+
+static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,int fall,Uint32 now)
+{
+    cw.action=action;cw.started=now;cw.fall=fall;
+    cw_publish(device,a,fall?NULL:&action);
+}
+
+static void cw_land(SDL_AudioDeviceID device,AudioState *a)
+{
+    if(!cw.fall)return;
+    cw.fall=0;cw.started=0;
+    cw_publish(device,a,&cw.action);
+}
+
+static void cw_walk(SDL_AudioDeviceID device,AudioState *a,int dx,int dy,int mode,Uint32 now)
+{
+    TsCwAction act;
+    cw_land(device,a);
+    if(ts_cw_move(&cw.game,dx,dy,mode,&act))cw_action(device,a,act,0,now);
+}
+
+static void cw_auto(SDL_AudioDeviceID device,AudioState *a)
+{
+    if(cw.pilot){cw_manual();return;}
+    if(!cw_play(device,a))return;
+    cw_manual();cw.pilot=1;cw.next=SDL_GetTicks()+240;
+}
+
+static void cw_drop_here(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
+{
+    cw_manual();cw_land(device,a);
+    TsCwAction act;
+    if(!ts_cw_drop(&cw.game,&act)){
+        cw_note(cw.game.board.count==CW_PIECES?"FULL / UNDO OR RESET":"CHOOSE AN EMPTY SQUARE");return;
+    }
+    cw_play(device,a);cw_action(device,a,act,1,now);
+}
+
+static void cw_forget_from(SDL_AudioDeviceID device,int n)
+{
+    float *data[CW_PIECES];
+    if(device)SDL_LockAudioDevice(device);
+    for(int i=n;i<CW_PIECES;i++){
+        data[i]=cw.sound.texture[i].data;
+        cw.sound.texture[i]=(TsCwTexture){0};cw.sound.link[i].id=0;
+        cw.sound.voice[i].pos=0;cw.sound.voice[i].excitation=0;
+        cw.sound.voice[i].hit=cw.sound.voice[i].rub=cw.sound.voice[i].ring=0;
+    }
+    if(device)SDL_UnlockAudioDevice(device);
+    for(int i=n;i<CW_PIECES;i++)free(data[i]);
+}
+
+static void cw_undo(SDL_AudioDeviceID device,AudioState *a)
+{
+    cw_manual();cw.fall=cw.started=0;
+    if(!ts_cw_undo(&cw.game)){cw_note("NO PUSH OR DROP TO UNDO");return;}
+    cw_forget_from(device,cw.game.board.count);
+    cw_publish(device,a,NULL);
+}
+
+static void cw_reset(SDL_AudioDeviceID device,AudioState *a)
+{
+    cw_manual();cw.fall=cw.started=0;
+    cw_forget_from(device,0);
+    TsCwBoard b;ts_cw_init(&b);
+    b.floor=cw.game.floor;b.scale=cw.game.scale;b.root=cw.game.root;
+    b.level=cw.game.level;b.resonance=cw.game.resonance;
+    cw.game=b;cw_publish(device,a,NULL);
+}
+
+static void cw_slider(SDL_AudioDeviceID device,AudioState *a,int x)
+{
+    float value=SDL_clamp((x-1002)/244.f,0,1);
+    if(cw.drag==1)cw.game.resonance=value;else cw.game.level=value;
+    cw_publish(device,a,NULL);
+}
+
+static int cw_event(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
+    AudioState *a,TsUiState *ui,const TsInstrument *bank)
+{
+    if(!cw.window || event_window_id(e)!=cw.id)return 0;
+    if(e->type==SDL_DROPFILE || e->type==SDL_DROPTEXT){
+        SDL_free(e->drop.file);cw_note("LOAD FILES ON THE TAPESISTER CANVAS");return 1;
+    }
+    Uint32 now=SDL_GetTicks();
+    TsCwBoard *b=&cw.game;
+    if(e->type==SDL_WINDOWEVENT){
+        if(e->window.event==SDL_WINDOWEVENT_CLOSE)cw_close(device,a,0);
+        else {
+            if(e->window.event==SDL_WINDOWEVENT_FOCUS_LOST || e->window.event==SDL_WINDOWEVENT_MINIMIZED)
+                cw.drag=cw.held_x=cw.held_y=0;
+            cw.dirty=1;
+        }
+        return 1;
+    }
+    if(e->type==SDL_KEYUP){
+        int x,y;
+        if(cw_direction(e->key.keysym.sym,&x,&y) && x==cw.held_x && y==cw.held_y)
+            cw.held_x=cw.held_y=0;
+        return 1;
+    }
+    if(e->type==SDL_KEYDOWN){
+        int k=e->key.keysym.sym,mod=e->key.keysym.mod,x,y;
+        if(k==SDLK_SPACE && (mod&KMOD_SHIFT))return 0;
+        if(e->key.repeat)return 1;
+        if(ts_window_fullscreen_shortcut(e)){
+            ts_window_fullscreen(cw.window,!(SDL_GetWindowFlags(cw.window)&SDL_WINDOW_FULLSCREEN));
+            return 1;
+        }
+        if(k==SDLK_BACKSPACE && (mod&KMOD_SHIFT)){
+            cw_stop(device,a);suspend_dsp_engine(device,a,ui);return 1;
+        }
+        if(k==SDLK_h || k==SDLK_F1 || (k==SDLK_ESCAPE && cw.help)){
+            cw.help^=1;cw.dirty=1;return 1;
+        }
+        if(k==SDLK_ESCAPE){cw_close(device,a,0);return 1;}
+        if(k==SDLK_SPACE || k==SDLK_BACKSPACE){
+            if(cw.sound.playing || k==SDLK_BACKSPACE)cw_stop(device,a);else cw_play(device,a);
+        }else if(cw_direction(k,&x,&y)){
+            cw_manual();cw_play(device,a);
+            cw.held_x=x;cw.held_y=y;cw.held_at=now+300;
+            cw.mode=(mod&KMOD_CTRL)?CW_PRESS:(mod&KMOD_ALT)?CW_PULL:(mod&KMOD_SHIFT)?CW_PUSH:CW_STEP;
+            cw_walk(device,a,x,y,cw.mode,now);
+        }else if(k==SDLK_p)cw_auto(device,a);
+        else if(k==SDLK_z)cw_undo(device,a);
+        else if(k==SDLK_r && (mod&KMOD_SHIFT))cw_reset(device,a);
+        else if(k==SDLK_q)b->drop=(b->drop+1)%CW_ROBOT;
+        else if(k==SDLK_RETURN || k==SDLK_KP_ENTER)cw_drop_here(device,a,now);
+        else if(k==SDLK_TAB)b->board.selected=(b->board.selected+1)%b->board.count;
+        else if(k==SDLK_f)b->floor=(b->floor+1)%CW_ROBOT;
+        cw.dirty=1;cw_publish(device,a,NULL);return 1;
+    }
+    if(e->type==SDL_MOUSEBUTTONUP){cw.drag=0;return 1;}
+    if(e->type==SDL_MOUSEMOTION && cw.drag){
+        cw_slider(device,a,e->motion.x);return 1;
+    }
+    if(e->type!=SDL_MOUSEBUTTONDOWN)return 1;
+    int x=e->button.x,y=e->button.y,dir=e->button.button==SDL_BUTTON_RIGHT?-1:1;
+    int action=cw_hit(x,y);cw.dirty=1;
+    if(cw.help){cw.help=0;return 1;}
+    if(dir<0 && action!=CW_KEY && action!=CW_FLOOR && action!=CW_SCALE &&
+       action!=CW_NEXT && action!=CW_SPEED)return 1;
+    switch(action){
+    case CW_EXIT:cw_close(device,a,0);SDL_RaiseWindow(host);return 1;
+    case CW_AUTO:cw_auto(device,a);break;
+    case CW_SPEED:cw.pace=(cw.pace+4+dir)%4;cw.next=now+cw_pace[cw.pace];break;
+    case CW_PLAY:if(cw.sound.playing)cw_stop(device,a);else cw_play(device,a);break;
+    case CW_REC:cw_record(device,a);break;
+    case CW_FLOOR:b->floor=(b->floor+CW_ROBOT+dir)%CW_ROBOT;break;
+    case CW_KEY:b->root=(b->root+12+dir)%12;break;
+    case CW_SCALE:b->scale=(b->scale+CW_SCALES+dir)%CW_SCALES;break;
+    case CW_RES:case CW_LEVEL:cw.drag=action==CW_RES?1:2;cw_slider(device,a,x);break;
+    case CW_LESS:case CW_MORE:cw_manual();ts_cw_mass(b,action==CW_MORE?5:-5);break;
+    case CW_TILE:cw_tile(device,bank);break;
+    case CW_LINK:cw_link(device,ui);break;
+    case CW_UNDO:cw_undo(device,a);break;
+    case CW_NEXT:b->drop=(b->drop+CW_ROBOT+dir)%CW_ROBOT;break;
+    case CW_DROP:cw_drop_here(device,a,now);break;
+    case CW_HELP:cw.help=1;break;
+    case CW_MOSAIC:cw_mosaic(device,a,ui);break;
+    default:
+        if(x>=8 && x<968 && y>57 && y<658)cw_pick(x,y);
+    }
+    cw_publish(device,a,NULL);return 1;
+}
+
+static unsigned cw_interval(void)
+{
+    if(!window_drawable(cw.window))return 100;
+    if(cw.started || cw.held_x || cw.held_y || cw.drag)return 33;
+    if(fabsf(cw.game.speed[0])+fabsf(cw.game.speed[1])>.025f)return 50;
+    if(cw.sound.playing)return 100;
+    return 200;
+}
+
+static void cw_update(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
+{
+    if(cw.retire && SDL_TICKS_PASSED(now,cw.retire))cw_release(device,a);
+    if(!cw.window)return;
+    if((a->engine_stopped || !device || !ts_audio_output_is_available() || !cw.sound.playing) &&
+       (cw.held_x || cw.held_y || cw.pilot || cw.writer || cw.sound.playing))
+        cw_stop(device,a);
+    if(cw.writer && (ts_performance_recorder_state(&cw.capture)!=TS_PERFORMANCE_FILE_RECORDING ||
+       (int)cw.capture.sample_rate!=a->output_rate)){
+        cw_finish_recording(device,a);cw_note("RECORDING STOPPED / CHECK WAV IN CAPTURES");
+    }
+    if(cw.until && SDL_TICKS_PASSED(now,cw.until)){cw.until=0;cw.dirty=1;}
+    if(cw.fall && now-cw.started>=290)cw_land(device,a);
+    if(cw.started && now-cw.started>220 && !cw.fall){cw.started=0;cw.dirty=1;}
+    if((cw.held_x || cw.held_y) && SDL_TICKS_PASSED(now,cw.held_at)){
+        cw_walk(device,a,cw.held_x,cw.held_y,cw.mode,now);
+        cw.held_at=now+(cw.mode==CW_PRESS?85:175);
+    }
+    if(cw.pilot && !cw.fall && SDL_TICKS_PASSED(now,cw.next)){
+        int count=cw.game.board.count;
+        TsCwAction act;
+        if(ts_cw_pilot(&cw.game,&act))
+            cw_action(device,a,act,cw.game.board.count!=count,now);
+        else {cw_manual();cw_note("ROBOT BLOCKED / UNDO OR SHIFT+R TO RESET");}
+        cw.next=now+cw_pace[cw.pace];
+    }
+    if((int)cw.sound.program.rate!=a->output_rate && a->output_rate>0){
+        cw_forget_from(device,0);cw_publish(device,a,NULL);
+        cw_note("RATE CHANGED / REASSIGN TILE AND CARD LINKS");
+    }
+    if(now-cw.tick>=30){
+        if(!cw.fall && ts_cw_tick(&cw.game,(now-cw.tick)*.001f))cw_publish(device,a,NULL);
+        cw.tick=now;
+    }
+    if(!window_drawable(cw.window) || (cw.painted && now-cw.painted<cw_interval()) ||
+       (!cw.dirty && !cw.started && !cw.sound.playing))return;
+    if(cw.sound.playing){
+        if(device)SDL_LockAudioDevice(device);
+        for(int i=0;i<2;i++){
+            cw.peak[i]=cw.sound.peak[i];cw.sound.peak[i]=0;
+        }
+        cw.ring=cw.sound.voice[cw.game.board.selected].ring;
+        cw.seconds=(unsigned)(cw.sound.frames/cw.sound.program.rate);
+        if(device)SDL_UnlockAudioDevice(device);
+    }else cw.peak[0]=cw.peak[1]=cw.ring=0;
+    cw_draw(now);
+}
