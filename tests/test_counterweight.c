@@ -576,6 +576,41 @@ static void music_test(void)
     ts_cw_modulate(&synth,9,8,&l,&rgt);assert(fabsf(l-.9f)<.0001 && l==rgt);
 }
 
+static void hatch_decay_test(void)
+{
+    /* Compare the same push as an ordinary match and as the final set.
+       Subtracting the two mixes excludes the continuous plate and FM. */
+    static TsCwSynth end,early;
+    const int rates[]={44100,48000,96000};
+    for(unsigned i=0;i<sizeof rates/sizeof *rates;i++){
+        int rate=rates[i];
+        TsCwBoard b;TsCwAction act;ts_cw_init(&b);b.match=1;b.quiet_robot=1;
+        b.board.cleared=0x78;b.board.groups=2;b.bpm=0;
+        memset(&end,0,sizeof end);ts_cw_prepare(&b,rate,&end.program);ts_cw_start(&end);
+        for(int n=0;n<rate/4;n++)ts_cw_mix(&end);
+        early=end;
+        assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && act.cleared==6 && ts_cw_open(&b));
+        ts_cw_prepare(&b,rate,&end.program);ts_cw_strike(&end,act);
+        TsCwBoard other=b;other.board.groups=1;
+        ts_cw_prepare(&other,rate,&early.program);ts_cw_strike(&early,act);
+        double energy=0;
+        for(int n=0;n<rate;n++){
+            if(n==rate/2)ts_cw_prepare(&b,rate,&end.program);
+            TsStereoFrame a=ts_cw_mix(&end),c=ts_cw_mix(&early);
+            if(n>=rate/2)energy+=fabs(a.l-c.l)+fabs(a.r-c.r);
+        }
+        assert(energy>1 && early.voice[1].left<.00001f);
+        assert(end.voice[1].release>.13f && end.voice[1].release<.19f);
+        assert(end.voice[2].release && !end.voice[3].release && !end.voice[3].left);
+        early=end;
+        for(int n=0;n<6*rate;n++)ts_cw_mix(&end);
+        assert(!end.voice[1].release && end.voice[2].right<.00001f);
+        assert(ts_cw_undo(&b));ts_cw_prepare(&b,rate,&early.program);
+        for(int n=0;n<rate/4;n++)ts_cw_mix(&early);
+        assert(!early.voice[1].release && early.voice[1].left>.1f);
+    }
+}
+
 static void timbre_test(void)
 {
     TsCwBoard b;ts_cw_init(&b);
@@ -754,6 +789,7 @@ static void callback_test(void)
     for(int k=0;k<100 && cw.game.stage==1;k++){cw_update(device,&sound,now+=600);assert(render(1)>0);}
     assert(cw.game.stage==2 && cw.game.board.points==1200 && cw.pilot);
     assert(cw.game.floor==CW_FIRE && cw.sound.previous && cw.sound.fade_left);
+    assert(cw.sound.previous->voice[5].release>0 && !cw.sound.voice[5].release);
     assert(cw.writer && sound.cw_recorder);
     cw_finish_recording(device,&sound);assert(!remove(cw.capture.path));
     press(SDLK_l,0);assert(cw.panel);cw_draw(now);press(SDLK_ESCAPE,0);assert(!cw.panel);
@@ -781,6 +817,17 @@ static void callback_test(void)
     click_control(CW_MATCH);
     assert(!cw.fall && cw.clearing==6 && cw.sound.program.cleared==6);
     assert(cw.sasna && cw.sound.playing && cw.game.board.points==200);
+    cw_close(device,&sound,1);
+
+    /* The last group can resolve during a drop. No gap before landing. */
+    launch();press(SDLK_m,0);press(SDLK_SPACE,0);
+    cw.game.board.groups=2;cw.game.x=4;cw.game.y=5;cw.game.drop=CW_STEEL;
+    press(SDLK_RETURN,0);
+    assert(cw.fall && ts_cw_open(&cw.game) && !(cw.sound.program.cleared&2));
+    assert(render(50)>0 && cw.sound.voice[1].left>.1f && !cw.sound.voice[1].release);
+    cw_land(device,&sound);
+    assert((cw.sound.program.cleared&2) && cw.sound.voice[1].release==1);
+    assert(render(50)>0 && cw.sound.voice[1].release>.5f);
     cw_close(device,&sound,1);
 
     launch();press(SDLK_j,KMOD_SHIFT);
@@ -820,6 +867,7 @@ int main(void)
     mechanics();
     material_test();instability_test();pressure_test();advanced_test();endless_test();
     match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
+    hatch_decay_test();
     SDL_SetMainReady();
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);
     SDL_setenv("SDL_RENDER_DRIVER","software",1);

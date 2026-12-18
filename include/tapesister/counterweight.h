@@ -131,7 +131,7 @@ int ts_cw_hint(const TsCwBoard *,TsCwAction *,TsCwPiece *drop);
 typedef struct {
     double cosine[3],sine[3];
     float decay,brightness,friction,left,right,drive,air;
-    float flutter,sweep,grain;
+    float flutter,sweep,grain,release_decay;
 } TsCwTone;
 enum { CW_METALS=5, CW_PARTIALS=5 };
 typedef struct {
@@ -153,7 +153,7 @@ typedef struct {
 } TsCwProgram;
 typedef struct {
     double x[3],y[3];
-    float left,right,hit,rub,ring,filter,excitation,air,shade;
+    float left,right,hit,rub,ring,filter,excitation,air,shade,release;
     unsigned pos;
 } TsCwVoice;
 typedef struct { float *data; unsigned frames; } TsCwTexture;

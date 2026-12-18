@@ -187,7 +187,12 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
             if(!floor)base+=12;
             t->brightness*=1.65f;t->decay=sqrtf(t->decay);
         }
-        if(!floor && (p->cleared&(1u<<i)))t->left=t->right=0;
+        /* Leave pan intact for the last chord. Time to -60 dB is separate
+           from the movement slew, impact resonance and next-deck fade. */
+        if(!floor && (p->cleared&(1u<<i)) && ts_cw_open(b)){
+            float seconds=2.f+1.6f*b->resonance+.64f*mat[m].tail;
+            t->release_decay=expf(-6.907755f/(rate*seconds));
+        }
         int interval[]={base,base+mat[m].a,base+mat[m].b};
         /* Keep the fundamental. Revoice the two existing upper modes in
            layer order. All note choices still pass through locked(). */
@@ -253,6 +258,13 @@ void ts_cw_strike(TsCwSynth *s,TsCwAction a)
     if(a.space || a.escape || a.patched)s->burst=1;
     if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
     if(a.unlocked || a.delivered || a.peeled)s->burst=fmaxf(.54f,s->burst);
+    /* Only the actual clear starts a release. Walking, meter updates and
+       pitch changes republish the program and must not revive old sets. */
+    if(a.cleared && s->playing){
+        for(unsigned i=1;i<s->program.count;i++)
+            if((a.cleared&(1u<<i)) && s->program.tone[i].release_decay)
+                s->voice[i].release=1;
+    }
     /* A full-strength drop belongs to the falling load. Turning off the
        player's footsteps and knocks leaves that impact and deliberate scrapes. */
     if(s->program.quiet_robot && a.hit<1){
@@ -399,8 +411,14 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
     for(int i=(int)p->count;i>=0;i--){
         int j=i==(int)p->count?CW_PLATE:i;
         TsCwTone *t=&p->tone[j];TsCwVoice *v=&s->voice[j];
-        if((p->cleared&(1u<<j)) && v->left+v->right<.00001f)continue;
-        v->left+=p->slew*(t->left-v->left);v->right+=p->slew*(t->right-v->right);
+        float left=t->left,right=t->right;
+        if(p->cleared&(1u<<j)){
+            if(!t->release_decay || v->release<.0001f)v->release=0;
+            if(!v->release && v->left+v->right<.00001f)continue;
+            left*=v->release;right*=v->release;
+            v->release*=t->release_decay;
+        }else v->release=0;
+        v->left+=p->slew*(left-v->left);v->right+=p->slew*(right-v->right);
         for(int k=0;k<3;k++){
             double x=v->x[k],y=v->y[k];
             v->x[k]=x*t->cosine[k]-y*t->sine[k];

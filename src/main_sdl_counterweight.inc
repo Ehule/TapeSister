@@ -134,6 +134,10 @@ static void cw_publish(SDL_AudioDeviceID device,AudioState *a,TsCwAction *action
 {
     TsCwProgram prepared;
     ts_cw_prepare(&cw.game,a->output_rate,&prepared);
+    /* Drop physics already resolved the match. Keep these voices live
+       through the animation so the release begins on impact in cw_land. */
+    if(cw.fall && cw.action.cleared && ts_cw_open(&cw.game))
+        prepared.cleared&=~cw.action.cleared;
     if(device)SDL_LockAudioDevice(device);
     cw.sound.program=prepared;
     if(action)ts_cw_strike(&cw.sound,*action);
@@ -417,6 +421,7 @@ static void cw_forget(SDL_AudioDeviceID device,unsigned mask)
         cw.sound.texture[i]=(TsCwTexture){0};cw.sound.link[i].id=0;
         cw.sound.voice[i].pos=0;cw.sound.voice[i].excitation=0;
         cw.sound.voice[i].hit=cw.sound.voice[i].rub=cw.sound.voice[i].ring=0;
+        cw.sound.voice[i].release=0;
     }
     if(device)SDL_UnlockAudioDevice(device);
     for(int i=0;i<CW_PIECES;i++)free(data[i]);
