@@ -5,9 +5,9 @@ enum { CW_W=1280, CW_H=720 };
 static struct {
     SDL_Window *window;
     SDL_Renderer *r;
-    SDL_Texture *stage,*atlas;
+    SDL_Texture *stage,*atlas,*frame;
     Uint32 id,tick,painted,next,until,started,retire,held_at;
-    int pilot,pace,drag,dirty,help,fall,ready,held_x,held_y,mode;
+    int pilot,pace,drag,dirty,help,fall,ready,held_x,held_y,mode,frame_failed;
     float peak[2],ring;
     unsigned seconds;
     char message[75];
@@ -73,11 +73,12 @@ static void cw_close(SDL_AudioDeviceID device,AudioState *a,int immediate)
 {
     if(!cw.window && !cw.retire)return;
     cw_stop(device,a);
+    if(cw.frame)SDL_DestroyTexture(cw.frame);
     if(cw.atlas)SDL_DestroyTexture(cw.atlas);
     if(cw.stage)SDL_DestroyTexture(cw.stage);
     if(cw.r)SDL_DestroyRenderer(cw.r);
     if(cw.window)SDL_DestroyWindow(cw.window);
-    cw.window=NULL;cw.r=NULL;cw.atlas=cw.stage=NULL;cw.id=0;
+    cw.window=NULL;cw.r=NULL;cw.atlas=cw.stage=cw.frame=NULL;cw.id=0;
     if(immediate || !device)cw_release(device,a);
 }
 

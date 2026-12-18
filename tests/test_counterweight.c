@@ -97,6 +97,15 @@ static void launch(void)
 static void callback_test(void)
 {
     launch();assert(render(5)==0);
+    /* Keep the whole frame intact on small displays and restore hit testing. */
+    SDL_SetWindowSize(cw.window,960,540);
+    assert(SDL_RenderSetLogicalSize(cw.r,CW_W,CW_H)==0);
+    cw_draw(SDL_GetTicks());
+    assert(!SDL_GetRenderTarget(cw.r));
+    float x,y;
+    SDL_RenderWindowToLogical(cw.r,420,21,&x,&y);
+    assert(cw_hit((int)x,(int)y)==CW_AUTO);
+    if(SDL_RenderTargetSupported(cw.r))assert(cw.frame && !cw.frame_failed);
     press(SDLK_p,0);assert(cw.pilot && sound.counterweight);
     assert(render(40)>1);
     press(SDLK_d,KMOD_SHIFT);assert(!cw.pilot && cw.game.board.piece[1].x==7);

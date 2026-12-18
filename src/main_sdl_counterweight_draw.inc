@@ -234,12 +234,29 @@ static void cw_help_draw(void)
     for(unsigned i=0;i<sizeof lines/sizeof *lines;i++)
         cw_text(143,132+i*33,lines[i],i?CW_WHITE:CW_MINT);
 }
+/* Fractional SDL scaling rounds individual strokes and plate strips. Draw at
+   native resolution first so those edges meet, then scale the finished image.
+   At 1:1 there is no intermediate surface or extra copy. */
+static int cw_begin_frame(void)
+{
+    float x,y;SDL_RenderGetScale(cw.r,&x,&y);
+    if(cw.frame_failed || (x==floorf(x) && y==floorf(y)))return 0;
+    if(!cw.frame){
+        cw.frame=SDL_CreateTexture(cw.r,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,CW_W,CW_H);
+        if(!cw.frame){cw.frame_failed=1;return 0;}
+        SDL_SetTextureBlendMode(cw.frame,SDL_BLENDMODE_NONE);
+        SDL_SetTextureScaleMode(cw.frame,SDL_ScaleModeLinear);
+    }
+    if(SDL_SetRenderTarget(cw.r,cw.frame)<0){cw.frame_failed=1;return 0;}
+    return 1;
+}
 static void cw_draw(Uint32 now)
 {
     static const char *const notes[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
     TsCwBoard *b=&cw.game;int i=b->board.selected;
     TsCwPiece obj=b->board.piece[i];
     char line[64];
+    int scaled=cw_begin_frame();
     cw_color(CW_INK,255);SDL_RenderClear(cw.r);
     cw_box(4,4,1272,712,CW_EDGE);cw_box(7,7,1266,706,CW_INK);
     cw_button(CW_EXIT,"< TAPESISTER",0);
@@ -280,5 +297,10 @@ static void cw_draw(Uint32 now)
     cw_button(CW_DROP,"DROP",0);cw_button(CW_HELP,"?",cw.help);
     cw_button(CW_MOSAIC,"TO MOSAIC",cw.ready);
     if(cw.help)cw_help_draw();
+    if(scaled){
+        SDL_SetRenderTarget(cw.r,NULL);
+        cw_color(CW_INK,255);SDL_RenderClear(cw.r);
+        SDL_RenderCopy(cw.r,cw.frame,NULL,&(SDL_Rect){0,0,CW_W,CW_H});
+    }
     SDL_RenderPresent(cw.r);cw.painted=now;cw.dirty=0;
 }
