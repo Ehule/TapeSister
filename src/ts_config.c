@@ -393,6 +393,10 @@ int ts_config_load(TsConfig *config, const char *path,
             if (!parse_clamped_integer(value, TS_REFERENCE_TONE_VOLUME_MIN, TS_REFERENCE_TONE_VOLUME_MAX, &loaded.reference_tone_volume)) { snprintf(error, error_size, "Invalid integer on config line %d", line_number); fclose(file); return 0; }
         } else if (strcmp(key, "create_directions") == 0) {
             if (!parse_clamped_integer(value, 0, 15, &loaded.create_directions)) { snprintf(error, error_size, "Invalid Create directions on line %d", line_number); fclose(file); return 0; }
+        } else if (strcmp(key,"counterweight_tone")==0) {
+            if(!parse_clamped_integer(value,0,3,&loaded.counterweight_tone))loaded.counterweight_tone=0;
+        } else if (strcmp(key,"counterweight_quiet_robot")==0) {
+            if(!parse_clamped_integer(value,0,1,&loaded.counterweight_quiet_robot))loaded.counterweight_quiet_robot=0;
         } else if (strcmp(key, "fm_bank_count") == 0) {
             if (!parse_clamped_integer(value, 1, 16, &loaded.fm_bank_count)) { snprintf(error, error_size, "Invalid FM bank count on line %d", line_number); fclose(file); return 0; }
         } else if (strcmp(key, "fm_output_percent") == 0) {
@@ -653,6 +657,8 @@ int ts_config_save(const TsConfig *config, const char *path,
                 "fm_output_percent=%d\n"
                 "create_directions=%d\n"
                 "fm_bank_count=%d\n"
+                "counterweight_tone=%d\n"
+                "counterweight_quiet_robot=%d\n"
                 "; Per-voice note-on de-click ramp in milliseconds; 0 disables it, 20 is the maximum.\n"
                 "voice_attack_ms=%d\n"
                 "; Mouse-launched tile fade in/out; 0 disables it, 30000 is the maximum.\n"
@@ -781,6 +787,7 @@ int ts_config_save(const TsConfig *config, const char *path,
                 config->reference_tone_volume,
                 config->fm_output_percent,
                 config->create_directions, config->fm_bank_count,
+                config->counterweight_tone, config->counterweight_quiet_robot,
                 config->voice_attack_ms,
                 config->tile_fade_ms,
                 config->record_input_device,

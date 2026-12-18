@@ -28,6 +28,9 @@ locked_tile_dim_percent=38
 create_directions=0
 ; Total bank sounds, including the original (1-16).
 fm_bank_count=16
+; Counterweight voices are 0 Auto (follow FM Logic), 1 Plate, 2 Sub, 3 Bell.
+counterweight_tone=0
+counterweight_quiet_robot=0
 
 [Waveform]
 ; Snap clicked playheads to the nearest zero crossing. Set to 0 for exact clicks.

@@ -1230,6 +1230,7 @@ static unsigned audio_external_effect_roots(const AudioState *a)
 /* The device remains open while stopped. No source/clock/FX state advances;
    recorders receive silence after a short ramp from the last rendered frame. */
 static void cw_close(SDL_AudioDeviceID,AudioState *,int);
+static void cw_preview(SDL_AudioDeviceID,const TsSample *);
 static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,unsigned channels)
 {
     unsigned ramp=(unsigned)fmax(1,a->output_rate*.005);
@@ -15288,7 +15289,7 @@ int main(int argc, char **argv)
             if(workspace_function_key_event(&event,window,device,&audio,&ui,&sample_pages,&instrument,&fm_preview,obtained.freq)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
             }
-            if(cw_event(&event,window,device,&audio,&ui,&instrument))continue;
+            if(cw_event(&event,window,device,&audio,&ui,audio.workspace_bank?audio.workspace_bank:&instrument))continue;
             if(spectral_event(&event,window,device,&audio,&ui,&instrument,&sample_pages))continue;
             if(recall_network_event(&event,window))continue;
             gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);

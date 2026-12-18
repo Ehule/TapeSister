@@ -137,6 +137,7 @@ typedef struct {
     int fm_output_percent;
     int create_directions;
     int fm_bank_count;
+    int counterweight_tone, counterweight_quiet_robot;
     int master_output_percent;
     TsMasterEqControls master_eq;
     TsEqMorph eq_morph;
