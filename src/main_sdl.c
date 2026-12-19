@@ -1463,14 +1463,6 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         if(matrix_tile_audition)buses.legacy_preview=(TsStereoFrame){0,0};
         uint64_t profile_voices = ts_profile_begin(TS_PROF_VOICES);
         runtime_note_render(audio, &buses, &synth_capture);
-        /* Same routed FM and SYNTH capture taps as the spectral instrument. */
-        if(cw_live){
-            TsStereoFrame w=ts_cw_mix(cw_live);
-            buses.fm.l+=w.l;buses.fm.r+=w.r;
-            synth_capture.l+=w.l;synth_capture.r+=w.r;
-            if(audio->cw_recorder && audio->output_rate==(int)audio->cw_recorder->sample_rate)
-                ts_performance_recorder_push_frame(audio->cw_recorder,w);
-        }
         if(audio->spectral && audio->spectral->sounding){
             float l,r;
             ts_spectral_mix(audio->spectral,audio->output_rate,&l,&r);
@@ -1482,6 +1474,15 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         buses.fm.r *= audio->fm_output_gain;
         synth_capture.l *= audio->fm_output_gain;
         synth_capture.r *= audio->fm_output_gain;
+        /* Share the FM route and SYNTH tap, but keep the board's own
+           LEVEL and recording independent of the FM preview fader. */
+        if(cw_live){
+            TsStereoFrame w=ts_cw_mix(cw_live);
+            buses.fm.l+=w.l;buses.fm.r+=w.r;
+            synth_capture.l+=w.l;synth_capture.r+=w.r;
+            if(audio->cw_recorder && audio->output_rate==(int)audio->cw_recorder->sample_rate)
+                ts_performance_recorder_push_frame(audio->cw_recorder,w);
+        }
         buses.external = audio->input_monitor != NULL ?
             ts_input_monitor_read_frame(audio->input_monitor,
                                         (uint32_t)audio->output_rate) :

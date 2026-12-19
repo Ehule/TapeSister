@@ -348,12 +348,6 @@ void ts_cw_modulate(void *state,uint64_t epoch,uint64_t id,float *left,float *ri
     }
 }
 
-static float limit(float v)
-{
-    /* Bounded even if several long, coherent decays coincide. */
-    return v/(1.f+fabsf(v)*1.45f);
-}
-
 /* Smoothly bring in the current FM preview. Its own waveform, envelope
    and modulation are audible. The existing tonal plate stays underneath. */
 static float fm_layer(TsCwSynth *s)
@@ -380,7 +374,7 @@ static float fm_layer(TsCwSynth *s)
 static float plate_output(float x,float strain)
 {
     if(strain>0)x+=strain*(10*x/(1+52*fabsf(x))-x);
-    return limit(x);
+    return x;
 }
 
 /* Four cross-fed taps with an orthogonal feedback matrix. Space excites the
@@ -482,7 +476,8 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
             v->excitation+=(fabsf(sample)-v->excitation)*p->slew*3;
             drive=.35f*drive+.17f*v->excitation;
         }
-        drive*=native;
+        /* Raise the continuous bed independently of strikes and FM. */
+        drive*=native*3.f;
         if(t->air)contact*=.58f+.42f*native;
         float value=contact+(drive+.086f*v->ring)*a+
             t->brightness*(drive*.46f+.12f*v->ring)*(b+.53f*c);
@@ -554,6 +549,16 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
         out.l=a.l+k*(b.l-a.l);out.r=a.r+k*(b.r-a.r);
         if(!--s->fade_left)s->previous=NULL;
     }else out=mix_deck(s);
+    /* Calibrated at the instrument tap, after the two decks combine.
+       Linear through ordinary play. One linked soft knee keeps the stereo
+       image intact on simultaneous drops and resonant stacks. */
+    float gain=2.25f;
+    float peak=fmaxf(fabsf(out.l),fabsf(out.r))*gain;
+    if(peak>.42f){
+        float excess=peak-.42f;
+        gain*=(.42f+.27f*excess/(.27f+excess))/peak;
+    }
+    out.l*=gain;out.r*=gain;
     if(fabsf(out.l)>s->peak[0])s->peak[0]=fabsf(out.l);
     if(fabsf(out.r)>s->peak[1])s->peak[1]=fabsf(out.r);
     return out;
