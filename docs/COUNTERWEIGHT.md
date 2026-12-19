@@ -2,6 +2,17 @@
 
 Press **F11** and choose **Counterweight** in the Control Center. Start at a comfortable level. The initial key is D1 with open fifths. No samples are required.
 
+## Record a performance score
+
+1. Open **F2 Score** from **L Sound** or press **F2** on a board. Choose **Record Moves**. Play by hand or use **P** for Autopilot.
+2. Choose **F2 → Finish + Save**. You can also stop the board. A dated `.cwscore` goes into **Captures**. Drop that file on a Counterweight window to recall it later. Dropping it on the main canvas opens the standalone board.
+3. Press **U** and try a new material bank, or wire another stereo source into an FX card in Filter or Hybrid mode. Choose **F2 → Replay**. Enable **Loop** to keep the performance running while you change sounds.
+4. Press **Rec** for the board WAV and **To Mosaic** to place the recorded audio. Start Rec first if you want to catch the opening attack. Stop returns you to your original puzzle and undo history. Changes to the bank and sound controls stay in place.
+
+The score keeps the puzzle seed, stages, positions, masses, tilt, materials, stacks, impacts and releases, including time spent on a held note. It stores no sample data or sound bank. A replay uses the current tuning, rhythm, sound sources, levels and FX input. Record a WAV to preserve the exact audio.
+
+Timing follows the board's rendered frames. Bypassing the card pauses that clock. The controller applies cues at UI updates, so playback can vary by a few milliseconds or more when the UI is busy. A sample-rate change ends an active recording or replay. The file limit is 262,144 changes (over two hours at 30 changes per second). If memory fills, save the recorded part from F2 before closing the board.
+
 ## FX Canvas
 
 Add **Counterweight**, cable its output to a pedalboard, Granular or OUT 1/2, then double-click the card or choose **Open Board** in the inspector. Press Space for the instrument or P for Autopilot. No input cable is required. The playing board replaces its input at 100% Mix. Use Mix for parallel sound, Output for the return trim and Bypass for the original input. Bypassing a board also pauses its audio render. Stop a take before bypassing if you need continuous recorded time.

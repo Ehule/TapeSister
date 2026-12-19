@@ -15947,6 +15947,13 @@ int main(int argc, char **argv)
                          "FINISH OR CANCEL THE OPEN DIALOG FIRST");
                 SDL_free(event.drop.file);
             }
+            else if(event.type==SDL_DROPFILE && event.drop.windowID==SDL_GetWindowID(window) &&
+                    cw_score_path(event.drop.file)) {
+                /* A score carries gestures. Keep it out of audio import. */
+                cw_show(window,device,&audio,&ui);
+                if(cw.window)cw_score_load(event.drop.file);
+                SDL_free(event.drop.file);
+            }
             else if(event.type==SDL_DROPFILE && ui.mosaic_open && path_is_module(event.drop.file)) {
                 double start,x;
                 if(!mosaic_drop_position(window,&ui,0,&start,&x)){start=ui.mosaic_time;x=ui.mosaic_xscroll;}
@@ -19512,9 +19519,11 @@ int main(int argc, char **argv)
 #endif
         palette_window_update(window,&ui,&sister_window);
         offline_update();
-        cw_update(device,&audio,SDL_GetTicks());
-        mandala_editor_update(&audio.sister.mandala);
+        /* Include the cost of servicing active boards and score playback in
+           auxiliary UI time, separately from instrument DSP. */
         uint64_t profile_aux = ts_profile_begin(TS_PROF_AUX_UI);
+        if(cw.window || cw.retire || cw_cards)cw_update(device,&audio,SDL_GetTicks());
+        mandala_editor_update(&audio.sister.mandala);
         TsMandalaPreferences visual_prefs={ui.config.visual_quality,ui.config.visual_display,ui.config.visual_fullscreen};
         mosaic_video_follow(device,&audio,&ui);
         /* Visual Escape stays local; drain its legacy IPC without stopping audio. */
