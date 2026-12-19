@@ -33,6 +33,10 @@ app finishes an accepted write but cannot add a tile to the closed session.
 ### Verification
 
 Run `ctest --test-dir build-pr -V -R 'history_tests|quick_capture_tests|counterweight_performance_tests'`.
+The history test reports ring bytes, push time and stereo callback wall time
+as a percentage of the buffer duration at each rate. It runs one generated
+Mosaic card in 256-frame blocks with history off, on, on and off. Shared
+runner timings include scheduling delays and cannot predict device latency.
 Set `TS_KEEP_TEST_TAKE=1` to retain the generated comparison take. With a
 scratch capture directory run `tapesister --diagnostic-performance 6 loop-keep`
 to save a sine loop through the running application. Compare its Audio Health

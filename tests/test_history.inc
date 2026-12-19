@@ -1,3 +1,33 @@
+/* Time the real stereo callback outside the device thread. Replay the same
+   Mosaic interval in both orders to reduce warm-up bias. No speed threshold
+   on shared runners. The enabled pass must publish the entire interval. */
+static void history_callback_load(OutHistory *ring)
+{
+    AudioState *a=routing_audio(0);
+    char error[160];
+    a->output_rate=ring->rate;
+    assert(ts_sister_runtime_reconfigure(&a->sister,ring->rate,2,error,sizeof error));
+    enum { frames=256, blocks=96 };
+    float block[frames*2];
+    double seconds[2]={0};
+    for(int trial=0;trial<4;trial++){
+        int enabled=trial==1 || trial==2;
+        a->history=enabled?ring:NULL;
+        ts_mosaic_seek(a->mosaic,0);
+        audio_callback(a,(Uint8*)block,sizeof block);
+        uint64_t before=history_end(ring);
+        Uint64 start=SDL_GetPerformanceCounter();
+        for(int i=0;i<blocks;i++)audio_callback(a,(Uint8*)block,sizeof block);
+        seconds[enabled]+=(double)(SDL_GetPerformanceCounter()-start)/SDL_GetPerformanceFrequency();
+        assert(history_end(ring)-before==(uint64_t)enabled*blocks*frames);
+    }
+    double budget=2.0*frames*blocks/ring->rate;
+    printf("KEEP %d Hz / 256 frames: callback wall time off %.3f%% on %.3f%% of buffer duration\n",
+           ring->rate,100*seconds[0]/budget,100*seconds[1]/budget);
+    a->history=NULL;
+    routing_free(a);
+}
+
 static void history_wrap_test(int rate)
 {
     OutHistory *ring=history_create(rate);
@@ -22,7 +52,9 @@ static void history_wrap_test(int rate)
         }
     }
     assert(!history_copy(ring,1,1,data));
-    free(data);free(ring);
+    free(data);
+    history_callback_load(ring);
+    free(ring);
 }
 
 static void test_history(SDL_Window *window,SDL_AudioDeviceID device)

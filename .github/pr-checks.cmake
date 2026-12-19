@@ -51,3 +51,12 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --build "${PR_BUILD_DIR}" --parallel 
 list(JOIN pr_tests "|" pr_regex)
 execute_process(COMMAND "${pr_ctest}" --test-dir "${PR_BUILD_DIR}" --output-on-failure
   --no-tests=error -R "^(${pr_regex})$" COMMAND_ERROR_IS_FATAL ANY)
+
+# Include the stage 01 measurements even when CTest suppresses passing output.
+if("tapesister_history_tests" IN_LIST pr_tests)
+  file(STRINGS "${PR_BUILD_DIR}/Testing/Temporary/LastTest.log" history_metrics
+       REGEX "^KEEP [0-9]+ Hz")
+  foreach(metric IN LISTS history_metrics)
+    message(STATUS "${metric}")
+  endforeach()
+endif()
