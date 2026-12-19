@@ -7,10 +7,11 @@
 #include "tapesister/pedalboard.h"
 #include "tapesister/modulation.h"
 #include "tapesister/counterweight_patch.h"
+#include "tapesister/negative_space.h"
 
-enum { TS_MATRIX_FX_COMPRESSOR=6, TS_MATRIX_FX_FILTER=7, TS_MATRIX_FX_DISPERSION=8, TS_MATRIX_FX_RESONATOR=9, TS_MATRIX_FX_META=10, TS_MATRIX_FX_SUNVOX=11, TS_MATRIX_FX_PEDALBOARD=12, TS_MATRIX_FX_MODULATOR=13, TS_MATRIX_FX_AUTOPAN=14, TS_MATRIX_FX_EQ=15, TS_MATRIX_FX_RECALL=16, TS_MATRIX_FX_FERRITE=17, TS_MATRIX_FX_SPECTRAL=18, TS_MATRIX_FX_COUNTERWEIGHT=19, TS_MATRIX_FX_ATTRACTION=20, TS_MATRIX_FX_TYPES=21 };
+enum { TS_MATRIX_FX_COMPRESSOR=6, TS_MATRIX_FX_FILTER=7, TS_MATRIX_FX_DISPERSION=8, TS_MATRIX_FX_RESONATOR=9, TS_MATRIX_FX_META=10, TS_MATRIX_FX_SUNVOX=11, TS_MATRIX_FX_PEDALBOARD=12, TS_MATRIX_FX_MODULATOR=13, TS_MATRIX_FX_AUTOPAN=14, TS_MATRIX_FX_EQ=15, TS_MATRIX_FX_RECALL=16, TS_MATRIX_FX_FERRITE=17, TS_MATRIX_FX_SPECTRAL=18, TS_MATRIX_FX_COUNTERWEIGHT=19, TS_MATRIX_FX_ATTRACTION=20, TS_MATRIX_FX_NEGATIVE_SPACE=21, TS_MATRIX_FX_TYPES=22 };
 static inline int ts_matrix_has_key(int type)
-{return type==TS_MATRIX_FX_COMPRESSOR || type==TS_MATRIX_FX_MODULATOR || type==TS_MATRIX_FX_ATTRACTION;}
+{return type==TS_MATRIX_FX_COMPRESSOR || type==TS_MATRIX_FX_MODULATOR || type==TS_MATRIX_FX_ATTRACTION || type==TS_MATRIX_FX_NEGATIVE_SPACE;}
 
 enum { TS_ATTRACT_B, TS_ATTRACT_A, TS_ATTRACT_BOTH };
 typedef struct {
@@ -51,6 +52,7 @@ typedef struct {
     TsFerriteControls ferrite;
     TsCwPatch counterweight;
     TsAttractionControls attraction;
+    TsNegativeControls negative;
 } TsMatrixEffectControls;
 void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id);
 int ts_matrix_effect_valid(const TsMatrixEffectControls *c);
