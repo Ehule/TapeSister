@@ -20,6 +20,10 @@ TsMosaicGallery *ts_gallery_create(TsMosaic *first)
 {
     if(!first)return NULL;
     TsMosaicGallery *g=calloc(1,sizeof(*g));if(!g)return NULL;
+    g->sets=calloc(1,sizeof(*g->sets));
+    if(!g->sets){free(g);return NULL;}
+    g->set_count=1;
+    strcpy(g->sets[0].name,"Sequence 1");
     g->root=first;g->count=1;g->next_id=2;g->outgoing=-1;g->fade_seconds=2;
     g->canvas[0]=(TsMosaicCanvas){.scene=first,.id=1,.scale=24,.hscale=1};
     ts_gallery_sequence_default(&g->sequence,1);g->player.queued=-1;
@@ -30,7 +34,7 @@ void ts_gallery_free(TsMosaicGallery *g)
     if(!g)return;
     gallery_spare_release(g);ts_mosaic_free(g->spare);
     for(int i=0;i<g->count;++i)if(g->canvas[i].scene!=g->root)ts_mosaic_free(g->canvas[i].scene);
-    free(g);
+    free(g->sets);free(g);
 }
 TsMosaic *ts_gallery_active(const TsMosaicGallery *g)
 {return g && g->active>=0 && g->active<g->count?g->canvas[g->active].scene:NULL;}
@@ -143,6 +147,7 @@ static void gallery_park(TsMosaicGallery *g)
     gallery_spare_release(g);g->outgoing=-1;g->sequence_fade=0;
 }
 #include "ts_gallery_sequence.inc"
+#include "ts_gallery_sets.inc"
 int ts_gallery_switch(TsMosaicGallery *g,int i,char *e,size_t n)
 {
     if(!g || i<0 || i>=g->count)return gallery_error(e,n,"CANVAS IS NOT AVAILABLE");
@@ -229,14 +234,20 @@ uint64_t ts_gallery_hash(const TsMosaicGallery *g)
     uint64_t h=1469598103934665603ull;
     gallery_hash_data(&h,&g->count,sizeof(g->count));gallery_hash_data(&h,&g->active,sizeof(g->active));
     gallery_hash_data(&h,&g->next_id,sizeof(g->next_id));gallery_hash_data(&h,&g->fade_seconds,sizeof(g->fade_seconds));
-    gallery_hash_data(&h,&g->sequence.length,sizeof(int));gallery_hash_data(&h,&g->sequence.loop,sizeof(int));
-    gallery_hash_data(&h,&g->sequence.first,sizeof(int));gallery_hash_data(&h,&g->sequence.last,sizeof(int));
-    for(int i=0;i<g->sequence.length && i<TS_GALLERY_SEQUENCE_STEPS;++i) {
-        const TsGalleryStep *s=&g->sequence.step[i];
+    gallery_hash_data(&h,&g->set_count,sizeof(g->set_count));
+    gallery_hash_data(&h,&g->set_index,sizeof(g->set_index));
+    for(int k=0;k<g->set_count;++k) {
+        const TsGallerySequence *plan=ts_gallery_set_plan(g,k);
+        gallery_hash_data(&h,g->sets[k].name,strlen(g->sets[k].name)+1);
+        gallery_hash_data(&h,&plan->length,sizeof(int));gallery_hash_data(&h,&plan->loop,sizeof(int));
+        gallery_hash_data(&h,&plan->first,sizeof(int));gallery_hash_data(&h,&plan->last,sizeof(int));
+        for(int i=0;i<plan->length && i<TS_GALLERY_SEQUENCE_STEPS;++i) {
+            const TsGalleryStep *s=&plan->step[i];
 #define HASH_STEP(field) gallery_hash_data(&h,&s->field,sizeof(s->field))
-        HASH_STEP(canvas_id);HASH_STEP(in_marker);HASH_STEP(out_marker);HASH_STEP(in_seconds);HASH_STEP(out_seconds);
-        HASH_STEP(fade_seconds);HASH_STEP(repeats);HASH_STEP(curve);
+            HASH_STEP(canvas_id);HASH_STEP(in_marker);HASH_STEP(out_marker);HASH_STEP(in_seconds);HASH_STEP(out_seconds);
+            HASH_STEP(fade_seconds);HASH_STEP(repeats);HASH_STEP(curve);
 #undef HASH_STEP
+        }
     }
     for(int i=0;i<g->count;++i) {
         const TsMosaicCanvas *c=&g->canvas[i];uint64_t scene=ts_mosaic_hash(c->scene);

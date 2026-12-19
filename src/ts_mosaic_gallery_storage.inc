@@ -23,8 +23,11 @@ int ts_gallery_save(const TsMosaicGallery *g,const char *dir,char *e,size_t n)
 {
     if(!g || !dir || g->count<1 || g->count>TS_GALLERY_LIMIT || g->active<0 || g->active>=g->count ||
        !g->next_id || g->next_id==UINT64_MAX || !isfinite(g->fade_seconds) || g->fade_seconds<0 || g->fade_seconds>30 ||
-       !ts_gallery_sequence_valid(&g->sequence))
+       !g->sets || g->set_count<1 || g->set_count>GALLERY_FILE_MAX_SETS || g->set_index<0 || g->set_index>=g->set_count)
         return gallery_error(e,n,"Invalid Gallery settings");
+    for(int i=0;i<g->set_count;++i)
+        if(!ts_gallery_sequence_valid(ts_gallery_set_plan(g,i)))return gallery_error(e,n,"Invalid saved set");
+    int version=g->set_count==1 && !strcmp(g->sets[0].name,"Sequence 1")?2:3;
     char path[2048];
     for(int i=0;i<g->count;++i) {
         const TsMosaicCanvas *c=&g->canvas[i];
@@ -38,19 +41,27 @@ int ts_gallery_save(const TsMosaicGallery *g,const char *dir,char *e,size_t n)
     }
     if(snprintf(path,sizeof(path),"%s/gallery.tsg",dir)<0 || strlen(dir)+13>=sizeof(path))return gallery_error(e,n,"Gallery path is too long");
     FILE *f=fopen(path,"wb");if(!f)return gallery_error(e,n,"Cannot write Gallery manifest");
-    int ok=fprintf(f,"TAPESISTER_GALLERY 2\nCOUNT %d %d %llu %.17g\n",g->count,g->active,(unsigned long long)g->next_id,g->fade_seconds)>0;
+    int ok=fprintf(f,"TAPESISTER_GALLERY %d\nCOUNT %d %d %llu %.17g\n",version,g->count,g->active,(unsigned long long)g->next_id,g->fade_seconds)>0;
     for(int i=0;i<g->count && ok;++i) {
         const TsMosaicCanvas *c=&g->canvas[i];
         ok=fprintf(f,"CANVAS %llu %d %d ",(unsigned long long)c->id,c->entry,c->marker)>0;
         for(const unsigned char *p=(const unsigned char *)c->name;*p && ok;++p)ok=fprintf(f,"%02x",*p)>0;
         if(ok)ok=fputc('\n',f)!=EOF;
     }
-    const TsGallerySequence *s=&g->sequence;
-    if(ok)ok=fprintf(f,"SEQUENCE %d %d %d %d\n",s->length,s->loop,s->first,s->last)>0;
-    for(int i=0;i<s->length && ok;++i) {
-        const TsGalleryStep *p=&s->step[i];
-        ok=fprintf(f,"STEP %llu %d %d %.17g %.17g %.17g %d %d\n",(unsigned long long)p->canvas_id,
-            p->in_marker,p->out_marker,p->in_seconds,p->out_seconds,p->fade_seconds,p->repeats,p->curve)>0;
+    if(ok && version==3)ok=fprintf(f,"SETS %d %d\n",g->set_count,g->set_index)>0;
+    for(int k=0;k<g->set_count && ok;++k) {
+        if(version==3) {
+            ok=fputs("SET ",f)>=0;
+            for(const unsigned char *p=(const unsigned char *)g->sets[k].name;*p && ok;++p)ok=fprintf(f,"%02x",*p)>0;
+            if(ok)ok=fputc('\n',f)!=EOF;
+        }
+        const TsGallerySequence *s=ts_gallery_set_plan(g,k);
+        if(ok)ok=fprintf(f,"SEQUENCE %d %d %d %d\n",s->length,s->loop,s->first,s->last)>0;
+        for(int i=0;i<s->length && ok;++i) {
+            const TsGalleryStep *p=&s->step[i];
+            ok=fprintf(f,"STEP %llu %d %d %.17g %.17g %.17g %d %d\n",(unsigned long long)p->canvas_id,
+                p->in_marker,p->out_marker,p->in_seconds,p->out_seconds,p->fade_seconds,p->repeats,p->curve)>0;
+        }
     }
     if(ok)ok=fputs("END\n",f)>=0;
     if(fclose(f))ok=0;if(!ok)return gallery_error(e,n,"Cannot finish Gallery manifest");
@@ -62,8 +73,10 @@ int ts_gallery_save(const TsMosaicGallery *g,const char *dir,char *e,size_t n)
     }
     return 1;
 }
-int ts_gallery_catalog(const char *dir,TsMosaicGalleryCatalog *out,char *e,size_t n)
+static int gallery_read_catalog(const char *dir,TsMosaicGalleryCatalog *out,TsMosaicGallery *staging,char *e,size_t n)
 {
+    int set_count=1,set_index=0;
+    TsGallerySet *sets=NULL;
     char path[2048],line[256],extra;TsMosaicGalleryCatalog catalog={0};
     if(!dir || !out || snprintf(path,sizeof(path),"%s/gallery.tsg",dir)<0 || strlen(dir)+13>=sizeof(path))return gallery_error(e,n,"Gallery path is too long");
     FILE *f=fopen(path,"rb");
@@ -74,7 +87,7 @@ int ts_gallery_catalog(const char *dir,TsMosaicGalleryCatalog *out,char *e,size_
         snprintf(catalog.canvas[0].name,TS_GALLERY_NAME,"Canvas 1");*out=catalog;return 1;
     }
     int count,active,version;unsigned long long next;double fade;
-    if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"TAPESISTER_GALLERY %d %c",&version,&extra)!=1 || (version!=1 && version!=2) ||
+    if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"TAPESISTER_GALLERY %d %c",&version,&extra)!=1 || (version<1 || version>3) ||
        !gallery_line(f,line,sizeof(line)) || sscanf(line,"COUNT %d %d %llu %lf %c",&count,&active,&next,&fade,&extra)!=4 ||
        count<1 || count>TS_GALLERY_LIMIT || active<0 || active>=count || !next || next==UINT64_MAX || !isfinite(fade) || fade<0 || fade>30)goto invalid;
     for(int i=0;i<count;++i) {
@@ -86,8 +99,29 @@ int ts_gallery_catalog(const char *dir,TsMosaicGalleryCatalog *out,char *e,size_
         if(!gallery_name_decode(c->name,name))goto invalid;
     }
     ts_gallery_sequence_default(&catalog.sequence,catalog.canvas[0].id);
-    if(version==2) {
-        TsGallerySequence *s=&catalog.sequence;
+    if(version==3) {
+        if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"SETS %d %d %c",&set_count,&set_index,&extra)!=2 ||
+           set_count<1 || set_count>GALLERY_FILE_MAX_SETS || set_index<0 || set_index>=set_count)goto invalid;
+        if(staging) {
+            sets=calloc((size_t)set_count,sizeof(*sets));
+            if(!sets){fclose(f);return gallery_error(e,n,"Not enough memory for saved sets");}
+        }
+    }
+    /* Import browsers only need the selected plan. Validate the others while
+       streaming them past, with no new allocation obligation for callers. */
+    if(version>=2)for(int k=0;k<set_count;++k) {
+        TsGallerySequence plan;
+        ts_gallery_sequence_default(&plan,catalog.canvas[0].id);
+        TsGallerySequence *s=&plan;
+        if(version==3) {
+            char hex[TS_GALLERY_NAME*2],name[TS_GALLERY_NAME];
+            if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"SET %95s %c",hex,&extra)!=1 ||
+               !gallery_name_decode(name,hex) || !name[strspn(name," ")])goto invalid;
+            if(sets) {
+                for(int j=0;j<k;++j)if(!strcmp(sets[j].name,name))goto invalid;
+                strcpy(sets[k].name,name);
+            }
+        }
         if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"SEQUENCE %d %d %d %d %c",&s->length,&s->loop,&s->first,&s->last,&extra)!=4 ||
            s->length<1 || s->length>TS_GALLERY_SEQUENCE_STEPS)goto invalid;
         for(int i=0;i<s->length;++i) {
@@ -97,16 +131,24 @@ int ts_gallery_catalog(const char *dir,TsMosaicGalleryCatalog *out,char *e,size_
             p->canvas_id=id;
         }
         if(!ts_gallery_sequence_valid(s))goto invalid;
+        if(sets)sets[k].plan=plan;
+        if(k==set_index)catalog.sequence=plan;
     }
     if(!gallery_line(f,line,sizeof(line)) || strcmp(line,"END") || fgets(line,sizeof(line),f) || ferror(f))goto invalid;
+    if(sets) {
+        free(staging->sets);staging->sets=sets;
+        staging->set_count=set_count;staging->set_index=set_index;staging->preview=0;
+    }
     fclose(f);catalog.count=count;catalog.active=active;catalog.next_id=next;catalog.fade_seconds=fade;catalog.present=1;*out=catalog;return 1;
 invalid:
-    fclose(f);return gallery_error(e,n,"Malformed or unsupported Gallery manifest");
+    free(sets);fclose(f);return gallery_error(e,n,"Malformed or unsupported Gallery manifest");
 }
+int ts_gallery_catalog(const char *dir,TsMosaicGalleryCatalog *out,char *e,size_t n)
+{return gallery_read_catalog(dir,out,NULL,e,n);}
 int ts_gallery_load(TsMosaicGallery *g,const char *dir,char *e,size_t n)
 {
     if(!g || g->count!=1 || g->canvas[0].scene!=g->root)return gallery_error(e,n,"Gallery load requires fresh staging storage");
-    TsMosaicGalleryCatalog catalog;if(!ts_gallery_catalog(dir,&catalog,e,n))return 0;
+    TsMosaicGalleryCatalog catalog;if(!gallery_read_catalog(dir,&catalog,g,e,n))return 0;
     if(!catalog.present)return ts_mosaic_load(g->root,dir,e,n);
     for(int i=0;i<catalog.count;++i) {
         if(i && !ts_gallery_add(g,e,n))return 0;

@@ -134,9 +134,77 @@ boundaries while running. Automatic turns follow the audio clock, including when
 the Gallery panel is closed. Mosaic follows the playing canvas when no card edit
 or gesture is in progress.
 
-The complete plan and loop range are saved in Gallery manifest version 2.
-Version 1 and pre-Gallery projects still load. Playback does not resume on Open;
-older builds cannot read the new manifest. **REC FILE** records the performed
+### Saved sets and timed shuffle
+
+Open **Gallery → Sequencer → Sets + Shuffle**. Click a saved name to switch
+plans in the loaded project. The first step is selected. Press **Audition**
+to start at step one, then **Stop** to finish. **View / Edit Steps** shows
+the usual controls for the current set. Browsing never launches a set.
+Stop the sequencer before changing sets or shuffling, even when paused.
+
+- **Rename** gives the current plan a name. **Copy** makes an independent
+  editable arrangement. Order, ranges, fades, repeats and loop settings
+  belong to the set. Canvas content, markers, routing and effects are shared.
+  Use **Delete** then **Confirm** to remove one arrangement.
+- Click **Show Length** to type minutes and seconds (for example `39:00`)
+  or seconds. Enter a movement count from 1 to 64. Pick **Fixed Fade** and
+  type one duration, or **Variable Fade** and enter a minimum and maximum.
+  Click fields to type, Enter to apply, Escape to cancel. The wheel also
+  adjusts values. Hold Shift for finer increments.
+- Shuffle draws from all nonempty canvases, including material outside
+  the current cuts. **Pin Opener** keeps the saved set’s first canvas.
+  **Pin Closer** keeps its last canvas. Enable
+  **Repeats** to permit more than one visit to a canvas.
+- **Shuffle** prepares a stopped preview. Audition it, edit the steps,
+  shuffle again, or **Discard** to restore the saved plan. **Keep As**
+  stores an exact named copy. **Save Project** writes the sets and selection
+  to disk. Saving during a preview preserves the underlying set. An unkept
+  preview is temporary and will disappear on reload.
+
+#### Choosing where movements enter and leave
+
+Click or scroll **IN** and **OUT** separately before shuffling. Each cycles
+through three choices. Both default to **Free**, preserving previous behavior.
+
+| Mode | What happens at that end of each section |
+| --- | --- |
+| Free | Choose a time within the canvas. |
+| Marker Aware | Prefer a stored marker. Allow a timed cut to fit the show, including when markers are missing. |
+| Markers Only | Require a stored marker on that side. Skip canvases without a usable cut. |
+
+Try **IN → Markers Only** and **OUT → Free** to start at a musical landmark
+and leave at a different time each night. The preview counts the linked
+endpoints. **View / Edit Steps** shows their original marker numbers. Kept
+sets save the references. Moving a marker changes linked cuts and may
+change the runtime. Removing it flags the step for repair.
+
+Pins normally use the canvas start or end. On a **Markers Only** side a
+pinned opener uses the earliest stored marker and a pinned closer uses the
+latest. Only stored markers within the material count. An unmarked canvas
+edge never substitutes for a required marker. The OUT point is where the
+fade finishes.
+
+Shuffle accounts for tape speed, required overlaps and both neighboring
+section lengths. With strict endpoints, some durations may be unreachable.
+The search tries alternate arrangements and variable fades within the chosen
+limits. If it cannot hit the target, **Closest Found** shows the best runtime
+found and how far over or under it is. The search is bounded for longer
+shows, so a different shuffle can find a closer fit. Check the preview before
+keeping a set for a hard cutoff. If there are too few valid cuts, the
+current set or preview stays intact.
+
+The planned length includes overlaps, even at different canvas speeds.
+For eight movements and seven 16-second fades, a 39-minute show uses 40:52
+of sections. The estimate assumes continuous playback at the
+current tape speeds. Manual jumps, pauses, loops and effect tails can
+change the actual end time.
+
+A single default set still writes Gallery manifest version 2. Renaming or
+adding sets uses version 3, which requires a build with saved-set support.
+Older projects open as one set called **Sequence 1**. Playback stays stopped
+on open. Use Save As to retain a copy for earlier builds.
+
+**REC FILE** records the performed
 sequence. Offline Render remains a selected-canvas render and does not launch the
 sequence automatically.
 

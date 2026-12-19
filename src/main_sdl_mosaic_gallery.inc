@@ -15,6 +15,16 @@ static void mosaic_gallery_snapshot(TsUiState *ui,const TsMosaicGallery *g)
         ui->mosaic_gallery_entry[i]=g->canvas[i].entry;ui->mosaic_gallery_marker[i]=g->canvas[i].marker;
         ui->mosaic_gallery_marker_valid[i]=g->canvas[i].marker>=0 && g->canvas[i].marker<TS_MOSAIC_MARKERS && g->canvas[i].scene->markers[g->canvas[i].marker].stored;
     }
+    TsGallerySetsUi *sets=&ui->gallery_sets;
+    sets->count=g->set_count;sets->index=g->set_index;sets->preview=g->preview;
+    snprintf(sets->active,sizeof(sets->active),"%s",g->sets[g->set_index].name);
+    if(sets->open && ui->gallery_sequence_open) {
+        for(int i=0;i<TS_SET_ROWS;++i) {
+            int k=sets->page*TS_SET_ROWS+i;
+            snprintf(sets->names[i],sizeof(sets->names[i]),"%s",k<g->set_count?g->sets[k].name:"");
+        }
+        sets->duration=ts_gallery_duration(g,&g->sequence);
+    }
     ui->gallery_sequence=g->sequence;ui->gallery_player=g->player;
     ui->gallery_step_progress=g->player.end>g->player.start?
         fmax(0,fmin(1,(ts_gallery_active(g)->time-g->player.start)/(g->player.end-g->player.start))):0;
@@ -122,7 +132,7 @@ static void gallery_window_raise(TsUiState *ui);
 static int gallery_navigation_at(const TsUiState *ui,int x,int y)
 {
     if(ui->gallery_sequence_open)
-        return !ui->gallery_sequence_edit && ts_ui_rect_contains((TsUiRect){16,16,82,24},x,y)?1:0;
+        return !ui->gallery_sequence_edit && !ui->gallery_sets.edit && ts_ui_rect_contains((TsUiRect){16,16,82,24},x,y)?1:0;
     if(ui->mosaic_gallery_rename)return 0;
     if(ts_ui_gallery_hit(TS_GALLERY_CLOSE,x,y))return 2;
     if(ts_ui_gallery_hit(TS_GALLERY_ENTER,x,y) && (ui->mosaic_canvas_import_count || !ui->mosaic_gallery_pinned))return 3;
@@ -221,6 +231,7 @@ static int mosaic_gallery_event(const SDL_Event *event,SDL_AudioDeviceID device,
         return 1;
     }
     if(left && x>=438 && x<598 && y>=349 && y<373 && !ui->mosaic_gallery_rename) {
+        ui->gallery_sets.open=ui->gallery_sets.edit=ui->gallery_sets.confirm=0;
         ui->gallery_sequence_open=1;ui->gallery_sequence_selected=SDL_clamp(ui->gallery_sequence_selected,0,g->sequence.length-1);
         ui->gallery_sequence_page=ui->gallery_sequence_selected/16;
         if(device)SDL_LockAudioDevice(device);

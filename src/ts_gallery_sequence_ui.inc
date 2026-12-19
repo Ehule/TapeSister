@@ -5,6 +5,7 @@ static void gallery_point_label(char *out,size_t n,int marker,double seconds)
     else if(seconds==0)snprintf(out,n,"START");
     else snprintf(out,n,"%02d:%05.2f",(int)(seconds/60),fmod(seconds,60));
 }
+#include "ts_gallery_sets_ui.inc"
 static void gallery_sequence_overlay(TsFramebuffer *fb,const TsUiState *ui)
 {
     const TsGallerySequence *s=&ui->gallery_sequence;const TsGallerySequencePlayer *p=&ui->gallery_player;
@@ -17,7 +18,10 @@ static void gallery_sequence_overlay(TsFramebuffer *fb,const TsUiState *ui)
     uint32_t plum=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_DATA5,RGB(196,151,195));
     uint32_t gold=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_DATA1,RGB(230,181,137));
     char label[112],in[24],out[24];rect(fb,8,8,624,384,edge);rect(fb,10,10,620,380,bg);
-    gallery_full_button(fb,ui,16,16,82,"< GALLERY",0);text(fb,116,21,"GALLERY SEQUENCER",ink,2);
+    if(ui->gallery_sets.open){gallery_sets_overlay(fb,ui,panel,ink,dim,teal,plum,gold);return;}
+    gallery_full_button(fb,ui,16,16,82,"< GALLERY",0);
+    snprintf(label,sizeof(label),"SETS + SHUFFLE  /  %s%.28s",ui->gallery_sets.preview?"PREVIEW  ":"",ui->gallery_sets.active);
+    gallery_full_button(fb,ui,106,16,352,label,ui->gallery_sets.preview);
     snprintf(label,sizeof(label),"%s %02d / %02d",p->running?(p->paused?"PAUSED":"PLAYING"):"STOPPED",p->running?p->step+1:ui->gallery_sequence_selected+1,s->length);
     if(p->running && p->step<0)snprintf(label,sizeof(label),"%s / REMOVED",p->paused?"PAUSED":"PLAYING");
     text(fb,470,25,label,p->running?teal:dim,1);
@@ -70,5 +74,5 @@ static void gallery_sequence_overlay(TsFramebuffer *fb,const TsUiState *ui)
     text(fb,16,352,label,p->error[0]?gold:dim,1);
     text(fb,16,370,ui->gallery_sequence_edit?"TIME: M:SS OR SECONDS / ENTER APPLY / ESC CANCEL":
         "CLICK/WHEEL: CHOOSE / RIGHT-CLICK IN, OUT, FADE: TYPE / ESC: BACK",dim,1);
-    text(fb,16,382,"FADES END AT OUT / LONG FADES FIT HALF OF EACH SECTION",dim,1);
+    text(fb,16,382,ui->gallery_sets.preview?"UNSAVED PREVIEW / OPEN SETS + SHUFFLE TO KEEP OR DISCARD":"FADES END AT OUT / LONG FADES FIT HALF OF EACH SECTION",ui->gallery_sets.preview?gold:dim,1);
 }
