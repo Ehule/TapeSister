@@ -898,6 +898,7 @@ typedef struct {
     TsMatrixSpan matrix;
 } AudioSpan;
 #include "main_sdl_matrix_snapshot_types.inc"
+#include "main_sdl_personal_voice.inc"
 typedef struct {
     MatrixActivityMailbox matrix_activity;
     AudioSpan span;
@@ -941,6 +942,7 @@ typedef struct {
     TsVoiceHandoff audition_edit_handoff;
     int audition_edit_changed;
     TsNoteBank notes;
+    PersonalVoice personal;
     TsNoteVoice browser_voice;
     TsSample note_snapshots[TS_NOTE_BANK_VOICE_CAPACITY];
     /* UI-owned immutable keyboard source chosen in Mosaic. Retired choices
@@ -14683,7 +14685,8 @@ int main(int argc, char **argv)
     int audit_behavior=diagnostic_performance && !strcmp(audit_scenario,"behavior-keep");
     int audit_form=!strcmp(audit_scenario,"gallery-form-a")?1:!strcmp(audit_scenario,"gallery-form-b")?32:0;
     int audit_evo=diagnostic_performance && !strcmp(audit_scenario,"evolution");
-    int audit_keep=audit_evo || audit_form || audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
+    int audit_personal=diagnostic_performance && !strcmp(audit_scenario,"personal");
+    int audit_keep=audit_personal || audit_evo || audit_form || audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
     int diagnostic_failed = 0;
     int frame_snapshot_valid = 0;
     int window_minimized = 0;
@@ -15189,6 +15192,10 @@ int main(int argc, char **argv)
             if(cw.window)cw_score_action(CW_SCORE_PAIR,device,&audio);
             if(!cw.score.paired || !cw.writer){running=0;diagnostic_failed=1;}
         }
+        if(audit_personal){
+            performance_show(&ui,&audio);
+            if(!performance_transport.visible || !personal_audit(device,&audio))diagnostic_failed=1;
+        }
         if(audit_evo){
             performance_show(&ui,&audio);
             if(!performance_transport.visible || !evo_audit(device,&audio))diagnostic_failed=1;
@@ -15546,6 +15553,13 @@ int main(int argc, char **argv)
                 continue;
             }
             if(canvas_eq_event(&event,window,device,&audio,&ui,&sister_window,&instrument))continue;
+            if(personal.open && performance_transport.visible && event.type==SDL_MOUSEBUTTONDOWN &&
+               event.button.windowID==performance_transport.id && event.button.button==SDL_BUTTON_LEFT){
+                int px,py;perf_pointer(&event,&px,&py);
+                if(px>=844 && px<940 && py>=148 && py<178){
+                    personal_copy(device,&ui,&sample_pages,&instrument);continue;
+                }
+            }
             if(evo.open && performance_transport.visible && event.type==SDL_MOUSEBUTTONDOWN &&
                event.button.windowID==performance_transport.id && event.button.button==SDL_BUTTON_LEFT){
                 int px,py;perf_pointer(&event,&px,&py);
@@ -19793,6 +19807,7 @@ int main(int argc, char **argv)
     if (sister_window.window) SDL_DestroyWindow(sister_window.window);
     spatial_window_close();speakers_close();
     if(evo.job.thread)evo_finish();
+    ts_sample_free(&personal.source);
     ts_sample_free(&evo.preview);ts_sample_free(&evo.donor);
     performance_close();matrix_close();source_route_close();
     fx_clipboard_clear();free(fx_canvas.dest);

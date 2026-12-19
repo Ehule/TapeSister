@@ -82,6 +82,7 @@ static void shot(const char *path)
 }
 #include "test_behavior.inc"
 #include "test_evolution.inc"
+#include "test_personal.inc"
 #include "test_attraction_controller.inc"
 #include "test_negative_space_controller.inc"
 int main(int argc,char **argv)
@@ -96,8 +97,9 @@ int main(int argc,char **argv)
     matrix_window.controls=ui.config.matrix=c;matrix_window.palette=ui.palette;matrix_window.layout=&audio.sister.matrix_layout;
     modulation_open(c.effect[mod].id);assert(modulation_window.visible);SDL_SetWindowSize(modulation_window.window,MOD_W,MOD_H);
     TsModControls *m=&matrix_window.controls.effect[mod].modulation;TsModLane saved=m->lane[0];
-    if(argc==2 && (!strcmp(argv[1],"--behavior") || !strcmp(argv[1],"--evolution"))){
-        if(!strcmp(argv[1],"--evolution"))evolution_test();else behavior_test(m);
+    if(argc==2 && (!strcmp(argv[1],"--behavior") || !strcmp(argv[1],"--evolution") || !strcmp(argv[1],"--personal"))){
+        if(!strcmp(argv[1],"--personal"))personal_test();
+        else if(!strcmp(argv[1],"--evolution"))evolution_test();else behavior_test(m);
         modulation_close();matrix_history_clear();ts_sister_runtime_disable(&audio.sister);
         ts_sample_pages_free(&pages);ts_instrument_free(&bank);SDL_Quit();
         return 0;
