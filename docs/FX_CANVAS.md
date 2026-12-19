@@ -167,6 +167,52 @@ width and each row's tallest card. With snapping enabled, legacy free-size
 cards adopt whole-cell bounds when you arrange them. Unselected objects stay
 where they are. Each arrangement is one undo step and saves with the project.
 
+## Sample a passage's behavior
+
+1. Select 50 ms to 60 seconds on the current Sample tile. Try two attacks
+   followed by a long pause and a softer third hit. Without a selection,
+   the sampler reads the whole tile if it fits.
+2. In FX Canvas route another sound through an added effect. Add a
+   **Modulator**, open it and select an unused lane. Click **SAMPLE BEHAVIOR**
+   beside Parameter Assignments. The selection and its PCM stay intact.
+3. **LISTEN** plays the displayed curve on a quiet 220 Hz guide through
+   a preview voice. **ACCENTS** emphasizes attacks, **LEVEL** follows
+   relative energy, **BALANCE** pans using the right channel's energy share.
+   Silence and mono center the balance. **STOP** ends the guide only.
+4. Drag the trim handles, **REVERSE** time or **INVERT** values. **RESET**
+   restores the full selection. Cancel or Esc leaves the lane untouched.
+   Use the left pair of arrows to choose an effect or pedal and the right
+   pair to page through its available controls. Drag a graph onto a named
+   parameter, for example **OUTPUT**. That installs a one-shot lane and
+   retriggers the card. Use Ctrl+Z to undo the drop.
+5. Play the second sound and **RETRIGGER**. Set **LOW** and **HIGH** for
+   a safe range, then toggle the assignment's **ON** for comparison.
+   Double the duration to stretch the gesture, adjust **SMOOTH**, switch
+   to **LOOP** or drag the last points to give it another ending.
+   Save the project to recall the points and the assignment.
+
+On an assigned lane, the arrows browse its current destinations. Dropping
+changes the shared curve for **all** assignments on that lane and keeps
+their ranges. Use another lane for a separate gesture. Each parameter still
+has a single owner. The sampler stores the committed curve, not the open
+preview or a link to the original tile.
+
+Analysis runs on demand on the controller with approximately 10 ms bins.
+Accents use positive RMS changes above 8% of peak RMS with a short decay.
+Each graph keeps the largest deviations from straight segments up to the
+existing 64 points. Dense or very fast patterns can lose detail. Shorten
+the selection for greater precision. The guide uses one preview voice
+and at most 3.84 MB of fixed stereo storage. The existing 150 Hz audio
+control path handles the result once dropped.
+
+Run `ctest --test-dir build-pr -V -R 'behavior_tests|modulation_tests|modulation_controller_tests'`.
+For a generated comparison set `TS_BEHAVIOR_TAKE` to a fresh WAV path
+and run `tapesister_modulation_tests` directly. The first second plays a
+110 Hz tone through the sampled level curve and the second bypasses it.
+Run `tapesister --diagnostic-performance 6 behavior-keep` with a scratch
+capture directory for a live KEEP of three generated accents on the guide.
+No source recordings are required.
+
 ## Modulation curves
 
 Choose **+ EFFECT → MODULATOR**, then double-click its card to open it; adding it keeps you on the canvas. Four curve lanes
