@@ -1,4 +1,5 @@
 static TsMatrixEffectControls mod_edit;
+static int behavior_open;
 /* Parameter curves share Matrix identity, persistence and history. Audio never
    depends on this window being open, and painting never edits control data. */
 #include "tapesister/matrix_modulation.h"
@@ -44,6 +45,7 @@ static void modulation_history_finish(SDL_AudioDeviceID device,AudioState *audio
 }
 static void modulation_hide(void)
 {
+    behavior_open=0;
     modulation_window.visible=0;modulation_window.drag=-1;modulation_window.edit=modulation_window.menu=0;
     SDL_CaptureMouse(SDL_FALSE);SDL_StopTextInput();
     free(modulation_window.before);modulation_window.before=NULL;
@@ -62,6 +64,7 @@ static void modulation_open(uint32_t id)
         SDL_SetWindowMinimumSize(modulation_window.window,960,600);
         modulation_window.id=SDL_GetWindowID(modulation_window.window);
     }
+    behavior_open=0;
     modulation_window.node=id;modulation_window.visible=1;modulation_window.lane=modulation_window.first=modulation_window.page=0;
     modulation_window.menu=modulation_window.edit=0;modulation_window.drag=-1;modulation_window.painted=SDL_GetTicks()-40;
     snprintf(modulation_window.status,sizeof(modulation_window.status),"DRAW A CURVE, THEN ASSIGN A PARAMETER. EACH ASSIGNMENT HAS ITS OWN RANGE.");
@@ -197,6 +200,7 @@ static int mod_choices(ModChoice *out,int capacity,const TsModControls *c)
     }
     return n;
 }
+#include "main_sdl_behavior.inc"
 static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
     if(SDL_GetTicks()-modulation_window.painted>=33)modulation_flush(device,audio,ui);
@@ -263,6 +267,7 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     mod_rect(1006,487,(int)(240*l->smooth),3,color);
     mod_text(278,505,modulation_window.draw?"DRAG TO DRAW. SMOOTHING ROUNDS EACH SEGMENT.":"DRAG POINTS. DOUBLE-CLICK TO ADD. RIGHT-CLICK TO REMOVE.",MOD_DIM,1);
     mod_text(278,540,"PARAMETER ASSIGNMENTS",color,2);
+    mod_button(610,530,260,"SAMPLE BEHAVIOR",0);
     mod_button(900,530,44,"<",0);snprintf(s,sizeof(s),"%d/%d",modulation_window.page+1,SDL_max(1,(mod_map_count(c)+MOD_ROWS-1)/MOD_ROWS));mod_text(958,540,s,MOD_DIM,2);mod_button(1020,530,44,">",0);
     mod_button(1080,530,176,"+ ASSIGN",0);
     mod_text(284,580,"DESTINATION",MOD_DIM,1);mod_text(660,580,"PARAMETER",MOD_DIM,1);mod_text(932,580,"LOW",MOD_DIM,1);mod_text(1052,580,"HIGH",MOD_DIM,1);
@@ -300,6 +305,7 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         }
         mod_text(380,654,count?"SCROLL FOR MORE / ESC: CANCEL":"NO UNASSIGNED PARAMETERS AVAILABLE",MOD_DIM,1);
     }
+    if(behavior_open)behavior_paint(c);
     SDL_RenderPresent(modulation_window.renderer);modulation_window.painted=SDL_GetTicks();
 }
 static void mod_remove_map(TsModControls *c,int at)
@@ -356,7 +362,19 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
     x=x*MOD_W/SDL_max(1,w);y=y*MOD_H/SDL_max(1,h);
     if(e->type==SDL_WINDOWEVENT && (e->window.event==SDL_WINDOWEVENT_CLOSE || e->window.event==SDL_WINDOWEVENT_FOCUS_LOST)) {
         modulation_flush(device,audio,ui);modulation_history_finish(device,audio,pages,bank);modulation_window.drag=-1;SDL_CaptureMouse(SDL_FALSE);
-        if(e->window.event==SDL_WINDOWEVENT_CLOSE){modulation_hide();editor_return_window(modulation_window.return_id);}return 1;
+        behavior.drag=0;
+        if(e->window.event==SDL_WINDOWEVENT_CLOSE){behavior_stop(device,audio);modulation_hide();editor_return_window(modulation_window.return_id);}return 1;
+    }
+    if(behavior_open){
+        if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_ESCAPE){
+            behavior_stop(device,audio);
+            behavior_open=behavior.drag=0;
+            SDL_CaptureMouse(SDL_FALSE);
+            return 1;
+        }
+        if(e->type==SDL_KEYDOWN || e->type==SDL_KEYUP)return 0;
+        behavior_input(c,e,x,y,device,audio,ui,pages,bank);
+        return 1;
     }
     if(e->type==SDL_MOUSEBUTTONUP) {
         if(e->button.button==SDL_BUTTON_LEFT && modulation_window.drag==0){mod_draw(l,x,y,0);modulation_window.pending=1;}
@@ -445,6 +463,18 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
                 return 1;
             }
         }
+    }
+    if(left && x>=610 && x<870 && y>=530 && y<560 && modulation_window.drag<0){
+        memset(&behavior,0,sizeof behavior);
+        if(bank && behavior_read(&behavior.source,&bank->current,
+              bank->has_selection?bank->selection_first:0,
+              bank->has_selection?bank->selection_last:bank->current.frames)){
+            behavior.last=behavior.source.bins;
+            behavior_refresh();
+            behavior_open=1;
+        }else snprintf(modulation_window.status,sizeof modulation_window.status,
+                       "SELECT 0.05 TO 60 SECONDS ON THE CURRENT SAMPLE TILE");
+        return 1;
     }
     if(left && x>=900 && x<1064 && y>=530 && y<560) {
         modulation_window.page=SDL_clamp(modulation_window.page+(x>=1020?1:x<944?-1:0),0,SDL_max(0,(mod_map_count(c)-1)/MOD_ROWS));return 1;

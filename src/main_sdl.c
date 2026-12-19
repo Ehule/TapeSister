@@ -14632,7 +14632,8 @@ int main(int argc, char **argv)
     if (audit_seconds < 2u || audit_seconds > 600u) audit_seconds = 10u;
     const char *audit_scenario = diagnostic_performance && argc > 3 ? argv[3] : "idle";
     Uint32 audit_started = 0; int audit_measuring = 0;
-    int audit_keep=diagnostic_performance && !strcmp(audit_scenario,"loop-keep");
+    int audit_behavior=diagnostic_performance && !strcmp(audit_scenario,"behavior-keep");
+    int audit_keep=audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
     int diagnostic_failed = 0;
     int frame_snapshot_valid = 0;
     int window_minimized = 0;
@@ -15131,6 +15132,20 @@ int main(int argc, char **argv)
             }
         }
         if(audit_keep)keep_action(0,device,&audio,&ui);
+        if(audit_behavior){
+            /* Three synthetic bursts with pauses, auditioned on the guide tone. */
+            static float pulse[16000];
+            for(int i=0;i<16000;i++)
+                pulse[i]=(i>=1600 && i<2400)?1.f:(i>=4000 && i<4800)?.5f:
+                         (i>=11200 && i<12000)?.8f:0;
+            TsSample source={.data=pulse,.sample_rate=8000,.frames=16000,.channels=1};
+            if(!behavior_read(&behavior.source,&source,0,source.frames))diagnostic_failed=1;
+            else{
+                behavior.last=behavior.source.bins;
+                behavior_refresh();
+                behavior_listen(device,&audio,0);
+            }
+        }
         if(strstr(audit_scenario,"hidden"))SDL_HideWindow(window);
         audit_started=SDL_GetTicks();
     }

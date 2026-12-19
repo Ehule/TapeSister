@@ -188,8 +188,9 @@ static void benchmark(void)
         ts_matrix_effects_free(&fx);
     }
 }
+#include "test_behavior_playback.inc"
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }

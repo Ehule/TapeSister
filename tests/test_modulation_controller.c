@@ -80,6 +80,7 @@ static void shot(const char *path)
     assert(!SDL_RenderReadPixels(modulation_window.renderer,NULL,SDL_PIXELFORMAT_ARGB8888,s->pixels,s->pitch));
     assert(!SDL_SaveBMP(s,path));SDL_FreeSurface(s);
 }
+#include "test_behavior.inc"
 int main(int argc,char **argv)
 {
     SDL_SetMainReady();SDL_setenv("SDL_VIDEODRIVER","dummy",1);assert(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER));
@@ -92,6 +93,12 @@ int main(int argc,char **argv)
     matrix_window.controls=ui.config.matrix=c;matrix_window.palette=ui.palette;matrix_window.layout=&audio.sister.matrix_layout;
     modulation_open(c.effect[mod].id);assert(modulation_window.visible);SDL_SetWindowSize(modulation_window.window,MOD_W,MOD_H);
     TsModControls *m=&matrix_window.controls.effect[mod].modulation;TsModLane saved=m->lane[0];
+    if(argc==2 && !strcmp(argv[1],"--behavior")){
+        behavior_test(m);
+        modulation_close();matrix_history_clear();ts_sister_runtime_disable(&audio.sister);
+        ts_sample_pages_free(&pages);ts_instrument_free(&bank);SDL_Quit();
+        return 0;
+    }
     click(780,474);assert(memcmp(&saved,&m->lane[0],sizeof(saved)));TsModLane random=m->lane[0];
     key(SDLK_z,KMOD_CTRL);assert(!memcmp(&saved,&m->lane[0],sizeof(saved)));key(SDLK_y,KMOD_CTRL);assert(!memcmp(&random,&m->lane[0],sizeof(random)));
     drag(1100,474,1160,474);assert(m->lane[0].smooth>.8f);
