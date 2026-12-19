@@ -1017,6 +1017,60 @@ static void callback_test(void)
     cw_close(device,&sound,1);
 }
 
+static void bank_wait(void)
+{
+    Uint32 start=SDL_GetTicks();
+    while(cw.job && SDL_GetTicks()-start<15000){
+        cw_bank_finish(device);SDL_Delay(2);
+    }
+    assert(!cw.job);
+}
+
+static void bank_test(void)
+{
+    cw_destination=&bank;cw_library=&bank;
+    cw_show(host,device,&sound,&view);
+    cw.recipe.seed=12345;
+    uint32_t puzzle=cw.game.puzzle_seed;
+    int selected=bank.selected_slot;
+    press(SDLK_u,0);assert(cw.panel==2);
+    press(SDLK_SPACE,0);
+    click_control(CW_ROLL);assert(cw.job && !cw.sound.bank);
+    assert(render(5)>0);
+    bank_wait();
+    assert(cw.sound.bank==&cw.materials && cw.recipe.source==CW_GENERATE);
+    for(int i=0;i<CW_SLOTS;i++)assert(cw.materials.texture[i].frames);
+    cw_draw(SDL_GetTicks());
+    TsCwSynth native=cw.sound;native.bank=NULL;
+    double delta=0;
+    for(int i=0;i<16000;i++){
+        TsStereoFrame x=ts_cw_mix(&native),y=ts_cw_mix(&cw.sound);
+        delta+=fabs(x.l-y.l);assert(fabsf(y.l)<.7f && fabsf(y.r)<.7f);
+    }
+    assert(delta>1);
+    cw.material=CW_STEEL;
+    click_control(CW_BANK_LOCK);uint32_t keep=cw.recipe.parent[CW_STEEL];
+    click_control(CW_EVOLVE);bank_wait();
+    assert(cw.recipe.parent[CW_STEEL]==keep && !cw.recipe.variation[CW_STEEL]);
+    assert(cw.recipe.variation[CW_COPPER] && cw.game.puzzle_seed==puzzle);
+    click_control(CW_KEEP);assert(bank.selected_slot==selected);
+    int added=-1;
+    for(int i=0;i<TS_BANK_SLOT_COUNT;i++)if(bank.bank[i].occupied && i!=selected)added=i;
+    assert(added>=0 && bank.bank[added].sample.data!=cw.materials.texture[CW_STEEL].data);
+    uint64_t id=view.mosaic->next_id;
+    click_control(CW_KEEP_CARD);
+    TsMosaicEvent *e=ts_mosaic_find(view.mosaic,id);
+    assert(e && !e->looping && e->source->sample.data!=cw.materials.texture[CW_STEEL].data);
+    view.mosaic_selected=id;cw.material=CW_BRASS;
+    click_control(CW_REPLACE_CARD);assert(cw.recipe.reference[CW_BRASS]==id);
+    click_control(CW_FROM_LIBRARY);assert(cw.recipe.source==CW_LIBRARY);
+    assert(cw.recipe.reference[CW_BRASS] && cw.recipe.parent[CW_STEEL]==keep);
+    assert(cw.sound.bank && render(4)>0);
+    click_control(CW_SOURCE);assert(!cw.sound.bank);
+    press(SDLK_ESCAPE,0);assert(!cw.panel && cw.window);
+    cw_close(device,&sound,1);
+}
+
 static void canvas_test(void)
 {
     static TsMatrixControls c,copy;
@@ -1044,6 +1098,7 @@ static void canvas_test(void)
     assert(render(10)>0 && two->sound.frames==2560 && one->sound.frames==5120);
     cw_focus=two;
     two->game.root=9;two->game.puzzle_seed=UINT32_MAX;two->game.octave=0;
+    two->recipe.locked=3;two->recipe.seed=7654;
     cw_store_patch(device,&sound,&view);
     cw_focus=&cw;
     FILE *f=tmpfile();assert(f && ts_matrix_write(f,&sound.sister.matrix.controls));rewind(f);
@@ -1055,6 +1110,7 @@ static void canvas_test(void)
     fclose(f);
     assert(ts_matrix_valid(&copy) && copy.effect[0].counterweight.root==2);
     TsCwPatch patch=ts_matrix_effect_at(&copy,16)->counterweight;
+    assert(patch.bank.locked==3 && patch.bank.seed==7654);
     assert(patch.root==9 && patch.puzzle_seed==UINT32_MAX && !patch.octave);
     assert(!ts_cw_patch_read(&patch,"1,0,243,99999999999999999999"));
     assert(!ts_cw_patch_read(&patch,"1,0,1,0,0,0,1,12,0,1,3,0,0,60,6,0,0,0,62,64,72"));
@@ -1098,6 +1154,7 @@ int main(void)
     level_test();
     callback_test();
     canvas_test();
+    bank_test();
     ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
     ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);
     SDL_Quit();puts("Counterweight OK");return 0;

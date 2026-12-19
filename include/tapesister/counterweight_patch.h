@@ -3,9 +3,19 @@
 #include <stdint.h>
 #include <stdio.h>
 
+enum { CW_NATIVE, CW_GENERATE, CW_LIBRARY, CW_SOURCES };
+enum { CW_SLOTS=12 };
+typedef struct {
+    uint32_t seed,parent[CW_SLOTS],variation[CW_SLOTS];
+    uint64_t reference[CW_SLOTS]; /* Tile ID or, when marked, Mosaic event ID. */
+    unsigned short locked,cards;
+    unsigned char source;
+} TsCwBankRecipe;
+
 /* Reopen a playable starting point. Never put solver state, pointers to
    samples, running transports or the live score in graph snapshots. */
 typedef struct {
+    TsCwBankRecipe bank;
     uint32_t puzzle_seed,stage;
     unsigned char campaign,match,clock_mode,pace,root,scale,octave,fm_octave;
     unsigned char tone,floor,bpm,fade,pin,quiet,clean,level,resonance,blend;

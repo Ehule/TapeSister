@@ -154,6 +154,10 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         TsCwPiece obj=floor?(TsCwPiece){0,0,b->floor,150}:b->board.piece[i];
         int m=obj.material;
         TsCwTone *t=&p->tone[floor?CW_PLATE:i];
+        if(!floor && i && m<CW_PLAYER){
+            t->layers=ts_cw_units(&b->board,i);
+            for(int k=0;k<t->layers;k++)t->material[k]=ts_cw_layer(&b->board,i,k);
+        }
         float pan=floor?b->tilt[0]*.034f:(obj.x-obj.y-b->board.center_x+b->board.center_y)*.105f;
         float distance=floor?0:(fabsf(obj.x-3.5f-b->board.center_x)+fabsf(obj.y-3.5f-b->board.center_y))/7;
         float force=(fabsf(b->tilt[0])+fabsf(b->tilt[1]))*.06f;
@@ -239,6 +243,7 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
             int note=locked(b->scale,interval[k]);
             double hz=32.7031956626*exp2((b->root+note+12*(b->octave-1))/12.);
             while(hz>.44*rate)hz*=.5;
+            if(!k)t->sample_step=(float)(hz/261.6255653);
             double phase=6.283185307179586*hz/rate;
             t->cosine[k]=cos(phase);t->sine[k]=sin(phase);
         }
@@ -352,7 +357,7 @@ void ts_cw_modulate(void *state,uint64_t epoch,uint64_t id,float *left,float *ri
    and modulation are audible. The existing tonal plate stays underneath. */
 static float fm_layer(TsCwSynth *s)
 {
-    float target=s->program.follow_fm && s->fm.frames?1:0;
+    float target=!s->bank && s->program.follow_fm && s->fm.frames?1:0;
     s->fm_level+=fmaxf(-s->program.fade,fminf(s->program.fade,target-s->fm_level));
     if(!s->fm_level)return 0;
     float sample=0;
@@ -402,6 +407,33 @@ static void room_mix(TsCwSynth *s,TsStereoFrame *out)
     out->l+=.52f*(s->damped[0]-s->damped[3]);
     out->r+=.52f*(s->damped[1]-s->damped[2]);
     if(s->tail)--s->tail;
+}
+
+/* One bounded, pitched read per audible layer. Loops are windowed by
+   ts_cw_texture off the device. A bank swap can shorten a loop mid-note. */
+static float bank_sample(const TsCwBank *bank,const TsCwTone *t,TsCwVoice *v,float fade)
+{
+    float sum=0;
+    if(bank)for(unsigned k=0;k<t->layers;k++){
+        unsigned m=t->material[k];
+        if(m>=CW_SLOTS)continue;
+        TsCwTexture clip=bank->texture[m];
+        if(!clip.frames)continue;
+        float at=v->position[k];
+        if(at>=clip.frames)at=0;
+        unsigned i=(unsigned)at,j=i+1==clip.frames?0:i+1;
+        float x=clip.data[i]+(clip.data[j]-clip.data[i])*(at-i);
+        sum+=x*bank->gain[m];
+        at+=t->sample_step;
+        v->position[k]=at>=clip.frames?at-clip.frames:at;
+    }
+    if(t->layers>1)sum*=t->layers==2?.70f:.56f;
+    if(v->blend>0){
+        sum+=v->blend*(v->from-sum);
+        v->blend=fmaxf(0,v->blend-fade);
+    }
+    v->last_sample=sum;
+    return sum;
 }
 
 static TsStereoFrame mix_deck(TsCwSynth *s)
@@ -481,6 +513,8 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
         if(t->air)contact*=.58f+.42f*native;
         float value=contact+(drive+.086f*v->ring)*a+
             t->brightness*(drive*.46f+.12f*v->ring)*(b+.53f*c);
+        if(t->layers && (s->bank || v->blend>0))
+            value+=bank_sample(s->bank,t,v,p->fade)*(.115f+.075f*v->ring);
         if(t->bloom && v->release)
             value+=t->bloom*fminf(1,(1-v->release)*14)*(a+.23f*b+.09f*c);
         if(t->grain)value+=t->grain*(.032f+.05f*v->ring)*b*c*sway;
@@ -538,7 +572,7 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
     if(!s->playing){s->fade_left=0;s->previous=NULL;}
     if(s->fade_left && s->previous){
         TsCwSynth *old=s->previous;
-        old->fm=s->fm;old->fm_position=s->fm_position;
+        old->bank=s->bank;old->fm=s->fm;old->fm_position=s->fm_position;
         old->program.level=s->program.level;old->program.fm_step=s->program.fm_step;
         old->program.bpm=s->program.bpm;
         TsStereoFrame a=mix_deck(old);

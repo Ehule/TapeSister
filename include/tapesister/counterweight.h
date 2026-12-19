@@ -2,6 +2,7 @@
 #define TS_COUNTERWEIGHT_H
 
 #include "tapesister/sample.h"
+#include "tapesister/counterweight_patch.h"
 
 /* The player is piece zero. The plate has a separate, permanently rooted voice.
    Neither the board nor its history contains a project or audio pointer. */
@@ -141,6 +142,8 @@ typedef struct {
     double cosine[3],sine[3];
     float decay,brightness,friction,left,right,drive,air;
     float flutter,sweep,grain,release_decay,bloom;
+    float sample_step;
+    unsigned char layers,material[3];
 } TsCwTone;
 enum { CW_METALS=5, CW_PARTIALS=5 };
 typedef struct {
@@ -164,8 +167,13 @@ typedef struct {
     double x[3],y[3];
     float left,right,hit,rub,ring,filter,excitation,air,shade,release;
     unsigned pos;
+    float position[3],last_sample,from,blend;
 } TsCwVoice;
 typedef struct { float *data; unsigned frames; } TsCwTexture;
+typedef struct {
+    TsCwTexture texture[CW_SLOTS];
+    float gain[CW_SLOTS];
+} TsCwBank;
 typedef struct { uint64_t id; int material; } TsCwBinding;
 typedef struct TsCwSynth {
     TsCwProgram program;
@@ -181,6 +189,7 @@ typedef struct TsCwSynth {
     TsCwVoice voice[CW_PIECES+1];
     TsCwTexture texture[CW_PIECES];
     TsCwTexture fm;
+    const TsCwBank *bank;
     float fm_position,fm_level,fm_value,fm_from,fm_fade,strain;
     uint32_t noise;
     int playing;

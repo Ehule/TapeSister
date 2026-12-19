@@ -15334,7 +15334,10 @@ int main(int argc, char **argv)
             if(workspace_function_key_event(&event,window,device,&audio,&ui,&sample_pages,&instrument,&fm_preview,obtained.freq)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
             }
-            if(cw_event(&event,window,device,&audio,&ui,audio.workspace_bank?audio.workspace_bank:&instrument))continue;
+            cw_pages=&sample_pages;
+            cw_library=audio.workspace_bank?audio.workspace_bank:record_bank_active?parked_instrument:&instrument;
+            cw_destination=audio.workspace_bank?NULL:record_bank_active?parked_instrument:&instrument;
+            if(cw_event(&event,window,device,&audio,&ui,cw_library))continue;
             if(spectral_event(&event,window,device,&audio,&ui,&instrument,&sample_pages))continue;
             if(recall_network_event(&event,window))continue;
             gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
