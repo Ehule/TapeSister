@@ -376,6 +376,7 @@ static void runtime_note_clear(AudioState *audio)
     ts_note_bank_clear(&audio->notes);
     ts_performance_clear(&audio->mosaic_source_performance);
     ts_sister_runtime_panic(&audio->sister);
+    audio->personal.gate=0;audio->personal.env=0;
     audio->capture_trigger_ready = 0;
     if (audio->preserve_release_tails > 0)
         --audio->preserve_release_tails;
@@ -397,6 +398,10 @@ static void runtime_note_render(AudioState *audio, TsAudioBuses *buses,
     TsStereoFrame clean_before=audio->clean.reference;
     TsSourceRouteMix *channel=&audio->channel_routes;ts_source_route_mix_reuse(channel,&audio->clean);
     ts_note_bank_read_routed(&audio->notes, &sample, &fm, &synth,channel);
+    if(audio->personal.gate || audio->personal.env>0){
+        TsStereoFrame p=personal_frame(&audio->personal,audio->output_rate);
+        sample.l+=p.l;sample.r+=p.r;
+    }
     TsStereoFrame browser = ts_note_voice_read(&audio->browser_voice);
     buses->legacy_preview.l += browser.l;
     buses->legacy_preview.r += browser.r;

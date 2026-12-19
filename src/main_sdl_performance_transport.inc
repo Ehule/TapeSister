@@ -234,6 +234,7 @@ static void perf_button(int x,int y,int width,int height,const char *label,int b
 #include "main_sdl_performance_inputs.inc"
 #include "main_sdl_clock_routing.inc"
 #include "main_sdl_evolution.inc"
+#include "main_sdl_personal.inc"
 #include "main_sdl_cockpit.inc"
 static void performance_gain(SDL_AudioDeviceID device,AudioState *audio,int channel,float gain)
 {
@@ -264,9 +265,39 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
        registered window, even when a local editor owns the other keys. */
     if(openkey){
         if(!e->key.repeat){
-            if(performance_transport.visible){evo_stop(device,audio);performance_hide(audio);}
+            if(performance_transport.visible){personal_leave(device,audio);evo_stop(device,audio);performance_hide(audio);}
             else performance_show(ui,audio);
         }
+        return 1;
+    }
+    if(own && personal.open){
+        if(e->type==SDL_MOUSEBUTTONUP || e->type==SDL_WINDOWEVENT)personal.drag=0;
+        if(e->type==SDL_WINDOWEVENT && (e->window.event==SDL_WINDOWEVENT_FOCUS_LOST ||
+           e->window.event==SDL_WINDOWEVENT_HIDDEN || e->window.event==SDL_WINDOWEVENT_MINIMIZED)){
+            if(personal.key>0 || e->window.event!=SDL_WINDOWEVENT_FOCUS_LOST)personal_gate(device,audio,0);
+            personal.edit=0;
+        }
+        if(key && e->key.keysym.sym==SDLK_TAB)personal_leave(device,audio);
+        if((key || e->type==SDL_KEYUP) && personal_key(device,audio,&e->key))return 1;
+        if(e->type==SDL_MOUSEMOTION && personal.drag){
+            int x,y;perf_pointer(e,&x,&y);personal_drag(device,audio,x);return 1;
+        }
+        if(e->type==SDL_MOUSEWHEEL)return 1;
+    }
+    int instruments=own && key && (mod&KMOD_CTRL) && e->key.keysym.sym==SDLK_i;
+    if(own && e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT){
+        int x,y;perf_pointer(e,&x,&y);
+        instruments=x>=688 && x<816 && y>=54 && y<88;
+        if(personal.open && y>=144 && y<542){personal_click(device,audio,bank,x,y);return 1;}
+        if(personal.open && ((y>=104 && y<134) || (x>=824 && y>=54 && y<88)))
+            personal_leave(device,audio);
+    }
+    if(instruments){
+        if(key && e->key.repeat)return 1;
+        int show=!personal.open || key;
+        personal_leave(device,audio);evo_stop(device,audio);performance_page_set(audio,PERF_OVERVIEW);
+        personal.open=show;
+        if(show && !personal.source.data)personal_browse(device,audio,0);
         return 1;
     }
     if(!own && !sister_performance_keys_allowed(ui)) {
@@ -289,7 +320,7 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         performance_transport.drag=performance_transport.input_drag=0;SDL_CaptureMouse(SDL_FALSE);
     }
     if((e->type==SDL_WINDOWEVENT && e->window.event==SDL_WINDOWEVENT_CLOSE) || (key && e->key.keysym.sym==SDLK_ESCAPE)) {
-        evo_stop(device,audio);performance_hide(audio);return 1;
+        personal_leave(device,audio);evo_stop(device,audio);performance_hide(audio);return 1;
     }
     if(key && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
         if(e->key.keysym.sym==SDLK_TAB) {
