@@ -28,6 +28,7 @@ int ts_gallery_save(const TsMosaicGallery *g,const char *dir,char *e,size_t n)
     for(int i=0;i<g->set_count;++i)
         if(!ts_gallery_sequence_valid(ts_gallery_set_plan(g,i)))return gallery_error(e,n,"Invalid saved set");
     int version=g->set_count==1 && !strcmp(g->sets[0].name,"Sequence 1")?2:3;
+    for(int i=0;i<g->set_count;i++)if(ts_gallery_set_plan(g,i)->form.mode)version=4;
     char path[2048];
     for(int i=0;i<g->count;++i) {
         const TsMosaicCanvas *c=&g->canvas[i];
@@ -48,19 +49,27 @@ int ts_gallery_save(const TsMosaicGallery *g,const char *dir,char *e,size_t n)
         for(const unsigned char *p=(const unsigned char *)c->name;*p && ok;++p)ok=fprintf(f,"%02x",*p)>0;
         if(ok)ok=fputc('\n',f)!=EOF;
     }
-    if(ok && version==3)ok=fprintf(f,"SETS %d %d\n",g->set_count,g->set_index)>0;
+    if(ok && version>=3)ok=fprintf(f,"SETS %d %d\n",g->set_count,g->set_index)>0;
     for(int k=0;k<g->set_count && ok;++k) {
-        if(version==3) {
+        if(version>=3) {
             ok=fputs("SET ",f)>=0;
             for(const unsigned char *p=(const unsigned char *)g->sets[k].name;*p && ok;++p)ok=fprintf(f,"%02x",*p)>0;
             if(ok)ok=fputc('\n',f)!=EOF;
         }
         const TsGallerySequence *s=ts_gallery_set_plan(g,k);
+        if(ok && version==4){
+            const TsGalleryForm *v=&s->form;
+            ok=fprintf(f,"FORM %d %u %d %d %d %d\n",v->mode,(unsigned)v->seed,
+                v->min_cards,v->max_cards,v->min_chance,v->max_chance)>0;
+            if(v->mode)for(int j=0;ok && j<TS_FORM_POINTS;j++)
+                ok=fprintf(f,"POINT %d %d\n",v->density[j],v->recurrence[j])>0;
+        }
         if(ok)ok=fprintf(f,"SEQUENCE %d %d %d %d\n",s->length,s->loop,s->first,s->last)>0;
         for(int i=0;i<s->length && ok;++i) {
             const TsGalleryStep *p=&s->step[i];
             ok=fprintf(f,"STEP %llu %d %d %.17g %.17g %.17g %d %d\n",(unsigned long long)p->canvas_id,
                 p->in_marker,p->out_marker,p->in_seconds,p->out_seconds,p->fade_seconds,p->repeats,p->curve)>0;
+            if(ok && s->form.mode)ok=fprintf(f,"CUE %d %d\n",p->role,p->returned)>0;
         }
     }
     if(ok)ok=fputs("END\n",f)>=0;
@@ -87,7 +96,7 @@ static int gallery_read_catalog(const char *dir,TsMosaicGalleryCatalog *out,TsMo
         snprintf(catalog.canvas[0].name,TS_GALLERY_NAME,"Canvas 1");*out=catalog;return 1;
     }
     int count,active,version;unsigned long long next;double fade;
-    if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"TAPESISTER_GALLERY %d %c",&version,&extra)!=1 || (version<1 || version>3) ||
+    if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"TAPESISTER_GALLERY %d %c",&version,&extra)!=1 || (version<1 || version>4) ||
        !gallery_line(f,line,sizeof(line)) || sscanf(line,"COUNT %d %d %llu %lf %c",&count,&active,&next,&fade,&extra)!=4 ||
        count<1 || count>TS_GALLERY_LIMIT || active<0 || active>=count || !next || next==UINT64_MAX || !isfinite(fade) || fade<0 || fade>30)goto invalid;
     for(int i=0;i<count;++i) {
@@ -99,7 +108,7 @@ static int gallery_read_catalog(const char *dir,TsMosaicGalleryCatalog *out,TsMo
         if(!gallery_name_decode(c->name,name))goto invalid;
     }
     ts_gallery_sequence_default(&catalog.sequence,catalog.canvas[0].id);
-    if(version==3) {
+    if(version>=3) {
         if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"SETS %d %d %c",&set_count,&set_index,&extra)!=2 ||
            set_count<1 || set_count>GALLERY_FILE_MAX_SETS || set_index<0 || set_index>=set_count)goto invalid;
         if(staging) {
@@ -113,7 +122,7 @@ static int gallery_read_catalog(const char *dir,TsMosaicGalleryCatalog *out,TsMo
         TsGallerySequence plan;
         ts_gallery_sequence_default(&plan,catalog.canvas[0].id);
         TsGallerySequence *s=&plan;
-        if(version==3) {
+        if(version>=3) {
             char hex[TS_GALLERY_NAME*2],name[TS_GALLERY_NAME];
             if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"SET %95s %c",hex,&extra)!=1 ||
                !gallery_name_decode(name,hex) || !name[strspn(name," ")])goto invalid;
@@ -122,6 +131,18 @@ static int gallery_read_catalog(const char *dir,TsMosaicGalleryCatalog *out,TsMo
                 strcpy(sets[k].name,name);
             }
         }
+        if(version==4){
+            TsGalleryForm *v=&s->form;
+            unsigned long long seed;
+            if(!gallery_line(f,line,sizeof(line)) ||
+               sscanf(line,"FORM %d %llu %d %d %d %d %c",&v->mode,&seed,
+                      &v->min_cards,&v->max_cards,&v->min_chance,&v->max_chance,&extra)!=6 ||
+               seed>UINT32_MAX || (!v->mode && (seed || v->min_cards || v->max_cards || v->min_chance || v->max_chance)))goto invalid;
+            v->seed=(uint32_t)seed;
+            if(v->mode)for(int j=0;j<TS_FORM_POINTS;j++)
+                if(!gallery_line(f,line,sizeof(line)) ||
+                   sscanf(line,"POINT %d %d %c",&v->density[j],&v->recurrence[j],&extra)!=2)goto invalid;
+        }
         if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"SEQUENCE %d %d %d %d %c",&s->length,&s->loop,&s->first,&s->last,&extra)!=4 ||
            s->length<1 || s->length>TS_GALLERY_SEQUENCE_STEPS)goto invalid;
         for(int i=0;i<s->length;++i) {
@@ -129,6 +150,8 @@ static int gallery_read_catalog(const char *dir,TsMosaicGalleryCatalog *out,TsMo
             if(!gallery_line(f,line,sizeof(line)) || sscanf(line,"STEP %llu %d %d %lf %lf %lf %d %d %c",&id,
                 &p->in_marker,&p->out_marker,&p->in_seconds,&p->out_seconds,&p->fade_seconds,&p->repeats,&p->curve,&extra)!=8)goto invalid;
             p->canvas_id=id;
+            if(s->form.mode && (!gallery_line(f,line,sizeof(line)) ||
+               sscanf(line,"CUE %d %d %c",&p->role,&p->returned,&extra)!=2))goto invalid;
         }
         if(!ts_gallery_sequence_valid(s))goto invalid;
         if(sets)sets[k].plan=plan;

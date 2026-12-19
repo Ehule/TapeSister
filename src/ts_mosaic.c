@@ -675,14 +675,26 @@ static TsStereoFrame mosaic_read(TsMosaic *m,int rate,TsSourceRouteMix *routes)
     if(starting)m->volume_current=target_volume;
     float volume_step=1.0f/(rate*.005f);
     m->volume_current+=fmaxf(-volume_step,fminf(volume_step,target_volume-m->volume_current));
+    int budget=TS_MOSAIC_EVENTS;
+    if(m->section_transport && m->layer_rate>0){
+        double x=m->layer_phase+(m->time-m->layer_origin)*m->layer_rate;
+        x=fmax(0,fmin(TS_FORM_POINTS-1,x));
+        int j=(int)x;if(j==TS_FORM_POINTS-1)--j;
+        budget=(int)(.5+m->layer_curve[j]+(x-j)*(m->layer_curve[j+1]-m->layer_curve[j]));
+    }
     int retained=0;
     for(int at=0;at<m->schedule.active_count;++at) {
         int i=m->schedule.active[at];
         const TsMosaicEvent *e=&m->events[i];TsMosaicVoice *v=&m->voices[i];
         if(m->time>=e->start+e->duration) {v->active=0;continue;}
         m->schedule.active[retained++]=i;
+        int audible=!e->muted && (!any_solo || e->solo);
+        if(audible && budget<TS_MOSAIC_EVENTS){
+            audible=budget>0;
+            if(audible)--budget;
+        }
         TsStereoFrame card=mosaic_event_read(m,e,v,m->time,rate,speed,m->gain*m->volume_current,
-            !e->muted && (!any_solo || e->solo),routes,m->control_serial);
+            audible,routes,m->control_serial);
         out.l+=card.l;out.r+=card.r;
     }
     m->schedule.active_count=retained;

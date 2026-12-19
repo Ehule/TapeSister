@@ -13,6 +13,7 @@ typedef void (*TsMosaicTrim)(void *,uint64_t epoch,uint64_t id,float *left,float
 void ts_mosaic_live_trim(TsMosaicTrim trim,void *context);
 
 #define TS_MOSAIC_EVENTS 1024
+#define TS_FORM_POINTS 9
 #define TS_MOSAIC_FINISH_FADE_MAX 300.0
 #define TS_MOSAIC_NOTES 5
 #define TS_MOSAIC_HISTORY 32
@@ -203,6 +204,9 @@ typedef struct TsMosaic {
     double time;
     double speed, speed_current; /* Target and smoothed tape speed, 0.5 .. 2. */
     int playing, repeat, rate;
+    /* Gallery-only playback values. No changes to stored card mute/solo. */
+    double layer_origin,layer_phase,layer_rate;
+    float layer_curve[TS_FORM_POINTS];
     int section_transport; /* Gallery runtime owns the endpoint; never saved. */
     double section_end;
     int marker_loop, marker_active; /* Performance state; active is a 1-based cue, not saved. */

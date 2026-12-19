@@ -9,7 +9,7 @@ void ts_gallery_sequence_default(TsGallerySequence *s,uint64_t id)
 }
 int ts_gallery_sequence_valid(const TsGallerySequence *s)
 {
-    if(!s || s->length<1 || s->length>TS_GALLERY_SEQUENCE_STEPS || s->loop<0 || s->loop>1 ||
+    if(!s || !gallery_form_valid(&s->form) || s->length<1 || s->length>TS_GALLERY_SEQUENCE_STEPS || s->loop<0 || s->loop>1 ||
        s->first<0 || s->last<s->first || s->last>=s->length)return 0;
     for(int i=0;i<s->length;++i) {
         const TsGalleryStep *p=&s->step[i];
@@ -18,6 +18,10 @@ int ts_gallery_sequence_valid(const TsGallerySequence *s)
            !isfinite(p->in_seconds) || !isfinite(p->out_seconds) || !isfinite(p->fade_seconds) ||
            p->in_seconds<0 || p->out_seconds<0 || p->in_seconds>86400 || p->out_seconds>86400 ||
            p->fade_seconds<0 || p->fade_seconds>3600 || p->repeats<1 || p->repeats>999 ||
+           (p->role!=0 && p->role!=TS_FORM_MEMORY && p->role!=TS_FORM_RETURN &&
+            p->role!=TS_FORM_PIN && p->role!=(TS_FORM_PIN|TS_FORM_MEMORY)) ||
+           (!s->form.mode && p->role) || p->returned<0 || p->returned>TS_GALLERY_SEQUENCE_STEPS ||
+           (p->returned && (s->form.mode!=TS_FORM_TAKE || p->role!=TS_FORM_RETURN)) ||
            p->curve<0 || p->curve>=TS_GALLERY_FADE_CURVES)return 0;
     }
     return 1;
@@ -208,6 +212,16 @@ static void gallery_sequence_enter(TsMosaicGallery *g,int step,int visit,int can
     if(fade>0 && to==old)gallery_spare_capture(g,old);
     if(fade<=0) {old->playing=0;old->live_paused=1;old->section_transport=0;g->canvas[from].parked=1;}
     gallery_restart(to,start);to->section_transport=1;to->section_end=end;to->playing=1;
+    const TsGalleryForm *f=&g->sequence.form;
+    to->layer_rate=0;
+    if(f->mode==TS_FORM_TAKE && !(g->sequence.step[step].role&TS_FORM_PIN)){
+        TsGalleryTiming t=g->timing[step];
+        to->layer_origin=start;
+        to->layer_phase=(t.at+t.stride*(visit-1))*(TS_FORM_POINTS-1);
+        to->layer_rate=t.span*(TS_FORM_POINTS-1)/(end-start);
+        for(int i=0;i<TS_FORM_POINTS;i++)
+            to->layer_curve[i]=f->min_cards+.01f*f->density[i]*(f->max_cards-f->min_cards);
+    }
     to->speed_current=to->speed;to->marker_active=g->sequence.step[step].in_marker+1;
     g->canvas[canvas].parked=0;g->active=canvas;
     g->outgoing=fade>0?from:-1;g->fade_position=0;g->fade_length=fade;
@@ -227,6 +241,8 @@ int ts_gallery_sequence_play(TsMosaicGallery *g,int step,char *e,size_t n)
     int canvas=0;double in=0,out=0;
     for(int i=0;i<g->sequence.length;++i)
         if(!ts_gallery_step_bounds(g,&g->sequence.step[i],NULL,NULL,NULL,e,n))return 0;
+    if(g->sequence.form.mode==TS_FORM_TAKE &&
+       !gallery_form_clock(g,&g->sequence,g->timing,e,n))return 0;
     ts_gallery_step_bounds(g,&g->sequence.step[step],&canvas,&in,&out,NULL,0);
     gallery_sequence_enter(g,step,1,canvas,in,out,0);return 1;
 }
