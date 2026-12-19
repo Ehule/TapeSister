@@ -1180,24 +1180,22 @@ int ts_cw_pilot(TsCwBoard *b,TsCwAction *act)
         if(a->pending){*act=(TsCwAction){0};return 1;}
         if(!a->goals && !ts_cw_open(b)){
             if(pilot_uncover(b,act))return 1;
-            if(!a->remaining)return pilot_recover(b,act);
+            if(!a->remaining)return 0;
         }
     }
     if(!b->steps){
         if(ts_cw_open(b) || (a->goals && a->hatch>=0)){
             int reachable=path(b,a->hatch,NULL);
             if(b->match){
-                if(!reachable)return pilot_recover(b,act);
+                if(!reachable)return 0;
                 if(!b->steps){*act=(TsCwAction){.escape=1};return 1;}
             }
         }else if(a->goals || (a->form && b->match)){
-            if(!a->remaining && !fixed_plan(b,NULL))return b->match?pilot_recover(b,act):0;
-            if(!route_push(b,NULL))return b->match?pilot_recover(b,act):0;
-        }else if(b->match && a->remaining){
-            if(!route_push(b,NULL))return pilot_recover(b,act);
+            if(!a->remaining && !fixed_plan(b,NULL))return 0;
+            if(!route_push(b,NULL))return 0;
         }else if(b->match){
-            return pilot_recover(b,act);
-        }else if(!b->match){
+            if(!a->remaining || !route_push(b,NULL))return 0;
+        }else{
             float t[2];ts_cw_balance(a,t);
             if(t[0]*t[0]+t[1]*t[1]<2.4f || b->rest>=12){
                 b->rest=0;

@@ -83,6 +83,13 @@ THIRD_PARTY_NOTICES.md. TapeSister source is available from:
 
   https://github.com/Ehule/TapeSister
 
+COUNTERWEIGHT
+-------------
+Open F11 and select Counterweight. In Match, Hint (I) and Rescue (R) sit beside
+Autopilot above the board. If the board asks "No more moves, reset?" press
+Enter to replay the same room with your score, Esc to keep the position, or Z
+to undo one edit. Audio and recording continue. See docs/COUNTERWEIGHT.md.
+
 VISUALIZER VIDEO
 ----------------
 F11 > EDIT VISUALIZER > VIDEO > ADD VIDEO FILE. Keep all FFmpeg DLLs beside
