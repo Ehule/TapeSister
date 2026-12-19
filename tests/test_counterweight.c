@@ -539,6 +539,93 @@ static void endless_test(void)
     ts_cw_match(&b);assert(ts_cw_check(&b)==CW_UNCERTAIN && !ts_cw_recover(&b,&act,0));
 }
 
+static void shapes_test(void)
+{
+    TsCwBoard b;ts_cw_init(&b);b.campaign=CW_SHAPES;
+    b.puzzle_seed=0x02cd10ffu;b.match=1;b.clock_mode=CW_RUSH;
+    TsCwAction act;TsCwPiece drop;
+    const int levels[]={1,2,3,4,5,6,9,10,11,12,13,14,15,21,27,51,87,500,99999999};
+    double voicing[CW_FORMS][4]={{0}};
+    for(unsigned k=0;k<sizeof levels/sizeof *levels;k++){
+        int stage=levels[k];
+        ts_cw_stage(&b,stage,600);
+        TsCwLayout start=b.board;
+        assert(start.form==1+(stage-1)%5 && start.count==5 && start.remaining>0);
+        assert(!ts_cw_open(&b) && ts_cw_fit(&start)!=15 && start.hatch>=0 && start.hatch<64);
+        unsigned used=0;
+        for(int i=0;i<4;i++){
+            int m=start.piece[i+1].material;
+            assert(m>=0 && m<CW_PLAYER);
+            if(stage>10){assert(start.labels[i]==m+1 && !(used&(1u<<m)));used|=1u<<m;}
+            else assert(!start.labels[i] && m==start.piece[1].material);
+        }
+        b.seed++;b.floor=(b.floor+1)%CW_PLAYER;
+        ts_cw_stage(&b,stage,600);
+        assert(start.hatch==b.board.hatch && start.posts==b.board.posts && start.voids==b.board.voids);
+        assert(!memcmp(start.piece,b.board.piece,sizeof start.piece));
+        assert(!memcmp(start.footprint,b.board.footprint,4) && !memcmp(start.labels,b.board.labels,4));
+        assert(!ts_cw_drop(&b,&act) && !ts_cw_incoming(&b,&drop) && !ts_cw_clock(&b,60000,&act));
+        assert(ts_cw_check(&b)==CW_SOLVABLE);
+        TsCwBoard saved=b;
+        assert(ts_cw_hint(&b,&act,&drop) && !memcmp(&b,&saved,sizeof b));
+        int done=0;
+        for(int step=0;step<500 && !done;step++){
+            assert(ts_cw_pilot(&b,&act) && !act.reset && !act.over);
+            if(act.cleared){
+                assert(act.cleared==30 && ts_cw_fit(&b.board)==15 && ts_cw_open(&b));
+                if(stage<=5){
+                    TsCwProgram prog;ts_cw_prepare(&b,48000,&prog);
+                    for(int i=1;i<=4;i++){
+                        TsCwPiece p=b.board.piece[i];int rank=0;
+                        for(int j=1;j<=4;j++){
+                            TsCwPiece q=b.board.piece[j];
+                            rank+=q.y*8+q.x<p.y*8+p.x;
+                        }
+                        assert(prog.tone[i].bloom>0 && prog.tone[i].release_decay>0);
+                        voicing[stage][rank]=prog.tone[i].sine[0];
+                    }
+                    for(int j=1;j<stage;j++)assert(memcmp(voicing[j],voicing[stage],sizeof voicing[j]));
+                }
+            }
+            done=act.escape;
+        }
+        assert(done && b.board.groups==1 && b.board.points==1000 && b.board.hatch==start.hatch);
+        assert(b.board.piece[0].y*8+b.board.piece[0].x==start.hatch);
+    }
+    /* A touching line cannot satisfy a square, nor can a square with
+       swapped labels. Moving the right arrangement off centre works. */
+    b.match=0;b.history=0;
+    b.board=(TsCwLayout){.form=CW_SQUARE,.footprint={0,1,8,9},.count=5,.hatch=63,
+        .piece={{0,0,CW_PLAYER,10},{1,4,CW_WOOD,10},{2,4,CW_WOOD,10},
+                {3,4,CW_WOOD,10},{4,4,CW_WOOD,10}}};
+    assert(!ts_cw_match(&b).cleared && !ts_cw_open(&b));
+    ts_cw_match(&b);
+    b.board.piece[3]=(TsCwPiece){1,5,CW_GLASS,10};b.board.piece[4].x=2;b.board.piece[4].y=5;
+    b.board.labels[2]=CW_WOOD+1;b.board.labels[3]=CW_GLASS+1;
+    assert(!ts_cw_match(&b).cleared && ts_cw_fit(&b.board)!=15);
+    ts_cw_match(&b);
+    b.board.piece[3].material=CW_WOOD;b.board.piece[4].material=CW_GLASS;
+    assert(ts_cw_match(&b).cleared==30 && ts_cw_open(&b));
+    assert(ts_cw_undo(&b) && !ts_cw_open(&b) && !b.board.cleared);
+    /* All four corners are stranded. No rim pushes, pulls or extra
+       arrivals can replace them. Recover, undo and solve again. */
+    ts_cw_stage(&b,1,600);
+    b.board=(TsCwLayout){.form=CW_SQUARE,.footprint={0,1,8,9},.count=5,.hatch=9,.points=600,
+        .piece={{1,0,CW_PLAYER,10},{0,0,CW_WOOD,10},{7,0,CW_WOOD,10},
+                {0,7,CW_WOOD,10},{7,7,CW_WOOD,10}}};
+    b.push_only=0;
+    assert(!ts_cw_move(&b,1,0,CW_PULL,&act));
+    assert(ts_cw_move(&b,-1,0,CW_PUSH,&act) && !act.over && b.board.piece[0].x==1);
+    assert(ts_cw_check(&b)==CW_BLOCKED);
+    assert(ts_cw_recover(&b,&act,0) && act.reset==2 && b.board.points==600);
+    assert(ts_cw_pilot(&b,&act) && act.cleared && b.board.points==1000);
+    assert(ts_cw_undo(&b) && ts_cw_check(&b)==CW_SOLVABLE && !b.board.remaining);
+    assert(ts_cw_pilot(&b,&act) && act.cleared && b.board.points==1000);
+    assert(ts_cw_recover(&b,&act,1) && ts_cw_pilot(&b,&act) && act.cleared && b.board.points==1000);
+    b.campaign=CW_MIXED;ts_cw_stage(&b,1,0);
+    assert(!b.board.form && ts_cw_sets(&b)==3);
+}
+
 static void music_test(void)
 {
     static TsCwSynth synth,release,reference;
@@ -860,6 +947,21 @@ static void callback_test(void)
     click_control(CW_RESCUE);assert(cw.writer && cw.game.board.points==1250);
     cw_finish_recording(device,&sound);assert(!remove(cw.capture.path));
     cw_close(device,&sound,1);
+
+    launch();click_control(CW_ENTER_SHAPES);
+    assert(cw.game.campaign==CW_SHAPES && cw.game.match && cw.game.board.form==CW_LINE);
+    assert(!SDL_SetClipboardText("CS-02CD10FF-15"));press(SDLK_v,KMOD_CTRL);
+    assert(cw.game.stage==15 && cw.game.board.form==CW_ZIGZAG && cw.game.board.labels[0]);
+    int grid=cw.grid;press(SDLK_g,0);assert(cw.grid!=grid);cw_draw(now);
+    press(SDLK_g,0);cw_draw(now);
+    click_control(CW_HINT);assert(strstr(cw.message,"HINT") && !cw.game.history);
+    press(SDLK_c,KMOD_CTRL);press(SDLK_y,KMOD_SHIFT);
+    press(SDLK_n,0);assert(cw.game.campaign==CW_ENDLESS && !cw.game.board.form);
+    press(SDLK_v,KMOD_CTRL);
+    assert(cw.game.campaign==CW_SHAPES && cw.game.puzzle_seed==0x02cd10ffu && cw.game.stage==15);
+    assert(!SDL_SetClipboardText("CS-02CD10FF-0"));press(SDLK_v,KMOD_CTRL);
+    assert(cw.game.stage==15);
+    cw_close(device,&sound,1);
 }
 
 int main(void)
@@ -868,6 +970,7 @@ int main(void)
     material_test();instability_test();pressure_test();advanced_test();endless_test();
     match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
     hatch_decay_test();
+    shapes_test();
     SDL_SetMainReady();
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);
     SDL_setenv("SDL_RENDER_DRIVER","software",1);

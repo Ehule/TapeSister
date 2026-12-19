@@ -216,6 +216,25 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
             if(ts_cw_jammed(&b->board,i)){t->flutter=1.25f;t->grain=.85f;}
             t->decay=expf(-1.f/(rate*tail*(.18f+1.85f*b->resonance)*(b->tone==CW_BELL_TONE?2:1)));
         }
+        /* On a completed silhouette the four existing voices play one
+           voicing in reading order. Keep their phase, pan and material.
+           The scale lock below also applies to every chord partial. */
+        if(!floor && i && b->board.form>0 && b->board.form<CW_FORMS &&
+           b->board.count==5 && b->board.groups && t->release_decay){
+            static const int chord[CW_FORMS][4]={
+                {0},{0,12,24,36},{0,7,12,19},{0,7,12,31},
+                {0,12,19,24},{0,19,24,31}
+            };
+            int rank=0;
+            for(int j=1;j<b->board.count;j++){
+                TsCwPiece other=b->board.piece[j];
+                rank+=8*other.y+other.x<8*obj.y+obj.x;
+            }
+            int note=chord[b->board.form][rank]+(b->tone==CW_BELL_TONE?24:12);
+            if(b->tone==CW_SUB_TONE)note-=12;
+            interval[0]=note;interval[1]=note+12;interval[2]=note+19;
+            t->bloom=.040f+.016f*b->resonance;
+        }
         for(int k=0;k<3;k++){
             int note=locked(b->scale,interval[k]);
             double hz=32.7031956626*exp2((b->root+note+12*(b->octave-1))/12.);
@@ -467,6 +486,8 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
         if(t->air)contact*=.58f+.42f*native;
         float value=contact+(drive+.086f*v->ring)*a+
             t->brightness*(drive*.46f+.12f*v->ring)*(b+.53f*c);
+        if(t->bloom && v->release)
+            value+=t->bloom*fminf(1,(1-v->release)*14)*(a+.23f*b+.09f*c);
         if(t->grain)value+=t->grain*(.032f+.05f*v->ring)*b*c*sway;
         if(t->sweep){
             float open=.5f+.5f*sway;

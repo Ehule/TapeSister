@@ -9,7 +9,8 @@ enum { CW_STEEL, CW_GLASS, CW_WOOD, CW_STONE, CW_WATER, CW_BRASS,
        CW_COPPER, CW_FIRE, CW_WIND, CW_SPACE, CW_GOLD, CW_ARGENT, CW_PLAYER, CW_ORB, CW_MATERIALS };
 enum { CW_SIDE=8, CW_PIECES=17, CW_PLATE=CW_PIECES, CW_HISTORY=32, CW_SCALES=6 };
 enum { CW_EMPTY=-1, CW_RIM=-2, CW_POST=-3, CW_SOCKET=-4 };
-enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ENDLESS, CW_ADVANCED, CW_CAMPAIGNS };
+enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ENDLESS, CW_SHAPES, CW_ADVANCED, CW_CAMPAIGNS };
+enum { CW_NO_FORM, CW_LINE, CW_SQUARE, CW_ELBOW, CW_TEE, CW_ZIGZAG, CW_FORMS };
 enum { CW_CLOCK, CW_SLOW, CW_RUSH, CW_UNTIMED, CW_CLOCKS };
 enum { CW_STRESS_MS=5000, CW_SLIP_MS=5000, CW_RELOAD_MS=3000 };
 enum { CW_STEP, CW_PUSH, CW_PULL, CW_PRESS };
@@ -33,6 +34,10 @@ typedef struct {
     float center_x,center_y; /* relative to the 8x8 centre */
     int socket,delivery,required; /* cell+1, cargo dock vs floor patch, material */
     int hatch,remaining;
+    /* A movable silhouette. Offsets use board stride, labels use material+1
+       or zero for any cube. The closed hatch is reserved for the player. */
+    int form;
+    unsigned char footprint[4],labels[4];
     int gate,fuse; /* zero or cell index plus one */
 } TsCwLayout;
 typedef struct { int piece,dir; } TsCwPush;
@@ -67,6 +72,7 @@ typedef struct {
 static inline int ts_cw_hinged(const TsCwLayout *a){
     return a->chute && a->groups==3 && !(a->cleared&(1u<<a->chute));}
 static inline int ts_cw_goal(const TsCwBoard *b){
+    if(b->board.form)return 4;
     if(b->campaign==CW_ENDLESS){
         if(b->stage<=10)return 2+(b->stage-1)/6;
         if(b->stage<=25)return 3+(b->stage/2)%2;
@@ -97,7 +103,10 @@ static inline int ts_cw_stack_locked(const TsCwBoard *b,int i){
 int ts_cw_read_room(TsCwBoard *,const char *text);
 const char *ts_cw_room(const TsCwBoard *);
 int ts_cw_can_stack(const TsCwLayout *,int,int);
-static inline unsigned ts_cw_sets(const TsCwBoard *b){return b->stage<4?3u:2u;}
+static inline int ts_cw_fixed_loads(const TsCwLayout *a){return a->goals || a->form;}
+static inline unsigned ts_cw_sets(const TsCwBoard *b){return b->board.form?1u:b->stage<4?3u:2u;}
+extern const char *const ts_cw_form[CW_FORMS];
+unsigned ts_cw_fit(const TsCwLayout *a);
 static inline int ts_cw_open(const TsCwBoard *b){
     if(b->board.goals)return b->match && b->board.hatch>=0;
     return b->match && !b->board.gate && !b->board.fuse && !b->board.socket && b->board.groups>=ts_cw_sets(b);}
@@ -131,7 +140,7 @@ int ts_cw_hint(const TsCwBoard *,TsCwAction *,TsCwPiece *drop);
 typedef struct {
     double cosine[3],sine[3];
     float decay,brightness,friction,left,right,drive,air;
-    float flutter,sweep,grain,release_decay;
+    float flutter,sweep,grain,release_decay,bloom;
 } TsCwTone;
 enum { CW_METALS=5, CW_PARTIALS=5 };
 typedef struct {

@@ -24,7 +24,7 @@ Connect like materials along their edges. Bent groups count. Diagonals do not. E
 
 A repair or delivery consumes the load, opens a walkable square and scores 300 points plus any stack bonus. The material is shown at the upper left. The patch remembers the floor at the start of the room even if you change its sound later. Striped wall blocks are solid. Empty space outside the cut edge is a drop. A fresh push over a rim costs 100 points per cube down to zero, resets the multiplier and sweeps a one-second low-pass filter over the instrument. Spheres stay on the plate. **G** shows the same board from above when stacks overlap.
 
-### Five campaigns
+### Six campaigns
 
 Press **J** to start the current level again in the next campaign. **Shift+J** reverses the order. Changing campaign enables Match and restores the level's opening score. The recorder continues.
 
@@ -32,6 +32,7 @@ Press **J** to start the current level again in the next campaign. **Shift+J** r
 - **Warehouse** plays 64 warehouse rooms in sequence, then cycles. From a fresh board press J to go straight to the first one. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
 - **Match** keeps the matches, changing decks and locks without warehouse interludes.
 - **Endless** builds new matching and cargo puzzles from a room code. Press **N** to jump directly to it. The original **J** and **Shift+J** shortcuts from Mixed still reach Warehouse and Advanced.
+- **Shapes** gives you four cubes and a silhouette. Press **Y** to jump in. A labelled hatch marks your way out from the first move.
 - **Advanced** alternates material-specific delivery rooms with mixed-stack matches. Press **Shift+J** once from Mixed, then **P** to hear a complete run. The first 128 stages include all 64 delivery layouts. The warehouse sequence cycles after that and match puzzles continue to vary.
 
 The 64 classic warehouse rooms and their Advanced variants use generated [Boxoban](https://github.com/google-deepmind/boxoban-levels) puzzle data. The outer wall becomes an impassable edge. Inside it the walls, initial player, four crate positions and targets retain the original coordinates. The 64 selected puzzles range from five to 44 shortest pushes, excluding walking. See [data credits](../THIRD_PARTY_NOTICES.md) and [license](BOXOBAN-LICENSE.txt).
@@ -56,9 +57,30 @@ Odd levels are matches. Even levels are cargo puzzles. Early rooms teach short p
 
 **Hinge rooms.** Try pasting `CW-02CD10FF-102` into Counterweight with Ctrl+V. The final load sits in a separate chute. Fill the other three pads to release the hinge. The last load is selected automatically. Click **+** to add weight until the plate holds at least 11° for five seconds. Your position also contributes to the tilt. The load slides to its pad and the hatch opens on the accessible deck. Autopilot can do this with the same mass controls.
 
+### Shapes
+
+Press **Y** or click **Y Shapes** on the Free Play board. Push four cubes together **anywhere on the playable floor** in the orientation shown at upper right. The mint marks show how many cubes already fit a single placement of that pattern. Tap **G** or click the diagram for an overhead view. In that view **W** goes up and **D** goes right.
+
+You can walk over **LOCK** while arranging cubes, but cannot park a cube there. A different connected cluster stays on the deck. Finish the pattern for 400 points, listen for the chord, then walk to the mint exit. All four cubes are essential. Match allows pushes only, blocks rim disposal and pauses new drops.
+
+| Levels | What changes |
+| --- | --- |
+| 1–5 | Line, square, L, T and zigzag, in that order. All four cubes share one material. |
+| 6–10 | Walls appear and the diagram can rotate between rooms. Follow the orientation you see. |
+| 11–20 | Each cube has its own material. Match the two-letter labels as well as the outline. |
+| 21 onward | More walls, longer routes and more switching between cubes. The next increase comes at 51. |
+
+**Reading the labels.** ST Steel, GL Glass, WD Wood, CN Concrete, WA Water, BR Brass, CU Copper, FI Fire, WI Wind, SP Space, AU Gold and AG Silver.
+
+**Try a room.** Paste `CS-02CD10FF-1` with **Ctrl+V** for a one-push line or `CS-02CD10FF-15` for a labelled zigzag. Pasting starts a fresh score. **Ctrl+C** copies your room, **Shift+Y** rolls a different run at the current level with its opening score and **Shift+R** retries the same room with your points protected. Use **I** for one hint, **P** for Autopilot, **Z** for Undo or **R** for Rescue.
+
+The generator starts with a finished arrangement, pulls it apart, then checks real pushes and the walk to the marked exit. After the first five rooms it favors candidates that require switching between cubes. The search counts pushes first and breaks ties by the fewest switches. A difficult search can stop without proving a dead end. In that case you can still play or use Rescue.
+
+Each shape has its own final chord. The line stacks octaves and the square pairs fifths. The L, T and zigzag spread those intervals across different registers. The four cube voices keep their material, pan, key and scale as they ring out.
+
 ### When you feel stuck
 
-- In Warehouse and delivery rooms every load matters. Direct pushes over the edge are blocked. A player may still be able to walk after a crate is stranded. If the search proves there is no push route, the game gives you 2.5 seconds to undo with **Z**, then rescues the position automatically.
+- In Warehouse, Shapes and delivery rooms every load matters. Direct pushes over the edge are blocked. A player may still be able to walk after a crate is stranded. If the search proves there is no push route, the game gives you 2.5 seconds to undo with **Z**, then rescues the position automatically.
 - In matching rooms you can push ordinary pieces over the rim for a penalty. Check for a useful pull, a matching drop or a side match. If an alternative is still possible, the game leaves the choice to you. A stopped search alone never declares a loss. If a hint cannot verify the current path, use **R** to return to a known solution.
 - Rescue looks through recent positions, then falls back to the same opening, including an imported local room. It keeps your current score and penalties. Replaying points already credited within that room does not pay them again. A rescue starts a new undo history. Gameplay and the recorder stay live.
 - The regular **Z** command still rewinds one edit and its score. **M** still gives you Free Play without automatic rescue.
@@ -141,6 +163,9 @@ The cube faces, stacked layers, walls and floor share a single perspective. Clic
 | Ctrl + direction | Press and rub against an adjacent piece without moving it. |
 | Click a body or Tab | Select a piece, including Zoya. Adjust its mass with the on-screen minus and plus controls. |
 | M | Toggle Match on the live board. |
+| J / Shift+J | Cycle campaigns forward or backward. |
+| N / Y | Enter Endless or Shapes. Hold Shift to roll a new run at the current level. |
+| Ctrl+C / Ctrl+V | Copy an Endless or Shapes room code or start a fresh practice run from one. |
 | G | Toggle the overhead grid. The same keys and click targets work in either view. |
 | C | Switch between Zoya and Sasna. Both keep the same position, mass, sound and links. |
 | K | Toggle push-only play. Pulling is allowed initially. |

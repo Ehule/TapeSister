@@ -1,3 +1,9 @@
+static int fixed_plan(TsCwBoard *b,int *status)
+{
+    if(b->board.form)return shapes_plan(b,status,NULL);
+    return b->board.advanced?delivery_plan(b,status):warehouse_plan(b,status);
+}
+
 /* Validate the actual move sequence, including excavation, splitting,
    final gravity delivery and access to the hatch. Only use private copies. */
 static int verified(TsCwBoard *test)
@@ -10,8 +16,8 @@ static int verified(TsCwBoard *test)
         for(int j=0;j<CW_PIECES && !ts_cw_open(test);j++)
             if(!pilot_uncover(test,&act))break;
     }
-    if(!ts_cw_open(test) && !ts_cw_hinged(a) && !a->remaining && a->goals){
-        if(!(a->advanced?delivery_solve(test):warehouse_solve(test)))return 0;
+    if(!ts_cw_open(test) && !ts_cw_hinged(a) && !a->remaining && ts_cw_fixed_loads(a)){
+        if(!fixed_plan(test,NULL))return 0;
     }
     for(int k=a->remaining;k>0 && !ts_cw_open(test);k--){
         if(!route_push(test,NULL))return 0;
@@ -36,7 +42,7 @@ static int verified(TsCwBoard *test)
 static int rejoin_route(TsCwBoard *b)
 {
     TsCwLayout *a=&b->board;
-    if(a->goals || a->remaining || !b->match || !b->history)return 0;
+    if(ts_cw_fixed_loads(a) || a->remaining || !b->match || !b->history)return 0;
     const TsCwLayout *old=&b->undo[b->history-1];
     int k=old->remaining;
     if(!k || k>=CW_PUSHES || a->cleared!=old->cleared || a->count!=old->count)return 0;
@@ -65,12 +71,11 @@ int ts_cw_check(const TsCwBoard *b)
     if(ts_cw_open(b)){
         test.steps=0;
         if(path(&test,a->hatch,NULL))return CW_SOLVABLE;
-    }else if(a->goals){
+    }else if(ts_cw_fixed_loads(a)){
         if(a->remaining && verified(&test))return CW_SOLVABLE;
         test=*b;
         int status=CW_UNCERTAIN;
-        if(a->advanced?delivery_plan(&test,&status):warehouse_plan(&test,&status))
-            return CW_SOLVABLE;
+        if(fixed_plan(&test,&status))return CW_SOLVABLE;
         return status;
     }else if(a->remaining && verified(&test))return CW_SOLVABLE;
 
@@ -108,9 +113,9 @@ int ts_cw_recover(TsCwBoard *b,TsCwAction *act,int restart)
         TsCwBoard test=*b;
         test.board=b->undo[k];
         if(test.board.pending)continue;
-        if(test.board.goals && !ts_cw_open(&test) && !ts_cw_hinged(&test.board)){
+        if(ts_cw_fixed_loads(&test.board) && !ts_cw_open(&test) && !ts_cw_hinged(&test.board)){
             if(++searches>3)break;
-            if(!(test.board.advanced?delivery_solve(&test):warehouse_solve(&test)))continue;
+            if(!fixed_plan(&test,NULL))continue;
         }
         TsCwBoard replay=test;
         if(!verified(&replay))continue;

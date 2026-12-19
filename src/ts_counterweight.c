@@ -174,6 +174,9 @@ static void reset_stress(TsCwBoard *b)
 }
 
 static void endless_stage(TsCwBoard *b);
+static void shapes_stage(TsCwBoard *b);
+static int shapes_plan(TsCwBoard *b,int *status,int *changes);
+static int complete_form(TsCwBoard *b,TsCwAction *act,int on_entry);
 static int verified(TsCwBoard *test);
 static int rejoin_route(TsCwBoard *b);
 static void setup_stage(TsCwBoard *b,int stage,unsigned points)
@@ -184,6 +187,8 @@ static void setup_stage(TsCwBoard *b,int stage,unsigned points)
     b->clock_ms=ts_cw_interval(b);b->x=2;b->y=7;b->facing=(stage-1)%4;
     b->forecast.material=-1;
     memset(b->visits,0,sizeof b->visits);
+    b->board.form=0;
+    if(b->campaign==CW_SHAPES){shapes_stage(b);return;}
     if(b->campaign==CW_ENDLESS){endless_stage(b);return;}
     if(b->campaign==CW_ADVANCED && stage%2){
         int n=(stage/2)%(int)(sizeof warehouses/sizeof *warehouses);
@@ -270,7 +275,7 @@ int ts_cw_at(const TsCwLayout *a,int x,int y)
 {
     if((unsigned)x>=CW_SIDE || (unsigned)y>=CW_SIDE)return CW_RIM;
     int pos=8*y+x;
-    if(a->voids&(UINT64_C(1)<<pos))return a->goals?CW_POST:CW_RIM;
+    if(a->voids&(UINT64_C(1)<<pos))return ts_cw_fixed_loads(a)?CW_POST:CW_RIM;
     if(a->pending && pos==a->load_cell)return CW_POST;
     if(a->socket==pos+1)return CW_SOCKET;
     if((a->posts&(UINT64_C(1)<<pos)) || a->gate==pos+1 || a->fuse==pos+1)return CW_POST;
@@ -364,7 +369,7 @@ int ts_cw_undo(TsCwBoard *b)
     if(!b->history)return 0;
     b->board=b->undo[--b->history];b->steps=0;b->forecast.material=-1;
     reset_stress(b);
-    if(b->board.goals)b->board.remaining=0;
+    if(ts_cw_fixed_loads(&b->board))b->board.remaining=0;
     return 1;
 }
 
@@ -479,6 +484,10 @@ TsCwAction ts_cw_match(TsCwBoard *b)
     TsCwLayout *a=&b->board;
     b->match^=1;b->steps=0;reset_stress(b);
     if(!b->match || a->goals)return act;
+    if(a->form){
+        if(complete_form(b,&act,1))act.escape=a->piece[0].y*8+a->piece[0].x==a->hatch;
+        return act;
+    }
 
     if(a->advanced)resolve_caps(b,&act,1);
     /* The quota controls the hatch, not how many simultaneous groups
@@ -532,7 +541,7 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
     }
     if(i<CW_EMPTY)return 0;
     if(mode==CW_PULL){
-        if((a->goals && b->match) || b->push_only || i!=CW_EMPTY || r->y*8+r->x==a->hatch)return 0;
+        if((ts_cw_fixed_loads(a) && b->match) || b->push_only || i!=CW_EMPTY || r->y*8+r->x==a->hatch)return 0;
         i=ts_cw_at(a,r->x-x,r->y-y);
         if(i<=0 || ts_cw_stack_locked(b,i))return 0;
     }else if(i>0){
@@ -541,7 +550,7 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
             a->selected=i;*act=(TsCwAction){.body=i,.hit=.32f,.jammed=1};return 1;
         }
         if(mode!=CW_PUSH || (!ts_cw_vacant(a,nx,ny) && !fits(b,a,i,nx,ny) &&
-           (a->goals || ts_cw_at(a,nx,ny)!=CW_RIM || a->piece[i].material==CW_ORB))){
+           (ts_cw_fixed_loads(a) || ts_cw_at(a,nx,ny)!=CW_RIM || a->piece[i].material==CW_ORB))){
             a->selected=i;*act=(TsCwAction){.body=i,.hit=.29f,.space=space_contact(a,i)};
             return 1;
         }
@@ -566,6 +575,10 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
             int bump=mode!=CW_PULL && ts_cw_at(a,p->x+x,p->y+y)!=CW_EMPTY;
             act->hit=bump?.78f:.18f;act->rub=.55f+.002f*p->kg;
             act->space=space_contact(a,i);
+            if(a->form){
+                if(b->match)complete_form(b,act,0);
+                goto moved;
+            }
             /* Resolve contact before counting units, just as on a drop.
                A pair can clear the moving piece or expose a new set. */
             if(!a->goals && b->match && a->advanced)resolve_caps(b,act,0);
@@ -598,7 +611,7 @@ moved:
 
 int ts_cw_can_stack(const TsCwLayout *a,int i,int material)
 {
-    return !a->goals && i>0 && i<a->count && material<CW_PLAYER && !(a->cleared&(1u<<i)) &&
+    return !ts_cw_fixed_loads(a) && i>0 && i<a->count && material<CW_PLAYER && !(a->cleared&(1u<<i)) &&
         material>=0 && a->piece[i].material<CW_PLAYER && a->extra[i]<2 &&
         (a->advanced || a->piece[i].material==material);
 }
@@ -635,7 +648,7 @@ static int place(TsCwBoard *b,int x,int y,int mat,TsCwAction *act)
 
 int ts_cw_drop(TsCwBoard *b,TsCwAction *act)
 {
-    if(b->board.goals)return 0;
+    if(ts_cw_fixed_loads(&b->board))return 0;
     if(!place(b,b->x,b->y,b->drop,act))return 0;
     if(!act->peeled && (b->reserved&(UINT64_C(1)<<(b->y*8+b->x))))b->board.remaining=0;
     if(!act->cleared)b->board.selected=act->body;
@@ -648,7 +661,7 @@ int ts_cw_drop(TsCwBoard *b,TsCwAction *act)
 int ts_cw_incoming(const TsCwBoard *b,TsCwPiece *next)
 {
     const TsCwLayout *a=&b->board;
-    if(a->goals || ts_cw_open(b))return 0;
+    if(ts_cw_fixed_loads(a) || ts_cw_open(b))return 0;
     int count[CW_MATERIALS]={0},need=ts_cw_goal(b);
     for(int i=1;i<a->count;i++)if(!(a->cleared&(1u<<i)))
         for(int h=0;h<=a->extra[i];h++)count[ts_cw_layer(a,i,h)]++;
@@ -696,7 +709,7 @@ int ts_cw_incoming(const TsCwBoard *b,TsCwPiece *next)
 
 int ts_cw_clock(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
 {
-    if(b->board.goals || !b->match || !elapsed || b->clock_mode==CW_UNTIMED || ts_cw_open(b))return 0;
+    if(ts_cw_fixed_loads(&b->board) || !b->match || !elapsed || b->clock_mode==CW_UNTIMED || ts_cw_open(b))return 0;
     if(b->clock_ms>elapsed){
         b->clock_ms-=elapsed;
         if(b->forecast.material<0)ts_cw_incoming(b,&b->forecast);
@@ -1150,11 +1163,12 @@ static int pilot_uncover(TsCwBoard *b,TsCwAction *act)
 
 #include "ts_counterweight_rescue.inc"
 #include "ts_counterweight_endless.inc"
+#include "ts_counterweight_shapes.inc"
 
 int ts_cw_pilot(TsCwBoard *b,TsCwAction *act)
 {
     TsCwLayout *a=&b->board;
-    if(b->match && !a->goals && !a->remaining && !ts_cw_open(b))rejoin_route(b);
+    if(b->match && !ts_cw_fixed_loads(a) && !a->remaining && !ts_cw_open(b))rejoin_route(b);
     if(b->match && ts_cw_hinged(a)){
         a->selected=a->chute;
         TsCwPiece *cargo=&a->piece[a->chute];
@@ -1176,14 +1190,9 @@ int ts_cw_pilot(TsCwBoard *b,TsCwAction *act)
                 if(!reachable)return pilot_recover(b,act);
                 if(!b->steps){*act=(TsCwAction){.escape=1};return 1;}
             }
-        }else if(a->goals){
-            if(a->advanced){
-                if(!a->remaining && !delivery_solve(b))return pilot_recover(b,act);
-                if(!route_push(b,NULL))return pilot_recover(b,act);
-            }else{
-                if(!a->remaining && !warehouse_solve(b))return b->match?pilot_recover(b,act):0;
-                if(!route_push(b,NULL))return b->match?pilot_recover(b,act):0;
-            }
+        }else if(a->goals || (a->form && b->match)){
+            if(!a->remaining && !fixed_plan(b,NULL))return b->match?pilot_recover(b,act):0;
+            if(!route_push(b,NULL))return b->match?pilot_recover(b,act):0;
         }else if(b->match && a->remaining){
             if(!route_push(b,NULL))return pilot_recover(b,act);
         }else if(b->match){
