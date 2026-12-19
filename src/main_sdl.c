@@ -14682,7 +14682,8 @@ int main(int argc, char **argv)
     int audit_score=diagnostic_performance && !strcmp(audit_scenario,"score-pair");
     int audit_behavior=diagnostic_performance && !strcmp(audit_scenario,"behavior-keep");
     int audit_form=!strcmp(audit_scenario,"gallery-form-a")?1:!strcmp(audit_scenario,"gallery-form-b")?32:0;
-    int audit_keep=audit_form || audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
+    int audit_evo=diagnostic_performance && !strcmp(audit_scenario,"evolution");
+    int audit_keep=audit_evo || audit_form || audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
     int diagnostic_failed = 0;
     int frame_snapshot_valid = 0;
     int window_minimized = 0;
@@ -15188,7 +15189,12 @@ int main(int argc, char **argv)
             if(cw.window)cw_score_action(CW_SCORE_PAIR,device,&audio);
             if(!cw.score.paired || !cw.writer){running=0;diagnostic_failed=1;}
         }
+        if(audit_evo){
+            performance_show(&ui,&audio);
+            if(!performance_transport.visible || !evo_audit(device,&audio))diagnostic_failed=1;
+        }
         if(audit_keep)keep_action(0,device,&audio,&ui);
+        if(audit_evo && !evo_play(device,&audio,3))diagnostic_failed=1;
         if(audit_form){
             ui.mosaic_open=ui.mosaic_gallery_open=ui.gallery_sequence_open=1;
             ui.gallery_sets.open=2;ui.gallery_sequence_selected=2;
@@ -15540,6 +15546,13 @@ int main(int argc, char **argv)
                 continue;
             }
             if(canvas_eq_event(&event,window,device,&audio,&ui,&sister_window,&instrument))continue;
+            if(evo.open && performance_transport.visible && event.type==SDL_MOUSEBUTTONDOWN &&
+               event.button.windowID==performance_transport.id && event.button.button==SDL_BUTTON_LEFT){
+                int px,py;perf_pointer(&event,&px,&py);
+                if(evo_panel(px,py,0,0,0)==32){
+                    evo_copy(device,&ui,&sample_pages,&instrument);continue;
+                }
+            }
             if(performance_event(&event,window,device,&audio,&ui,&sample_pages,audio.workspace_bank?audio.workspace_bank:&instrument,&fm_preview,obtained.freq))continue;
             if(speakers_event(&event,window,device,&audio,&ui))continue;
             if(fx_navigation_event(&event,window,device,&audio,&ui,&sister_window,&sample_pages,&instrument))continue;
@@ -19595,6 +19608,7 @@ int main(int argc, char **argv)
         ts_profile_lane_end(0);
         if (pending_file.active && !pending_file.presented)
             pending_file.presented = 1;
+        if(evo.job.thread && SDL_AtomicGet(&evo.job.done))evo_finish();
         if (diagnostic_performance) {
             Uint32 elapsed=SDL_GetTicks()-audit_started;
             if (!audit_measuring && elapsed>=1000u) {
@@ -19778,6 +19792,8 @@ int main(int argc, char **argv)
     free(sister_window.board_ids);
     if (sister_window.window) SDL_DestroyWindow(sister_window.window);
     spatial_window_close();speakers_close();
+    if(evo.job.thread)evo_finish();
+    ts_sample_free(&evo.preview);ts_sample_free(&evo.donor);
     performance_close();matrix_close();source_route_close();
     fx_clipboard_clear();free(fx_canvas.dest);
     ts_audio_health_close();

@@ -87,6 +87,7 @@ static void performance_loop_label(const PerformanceStatus *s,const TsMosaic *m,
 static void performance_page_set(AudioState *a,int page)
 {
     if(page<0 || page>=PERF_PAGES)return;
+    evo.open=0;
     performance_transport.page=page;performance_transport.drag=performance_transport.input_drag=0;
     SDL_CaptureMouse(SDL_FALSE);
     if(page!=PERF_INPUTS)ts_performance_inputs_tuner(a->performance_inputs,0,0);
@@ -228,14 +229,16 @@ static void performance_update(SDL_AudioDeviceID device,AudioState *audio)
     const char *commands[]={"PLAY GROUP","PAUSE GROUP","RESET GROUP"};
     for(int i=0;i<3;++i)perf_button(20+i*190,54,180,34,commands[i],PERF_BUTTON_PLAY+i,0,1);
     char line[160];snprintf(line,sizeof(line),"%u JOINED / %u RUNNING",performance_popcount(s.selected),performance_popcount(s.running&s.selected));perf_small(606,64,line,dim);
+    perf_button(824,54,116,34,"EVOLUTION",155,evo.open,1);
     const char *tabs[]={"OVERVIEW","CUES","INPUTS / TUNER","VISUALS","CLOCK ROUTING"};
-    for(int i=0;i<PERF_PAGES;++i)perf_button(20+i*PERF_TAB_STEP,104,PERF_TAB_W,30,tabs[i],PERF_BUTTON_TAB+i,performance_transport.page==i,0);
+    for(int i=0;i<PERF_PAGES;++i)perf_button(20+i*PERF_TAB_STEP,104,PERF_TAB_W,30,tabs[i],PERF_BUTTON_TAB+i,!evo.open && performance_transport.page==i,0);
     const TsMasterClockControls *clock=&audio->sister.clock_controls;
     if(clock->enabled) {
         double bpm=s.master_clock.quarter_seconds>0?60/s.master_clock.quarter_seconds:clock->bpm;
         snprintf(line,sizeof(line),"MASTER %.2f BPM / %s / MOSAIC TIME REMAINS FREE",bpm,s.master_clock.running?"RUNNING":"PAUSED");perf_small(28,38,line,dim);
     }
-    if(performance_transport.page==PERF_OVERVIEW)performance_overview(audio,&m,&s,&r,text,dim,accent,edge);
+    if(evo.open)evo_panel(-1,0,text,dim,accent);
+    else if(performance_transport.page==PERF_OVERVIEW)performance_overview(audio,&m,&s,&r,text,dim,accent,edge);
     else if(performance_transport.page==PERF_CUES)performance_cues(audio,&s,text,dim);
     else if(performance_transport.page==PERF_INPUTS)performance_inputs_paint(&m);
     else if(performance_transport.page==PERF_VISUALS)performance_visuals(audio,dim);
