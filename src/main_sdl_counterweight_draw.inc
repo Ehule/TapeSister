@@ -598,7 +598,6 @@ static void cw_scene(Uint32 now)
             cw_mark(a->piece[i].x,a->piece[i].y,wrong?CW_RED:CW_MINT,1);
             if(wrong)cw_label_pad(pos[i].x,pos[i].y+10,a->pad[cell]-1);
         }
-        if(i && a->form && a->labels[0])cw_label_pad(pos[i].x,pos[i].y+8,a->piece[i].material);
         int slot=i;
         int tile=cw.sound.texture[slot].data!=NULL,card=cw.sound.link[slot].id!=0;
         if((tile || card) && (i || !cw.flight)){
