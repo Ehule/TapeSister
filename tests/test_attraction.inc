@@ -59,6 +59,18 @@ static void attraction_audio(void)
     }
     assert(ts_matrix_attraction_meter(&fx,0,c->id,&met) && !met.progress);
     assert(fabsf(met.output[1]-111.5)<.001f && fabsf(met.output[0]-110)<.001f);
+    /* With 0.70 s of free phase behind the oscillators, a 0.60 s linear
+       glide would end half a cycle out of phase. Require a stable, audible
+       unison even when there is too little time for pitch correction. */
+    c->attraction.move=TS_ATTRACT_B;c->attraction.pull=1;c->b=.01f;c->c=0;commit();
+    power=0;
+    for(int i=0;i<43200;i++){
+        last=ts_matrix_effects_process(&fx,0,zero,zero,1);
+        if(i>=38400)power+=last.l*last.l;
+    }
+    assert(ts_matrix_attraction_meter(&fx,0,c->id,&met) && met.progress==1);
+    assert(fabsf(met.output[1]-110)<.001f && power>100);
+    c->b=.005f;
     c->attraction.interval=-12;c->attraction.move=TS_ATTRACT_A;
     c->attraction.pull=1;c->attraction.range=0;c->c=0;commit();
     for(int i=0;i<24000;i++)ts_matrix_effects_process(&fx,0,zero,zero,1);

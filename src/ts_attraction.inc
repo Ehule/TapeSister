@@ -162,19 +162,27 @@ static TsStereoFrame attraction_process(Attraction *s,TsStereoFrame a,TsStereoFr
     /* Aim for a constructive landing. Spread a fractional cycle of correction
        over the glide, with zero correction at both endpoints. Include the
        pitch smoother's group delay in the predicted phase. */
-    if(!s->progress){
+    double share=c->move==TS_ATTRACT_A?1:c->move==TS_ATTRACT_B?0:.5;
+    if(engaged && !s->progress){
         double end=phase+error*(m->seconds*.5+(1/s->slew-1.5)/s->rate);
-        s->arrival=unison?(floor(end+.5)-end)*6/m->seconds:0;
+        double cycles=unison?floor(end+.5)-end:0;
+        s->arrival=fmax(-fabs(error),fmin(fabs(error),cycles*6/m->seconds));
+        /* For a very short glide the remaining phase cannot be covered
+           without overshooting the pitch. Offset the silent read heads
+           before fading them in. Never detune a held note to fix phase. */
+        if(unison && !s->voice[0].blend && !s->voice[1].blend){
+            double residual=cycles-s->arrival*m->seconds/6;
+            s->voice[0].delay=attraction_wrap(s->voice[0].delay+share*residual);
+            s->voice[1].delay=attraction_wrap(s->voice[1].delay-(1-share)*residual);
+            phase=attraction_wrap(phase+residual);
+        }
     }
     s->progress=engaged?fmin(1,s->progress+s->advance):0;
     m->progress=(float)s->progress;
     double amount=distance*m->strength*s->progress;
-    double share=c->move==TS_ATTRACT_A?1:c->move==TS_ATTRACT_B?0:.5;
     if(unison){
         double limit=fabs(error);
         amount-=fmax(-limit,fmin(limit,s->arrival))*s->progress*(1-s->progress);
-        /* Short glides or drifting input can still land out of phase. */
-        if(s->progress==1)amount+=fmax(-.05,fmin(.05,(phase>.5?phase-1:phase)*2));
     }
     double shift[2]={amount*share/s->ratio,-amount*(1-share)};
     for(int k=0;k<2;k++){
