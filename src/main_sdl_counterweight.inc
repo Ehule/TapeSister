@@ -20,7 +20,7 @@ typedef struct CwWindow {
     TsCwBankRecipe recipe;
     TsCwBank materials;
     CwBankJob *job;
-    int material;
+    int material,route,balance;
     SDL_Window *window;
     SDL_Renderer *r;
     SDL_Texture *stage,*atlas,*elements,*gates,*frame,*shaft,*scene;
@@ -169,12 +169,19 @@ static void cw_publish(SDL_AudioDeviceID device,AudioState *a,TsCwAction *action
 {
     TsCwProgram prepared;
     ts_cw_prepare(&cw.game,a->output_rate,&prepared);
+    TsCwFilterPlan filter;
+    if(cw.track.id && cw.route)ts_cw_filter_prepare(&cw.game,prepared.rate,&filter);
     /* Drop physics already resolved the match. Keep these voices live
        through the animation so the release begins on impact in cw_land. */
     if(cw.fall && cw.action.cleared && ts_cw_open(&cw.game))
         prepared.cleared&=~cw.action.cleared;
     if(device)SDL_LockAudioDevice(device);
     cw.sound.program=prepared;
+    if(cw.track.id){
+        TsCwFilter *fx=&cw.track.filter;
+        fx->target=cw.route==CW_FILTER?1:cw.route==CW_HYBRID?cw.balance*.01f:0;
+        if(cw.route)ts_cw_filter_set(fx,&filter);
+    }
     if(action)ts_cw_strike(&cw.sound,*action);
     if(device)SDL_UnlockAudioDevice(device);
     cw.dirty=1;
@@ -192,6 +199,10 @@ static int cw_play(SDL_AudioDeviceID device,AudioState *a)
         else if(!cw.track.sound){
             cw.track.sound=&cw.sound;
             cw.track.next=a->cw_tracks;a->cw_tracks=&cw.track;
+        }
+        if(cw.track.id){
+            cw.track.filter.amount=cw.track.filter.target;
+            memset(cw.track.filter.state,0,sizeof cw.track.filter.state);
         }
         ts_cw_start(&cw.sound);cw.clock_at=SDL_GetTicks();
         SDL_UnlockAudioDevice(device);
@@ -402,7 +413,7 @@ static void cw_load_patch(const TsCwPatch *p)
 {
     if(!ts_cw_patch_valid(p))return;
     TsCwBoard *b=&cw.game;
-    cw.recipe=p->bank;
+    cw.recipe=p->bank;cw.route=p->route;cw.balance=p->balance;
     b->puzzle_seed=p->puzzle_seed;b->campaign=p->campaign;b->match=p->match;
     b->clock_mode=p->clock_mode;cw.pace=p->pace;
     b->root=p->root;b->scale=p->scale;b->octave=p->octave;b->fm_octave=p->fm_octave;
@@ -423,7 +434,7 @@ static void cw_store_patch(SDL_AudioDeviceID device,AudioState *a,TsUiState *ui)
     const TsMatrixEffectControls *old=ts_matrix_effect_at(c,slot);
     if(!old || old->type!=TS_MATRIX_FX_COUNTERWEIGHT){cw_note("CARD NO LONGER EXISTS");return;}
     TsMatrixEffectControls v=*old;
-    v.counterweight=(TsCwPatch){.bank=cw.recipe,.puzzle_seed=b->puzzle_seed,.stage=b->stage,.campaign=b->campaign,
+    v.counterweight=(TsCwPatch){.route=cw.route,.balance=cw.balance,.bank=cw.recipe,.puzzle_seed=b->puzzle_seed,.stage=b->stage,.campaign=b->campaign,
         .match=b->match,.clock_mode=b->clock_mode,.pace=cw.pace,.root=b->root,.scale=b->scale,
         .octave=b->octave,.fm_octave=b->fm_octave,.tone=b->tone,.floor=b->floor,.bpm=b->bpm,
         .fade=b->fade_seconds,.pin=b->pin_floor,.quiet=b->quiet_robot,.clean=b->clean,
@@ -963,6 +974,14 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     if(cw.panel && action<CW_PANEL && action!=CW_PLAY && action!=CW_REC && action!=CW_EXIT){
         cw.panel=0;return 1;
     }
+    if(action==CW_ROUTE || action==CW_INPUT_BALANCE){
+        if(action==CW_ROUTE)cw.route=(cw.route+dir+CW_ROUTES)%CW_ROUTES;
+        else{cw.route=CW_HYBRID;cw.balance=(cw.balance+105+5*dir)%105;}
+        cw_publish(device,a,NULL);
+        cw_note(cw.route==CW_FILTER?"FILTER / CONNECT STEREO INPUT TO THIS FX CARD":
+                cw.route==CW_HYBRID?"HYBRID / INPUT PERCENT PLUS BOARD":"INSTRUMENT / PLATE, FM OR MATERIAL BANK");
+        return 1;
+    }
     if(action==CW_MATERIAL_CHOSEN)return 1;
     if(action>=CW_SOURCE){
         cw_bank_action(action,dir,device,ui,bank);
@@ -997,7 +1016,7 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     case CW_REC:cw_record(device,a);break;
     case CW_MATCH:cw_switch_mode(device,a,now);break;
     case CW_HITS:cw_player_hits(ui);break;
-    case CW_TONE:cw_tone(device,ui,dir);break;
+    case CW_TONE:if(cw.route || cw.sound.bank)cw.panel=2;else cw_tone(device,ui,dir);break;
     case CW_DRIVE:b->clean^=1;break;
     case CW_ACTOR:cw.sasna^=1;break;
     case CW_TIMER:cw_clock_mode();break;

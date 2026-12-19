@@ -873,6 +873,7 @@ typedef struct CwTrack {
     struct CwTrack *next;
     uint32_t id;
     TsCwSynth *sound;
+    TsCwFilter filter;
     TsPerformanceRecorder *recorder;
     int slot;
     float program_gain;
@@ -1247,11 +1248,11 @@ static TsStereoFrame cw_graph_render(void *context,TsStereoFrame input)
 {
     CwTrack *track=context;
     TsCwSynth *s=track->sound;
-    if(!s->playing && !s->gain)return input;
-    TsStereoFrame wet=ts_cw_mix(s);
+    TsStereoFrame take;
+    TsStereoFrame wet=ts_cw_process(s,&track->filter,input,track->program_gain,&take);
     if(track->recorder && track->recorder->sample_rate==s->program.rate)
-        ts_performance_recorder_push_frame(track->recorder,wet);
-    return (TsStereoFrame){wet.l*track->program_gain,wet.r*track->program_gain};
+        ts_performance_recorder_push_frame(track->recorder,take);
+    return wet;
 }
 static void cw_bus_trim(void *context,uint64_t epoch,uint64_t id,float *l,float *r)
 {

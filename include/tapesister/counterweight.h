@@ -203,6 +203,17 @@ typedef struct TsCwSynth {
     float delay[4][4096],damped[4];
     unsigned cursor[4],tail;
 } TsCwSynth;
+typedef struct {float a,b,c,k,lp,bp,hp,l,r;} TsCwBand;
+typedef struct {float left[2],right[2],l,r;} TsCwBandState;
+typedef struct {TsCwBand band[CW_SLOTS];unsigned active;} TsCwFilterPlan;
+typedef struct {
+    TsCwFilterPlan plan;
+    TsCwBandState state[CW_SLOTS];
+    float target,amount;
+} TsCwFilter;
+void ts_cw_filter_prepare(const TsCwBoard *,unsigned rate,TsCwFilterPlan *);
+void ts_cw_filter_set(TsCwFilter *,const TsCwFilterPlan *);
+TsStereoFrame ts_cw_process(TsCwSynth *,TsCwFilter *,TsStereoFrame input,float program,TsStereoFrame *take);
 void ts_cw_prepare(const TsCwBoard *,unsigned rate,TsCwProgram *);
 void ts_cw_start(TsCwSynth *);
 void ts_cw_transition(TsCwSynth *s,TsCwSynth *previous,unsigned seconds);
