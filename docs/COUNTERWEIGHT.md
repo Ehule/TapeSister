@@ -43,6 +43,22 @@ Press **U** or choose **Sound → Materials**. The twelve slots belong to this b
 - **Keep Tile** and **Keep Card** copy the selected sound into a free Sample tile or a new EVENT ONCE at the Mosaic playhead. **Populate Tiles** copies every populated slot. The board leaves the active editor and existing tiles alone. Finish an open Mosaic edit before keeping sounds.
 - On an FX card, **Store Setup** saves generated seeds, locks and source IDs with the starting room. Reopening rebuilds the bank from those recipes and the original tiles or active scene’s cards. Use Keep Tile on any sound you want as independent audio. Temporary sounds on the F11 board are discarded on close.
 
+### Shuffle Mosaic cards
+
+Press **Shift+L** on the board, choose **Card Links** in Sound or Materials, or right-click **+ Card**. Start on **Sounds** and click **Shuffle**, then press **Space**. You can leave Mosaic stopped. Use **Instrument** to hear the board or **Hybrid** to include filtered input. **Filter** alone leaves the material voices out.
+
+Each tab works independently. Click **All Cards** to restrict that tab to **Selected** cards in the current Mosaic scene. **Shuffle** assigns once. **Auto** assigns immediately and again on new rooms, including descents, changes of campaign, imported rooms and score loops. Turning Auto off holds the current assignments. Turn on all three to combine them.
+
+| Tab | What changes |
+| --- | --- |
+| **Sounds** | Each unlocked material takes up to four seconds of mono audio starting at a card's trim. The board plays the sound at its own pitch. A shuffle draws different cards before reusing them, skips silent starts, and leaves locked slots alone. Use **U** to lock favorites or switch the bank off. |
+| **Pieces** | Each available cube or stack gets its own card until you run out of either. Movement affects pan and level. Auto fills free links on drops without moving the existing ones. A piece link ends when that piece is retired. You can still link the player by hand. |
+| **Groups** | Cards are divided among the materials present, counting upper layers too. Each linked card plays at 40% plus 10 percentage points per matching layer, up to 100%. The group and piece level changes multiply. |
+
+Play **both Mosaic and the board** for Pieces and Groups. **Clear Shuffled** disables Auto for that tab and keeps manual links. The shuffle leaves the original cards, their mix, timing and the room seed alone. All Cards includes muted cards. Video is excluded. Tracker patterns can follow Pieces and Groups. For Sounds, use cards with recorded or imported audio.
+
+Auto and live mix links belong to the open board. **Store Setup** on an FX card saves the resulting sound references and locks. Keep the source scene with the project. To capture an exact performance, record the audio.
+
 ## Try a match
 
 Press **M** and then **Shift+D**. Zoya pushes one steel block against the other. The pair disappears, the load comes off the deck and you earn 200 points. **Z** restores the position and score. Press **P** to let Zoya take over. A manual move gives control back to you.
@@ -178,7 +194,7 @@ Press **L** or click **Sound**. You can keep playing while the panel is open. Le
 - When a clear opens the hatch, the last cubes ring out as you walk to the exit. Wood fades sooner than Glass or Gold. Raise **Resonance** for a longer decay. Earlier matches still clear quickly.
 - **Fade** sets zero to 12 seconds between decks, initially six. **Floor Auto** advances material on descent. **Floor Hold** keeps your chosen surface. A release bank keeps the outgoing room sounding as the next one comes in. The pulse continues without restarting the bar.
 - **BPM** controls a local 16-step bar from 30 to 160 BPM in steps of five. Cycle below 30 for Off. There is one resonator per metal. Each Copper, Silver, Gold, Brass or Steel layer adds one evenly spaced strike per bar up to 16. Each metal enters on its own step. A moving white mark follows the clock. Metal positions influence pan. Wind deepens a low-pass sweep, Fire adds noise and touching Space adds reverb.
-- **Mosaic Group** links a material to the currently selected audio cards. Select one or more in Mosaic, choose the material in Sound, then click **Link Selected**. While both are playing, the cards retain 40% level with no cubes and gain 10 percentage points per layer up to unity at six. Click **Unlink** for that material to restore the mix. A card follows one material at a time. A separate piece link multiplies this trim. Material bindings are scoped to the active scene and survive deck changes.
+- For a **manual group**, select one or more audio cards in Mosaic, choose the material beside **Card Links** in Sound, then click **Link Selected**. While both are playing, the cards retain 40% level with no cubes and gain 10 percentage points per layer up to unity at six. Click **Unlink** for that material to restore the mix. A card follows one material at a time. A separate piece link multiplies this trim. Material bindings are scoped to the active scene and survive deck changes.
 
 ### Listening to layers
 

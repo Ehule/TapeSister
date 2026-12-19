@@ -139,6 +139,7 @@ static void cw_score_tick(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
             SDL_LockAudioDevice(device);
             ts_cw_transition(&cw.sound,&cw.release,cw.game.fade_seconds);
             SDL_UnlockAudioDevice(device);
+            cw_links_room(device);
         }
         if(hit.body>=0){
             cw.action=hit;cw.started=(hit.dx || hit.dy)?now:0;
@@ -156,6 +157,7 @@ static void cw_score_tick(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     /* The first cue is always at zero. */
     TsCwAction first;
     cw_unpack(s->cue,&cw.game,&first);s->cursor=1;
+    cw_links_room(device);
     cw_publish(device,a,first.body<0?NULL:&first);
 }
 static void cw_score_action(int action,SDL_AudioDeviceID device,AudioState *a)
