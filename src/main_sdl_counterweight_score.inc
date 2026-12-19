@@ -17,23 +17,30 @@ static unsigned cw_elapsed(const CwScore *s,uint64_t frames)
 static int cw_score_save(void)
 {
     CwScore *s=&cw.score;
-    char path[sizeof s->path],error[120];
+    char path[sizeof s->path+16],error[120];
     if(!s->count || !s->duration)return 0;
-    unsigned char header[16]="CWSCORE\1";
+    unsigned char header[16]="CWSCORE\2";
+    TsCwPatch initial;ts_cw_patch_default(&initial);initial.bank=s->bank;
     cw_put(header+8,s->count,4);cw_put(header+12,s->duration,4);
-    if(!ts_capture_archive_unique_path(capture_archive_directory(),"COUNTERWEIGHT-SCORE",
-        path,sizeof path-12,error,sizeof error)){cw_note(error);return 0;}
+    if(s->wav[0]){
+        if(SDL_strlcpy(path,s->wav,sizeof path)>=sizeof path-12 || !strrchr(path,'.')){
+            cw_note("WAV NAME TOO LONG / SCORE IN MEMORY");return 0;
+        }
+    }else if(!ts_capture_archive_unique_path(capture_archive_directory(),"COUNTERWEIGHT-SCORE",
+        path,sizeof s->path-12,error,sizeof error)){cw_note(error);return 0;}
     char *suffix=strrchr(path,'.');
     FILE *f=NULL;
     for(int n=0;n<100 && !f;n++){
-        if(n)snprintf(suffix,16,"-%02d.cwscore",n);
+        if(n)snprintf(suffix,sizeof path-(size_t)(suffix-path),"-%02d.cwscore",n);
         else strcpy(suffix,".cwscore");
+        if(strlen(path)>=sizeof s->path)break;
         f=fopen(path,"wbx");
         if(!f && errno!=EEXIST)break;
     }
     int ok=0;
     if(f){
         ok=fwrite(header,1,sizeof header,f)==sizeof header &&
+            ts_cw_patch_write(f,"Bank",&initial) &&
             fwrite(s->cue,CW_CUE_SIZE,s->count,f)==s->count;
         if(fclose(f))ok=0;
         if(!ok)remove(path);
@@ -41,7 +48,7 @@ static int cw_score_save(void)
     if(ok){
         s->unsaved=0;
         SDL_strlcpy(s->path,path,sizeof s->path);
-        cw_note("SCORE SAVED IN CAPTURES / F2 TO REPLAY");
+        cw_note(s->wav[0]?"WAV + SCORE IN CAPTURES / F2 TO REPLAY":"SCORE SAVED IN CAPTURES / F2 TO REPLAY");
     }else cw_note("SAVE FAILED / SCORE IN MEMORY / F2 TO RETRY");
     return ok;
 }
@@ -55,26 +62,39 @@ static int cw_score_load(const char *path)
     unsigned char header[16];
     CwCue *cue=NULL;
     int ok=0;
-    if(f && fread(header,1,16,f)==16 && !memcmp(header,"CWSCORE\1",8)){
+    if(f && fread(header,1,16,f)==16 && !memcmp(header,"CWSCORE",7) &&
+       (header[7]==1 || header[7]==2)){
+        int legacy=header[7]==1;
+        TsCwPatch initial={0};
+        char line[1024];
+        if(!legacy){
+            if(!fgets(line,sizeof line,f) || strncmp(line,"Bank=",5) || !strchr(line,'\n'))goto invalid;
+            line[strcspn(line,"\n")]=0;
+            if(!ts_cw_patch_read(&initial,line+5))goto invalid;
+        }
+        long offset=ftell(f),stride=legacy?CW_V1_SIZE:CW_CUE_SIZE;
         unsigned count=(unsigned)cw_get(header+8,4),duration=(unsigned)cw_get(header+12,4);
-        if(count && count<=CW_SCORE_MAX && duration && !fseek(f,0,SEEK_END) &&
-           ftell(f)==16L+CW_CUE_SIZE*(long)count && !fseek(f,16,SEEK_SET)){
-            cue=malloc(count*sizeof *cue);
-            ok=cue && fread(cue,CW_CUE_SIZE,count,f)==count;
+        if(offset>=16 && count && count<=CW_SCORE_MAX && duration && !fseek(f,0,SEEK_END) &&
+           ftell(f)==offset+stride*(long)count && !fseek(f,offset,SEEK_SET)){
+            cue=calloc(count,sizeof *cue);
+            ok=cue!=NULL;
             unsigned last=0;
             for(unsigned i=0;ok && i<count;i++){
+                if(fread(cue+i,1,stride,f)!=(size_t)stride || cue[i].bytes[255]!=(legacy?0:1)){ok=0;break;}
                 unsigned ms=cw_cue_time(cue+i);
                 ok=(!ms || i) && ms>=last && ms<=duration && cw_unpack(cue+i,NULL,NULL);
                 last=ms;
             }
             if(ok){
                 free(s->cue);s->cue=cue;s->capacity=s->count=count;
+                s->has_bank=!legacy;s->bank=initial.bank;s->fork=0;s->wav[0]=0;
                 s->duration=duration;s->position=s->cursor=0;
                 SDL_strlcpy(s->path,path,sizeof s->path);
                 cw.panel=3;cw.help=0;
             }
         }
     }
+invalid:
     if(f)fclose(f);
     if(!ok)free(cue);
     cw_note(ok?"SCORE LOADED / REPLAY WITH CURRENT SOUNDS":"INVALID OR INCOMPLETE COUNTERWEIGHT SCORE");
@@ -86,27 +106,37 @@ static void cw_score_append(uint64_t frames,unsigned cleared,const TsCwAction *h
     unsigned time=s->count?cw_elapsed(s,frames):0;
     CwCue next;
     cw_pack(&next,time,&cw.game,cleared,hit);
-    if(!hit && s->count && !memcmp(next.bytes+4,s->cue[s->count-1].bytes+4,CW_CUE_SIZE-4))return;
+    /* Elapsed time alone is a rest. Snapshot the countdown at actual changes. */
+    if(!hit && s->count){
+        const unsigned char *prev=s->cue[s->count-1].bytes;
+        if(!memcmp(next.bytes+4,prev+4,272-4) &&
+           !memcmp(next.bytes+276,prev+276,CW_CUE_SIZE-276))return;
+    }
     if(s->count==s->capacity){
-        unsigned cap=s->capacity?2*s->capacity:512;
-        CwCue *more=cap<=CW_SCORE_MAX?realloc(s->cue,cap*sizeof *more):NULL;
+        unsigned cap=s->capacity>=CW_SCORE_MAX?0:SDL_min(CW_SCORE_MAX,SDL_max(512u,2*s->capacity));
+        CwCue *more=cap?realloc(s->cue,cap*sizeof *more):NULL;
         if(!more){
-            s->recording=0;s->duration=SDL_max(time,1u);s->unsaved=s->count>0;
+            s->recording=0;s->duration=SDL_max(time,1u);s->unsaved=s->count>0;if(!s->count)s->has_bank=0;
             cw_note("SCORE MEMORY FULL / F2 TO SAVE THE RECORDED PART");return;
         }
         s->cue=more;s->capacity=cap;
     }
     s->cue[s->count++]=next;
 }
-static void cw_score_finish(SDL_AudioDeviceID device)
+static void cw_score_end(uint64_t frames)
 {
     CwScore *s=&cw.score;
     if(s->recording){
         s->recording=0;
-        s->duration=cw_elapsed(s,cw_frame_count(device));
-        if(!s->duration){s->count=0;cw_note("NO AUDIO RECEIVED / CHECK PLAY AND FX BYPASS");return;}
+        s->duration=cw_elapsed(s,frames);
+        if(!s->duration){s->count=0;s->has_bank=0;cw_note("NO AUDIO RECEIVED / CHECK PLAY AND FX BYPASS");return;}
         s->unsaved=1;cw_score_save();
     }
+}
+static void cw_score_finish(SDL_AudioDeviceID device)
+{
+    CwScore *s=&cw.score;
+    cw_score_end(cw_frame_count(device));
     if(s->home){
         /* Keep the sound edits. The puzzle, undo history and outstanding
            route belong to the player and were never advanced by playback. */
@@ -160,13 +190,48 @@ static void cw_score_tick(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     cw_links_room(device);
     cw_publish(device,a,first.body<0?NULL:&first);
 }
+/* Pick an action, not a spring update. Move zero is the opening pose. */
+static void cw_score_seek(CwScore *s,int forward)
+{
+    unsigned i=s->fork;
+    while(forward?i+1<s->count:i>0){
+        if(forward)i++;else i--;
+        if(!i || s->cue[i].bytes[75]){s->fork=i;break;}
+    }
+    cw.dirty=1;
+}
+static int cw_score_pose(TsCwBoard *b,const CwCue *cue)
+{
+    const unsigned char *p=cue->bytes;
+    TsCwAction hit;
+    if(!cw_unpack(cue,b,&hit))return 0;
+    b->history=b->steps=b->rest=b->walking=b->turn=b->trim_ms=b->under_load=0;
+    memset(b->visits,0,sizeof b->visits);memset(b->loading,0,sizeof b->loading);
+    b->speed[0]=b->speed[1]=0;b->forecast.material=-1;
+    b->reserved=b->opening_reserved=0;
+    b->seed=(unsigned)cw_get(p+264,4);b->arrivals=(unsigned)cw_get(p+268,4);
+    b->clock_ms=(unsigned)cw_get(p+272,4);b->stage_start=(unsigned)cw_get(p+276,4);
+    b->drop=p[292];b->clock_mode=p[293];b->push_only=p[294];
+    b->initial_count=SDL_min(p[295],b->board.count);
+    b->warehouse=p[297]?-1:0;b->custom=b->board;b->shape=p[298];
+    if(b->board.form && (b->board.count!=5 || b->board.hatch<0))return 0;
+    if(b->board.goals || b->board.form){
+        for(int i=1;i<b->board.count;i++)if(b->board.piece[i].material>=CW_PLAYER)return 0;
+    }
+    return 1;
+}
 static void cw_score_action(int action,SDL_AudioDeviceID device,AudioState *a)
 {
     CwScore *s=&cw.score;
     if(action==CW_SCORE_LOOP){s->loop^=1;return;}
     if(action==CW_SCORE_SAVE){
+        if(s->paired)cw_finish_recording(device,a);
         if(s->unsaved)cw_score_save();
         else cw_note(s->count?"SCORE ALREADY SAVED":"RECORD A PERFORMANCE FIRST");
+        return;
+    }
+    if(action==CW_SCORE_BANK){
+        if(s->has_bank && !s->recording)cw_bank_request(device,s->bank,~0u,cw_library,1);
         return;
     }
     if(s->home){
@@ -174,17 +239,41 @@ static void cw_score_action(int action,SDL_AudioDeviceID device,AudioState *a)
         return;
     }
     if(s->recording){
-        if(action==CW_SCORE_RECORD)cw_score_finish(device);
+        if(action==CW_SCORE_RECORD){
+            if(s->paired)cw_finish_recording(device,a);
+            else cw_score_finish(device);
+        }
         return;
     }
-    if(action==CW_SCORE_RECORD){
+    if(action==CW_SCORE_PREV || action==CW_SCORE_NEXT){
+        if(s->count)cw_score_seek(s,action==CW_SCORE_NEXT);
+        return;
+    }
+    if(action==CW_SCORE_RECORD || action==CW_SCORE_PAIR || action==CW_SCORE_BRANCH){
         if(s->unsaved){cw_note("SAVE THE PREVIOUS SCORE BEFORE RECORDING");return;}
-        if(!cw_play(device,a))return;
-        s->rate=cw.sound.program.rate;s->origin=cw_frame_count(device);
+        if(s->paired || cw.job){cw_note("FINISH WAV OR BANK FIRST");return;}
+        int branch=action==CW_SCORE_BRANCH;
+        TsCwBoard pose=cw.game;
+        if(branch && (!s->count || !s->has_bank || cw.flight || cw.fall ||
+                      !cw_score_pose(&pose,s->cue+s->fork))){
+            cw_note("BRANCH NEEDS A NEW FORMAT SCORE AND A LANDED BOARD");return;
+        }
+        if(action!=CW_SCORE_RECORD){
+            if(cw.writer || cw.reader){cw_note("FINISH CURRENT WAV FIRST");return;}
+            s->paired=1;
+            cw_record_from(device,a,branch?&pose:NULL);
+            if(!cw.writer){s->paired=0;return;}
+            SDL_strlcpy(s->wav,cw.capture.path,sizeof s->wav);
+        }else{
+            if(!cw_play(device,a))return;
+            s->origin=cw_frame_count(device);s->wav[0]=0;
+        }
+        s->bank=cw.recipe;s->has_bank=1;s->fork=0;
+        s->rate=cw.sound.program.rate;
         s->position=s->count=s->duration=s->cursor=0;s->path[0]=0;
         s->recording=1;cw.panel=0;
         cw_score_append(s->origin,cw.sound.program.cleared,NULL);
-        if(s->recording)cw_note("RECORDING MOVES / F2 TO FINISH");
+        if(s->recording)cw_note(s->paired?"WAV + SCORE / P AUTOPILOT / F2 TO FINISH":"RECORDING MOVES / F2 TO FINISH");
         return;
     }
     if(!s->count || !s->duration){cw_note("RECORD MOVES OR DROP A .CWSCORE FILE");return;}

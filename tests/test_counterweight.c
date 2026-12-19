@@ -1393,13 +1393,17 @@ static void canvas_test(void)
     assert(render(5)==0);
 }
 
-int main(void)
+#include "test_counterweight_branch.inc"
+int main(int argc,char **argv)
 {
-    mechanics();
-    material_test();instability_test();pressure_test();advanced_test();endless_test();
-    match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
-    hatch_decay_test();
-    shapes_test();
+    int branch=argc==2 && !strcmp(argv[1],"--branch");
+    if(!branch){
+        mechanics();
+        material_test();instability_test();pressure_test();advanced_test();endless_test();
+        match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
+        hatch_decay_test();
+        shapes_test();
+    }
     SDL_SetMainReady();
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);
     SDL_setenv("SDL_RENDER_DRIVER","software",1);
@@ -1420,13 +1424,16 @@ int main(void)
     wanted.freq=48000;wanted.samples=256;wanted.channels=2;wanted.format=AUDIO_F32SYS;
     wanted.callback=audio_callback;wanted.userdata=&sound;
     device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
-    filter_test();
-    level_test();
-    callback_test();
-    canvas_test();
-    bank_test();
-    card_links_test();
-    score_test();
+    if(branch)score_branch_test();
+    else{
+        filter_test();
+        level_test();
+        callback_test();
+        canvas_test();
+        bank_test();
+        card_links_test();
+        score_test();
+    }
     ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
     ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);
     SDL_Quit();puts("Counterweight OK");return 0;

@@ -14678,6 +14678,7 @@ int main(int argc, char **argv)
     if (audit_seconds < 2u || audit_seconds > 600u) audit_seconds = 10u;
     const char *audit_scenario = diagnostic_performance && argc > 3 ? argv[3] : "idle";
     Uint32 audit_started = 0; int audit_measuring = 0;
+    int audit_score=diagnostic_performance && !strcmp(audit_scenario,"score-pair");
     int audit_behavior=diagnostic_performance && !strcmp(audit_scenario,"behavior-keep");
     int audit_keep=audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
     int diagnostic_failed = 0;
@@ -15176,6 +15177,11 @@ int main(int argc, char **argv)
                 audio.looping=audio.playing=1;audio.bank_slot=-1;
                 if(device)SDL_UnlockAudioDevice(device);
             }
+        }
+        if(audit_score){
+            cw_show(window,device,&audio,&ui);
+            if(cw.window)cw_score_action(CW_SCORE_PAIR,device,&audio);
+            if(!cw.score.paired || !cw.writer){running=0;diagnostic_failed=1;}
         }
         if(audit_keep)keep_action(0,device,&audio,&ui);
         if(audit_behavior){
@@ -19581,10 +19587,22 @@ int main(int argc, char **argv)
             if (!audit_measuring && elapsed>=1000u) {
                 ts_profile_enable(1);ts_profile_reset();ts_audio_health_reset(&audio);
                 audit_started=SDL_GetTicks();audit_measuring=1;
+            } else if(audit_measuring && audit_score==1 && elapsed>=500u){
+                cw_walk(device,&audio,1,0,CW_PUSH,SDL_GetTicks());audit_score=2;
+            } else if(audit_measuring && audit_score==2 && elapsed>=audit_seconds*1000u-1000u){
+                cw_walk(device,&audio,-1,0,CW_STEP,SDL_GetTicks());audit_score=3;
             } else if(audit_measuring && audit_keep==1 && elapsed>=audit_seconds*500u){
                 keep_action(2,device,&audio,&ui);
                 audit_keep=2;
             } else if (audit_measuring && elapsed>=audit_seconds*1000u) {
+                if(audit_score){
+                    cw_stop(device,&audio);
+                    printf("Score pair: %s / %s / %u cues / %u ms / %llu frames\n",
+                        cw.score.path,cw.capture.path,cw.score.count,cw.score.duration,
+                        (unsigned long long)ts_performance_recorder_frames(&cw.capture));
+                    if(!cw.ready || cw.score.unsaved || !cw.score.path[0] ||
+                       ts_performance_recorder_dropped(&cw.capture))diagnostic_failed=1;
+                }
                 if(audit_keep){
                     if(keep_out.thread)keep_finish(device,&ui,&sample_pages,&instrument);
                     printf("History audit: %s / %s\n",keep_out.result,keep_out.job.path);

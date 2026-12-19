@@ -1,13 +1,16 @@
 /* The score stores poses at changes in the instrument's control stream. It
    contains no DSP samples, pointers, solver state or project identifiers.
    All multibyte values are little endian, including on a big endian host. */
-enum { CW_CUE_SIZE=256, CW_SCORE_MAX=262144 };
+enum { CW_V1_SIZE=256, CW_CUE_SIZE=304, CW_SCORE_MAX=262144 };
 typedef struct { unsigned char bytes[CW_CUE_SIZE]; } CwCue;
 typedef struct {
     CwCue *cue;
     unsigned count,capacity,cursor,duration,position,rate;
     uint64_t origin;
-    int recording,loop,unsaved;
+    int recording,loop,unsaved,paired,has_bank;
+    unsigned fork;
+    TsCwBankRecipe bank;
+    char wav[1200];
     TsCwBoard *home; /* non-null only while the score owns the display */
     char path[1200];
 } CwScore;
@@ -54,6 +57,17 @@ static void cw_pack(CwCue *cue,unsigned time,const TsCwBoard *b,unsigned cleared
     memcpy(p+184,a->pad,64);
     p[248]=a->groups;p[249]=a->socket;p[250]=a->gate;p[251]=a->fuse;
     p[252]=a->delivery;p[253]=a->required;p[254]=b->x+8*b->y;
+    /* V2 keeps the information needed for a playable continuation.
+       Never import undo buffers, solver routes or live device state. */
+    p[255]=1;
+    memcpy(p+256,a->footprint,4);memcpy(p+260,a->labels,4);
+    cw_put(p+264,b->seed,4);cw_put(p+268,b->arrivals,4);
+    cw_put(p+272,b->clock_ms,4);cw_put(p+276,b->stage_start,4);
+    cw_put(p+280,a->earned,4);cw_put(p+284,a->credited,4);
+    cw_put(p+288,a->combo,4);
+    p[292]=b->drop;p[293]=b->clock_mode;p[294]=b->push_only;
+    p[295]=b->initial_count;p[296]=a->chute;p[297]=b->warehouse<0;p[298]=b->shape;
+    p[299]=a->pending;p[300]=a->load_cell;cw_put(p+301,a->reload_ms,2);
 }
 /* Validate the complete cue before touching a live board. Only replace
    performance data. Key, octave, timbre, mix and the bank stay editable. */
@@ -85,6 +99,16 @@ static int cw_unpack(const CwCue *cue,TsCwBoard *b,TsCwAction *hit)
     for(int i=0;i<64;i++){
         a.pad[i]=p[184+i];
         if(a.pad[i]>CW_PLAYER || (a.advanced && ((a.goals>>i)&1) && !a.pad[i]))return 0;
+    }
+    if(p[255]){
+        if(p[255]!=1 || p[292]>=CW_PLAYER || p[293]>=CW_CLOCKS || p[294]>1 ||
+           p[295]>CW_PIECES || p[296]>=count || p[297]>1 || p[298]>9 ||
+           p[299]>=count || p[300]>=64 || cw_get(p+301,2)>CW_RELOAD_MS)return 0;
+        a.pending=p[299];a.load_cell=p[300];a.reload_ms=(unsigned)cw_get(p+301,2);
+        for(int i=0;i<4;i++)if(p[256+i]>=64 || p[260+i]>CW_PLAYER)return 0;
+        memcpy(a.footprint,p+256,4);memcpy(a.labels,p+260,4);
+        a.earned=(unsigned)cw_get(p+280,4);a.credited=(unsigned)cw_get(p+284,4);
+        a.combo=(unsigned)cw_get(p+288,4);a.chute=p[296];
     }
     if(!b)return 1;
     b->board=a;b->stage=(int)stage;b->puzzle_seed=(uint32_t)cw_get(p+4,4);
