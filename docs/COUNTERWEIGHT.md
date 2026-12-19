@@ -10,6 +10,16 @@ Every card has its own board, clock, recorder and sound. The window title shows 
 
 Click **Sound → Store Setup** on a card, then save the project. Opening the card again restores the campaign, seed, level opening, Match, drop clock, pace, tuning, sound controls and floor. The card starts stopped. Imported XSB rooms, current pushes, undo history, live FM preview and Mosaic links stay in the session. A stopped or closed board passes its input through, as does offline export. Record to Mosaic to include a live performance in an offline render.
 
+### Material banks
+
+Press **U** or choose **Sound → Materials**. The twelve slots belong to this board. All the cubes of a material share its sound, including the upper layers of stacks. The plate, pitch lock, impacts and metal rhythms stay live. The sound seed is separate from the room code.
+
+- **Generate** rolls unlocked materials with TapeSister’s FM Create palette. The renderer works in the background while the current sounds play. Click a material, then **Roll One** for a new parent or **Vary** for a variation of the same parent. **Evolve** varies all unlocked generated parents. An asterisk marks a locked slot.
+- **Library** chooses from occupied tiles on the active Sample page. **Replace from Tile** and **Replace from Card** use your selection in the main canvas or Mosaic. The letters G, T and C show the source of each slot. A snapshot uses up to four seconds in mono, starting at the sample or card trim. The board plays it as pitched material, with the selected register and scale. The original **+ Tile** control still links just the envelope to a single piece.
+- Click **Bank On** to return to the plate and FM preview. Click **FM / Plate** to bring back the bank. Empty or missing slots retain their native voice.
+- **Keep Tile** and **Keep Card** copy the selected sound into a free Sample tile or a new EVENT ONCE at the Mosaic playhead. **Populate Tiles** copies every populated slot. The board leaves the active editor and existing tiles alone. Finish an open Mosaic edit before keeping sounds.
+- On an FX card, **Store Setup** saves generated seeds, locks and source IDs with the starting room. Reopening rebuilds the bank from those recipes and the original tiles or active scene’s cards. Use Keep Tile on any sound you want as independent audio. Temporary sounds on the F11 board are discarded on close.
+
 ## Try a match
 
 Press **M** and then **Shift+D**. Zoya pushes one steel block against the other. The pair disappears, the load comes off the deck and you earn 200 points. **Z** restores the position and score. Press **P** to let Zoya take over. A manual move gives control back to you.
