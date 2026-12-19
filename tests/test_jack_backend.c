@@ -17,6 +17,19 @@
 #include <math.h>
 #include "../src/main_sdl_jack.inc"
 #if defined(__linux__)
+#include <pthread.h>
+static void *small_thread(void *argument){return argument;}
+/* JACK creates its message and listener threads with small fixed stacks.
+   glibc reserves executable TLS against that budget before the entry point. */
+static void endpoint_thread_budget(void)
+{
+    pthread_attr_t attributes;pthread_t worker;void *result=NULL;
+    assert(!pthread_attr_init(&attributes));
+    assert(!pthread_attr_setstacksize(&attributes,128*1024));
+    assert(!pthread_create(&worker,&attributes,small_thread,&attributes));
+    assert(!pthread_join(worker,&result) && result==&attributes);
+    assert(!pthread_attr_destroy(&attributes));
+}
 static _Atomic unsigned called[2],heard;
 static void audio(void *userdata,Uint8 *bytes,int size)
 {
@@ -178,6 +191,7 @@ int main(int argc,char **argv)
     SDL_SetMainReady();
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);assert(!SDL_Init(SDL_INIT_AUDIO|SDL_INIT_EVENTS));
 #if defined(__linux__)
+    endpoint_thread_budget();
     if (argc>1 && !strcmp(argv[1],"--live")) return live();
     mocked();
 #else

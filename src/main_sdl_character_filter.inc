@@ -1,3 +1,4 @@
+static TsMatrixEffectControls character_filter_edit;
 /* Modeless native editor. Controls belong to the slot or stable Matrix ID;
    this window never owns DSP histories or an audio device. */
 static struct {
@@ -47,16 +48,16 @@ static int character_filter_resolve(AudioState *audio,TsUiState *ui,SisterWindow
  if(!character_filter_window.context){character_filter_window.context=ui->mosaic;character_filter_window.epoch=ui->mosaic?ui->mosaic->epoch:0;}
  else if(character_filter_window.context!=ui->mosaic || (ui->mosaic && character_filter_window.epoch!=ui->mosaic->epoch)){character_filter_hide();return 0;}
  if(character_filter_window.source){
-  for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){TsMatrixEffectControls *p=&matrix_window.controls.effect[i];
-   if(p->id!=character_filter_window.node)continue;
+  TsMatrixEffectControls *p=mx_editor_read(character_filter_window.node,&character_filter_edit);
+  if(p){
    if(character_filter_window.source==2 && p->type==TS_MATRIX_FX_PEDALBOARD) {
     int at=-1;for(int j=0;j<p->board.count;++j)if(p->board.slot[j].id==character_filter_window.child){at=j;break;}
     character_filter_window.slot=at;
-    if(at<0 || at>=p->board.count || p->board.slot[at].type!=TS_SISTER_FX_FILTER)break;
+    if(at<0 || at>=p->board.count || p->board.slot[at].type!=TS_SISTER_FX_FILTER){character_filter_hide();return 0;}
     TsSisterFxSlotControls *v=&p->board.slot[at];
     *c=&v->filter;*gain=&v->gain_db;*mix=&v->mix;*enabled=&v->enabled;return 1;
    }
-   if(p->type!=TS_MATRIX_FX_FILTER)break;
+   if(p->type!=TS_MATRIX_FX_FILTER){character_filter_hide();return 0;}
    *c=&p->filter;*gain=&p->gain_db;*mix=&p->mix;*enabled=&p->enabled;return 1;
   }
  }else{
@@ -70,7 +71,7 @@ static int character_filter_resolve(AudioState *audio,TsUiState *ui,SisterWindow
 }
 static void character_filter_publish(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,SisterWindow *sister)
 {
- if(character_filter_window.source)mx_commit_controls(device,audio,ui);
+ if(character_filter_window.source)mx_editor_commit(character_filter_window.node,&character_filter_edit,device,audio,ui);
  else{
   if(device)SDL_LockAudioDevice(device);
   ts_sister_runtime_set_parameters(&audio->sister,&sister->model.parameters);
@@ -208,9 +209,9 @@ static int character_filter_matrix_midi(SDL_AudioDeviceID device,AudioState *aud
  if(sscanf(target,"matrix.filter.%u.%d%c",&id,&field,&tail)!=2)return 0;
  if(field<0 || (field>=TS_CF_COUNT && field!=100 && field!=101))return 0;
  matrix_window.controls=audio->sister.matrix.controls;
- for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){TsMatrixEffectControls *c=&matrix_window.controls.effect[i];if(c->id!=id || c->type!=TS_MATRIX_FX_FILTER)continue;
+ TsMatrixEffectControls *c=mx_editor_read(id,&character_filter_edit);if(c && c->type==TS_MATRIX_FX_FILTER){
   if(field==100)c->mix=SDL_clamp(value,0,1);else if(field==101)c->gain_db=SDL_clamp(value,0,1)*24-12;else ts_character_filter_set(&c->filter,field,value);
-  mx_commit_controls(device,audio,ui);ui->project_modified=1;return 1;}
+  mx_editor_commit(id,c,device,audio,ui);ui->project_modified=1;return 1;}
  return 1; /* Deleted stable IDs are never redirected to a reused port. */
 }
 static void character_filter_close(void)

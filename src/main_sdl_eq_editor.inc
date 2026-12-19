@@ -27,7 +27,7 @@ static void eq_editor_destroy(void)
     if(eq_editor.window)SDL_DestroyWindow(eq_editor.window);
     memset(&eq_editor,0,sizeof(eq_editor));
 }
-static TsMasterEqControls *eq_editor_curve(AudioState *audio,TsUiState *ui)
+static const TsMasterEqControls *eq_editor_curve(AudioState *audio,TsUiState *ui)
 {
     TsMosaic *context=ui->mosaic_gallery?ui->mosaic_gallery->root:ui->mosaic;
     if(eq_editor.context!=context || (context && eq_editor.epoch!=context->epoch))return NULL;
@@ -35,8 +35,8 @@ static TsMasterEqControls *eq_editor_curve(AudioState *audio,TsUiState *ui)
     if(eq_editor.source==0) {
         TsSisterFxControls *fx=&audio->sister.parameters.fx;
         for(int i=0;i<fx->slot_count;++i)if(fx->slot[i].id==eq_editor.child && fx->slot[i].type==TS_SISTER_FX_EQ)return &fx->slot[i].eq;
-    } else for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        TsMatrixEffectControls *c=&audio->sister.matrix.controls.effect[i];if(c->id!=eq_editor.node)continue;
+    } else for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY+ts_rack_count(&audio->sister.matrix.controls);++i) {
+        const TsMatrixEffectControls *c=ts_matrix_effect_at(&audio->sister.matrix.controls,i);if(c->id!=eq_editor.node)continue;
         if(eq_editor.source==1 && c->type==TS_MATRIX_FX_EQ)return &c->eq;
         if(eq_editor.source==2 && c->type==TS_MATRIX_FX_PEDALBOARD)
             for(int j=0;j<c->board.count;++j)if(c->board.slot[j].id==eq_editor.child && c->board.slot[j].type==TS_SISTER_FX_EQ)return &c->board.slot[j].eq;
@@ -70,7 +70,7 @@ static void eq_editor_open(SDL_AudioDeviceID device,AudioState *audio,TsUiState 
         ts_eq_spectrum_enable(&audio->sister.effect_eq_spectrum[i],0);
         ts_eq_spectrum_clear(&eq_editor.spectrum[i],model->master_eq_rate);
     }
-    TsMasterEqControls *curve=eq_editor_curve(audio,ui);if(curve)model->config.master_eq=*curve;
+    const TsMasterEqControls *curve=eq_editor_curve(audio,ui);if(curve)model->config.master_eq=*curve;
     if(device)SDL_UnlockAudioDevice(device);
     if(!curve)return;
     if(source>=0)snprintf(model->status,sizeof(model->status),"CLICK THE EQ MODE TO SWITCH / ESC: CLOSE");
@@ -97,9 +97,14 @@ static int eq_editor_publish(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         if(device)SDL_UnlockAudioDevice(device);
     } else {
         matrix_window.controls=audio->sister.matrix.controls;
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){TsMatrixEffectControls *c=&matrix_window.controls.effect[i];if(c->id!=eq_editor.node)continue;
-            if(eq_editor.source==1)c->eq=curve;
-            else for(int j=0;j<c->board.count;++j)if(c->board.slot[j].id==eq_editor.child)c->board.slot[j].eq=curve;}
+        int slot=ts_fx_find(&matrix_window.controls,eq_editor.node);
+        if(slot<0)return 0;
+        TsMatrixEffectControls copy=*ts_matrix_effect_at(&matrix_window.controls,slot);
+        if(eq_editor.source==1 && copy.type==TS_MATRIX_FX_EQ)copy.eq=curve;
+        else if(eq_editor.source==2 && copy.type==TS_MATRIX_FX_PEDALBOARD)
+            for(int j=0;j<copy.board.count;++j)if(copy.board.slot[j].id==eq_editor.child &&
+                copy.board.slot[j].type==TS_SISTER_FX_EQ)copy.board.slot[j].eq=curve;
+        if(!ts_fx_set(&matrix_window.controls,slot,&copy))return 0;
         mx_commit_controls(device,audio,ui);
     }
     sister_board_sync(audio,ui,sister);sister->rendered_model_valid=0;ui->project_modified=1;matrix_window.dirty=1;return 1;
@@ -164,7 +169,7 @@ static int eq_editor_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID devic
     model->config.master_output_percent=ui->config.master_output_percent;
     model->master_output=ui->master_output;
     if(device)SDL_LockAudioDevice(device);
-    TsMasterEqControls *live=eq_editor_curve(audio,ui);if(live)model->config.master_eq=*live;
+    const TsMasterEqControls *live=eq_editor_curve(audio,ui);if(live)model->config.master_eq=*live;
     if(device)SDL_UnlockAudioDevice(device);
     TsMasterEqControls before=model->config.master_eq;
     effect_eq_handling=eq_editor.source>=0;
@@ -222,7 +227,7 @@ static void eq_editor_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     if(SDL_GetTicks()-eq_editor.painted<33)return;eq_editor.painted=SDL_GetTicks();
     TsUiState *model=eq_editor.model;model->palette=ui->palette;model->master_output=ui->master_output;
     if(device)SDL_LockAudioDevice(device);
-    TsMasterEqControls *c=eq_editor_curve(audio,ui);
+    const TsMasterEqControls *c=eq_editor_curve(audio,ui);
     if(c)model->config.master_eq=*c;
     if(eq_editor.source<0)master_eq_snapshot(audio,model);
     if(device)SDL_UnlockAudioDevice(device);

@@ -258,54 +258,31 @@ boundary.
 
 ![Sister Machine during a routed capture](docs/images/manual/sister-machine.png)
 
-## Routing matrix
+## Routing in FX Canvas
 
-**F9**, tile right-click and TrackSister track-header right-click open one modeless
-matrix. Read from a source row to checked destinations: tracks, tiles, FM, Live
-Link, external inputs and shared processors can feed processors or physical outputs.
-New configurations use **Main Mix → EQ → limiter → OUT 1/2**; inputs/effect sends
-start disconnected. Track routes take precedence; **Use Tile** enables inheritance.
+Open **F9** or **Shift+F9**. Right-click a tile or TrackSister track header to
+start at that source. **+ Effect** adds independent effects to the same canvas
+as your buses, hardware ports and existing cards. Select a card to edit its
+parameters or double-click for its dedicated editor. You can add more than
+sixteen effects, including independent pedalboards and spectral returns.
 
-**Add Effect +** creates independent Reverb, Delay, Distortion, Grain, Transient,
-Compressor or Filter instances, up to 16 added nodes alongside the pedalboard.
-Patch their input columns and output rows into chains or parallel paths. Each
-compressor has its own sidechain column. Click an instance row for its controls;
-**Back to Routes** returns to connection editing. Removal clears its connections
-and can be undone. Shift+arrows reorder rows and columns without changing audio.
-[Instance controls and headless stress tests](docs/ROUTING_MATRIX.md#independent-effect-instances).
+Drag outputs to inputs for serial chains or parallel sends. Select a cable
+and use **Shift+wheel** to adjust its level. The lower input is the sidechain.
+**Sources** exposes individual tiles and tracks. **Routing** opens the
+inspector page for pan, mono, inheritance, feedback, A/B, port names,
+spatial controls and resets. **Ctrl+Z** and **Ctrl+Y** undo and redo edits.
 
-Subtle activity marks show source, destination and connection signals with a gentle
-fade. Wheel over Level or Row Pan to adjust; Shift makes finer changes. Right-click
-resets Level to 0 dB and Pan to center. Middle-click IN/OUT names to label hardware;
-the text field has a blinking caret. **Clear All** removes the whole patch;
-**Reset to Default** restores normal stereo. Both preserve hardware names. Ctrl/Shift-select rows for bulk routing; Undo/Redo
-retains grouped edits. Original/Edited provides A/B and Restore confirms returning
-to the initial routing.
+The default path is **Main Mix → EQ → limiter → OUT 1/2**. For an external
+processor, route Main to a hardware pair and its return input to EQ. Audio
+pairs belong to the active device. Speaker setup supports 3–16 speakers for
+an Ambisonics array. Direct speaker feeds can play alongside the decoded field.
 
-![Native matrix responding to a test signal](docs/screenshots/routing-matrix/matrix-signal-activity.png)
+Opening an older project preserves its saved routing. **Use Saved Chain**
+imports supported legacy serial chains. Test new cards in a **separate copy**
+and keep your original project folder for older builds.
 
-**MATRIX LIVE** is status only. Use Original / Edited for A/B listening; Restore
-replaces your changes with the starting routing and can be undone. It is not a state sequencer.
-Each processor column sums its incoming sources. WET rows need
-an explicit dry route; imported MIX rows keep their saved dry/wet balance. Whole-mix hardware processing uses Main → output pair → hardware
-→ input pair → EQ/limiter, without legacy Insert assignment. The matrix addresses
-pairs on the active device, not aggregated independent output devices.
-
-Routing, levels, pan/mono, inheritance and aliases save with the TSR project.
-Keep the complete project folder. Existing projects retain their legacy path
-until **Use Matrix** imports their existing ordinary serial chain. Unsupported
-conversions leave the routing unchanged and show a reason. The legacy serial Router, its Performance states/timers, Insert
-assignments and Sister source switches do not control an active matrix.
-
-**CFG → SPEAKER SETUP** configures up to 16 named speakers and their hardware outputs;
-inactive speaker columns are hidden, with their routes retained. **F9 → AMBISONICS**
-(or Ctrl+F9) opens Field / Speakers / Motion. Route selected sounds to the
-Ambisonics destination and choose a 3–16-speaker array. Direct SPK connections
-can play on the same speakers alongside the decoded field.
-[Speaker setup and layering](docs/AMBISONICS.md).
-
-[Routing guide, default path, Terra and Vulture examples](docs/ROUTING_MATRIX.md) ·
-[Manual](docs/USER_MANUAL.md#global-router) ·
+[Adding a Spectral Return and finding routing controls](docs/DYNAMIC_FX.md) ·
+[FX Canvas guide](docs/FX_CANVAS.md) · [Spatial audio](docs/AMBISONICS.md) ·
 [Legacy routing reference](docs/LEGACY_ROUTING.md).
 
 CFG applies backend/device/buffer changes without closing the app. ASIO lets you
@@ -506,7 +483,7 @@ creates only the selected numbered ports; ASIO opens the selected physical range
 WASAPI/DirectSound and other SDL backends silence channels outside the range.
 Channel numbers stay fixed (3–10 remains OUT 3–10). **REC** chooses the recording
 input mode independently. **SPEAKER SETUP** names and maps up to 16 speakers;
-the routing matrix hides speakers and output pairs outside the available range,
+FX Canvas hides speakers and output pairs outside the available range,
 retaining their routes. JACK's input/master labels refer to application ports;
 connect them to hardware in the JACK graph. See [channel setup](docs/AUDIO_CHANNEL_RANGES.md).
 
@@ -565,7 +542,7 @@ For an ordinary developer build without creating the ZIP, continue to use
 - [Sister Fallout](docs/SISTER_MACHINE_FALLOUT.md)
 - [Sister Realtime Audit](docs/SISTER_MACHINE_PR11_REALTIME_AUDIT.md)
 - [Universal TapeSister/TapeHead Palette](docs/UNIVERSAL_PALETTE.md)
-- [Routing Matrix](docs/ROUTING_MATRIX.md)
+- [FX Canvas routing](docs/DYNAMIC_FX.md)
 - [ASIO Audio](docs/ASIO_AUDIO.md)
 - [Audio Health](docs/AUDIO_HEALTH.md)
 - [Windows Audio Validation](docs/WINDOWS_AUDIO_VALIDATION.md)

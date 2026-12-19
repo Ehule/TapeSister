@@ -44,7 +44,9 @@ static void high_ports_and_neutral_stack(void)
 {
     TsMatrixControls c=empty();
     for(int i=0;i<16;++i)assert(ts_matrix_effect_add(&c,TS_SISTER_FX_TRANSIENT)==i);
-    assert(ts_matrix_effect_add(&c,TS_SISTER_FX_DELAY)==-1);
+    assert(ts_matrix_effect_add(&c,TS_SISTER_FX_DELAY)==16);
+    assert(ts_matrix_effect_at(&c,16)->type==TS_SISTER_FX_DELAY);
+    ts_matrix_effect_remove(&c,16);
     assert(ts_matrix_connect(&c,7,17,1000)==1);
     for(int i=17;i<32;++i)assert(ts_matrix_connect(&c,i,i+1,1000)==1);
     assert(ts_matrix_connect(&c,32,7,1000)==1);install(&c,48000);

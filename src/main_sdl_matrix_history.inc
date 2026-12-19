@@ -9,6 +9,7 @@ struct MatrixSnapshot {
     uint64_t movement_ids[TS_GALLERY_LIMIT];
     char movement_names[TS_GALLERY_LIMIT][TS_GALLERY_NAME];
     TsMatrixLayout layout;
+    TsSourceRoute virtual_output;
     MatrixSavedRoute routes[];
 };
 static void mx_refresh_tracker(TsSamplePages *pages,TsInstrument *bank)
@@ -105,8 +106,16 @@ static int mx_apply(const MatrixSnapshot *s,SDL_AudioDeviceID device,AudioState 
     if(!s)return 0;MatrixWindow *w=&matrix_window;
     TsMatrixControls controls=s->controls;
     if(controls.next_effect_id<audio->sister.matrix.controls.next_effect_id)controls.next_effect_id=audio->sister.matrix.controls.next_effect_id;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(controls.effect[i].type==TS_MATRIX_FX_PEDALBOARD)
-        for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)if(controls.effect[i].id==audio->sister.matrix.controls.effect[j].id && controls.effect[i].board.next_id<audio->sister.matrix.controls.effect[j].board.next_id)controls.effect[i].board.next_id=audio->sister.matrix.controls.effect[j].board.next_id;
+    for(int i=0;i<ts_fx_limit(&controls);++i){
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(&controls,i);
+        if(v->type!=TS_MATRIX_FX_PEDALBOARD)continue;
+        const TsMatrixControls *live=&audio->sister.matrix.controls;
+        const TsMatrixEffectControls *old=ts_matrix_effect_at(live,ts_fx_find(live,v->id));
+        if(old && old->type==v->type && v->board.next_id<old->board.next_id){
+            TsMatrixEffectControls copy=*v;copy.board.next_id=old->board.next_id;
+            if(!ts_fx_set(&controls,i,&copy))return 0;
+        }
+    }
     TsMatrixEffectPlan plan;if(!mx_stage_effects(device,audio,&controls,&plan))return 0;
     TsSisterFxControls fixed_fx=s->fixed.parameters.fx;
     if(fixed_fx.next_slot_id<audio->sister.parameters.fx.next_slot_id)fixed_fx.next_slot_id=audio->sister.parameters.fx.next_slot_id;
@@ -150,6 +159,7 @@ static void matrix_history_clear(void)
     for(int i=0;i<w->history_count;++i)free(w->history[i]);
     free(w->pending);free(w->original);free(w->edited);
     w->pending=w->original=w->edited=NULL;w->history_count=w->history_cursor=0;
+    w->routing_panel=w->show_sources=0;
     w->original_active=w->selection_count=w->drag=w->layout_focus=0;w->effect_open=0;w->effect_menu=0;
 }
 static void mx_push(MatrixSnapshot *s)

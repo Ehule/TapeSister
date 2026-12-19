@@ -1,4 +1,4 @@
-/* F9: one modeless patch matrix. No DSP or project export in paint/input. */
+/* FX Canvas window and shared routing transactions. */
 #include "tapesister/matrix_modulation.h"
 enum { MATRIX_BASE_W=1280,MATRIX_BASE_H=840,MATRIX_X=264,MATRIX_Y=176,
        MATRIX_CW=98,MATRIX_RH=28,MATRIX_VISIBLE=17,MATRIX_COLS=10,
@@ -9,7 +9,9 @@ typedef struct {
     SDL_Window *window;SDL_Renderer *renderer;SDL_Texture *texture;uint32_t *pixels;
     int pixel_w,pixel_h;
     Uint32 id,presented,polled;int visible,dirty,scroll,column,filter,selected,destination,drag,canvas;
+    const TsMatrixEffects *meters;
     MatrixRow rows[MATRIX_CAPACITY],selection[MATRIX_CAPACITY+TS_MATRIX_DESTINATIONS];int count,selection_count,anchor;
+    int routing_panel,show_sources;
     TsMatrixLayout *layout,full_layout;int columns[TS_MATRIX_DESTINATIONS],column_count;unsigned char assigned[TS_MATRIX_DESTINATIONS];int layout_focus; /* 1=row label, 2=column header. */
     TsMosaic *mosaic;uint64_t epoch;TsMosaicGallery *gallery;uint64_t root_epoch;
     MatrixSnapshot *history[32],*pending,*original,*edited;int history_count,history_cursor,original_active,history_skip;
@@ -223,7 +225,7 @@ static void mx_rows(TsSamplePages *pages,TsInstrument *bank)
     for(int i=TS_MATRIX_NODES;i<TS_MATRIX_COMPRESSOR;++i) {
         if(f && !(f==3 && i<TS_MATRIX_MOSAIC) && !(f==5 && i==TS_MATRIX_MOSAIC) && !(f==2 && i==TS_MATRIX_TILES))continue;
         if(i<TS_MATRIX_FM && (unsigned)(i-TS_MATRIX_NODES)*2>=w->input_ports) {
-            int used=w->controls.input_name[i-TS_MATRIX_NODES][0]!=0;
+            int used=w->controls.input_name[i-TS_MATRIX_NODES][0]!=0 || ts_rack_uses(&w->controls,i);
             for(int d=0;d<TS_MATRIX_DESTINATIONS && !used;++d)used=w->controls.row[i].matrix_gain[d]!=0;
             if(!used && !(w->canvas && w->layout && fx_position((MatrixRow){.kind=2,.index=i},0)))continue;
         }
@@ -232,16 +234,18 @@ static void mx_rows(TsSamplePages *pages,TsInstrument *bank)
         else snprintf(r->name,sizeof(r->name),"%s",i==TS_MATRIX_FM?"FM SYNTH":i==TS_MATRIX_MOSAIC?"MOSAIC BUS":i==TS_MATRIX_TILES?"LIVE TILE BUS":"TAPEHEAD LIVE LINK");
     }
     for(int p=4;p<TS_MATRIX_INPUTS;++p) {
-        int index=ts_matrix_input_row(p),used=w->controls.input_name[p][0]!=0;
+        int index=ts_matrix_input_row(p),used=w->controls.input_name[p][0]!=0 || ts_rack_uses(&w->controls,index);
         for(int d=0;d<TS_MATRIX_DESTINATIONS && !used;++d)used=w->controls.row[index].matrix_gain[d]!=0;
         if((unsigned)p*2>=w->input_ports && !used && !(w->canvas && w->layout && fx_position((MatrixRow){.kind=2,.index=index},0)))continue;
         MatrixRow *r=&w->rows[w->count++];*r=(MatrixRow){.kind=2,.index=index};
         snprintf(r->name,sizeof(r->name),"IN %d/%d %.23s",p*2+1,p*2+2,w->controls.input_name[p]);
     }
-    if(!f || f==4)for(int k=0;k<TS_MATRIX_PROCESSORS;++k) {
-        int i=ts_matrix_processor(k),slot=ts_matrix_effect_index(i);
+    int extra=w->canvas?ts_rack_count(&w->controls):0;
+    if(!f || f==4)for(int k=0;k<TS_MATRIX_PROCESSORS+extra;++k) {
+        int i=k<TS_MATRIX_PROCESSORS?ts_matrix_processor(k):ts_fx_port(k-8),slot=ts_fx_slot(i);
+        if(w->count>=MATRIX_CAPACITY)break;
         if(slot>=0) {
-            const TsMatrixEffectControls *e=&w->controls.effect[slot];if(!e->id)continue;
+            const TsMatrixEffectControls *e=ts_matrix_effect_at(&w->controls,slot);if(!e || !e->id)continue;
             MatrixRow *r=&w->rows[w->count++];*r=(MatrixRow){.kind=4,.index=i,.tile=e->id};
             snprintf(r->name,sizeof(r->name),"%s #%u",e->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&e->sunvox):ts_matrix_effect_name(e->type),(unsigned)e->id);continue;
         }
@@ -250,7 +254,7 @@ static void mx_rows(TsSamplePages *pages,TsInstrument *bank)
     }
     for(int c=0;c<mx_scene_count();++c) {
         TsMosaic *m=mx_scene_at(c);if(!m || (!w->canvas && m!=w->mosaic))continue;
-        for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id) {
+        for(int i=0;i<TS_MOSAIC_EVENTS && w->count<MATRIX_CAPACITY;++i)if(m->events[i].id) {
             MatrixRow *r=&w->rows[w->count++];*r=(MatrixRow){.kind=3,.index=i,.tile=m->events[i].id,.canvas=mx_scene_id(c)};
             if(w->gallery)snprintf(r->name,sizeof(r->name),"C%02d %.40s",c+1,m->events[i].name);
             else snprintf(r->name,sizeof(r->name),"CARD %03d %.12s",i+1,m->events[i].name);
@@ -275,6 +279,20 @@ static void mx_rows(TsSamplePages *pages,TsInstrument *bank)
 }
 static TsSourceRoute mx_route(MatrixRow row,TsSamplePages *pages,TsInstrument *bank)
 {
+    if(row.kind==4 && row.index>=TS_FX_FIRST_PORT) {
+        const TsMatrixControls *c=&matrix_window.controls;
+        TsSourceRoute r={.matrix_enabled=TS_ROUTE_MATRIX};
+        int slot=ts_fx_find(c,(uint32_t)row.tile);
+        if(slot<TS_MATRIX_EFFECT_CAPACITY)return r;
+        const TsRackCard *card=&c->rack->card[slot-TS_MATRIX_EFFECT_CAPACITY];
+        r.pan=card->pan;r.width=card->width;
+        int source=TS_MATRIX_ROWS+slot-TS_MATRIX_EFFECT_CAPACITY;
+        for(int l=c->rack->heads[source];l;l=c->rack->next[l-1]) {
+            TsRackCable e=c->rack->cable[l-1];
+            if(e.to<TS_MATRIX_DESTINATIONS)r.matrix_gain[e.to]=e.gain;
+        }
+        return r;
+    }
     if((row.kind==2 || row.kind==4))return matrix_window.controls.row[row.index];
     if(row.kind==3){TsMosaicEvent *e=mx_card(row);return e?e->output_route:(TsSourceRoute){0};}
     TsBankSlot *slot=row.kind==1?mx_tile(pages,bank,row.tile):NULL;
@@ -294,8 +312,9 @@ static int mx_legacy_direct(TsSourceRoute r)
 }
 static int mx_recall_destination(int destination)
 {
-    int slot=ts_matrix_effect_index(destination);
-    return slot>=0 && matrix_window.controls.effect[slot].type==TS_MATRIX_FX_RECALL;
+    int slot=ts_fx_slot(destination);
+    const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,slot);
+    return v && v->type==TS_MATRIX_FX_RECALL;
 }
 static TsSourceRoute mx_audio_display_route(TsSourceRoute raw)
 {
@@ -316,7 +335,7 @@ static TsSourceRoute mx_audio_display_route(TsSourceRoute raw)
 static TsSourceRoute mx_display_route(TsSourceRoute raw)
 {
     if(raw.matrix_enabled)return raw;
-    TsSourceRoute display=mx_audio_display_route(raw);
+    TsSourceRoute display=mx_audio_display_route(raw);display.fx=raw.fx;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
         int d=TS_MATRIX_EFFECT_BASE+i;
         if(raw.matrix_gain[d] && mx_recall_destination(d))display.matrix_gain[d]=raw.matrix_gain[d];
@@ -327,6 +346,7 @@ static void matrix_hide(void)
 {
     ts_session_log_text("matrix_window","close");
     fx_cancel_gesture();fx_label_cancel();fx_properties_close();
+    matrix_window.routing_panel=0;
     svfx_close();matrix_window.visible=0;matrix_window.drag=0;matrix_window.rename=-1;
     SDL_StopTextInput();if(matrix_window.window)SDL_HideWindow(matrix_window.window);
 }
@@ -339,13 +359,13 @@ static void matrix_close(void)
     if(w->window)SDL_DestroyWindow(w->window);
     matrix_history_clear();fx_stroke_free();fx_cables_free();free(w->pixels);memset(w,0,sizeof(*w));w->selected=w->rename=-1;
 }
-static int matrix_show(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
+static int mx_open_window(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
     TsSamplePages *pages,TsInstrument *bank,int track,int slot)
 {
     ts_session_log_text("matrix_window","open request");
     MatrixWindow *w=&matrix_window;
     if(!w->window) {
-        w->window=SDL_CreateWindow("TapeSister - Routing Matrix (F9)",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
+        w->window=SDL_CreateWindow("TapeSister - FX Canvas (F9)",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
             MATRIX_W,MATRIX_H,TS_WORKSPACE_WINDOW_FLAGS);
         if(w->window) {
             SDL_SetWindowMinimumSize(w->window,960,630);
@@ -357,7 +377,7 @@ static int matrix_show(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
         w->pixel_w=MATRIX_W;w->pixel_h=MATRIX_H;
         if(w->renderer)w->texture=SDL_CreateTexture(w->renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,MATRIX_W,MATRIX_H);
         w->pixels=calloc(MATRIX_W*MATRIX_H,sizeof(uint32_t));
-        if(!w->window || !w->renderer || !w->texture || !w->pixels){matrix_close();snprintf(ui->status,sizeof(ui->status),"MATRIX WINDOW FAILED: %.110s",SDL_GetError());return 0;}
+        if(!w->window || !w->renderer || !w->texture || !w->pixels){matrix_close();snprintf(ui->status,sizeof(ui->status),"FX CANVAS WINDOW FAILED: %.110s",SDL_GetError());return 0;}
     w->id=SDL_GetWindowID(w->window);
     }
     mx_bind_mosaic(ui,pages);
@@ -371,7 +391,7 @@ static int matrix_show(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
     memset(w->row_source,0,sizeof(w->row_source));memset(w->row_send,0,sizeof(w->row_send));
     memset(w->receiving,0,sizeof(w->receiving));
     if(device)SDL_UnlockAudioDevice(device);
-    w->io_config=&ui->config;w->io_generation=audio->audio_health_generation;
+    w->meters=&audio->sister.matrix_effects;w->io_config=&ui->config;w->io_generation=audio->audio_health_generation;
     w->input_ports=ts_audio_range_offered(&ui->config,1);
     w->input_ports=SDL_max(w->input_ports,w->inputs);
     w->layout=&audio->sister.matrix_layout;w->layout_focus=0;
@@ -409,7 +429,12 @@ static int mx_stage_effects(SDL_AudioDeviceID device,AudioState *audio,const TsM
 static void mx_destination(char *name,size_t size,int d,int full)
 {
     const char *shorts[]={"MAIN","SISTER","PRISM","PEDALS","FALLOUT","EQ","LIMITER"};
-    if(d==TS_MATRIX_AMBISONICS)snprintf(name,size,"%s",full?"AMBISONICS BUS":"AMBISONIC");
+    if(d==TS_MATRIX_DESTINATIONS){snprintf(name,size,"MOSAIC BUS");return;}
+    if(d>=TS_FX_FIRST_PORT){
+        const TsMatrixEffectControls *e=ts_matrix_effect_at(&matrix_window.controls,ts_fx_slot(d));
+        snprintf(name,size,"%s %u%s",e?ts_matrix_effect_name(e->type):"FX",e?e->id:0,ts_fx_is_key(d)?" SC":"");
+    }
+    else if(d==TS_MATRIX_AMBISONICS)snprintf(name,size,"%s",full?"AMBISONICS BUS":"AMBISONIC");
     else if(d>=TS_MATRIX_SPEAKER_BASE && d<TS_MATRIX_EXTRA_OUTPUT_BASE) {
         int sp=d-TS_MATRIX_SPEAKER_BASE;
         if(full)snprintf(name,size,"SPK %d %s / OUT %d",sp+1,matrix_window.speakers.name[sp],matrix_window.speakers.output[sp]+1);
@@ -431,6 +456,22 @@ static void mx_destination(char *name,size_t size,int d,int full)
 }
 #include "main_sdl_compressor.inc"
 static void mx_commit_controls(SDL_AudioDeviceID,AudioState *,TsUiState *);
+/* Each dedicated editor gets its own mutable working copy. The project,
+   history, and running engine only see an edit after successful validation. */
+static TsMatrixEffectControls *mx_editor_read(uint32_t id,TsMatrixEffectControls *copy)
+{
+    int slot=ts_fx_find(&matrix_window.controls,id);
+    const TsMatrixEffectControls *fx=ts_matrix_effect_at(&matrix_window.controls,slot);
+    if(!fx)return NULL;
+    if(slot<TS_MATRIX_EFFECT_CAPACITY)return &matrix_window.controls.effect[slot];
+    *copy=*fx;return copy;
+}
+static void mx_editor_commit(uint32_t id,const TsMatrixEffectControls *copy,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
+{
+    int slot=ts_fx_find(&matrix_window.controls,id);
+    if(slot<0 || (slot>=TS_MATRIX_EFFECT_CAPACITY && !ts_fx_set(&matrix_window.controls,slot,copy)))return;
+    mx_commit_controls(device,audio,ui);
+}
 #include "main_sdl_matrix_effects.inc"
 static int mx_destination_available(int d)
 {
@@ -439,6 +480,14 @@ static int mx_destination_available(int d)
     if(!ts_matrix_is_output(d))return 1;
     unsigned ch=(unsigned)ts_matrix_output_pair(d)*2;
     return ts_audio_range_contains(w->output_range,ch,w->outputs) || ts_audio_range_contains(w->output_range,ch+1,w->outputs);
+}
+#ifdef TS_TEST_ROUTING_GRID
+/* Keep the historic grid gesture fixtures out of shipped builds. */
+static int mx_open_grid_fixture(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
+    TsSamplePages *pages,TsInstrument *bank,int track,int slot)
+{
+    matrix_window.canvas=0;
+    return mx_open_window(device,audio,ui,pages,bank,track,slot);
 }
 static void mx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
 {
@@ -451,6 +500,7 @@ static void mx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
     mx_button(914,20,240,"RESET TO DEFAULT",0);mx_button(1166,20,88,"COMP",w->compressor_open);
     mx_button(22,53,204,"FX CANVAS",0);
     mx_text(240,63,"SHIFT+ARROWS: MOVE LABEL",MX_DIM,1);
+
     mx_button(626,53,204,"AMBISONICS",w->array.enabled);mx_button(838,53,204,"SPEAKERS",0);
     mx_button(1050,53,204,"ADD EFFECT +",w->effect_menu);
     const char *filters[]={"ALL","TRACKS","TILES","INPUTS","RETURNS","MOSAIC"};
@@ -575,6 +625,7 @@ static void mx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
     else if(!w->controls.enabled)mx_text(24,804,"SAVED ROUTING: USE MATRIX IMPORTS THE EXISTING EFFECT CHAIN. ORIGINAL/EDITED COMPARES; RESTORE REPLACES YOUR EDITS.",MX_YELLOW,1);
     else mx_text(24,804,"SIGNAL: ROW = SOURCE / COLUMN = RECEIVING / CELL = SENDING. N/A = PORT NOT OPEN. F9 / ESC CLOSE.",MX_DIM,1);
 }
+#endif
 static int mx_editable(void)
 {
     if(!matrix_window.original_active)return 1;
@@ -627,6 +678,7 @@ static void mx_commit_route(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     MatrixWindow *w=&matrix_window;if(w->selected<0 || w->selected>=w->count || !mx_editable())return;
     MatrixRow row=w->rows[w->selected];
     ts_session_log_event("matrix_route","row_kind=%d index=%d tile_id=%llu",row.kind,row.index,(unsigned long long)row.tile);
+    if(row.kind==4 && row.index>=TS_FX_FIRST_PORT){if(ts_fx_pan(&w->controls,row.index,route.pan,route.width))mx_commit_controls(device,audio,ui);return;}
     if((row.kind==2 || row.kind==4)) {w->controls.row[row.index]=route;mx_commit_controls(device,audio,ui);return;}
     if(!ts_source_route_valid(&route,row.kind==0))return;
     if(row.kind==3) {
@@ -664,46 +716,84 @@ static void mx_return_bus(SDL_AudioDeviceID device,AudioState *audio,TsUiState *
     snprintf(w->status,sizeof(w->status),"%d %s RETURNED TO %s - CTRL+Z TO UNDO.",count,kind==3?"CARDS":kind==0?"TRACKS":"TILES",kind==3?"MOSAIC BUS":kind==0?"TRACKSISTER BUS":"LIVE TILE BUS");
 }
 /* Validate every selected row against a staged graph before touching live state. */
+static TsSourceRoute *fx_saved_route(MatrixSnapshot *s,MatrixRow row)
+{
+    if(row.kind==4 && row.index>=TS_FX_FIRST_PORT){
+        int slot=ts_fx_find(&s->controls,(uint32_t)row.tile);
+        if(slot<TS_MATRIX_EFFECT_CAPACITY)return NULL;
+        const TsRackCard *v=&s->controls.rack->card[slot-TS_MATRIX_EFFECT_CAPACITY];
+        s->virtual_output=(TsSourceRoute){.matrix_enabled=1,.pan=v->pan,.width=v->width};
+        return &s->virtual_output;
+    }
+    if(row.kind==2 || row.kind==4)return &s->controls.row[row.index];
+    for(int i=0;i<s->count;++i)if(mx_same(s->routes[i].row,row))return &s->routes[i].route;
+    return NULL;
+}
+static int fx_source_gain(const TsMatrixControls *c,const TsSourceRoute *r,int d)
+{
+    if(!r || d<0)return 0;
+    if(d<TS_MATRIX_DESTINATIONS)return r->matrix_gain[d];
+    const TsMatrixEffectControls *v=ts_matrix_effect_at(c,ts_fx_slot(d));
+    return v?ts_source_fx_gain(r,v->id,ts_fx_is_key(d)):0;
+}
+static int fx_source_patch(const TsMatrixControls *c,TsSourceRoute *r,int d,int gain)
+{
+    if(!r || d<0)return 0;
+    if(d<TS_MATRIX_DESTINATIONS){r->matrix_gain[d]=gain;return 1;}
+    const TsMatrixEffectControls *v=ts_matrix_effect_at(c,ts_fx_slot(d));
+    return v && (!gain || ts_fx_active(c,d)) && ts_source_fx_set(r,v->id,ts_fx_is_key(d),gain);
+}
+static int fx_clear_source(MatrixSnapshot *s,int slot)
+{
+    for(int i=0;i<s->count;++i){
+        TsSourceRoute *r=&s->routes[i].route;
+        if(!fx_source_patch(&s->controls,r,ts_fx_port(slot),0) ||
+           !fx_source_patch(&s->controls,r,ts_fx_key(ts_fx_port(slot)),0))return 0;
+    }
+    return 1;
+}
+static int fx_saved_gain(MatrixSnapshot *s,MatrixRow row,TsSourceRoute *r,int d)
+{
+    if(row.kind==2 || row.kind==4)return ts_fx_gain(&s->controls,row.index,d);
+    return fx_source_gain(&s->controls,r,d);
+}
+static int fx_saved_connect(MatrixSnapshot *s,MatrixRow row,TsSourceRoute *r,int d,int gain)
+{
+    if(row.kind==2 || row.kind==4)return ts_fx_connect(&s->controls,row.index,d,gain)==1;
+    return fx_source_patch(&s->controls,r,d,gain);
+}
 static void mx_bulk(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int value,int pan)
 {
-    MatrixWindow *w=&matrix_window;TsMatrixControls next=w->controls;
-    if(w->original_active){snprintf(w->status,sizeof(w->status),"AUDITIONING ORIGINAL. SELECT EDITED BEFORE MAKING CHANGES.");return;}
-    if(!next.enabled){snprintf(w->status,sizeof(w->status),"SELECT USE MATRIX FIRST.");return;}
-    int count=0;
-    for(int i=0;i<w->count;++i)if(mx_chosen(i)) {
-        TsSourceRoute raw=mx_route(w->rows[i],pages,bank);++count;
-        int visual=!pan && w->rows[i].kind==0 && mx_recall_destination(w->destination);
+    MatrixWindow *w=&matrix_window;
+    if(!mx_editable())return;
+    if(!w->controls.enabled){snprintf(w->status,sizeof(w->status),"ENABLE CANVAS ROUTING FIRST.");return;}
+    MatrixSnapshot *s=mx_snapshot(device,audio,pages,bank);if(!s)return;
+    int count=0,ok=1;
+    for(int i=0;i<w->count && ok;++i)if(mx_chosen(i)) {
+        MatrixRow row=w->rows[i];TsSourceRoute *route=fx_saved_route(s,row);
+        if(!route){ok=0;break;}
+        TsSourceRoute raw=*route,r=mx_display_route(raw);++count;
+        int visual=!pan && row.kind==0 && mx_recall_destination(w->destination);
         if(!visual && (raw.mode==TS_SOURCE_INHERIT || mx_legacy_direct(raw))) {
-            snprintf(w->status,sizeof(w->status),"NO CHANGES: SELECTION INCLUDES INHERITED/LEGACY ROWS. CONVERT THOSE ROWS FIRST.");return;
+            free(s);snprintf(w->status,sizeof(w->status),"CONVERT INHERITED OR LEGACY SOURCES IN ROUTING FIRST.");return;
         }
-        if((w->rows[i].kind==2 || w->rows[i].kind==4) && !pan && ts_matrix_connect(&next,w->rows[i].index,w->destination,SDL_clamp(value,0,2000))<=0) {
-            snprintf(w->status,sizeof(w->status),"NO CHANGES: ROUTING WOULD CREATE A LOOP. REMOVE ITS RETURN OR ENABLE FEEDBACK.");return;
-        }
-    }
-    if(!count)return;
-    int selected=w->selected;
-    if(device)SDL_LockAudioDevice(device);
-    for(int i=0;i<w->count;++i)if(mx_chosen(i)) {
-        MatrixRow row=w->rows[i];TsSourceRoute raw=mx_route(row,pages,bank),r=mx_display_route(raw);
-        if(mx_uses_bus(row,raw))r=pan?raw:(TsSourceRoute){.matrix_enabled=1,.pan=raw.pan,.width=raw.width};
+        if(mx_uses_bus(row,raw))r=pan?raw:(TsSourceRoute){.matrix_enabled=1,.pan=raw.pan,.width=raw.width,.fx=raw.fx};
         if(row.kind==0 && !raw.matrix_enabled) {
-            if(!pan && mx_recall_destination(w->destination))r=raw;
+            if(visual)r=raw;
             else for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY;++slot) {
                 int d=TS_MATRIX_EFFECT_BASE+slot;
                 if(mx_recall_destination(d))r.matrix_gain[d]=raw.matrix_gain[d];
             }
         }
-        if(pan)r.pan=SDL_clamp(value,-100,100);else r.matrix_gain[w->destination]=SDL_clamp(value,0,2000);
-        if((row.kind==2 || row.kind==4)){if(pan)next.row[row.index].pan=r.pan;}
-        else if(row.kind==0)pages->tracker.lanes[row.index].output_route=r;
-        else if(row.kind==1){TsBankSlot *slot=mx_tile(pages,bank,row.tile);if(slot){slot->output_route=r;source_route_update_voices(audio,row.tile,r);}}
-        else {TsMosaicEvent *e=mx_card(row);if(e){e->output_route=r;++mx_card_scene(row)->revision;}}
+        if(row.kind!=2 && row.kind!=4)*route=r;
+        if(!pan)ok=fx_saved_connect(s,row,route,w->destination,SDL_clamp(value,0,2000));
+        else if(row.kind==2 || row.kind==4)ok=ts_fx_pan(&s->controls,row.index,SDL_clamp(value,-100,100),r.width);
+        else route->pan=SDL_clamp(value,-100,100);
     }
-    w->controls=next;ts_matrix_set(&audio->sister.matrix,&next,(unsigned)audio->output_rate);ui->config.matrix=next;
-    audio->gallery_external_roots=ts_sample_pages_external_effect_roots(pages,bank);
-    if(device)SDL_UnlockAudioDevice(device);
-    mx_refresh_tracker(pages,bank);w->selected=selected;w->dirty=1;
-    snprintf(w->status,sizeof(w->status),"%d ROW%s UPDATED - CTRL+Z TO UNDO.",count,count==1?"":"S");
+    if(!ok)snprintf(w->status,sizeof(w->status),"NO CHANGES: INVALID CONNECTION OR LOOP. CHECK INPUTS AND FEEDBACK.");
+    else if(count && mx_apply(s,device,audio,ui,pages,bank))
+        snprintf(w->status,sizeof(w->status),"%d SOURCE%s UPDATED / CTRL+Z TO UNDO",count,count==1?"":"S");
+    free(s);
 }
 static void mx_gain(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int gain)
 {mx_bulk(device,audio,ui,pages,bank,gain,0);}
@@ -712,7 +802,10 @@ static void mx_toggle(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,T
     MatrixWindow *w=&matrix_window;int all=1;
     for(int i=0;i<w->count;++i)if(mx_chosen(i)) {
         TsSourceRoute raw=mx_route(w->rows[i],pages,bank);
-        if(w->rows[i].kind==0 && mx_recall_destination(w->destination))
+        if(w->rows[i].kind==4 || w->rows[i].kind==2)
+            all&=ts_fx_gain(&w->controls,w->rows[i].index,w->destination)!=0;
+        else if(w->destination>=TS_MATRIX_DESTINATIONS)all&=fx_source_gain(&w->controls,&raw,w->destination)!=0;
+        else if(w->rows[i].kind==0 && mx_recall_destination(w->destination))
             all&=raw.matrix_gain[w->destination]!=0;
         else all&=!mx_uses_bus(w->rows[i],raw) && mx_display_route(raw).matrix_gain[w->destination]!=0;
     }
@@ -730,6 +823,10 @@ static void mx_reset_routes(SDL_AudioDeviceID device,AudioState *audio,TsUiState
     ts_matrix_default(&controls);controls.enabled=1;
     controls.next_effect_id=w->controls.next_effect_id;
     memcpy(controls.effect,w->controls.effect,sizeof(controls.effect));
+    controls.rack=w->controls.rack;
+    TsMatrixEffectPlan rack_plan;
+    if(controls.rack && (!ts_rack_clear(&controls) ||
+       !mx_stage_effects(device,audio,&controls,&rack_plan)))return;
     if(!defaults) {
         controls.serial_mask=w->controls.serial_mask;
         controls.main_headroom=w->controls.main_headroom;
@@ -755,6 +852,7 @@ static void mx_reset_routes(SDL_AudioDeviceID device,AudioState *audio,TsUiState
         ++m->revision;
     }
     source_route_update_voices(audio,0,route);
+    if(controls.rack)ts_matrix_effects_commit(&audio->sister.matrix_effects,&controls,(unsigned)audio->output_rate,&rack_plan);
     ts_matrix_set(&audio->sister.matrix,&controls,(unsigned)audio->output_rate);
     ui->config.matrix=w->controls=audio->sister.matrix.controls;
     audio->gallery_external_roots=ts_sample_pages_external_effect_roots(pages,bank);
@@ -887,8 +985,11 @@ static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSam
         w->live_eq=v->live_eq;w->eq_morph_owned=v->eq_morph_owned;w->sample_rate=v->sample_rate;
         w->inputs=v->inputs;w->outputs=v->outputs;w->input_range=v->input_range;w->output_range=v->output_range;
         w->compressor_gr=v->compressor_gr;w->compressor_key=v->compressor_key;
-        int effect=mx_effect_slot();w->effect_gr=effect>=0?v->effect_gr[effect]:0;
-        w->effect_progress=effect>=0?v->effect_progress[effect]:0;
+        int effect=mx_effect_slot();w->effect_gr=effect>=0 && effect<TS_MATRIX_EFFECT_CAPACITY?v->effect_gr[effect]:0;
+        if(effect>=TS_MATRIX_EFFECT_CAPACITY){
+            w->effect_gr=ts_matrix_effects_reduction(&audio->sister.matrix_effects,effect);
+            w->effect_progress=ts_matrix_effects_progress(&audio->sister.matrix_effects,effect);
+        }else w->effect_progress=effect>=0?v->effect_progress[effect]:0;
         w->processors=v->processors;w->activity_count=v->activity_count;
         w->activity_program=v->program;w->activity_tracker_gain=v->tracker_gain;
 #define MX_COPY(field) memcpy(w->field,v->field,sizeof(w->field))
@@ -923,7 +1024,7 @@ static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSam
         if(at<w->count) {
             row=w->rows[at];
             if(fresh && w->controls.enabled) {
-                if((row.kind==2 || row.kind==4)){source=w->peaks[row.index];send=w->sends[row.index];}
+                if((row.kind==2 || row.kind==4)){if(row.index<TS_MATRIX_ROWS){source=w->peaks[row.index];send=w->sends[row.index];}}
                 else if(row.kind==3) {
                     if(mx_card_scene(row)==w->mosaic){source=w->card_source[row.index];send=w->card_send[row.index];}
                 }
@@ -945,7 +1046,17 @@ static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSam
         w->activity_rows[line]=row;w->row_source[line]=source>.0001f?source:0;w->row_send[line]=send>.0001f?send:0;
     }
 }
+static void mx_name(int port);
 #include "main_sdl_fx_canvas.inc"
+static int matrix_show(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int track,int slot)
+{
+    MatrixWindow *w=&matrix_window;
+    w->canvas=1;w->show_sources=track>=0 || slot>=0;w->routing_panel=w->show_sources;
+    if(!mx_open_window(device,audio,ui,pages,bank,track,slot))return 0;
+    fx_graph_cache.valid=0;fx_view(1,pages,bank);
+    if(w->show_sources){ui->config.fx_inspector_hidden=0;fx_fit_selection(1);}
+    return 1;
+}
 #include "main_sdl_sunvox.inc"
 static void mx_prepare_surface(MatrixWindow *w)
 {
@@ -965,7 +1076,10 @@ static void mx_draw_frame(AudioState *audio,TsSamplePages *pages,TsInstrument *b
     MatrixWindow *w=&matrix_window;
     mx_prepare_surface(w);
     if(sunvox_editor.node || sunvox_editor.child)svfx_paint(ui);
-    else if(w->canvas)fx_paint(audio,pages,bank);else mx_paint(audio,pages,bank);
+#ifdef TS_TEST_ROUTING_GRID
+    else if(!w->canvas)mx_paint(audio,pages,bank);
+#endif
+    else fx_paint(audio,pages,bank);
     if(ui->project_save_window_id==w->id) {
         static TsFramebuffer overlay;ts_ui_render_project_save_overlay(&overlay,ui);
         for(int y=0;y<w->pixel_h;++y)for(int x=0;x<w->pixel_w;++x) {
@@ -1036,7 +1150,7 @@ static int matrix_event_inner(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID de
 {
     MatrixWindow *w=&matrix_window;int own=w->window&&event_window_id(e)==w->id;
     if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_F9 && !(e->key.keysym.mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
-        if(!e->key.repeat){int canvas=(e->key.keysym.mod&KMOD_SHIFT)!=0;
+        if(!e->key.repeat){int canvas=1;
             if(w->visible && w->canvas==canvas){if(canvas)fx_return_mosaic(main,ui);else matrix_hide();}
             else if(w->visible || matrix_show(device,audio,ui,pages,bank,-1,-1)) {
                 fx_view(canvas,pages,bank);
@@ -1108,8 +1222,11 @@ static int matrix_event_inner(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID de
     else if(e->type==SDL_MOUSEWHEEL)wheel_event_mouse(e,&rx,&ry);else return 1;
     x=rx*MATRIX_W/SDL_max(1,ww);y=ry*MATRIX_H/SDL_max(1,hh);if(e->type!=SDL_MOUSEMOTION || w->drag)w->dirty=1;
     int wheel=e->type==SDL_MOUSEWHEEL?wheel_event_detents(e,0):0;
-    int fine=(SDL_GetModState()&KMOD_SHIFT)!=0;
+#ifndef TS_TEST_ROUTING_GRID
+    return fx_event(e,main,device,audio,ui,pages,bank,x,y,wheel);
+#else
     if(w->canvas)return fx_event(e,main,device,audio,ui,pages,bank,x,y,wheel);
+    int fine=(SDL_GetModState()&KMOD_SHIFT)!=0;
     if(e->type==SDL_MOUSEBUTTONUP){w->drag=0;return 1;}
     int click=e->type==SDL_MOUSEBUTTONDOWN,left=click&&e->button.button==SDL_BUTTON_LEFT,middle=click&&e->button.button==SDL_BUTTON_MIDDLE;
     if(click)w->layout_focus=0;
@@ -1248,6 +1365,7 @@ static int matrix_event_inner(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID de
         }
     }
     return 1;
+#endif
 }
 #include "main_sdl_fx_canvas_divider.inc"
 /* One pointer gesture is one transaction. Unchanged clicks never enter history. */
@@ -1255,7 +1373,7 @@ static int matrix_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,A
 {
     MatrixWindow *w=&matrix_window;
     mx_bind_mosaic(ui,pages);
-    w->io_config=&ui->config;
+    w->meters=&audio->sister.matrix_effects;w->io_config=&ui->config;
     w->layout=&audio->sister.matrix_layout;
     /* A global F9 must not be swallowed by the canvas properties popup. */
     if(e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_F9 &&

@@ -171,7 +171,7 @@ typedef struct {
     atomic_uint visual_enabled, visual_fx[TS_SISTER_FX_SNAPSHOT_VALUES];
     atomic_int insert_ports[4];
     atomic_uint_least32_t insert_values[4];
-    atomic_int router_state[TS_ROUTER_COUNT+5+TS_SOURCE_SENDS*6];
+    atomic_int router_state[TS_ROUTER_COUNT+6+TS_SOURCE_SENDS*6];
     atomic_int router_perf_int[8+TS_ROUTER_COUNT*2];
     atomic_uint_least32_t router_perf_float[1+TS_ROUTER_COUNT];
     atomic_uint_least32_t router_peaks[TS_ROUTER_COUNT*2+2];

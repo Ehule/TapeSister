@@ -279,6 +279,22 @@ int main(int argc,char **argv)
             assert(!sunvox_editor.node && !sunvox_editor.child);
         }
     }
+    /* The first board beyond the numbered ports must use exactly this
+       editor, keep the shared board untouched and support normal tab edits. */
+    matrix_window.controls=audio.sister.matrix.controls;
+    shared=audio.sister.parameters.fx; /* P1 was also edited by the type cycle above. */
+    int extra=ts_matrix_effect_add(&matrix_window.controls,TS_MATRIX_FX_PEDALBOARD);
+    assert(extra==16);
+    uint32_t board=ts_matrix_effect_at(&matrix_window.controls,extra)->id;
+    mx_commit_controls(0,&audio,&ui);sister_board_open(board);settle();
+    assert(sister.model.board_count==18 && sister.model.board_selected==17 && sister.board_id==board);
+    int type=sister_board_view(&sister)->parameters.fx.slot[0].type;
+    click(100,52);
+    assert(ts_matrix_effect_at(&audio.sister.matrix.controls,extra)->board.slot[0].type==(type+1)%TS_SISTER_FX_TYPE_COUNT);
+    assert(!memcmp(&shared,&audio.sister.parameters.fx,sizeof(shared)));
+    mx_undo(0,&audio,&ui,&pages,&bank,0);settle();
+    assert(ts_matrix_effect_at(&audio.sister.matrix.controls,extra)->board.slot[0].type==type);
+    free(sister.board_ids);sister.board_ids=NULL;
     sister_window_hide(&sister);matrix_history_clear();ts_sister_runtime_disable(&audio.sister);
     ts_sample_pages_free(&pages);ts_instrument_free(&bank);SDL_Quit();
     puts("pedalboard tabs: isolation, undo/redo, 20 slots, confirmation, paging, scaling and stale IDs passed");return 0;

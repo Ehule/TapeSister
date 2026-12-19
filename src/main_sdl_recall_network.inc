@@ -87,6 +87,10 @@ static void recall_network_draw(void)
         int n=snprintf(line+used,sizeof(line)-used," %u",(unsigned)s->bus[i].id);
         if(n>0)used+=(size_t)n;
     }
+    for(int i=0;i<s->extra_count && used<45;++i)if(s->extra[i].id) {
+        int n=snprintf(line+used,sizeof(line)-used," %u",(unsigned)s->extra[i].id);
+        if(n>0)used+=(size_t)n;
+    }
     if(used>=45 && s->active>0)snprintf(line+used,sizeof(line)-used," ...");
     recall_net_text(20,265,line,0);
     snprintf(line,sizeof(line),"%.59s",s->message);recall_net_text(20,295,line,1);

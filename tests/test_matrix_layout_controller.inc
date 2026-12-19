@@ -9,7 +9,7 @@ static void matrix_layout_controller(const char *directory)
     MatrixWindow *w=&matrix_window;ts_matrix_layout_default(&a.sister.matrix_layout);
     /* This ordering fixture has a four-input interface; provide its catalog. */
     ts_insert_capture_prepare(&a.sister.insert,4,48000,128);
-    matrix_history_clear();assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    matrix_history_clear();assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
     w->compressor_open=0;w->column=0;
     TsRoutingMatrix *dsp=malloc(sizeof(*dsp));assert(dsp);*dsp=a.sister.matrix;
     TsSourceRoute first=pages.tracker.lanes[0].output_route;
@@ -83,7 +83,7 @@ static void matrix_layout_controller(const char *directory)
     for(int i=0;i<MATRIX_VISIBLE+1 && i<w->count-1;++i)matrix_key(SDLK_DOWN,KMOD_SHIFT);
     assert(w->selected>=MATRIX_VISIBLE && w->scroll>0 && w->selected<w->scroll+MATRIX_VISIBLE);
     TsMatrixLayout *saved=malloc(sizeof(*saved));assert(saved);*saved=a.sister.matrix_layout;
-    matrix_hide();assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    matrix_hide();assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
     assert(!memcmp(saved,&a.sister.matrix_layout,sizeof(*saved)));
     /* Full state round trip and old project migration, not just a UI cache. */
     TsSisterProjectState *state=malloc(sizeof(*state));assert(state);

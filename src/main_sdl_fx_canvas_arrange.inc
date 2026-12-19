@@ -19,7 +19,7 @@ static const char *fx_node_title(const FxCanvasNode *n)
 {
     TsMosaicEvent *source=n->row.kind==3?mx_card(n->row):NULL;if(source)return source->name;
     TsFxCanvasPosition *p=fx_position(n->row,0);if(p && p->name[0])return p->name;
-    const TsMatrixEffectControls *c=n->row.kind==4?&matrix_window.controls.effect[ts_matrix_effect_index(n->row.index)]:NULL;
+    const TsMatrixEffectControls *c=n->row.kind==4?ts_matrix_effect_at(&matrix_window.controls,ts_fx_slot(n->row.index)):NULL;
     return c && c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):
         c && c->type==TS_MATRIX_FX_META?c->meta.name:n->row.name;
 }
@@ -36,7 +36,7 @@ typedef struct {
 
 static uint32_t fx_arrange_type(MatrixRow r)
 {
-    if(r.kind==4)return 100+matrix_window.controls.effect[ts_matrix_effect_index(r.index)].type;
+    if(r.kind==4)return 100+ts_matrix_effect_at(&matrix_window.controls,ts_fx_slot(r.index))->type;
     if(r.kind==5)return 200;
     return (uint32_t)r.kind;
 }
@@ -67,7 +67,7 @@ static TsFxCanvasGroup *fx_arrange_group(TsMatrixLayout *layout,const FxArrangeC
         static const char *const kinds[]={"Tracks","Tiles","Buses","Mosaic cards","Effects","Outputs"};
         MatrixRow row=card->node->row;
         const char *title=sort==FX_SORT_NAME?card->title:row.kind==4?
-            ts_matrix_effect_name(matrix_window.controls.effect[ts_matrix_effect_index(row.index)].type):kinds[row.kind];
+            ts_matrix_effect_name(ts_matrix_effect_at(&matrix_window.controls,ts_fx_slot(row.index))->type):kinds[row.kind];
         snprintf(group->name,sizeof(group->name),"%.47s",title);
     }
     return group;

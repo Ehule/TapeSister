@@ -2,7 +2,7 @@ static void matrix_history_bulk(const char *directory)
 {
     matrix_history_clear();matrix_window.mosaic=u.mosaic;
     MatrixSnapshot *before=mx_snapshot(0,&a,&pages,&bank);assert(before);
-    assert(matrix_show(0,&a,&u,&pages,&bank,0,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,0,-1));
     assert(matrix_window.count>=2);
     matrix_click(80,MATRIX_Y+12,SDL_BUTTON_LEFT);
     SDL_SetModState(KMOD_CTRL);matrix_click(80,MATRIX_Y+MATRIX_RH+12,SDL_BUTTON_LEFT);SDL_SetModState(KMOD_NONE);
@@ -39,7 +39,7 @@ static void matrix_history_bulk(const char *directory)
     SDL_SetModState(KMOD_CTRL);matrix_click(MATRIX_X+TS_MATRIX_PRISM*MATRIX_CW+20,140,SDL_BUTTON_LEFT);SDL_SetModState(KMOD_NONE);
     assert(!memcmp(&first,&pages.tracker.lanes[0].output_route,sizeof(first))); /* Atomic refusal. */
     mx_apply(before,0,&a,&u,&pages,&bank);free(before);matrix_history_clear();
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
 }
 static void matrix_import_controls(void)
 {
@@ -50,7 +50,7 @@ static void matrix_import_controls(void)
         TsInstrument *page=ts_sample_pages_page_mut(&pages,&bank,p);assert(page);
         for(int i=0;i<TS_BANK_SLOT_COUNT;++i)page->bank[i].output_route=(TsSourceRoute){0};
     }
-    double energy[4];render(energy);matrix_history_clear();assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    double energy[4];render(energy);matrix_history_clear();assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
     bank.bank[0].output_route=(TsSourceRoute){.mode=TS_SOURCE_PAIR,.second=1};
     TsMatrixControls before=a.sister.matrix.controls;
     matrix_click(760,102,SDL_BUTTON_LEFT);
@@ -70,7 +70,7 @@ static void matrix_import_controls(void)
 static void matrix_headroom_controls(const char *directory)
 {
     MatrixSnapshot *before=mx_snapshot(0,&a,&pages,&bank);assert(before);matrix_history_clear();
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
     int row=-1;
     for(int i=0;i<matrix_window.count;++i)if(matrix_window.rows[i].kind==2 && matrix_window.rows[i].index==TS_MATRIX_MAIN){row=i;break;}
     assert(row>=0);matrix_window.scroll=SDL_max(0,SDL_min(row,matrix_window.count-MATRIX_VISIBLE));

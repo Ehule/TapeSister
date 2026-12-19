@@ -26,13 +26,13 @@ static int fx_arrange_or_consolidate_key(SDL_Keycode key,int mod)
 static void fx_bypass_selection(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
     MatrixWindow *w=&matrix_window;int any=0,count=0;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        TsMatrixEffectControls *c=&w->controls.effect[i];MatrixRow row={.kind=4,.tile=c->id};
+    for(int i=0;i<ts_fx_limit(&w->controls);++i) {
+        const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,i);MatrixRow row={.kind=4,.tile=c->id};
         if(c->id && fx_chosen(row)){any|=c->enabled;++count;}
     }
     if(!count){snprintf(w->status,sizeof(w->status),"SELECT AN ADDED EFFECT TO BYPASS. FIXED PROCESSORS USE THEIR OWN POWER CONTROLS.");return;}
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){TsMatrixEffectControls *c=&w->controls.effect[i];
-        MatrixRow row={.kind=4,.tile=c->id};if(c->id && fx_chosen(row))c->enabled=!any;}
+    for(int i=0;i<ts_fx_limit(&w->controls);++i){const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,i);
+        MatrixRow row={.kind=4,.tile=c->id};if(c->id && fx_chosen(row)){TsMatrixEffectControls v=*c;v.enabled=!any;if(!ts_fx_set(&w->controls,i,&v)){w->controls=audio->sister.matrix.controls;return;}}}
     mx_commit_controls(device,audio,ui);
     snprintf(w->status,sizeof(w->status),"%d EFFECT%s %s / M: TOGGLE / CTRL+Z: UNDO",count,count==1?"":"S",any?"BYPASSED":"ACTIVE");
 }
@@ -223,14 +223,14 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             int body_drag=w->drag==FX_DRAG_SHIFT_NODE;fx_build(pages,bank);int connected=-1;
             for(int i=0;x>=20 && x<fx_right() && y>=FX_TOP && y<FX_BOTTOM && i<fx_canvas.count;++i) {
                 FxCanvasNode *n=&fx_canvas.node[i];int xx=fx_x(n->x),yy=fx_y(n->y+fx_node_h(n)*.5f),dest=n->destination;
-                int sc=dest>=0?ts_matrix_sidechain_for(dest):-1;
-                if(sc>=0 && ts_matrix_destination_active(&w->controls,sc) && abs(y-fx_y(fx_port_y(n,1)))<13 && abs(y-fx_y(fx_port_y(n,1)))<abs(y-yy)){yy=fx_y(fx_port_y(n,1));dest=sc;}
+                int sc=dest>=0?ts_fx_key(dest):-1;
+                if(sc>=0 && ts_fx_active(&w->controls,sc) && abs(y-fx_y(fx_port_y(n,1)))<13 && abs(y-fx_y(fx_port_y(n,1)))<abs(y-yy)){yy=fx_y(fx_port_y(n,1));dest=sc;}
                 int body=body_drag && x>=xx && x<=fx_x(n->x+fx_node_w(n)) && y>=fx_y(n->y) && y<=fx_y(n->y+fx_node_h(n));
                 if(at>=0 && dest>=0 && (body || (abs(x-xx)<18 && abs(y-yy)<18))) {
                     if(source.kind==4 && modulation_connect((uint32_t)source.tile,dest,device,audio,ui,pages,bank))break;
                     mx_select(at,0);w->destination=dest;
                     if(body)mx_toggle(device,audio,ui,pages,bank);else mx_gain(device,audio,ui,pages,bank,1000);
-                    if(mx_display_route(mx_route(source,pages,bank)).matrix_gain[dest])connected=dest;
+                    if(fx_visible_gain(source,dest,pages,bank))connected=dest;
                     break;
                 }
             }
@@ -258,13 +258,16 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     }
     if(left)for(int tool=0;tool<FX_TOOL_CPU;++tool)if(fx_toolbar_hit(tool,x,y)) {
         switch(tool) {
-        case FX_TOOL_MATRIX:if(fx_canvas.meta)fx_canvas.meta=0;else fx_view(0,pages,bank);break;
+        case FX_TOOL_ROUTING:
+            if(fx_canvas.meta)fx_canvas.meta=0;
+            else {w->routing_panel=!w->routing_panel;if(w->routing_panel && w->io_config)ui->config.fx_inspector_hidden=0;}
+            break;
         case FX_TOOL_UNDO:case FX_TOOL_REDO:mx_undo(device,audio,ui,pages,bank,tool==FX_TOOL_REDO);break;
         case FX_TOOL_ADD:fx_canvas.meta=0;w->effect_open=0;fx_popup_open_default();break;
         case FX_TOOL_FIT:fx_build(pages,bank);fx_fit();break;
         case FX_TOOL_CLOSE:fx_return_mosaic(main,ui);break;
         case FX_TOOL_HELP:fx_canvas.help=!fx_canvas.help;break;
-        case FX_TOOL_EDITOR:fx_view(0,pages,bank);break;
+        case FX_TOOL_SOURCES:w->show_sources=!w->show_sources;fx_graph_cache.valid=0;fx_build(pages,bank);fx_fit();break;
         case FX_TOOL_MOVEMENT:
             if(w->controls.enabled)fx_canvas.movement_popup=1;
             else if(!w->controls.enabled)mx_activate(device,audio,ui,pages,bank);break;
@@ -284,14 +287,16 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             int i=(x-24)/310;if(x>=24 && i>=0 && i<4) {
                 float v=meta->meta.scene_mode && meta->meta.captured==3?meta->meta.scene[0][i]+(meta->meta.scene[1][i]-meta->meta.scene[0][i])*meta->meta.morph:meta->meta.macro[i];
                 ts_meta_macro_set(&meta->meta,i,wheel?v+wheel*((SDL_GetModState()&KMOD_SHIFT)?.002f:.02f):(x-24-i*310)/286.f);
-                mx_commit_controls(device,audio,ui);if(left)w->drag=FX_DRAG_MACRO+i;}return 1;}
+                mx_editor_commit(meta->id,meta,device,audio,ui);if(left)w->drag=FX_DRAG_MACRO+i;}return 1;}
         if(e->type==SDL_MOUSEMOTION && w->drag>=FX_DRAG_MACRO && w->drag<FX_DRAG_MACRO+4 && mx_editable()) {
-            int i=w->drag-FX_DRAG_MACRO;ts_meta_macro_set(&meta->meta,i,(x-24-i*310)/286.f);mx_commit_controls(device,audio,ui);}return 1;
+            int i=w->drag-FX_DRAG_MACRO;ts_meta_macro_set(&meta->meta,i,(x-24-i*310)/286.f);mx_editor_commit(meta->id,meta,device,audio,ui);}return 1;
     }
+    if(w->routing_panel && !fx_inspector_hidden() && x>=fx_split() && y>=FX_TOP && y<FX_BOTTOM)
+        return fx_routing_event(e,device,audio,ui,pages,bank,x,y,wheel);
     if(!fx_inspector_hidden() && left && w->selection_count && fx_canvas.wire<0 && x>=fx_inspector_x() && x<fx_inspector_x()+fx_inspector_width() && y>=345 && y<373){
         int kind=w->selection[0].kind,sources=kind==0 || kind==1 || kind==3;for(int i=1;i<w->selection_count;++i)sources&=w->selection[i].kind==kind;
         if(sources){mx_return_bus(device,audio,ui,pages,bank,kind);return 1;}}
-    if(!fx_inspector_hidden() && fx_inspector_event(e,x,y,wheel,device,audio,ui))return 1;
+    if(!w->routing_panel && !fx_inspector_hidden() && fx_inspector_event(e,x,y,wheel,device,audio,ui))return 1;
     if(!click)return 1; /* Passive motion needs no graph rebuild or hit test. */
     fx_build(pages,bank);
     if(y<FX_TOP || y>=FX_BOTTOM || x<20 || x>=fx_right())return 1;
@@ -320,16 +325,16 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         int mod=SDL_GetModState();
         int add_send=(mod&KMOD_ALT) && !(mod&(KMOD_CTRL|KMOD_GUI));
         if(left && ((mod&KMOD_CTRL) || add_send) && (mod&KMOD_SHIFT) && x>=xx-12 && x<=xx+ww+12 && y>=yy && y<=yy+hh) {
-            int destination=n->destination,sc=ts_matrix_sidechain_for(destination);
+            int destination=n->destination,sc=ts_fx_key(destination);
             int side_y=fx_y(fx_port_y(n,1)),main_y=fx_y(n->y+fx_node_h(n)*.5f);
             if(abs(x-xx)<18 && abs(y-side_y)<13 && abs(y-side_y)<abs(y-main_y) &&
-               ts_matrix_destination_active(&w->controls,sc))destination=sc;
+               ts_fx_active(&w->controls,sc))destination=sc;
             if(add_send)fx_add_sends(destination,device,audio,ui,pages,bank);
             else if(fx_canvas.wires.count)fx_reroute_wires(destination,device,audio,ui,pages,bank);
             else fx_connect_selected(destination,device,audio,ui,pages,bank);
             return 1;
         }
-        if(left && n->at>=0 && !(n->row.kind==4 && w->controls.effect[n->row.index-TS_MATRIX_EFFECT_BASE].type==TS_MATRIX_FX_RECALL) && abs(x-(xx+ww))<12 && abs(y-(yy+hh/2))<12){fx_canvas.source=n->row;fx_canvas.wire=i;fx_canvas.destination=-1;w->drag=FX_DRAG_WIRE;fx_canvas.move_count=0;fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;return 1;}
+        if(left && n->at>=0 && !(n->row.kind==4 && ts_matrix_effect_at(&w->controls,ts_fx_slot(n->row.index))->type==TS_MATRIX_FX_RECALL) && abs(x-(xx+ww))<12 && abs(y-(yy+hh/2))<12){fx_canvas.source=n->row;fx_canvas.wire=i;fx_canvas.destination=-1;w->drag=FX_DRAG_WIRE;fx_canvas.move_count=0;fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;return 1;}
         if(x<xx || x>xx+ww || y<yy || y>yy+hh)continue;
         if(e->button.button==SDL_BUTTON_RIGHT){if(!fx_object_selected(n))fx_select(n,0);fx_clear_wires();fx_context_open(x,y,&n->row);return 1;}
         if(!left)return 1;
@@ -342,7 +347,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         if(e->button.clicks>=2 && n->row.kind==2 && n->row.index==TS_MATRIX_EQ){eq_editor_open(device,audio,ui,-1,0,0,e->button.windowID);return 1;}
         if(e->button.clicks>=2 && n->row.kind==2 && n->row.index==TS_MATRIX_BOARD){sister_board_open_from(0,e->button.windowID);return 1;}
         if(e->button.clicks>=2 && n->row.kind==4) {
-            TsMatrixEffectControls *c=&w->controls.effect[ts_matrix_effect_index(n->row.index)];
+            const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,ts_fx_slot(n->row.index));
             if(c->type==TS_MATRIX_FX_PEDALBOARD){sister_board_open_from(c->id,e->button.windowID);return 1;}
             if(c->type==TS_MATRIX_FX_MODULATOR){modulation_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_SUNVOX){svfx_open(c->id);return 1;}
@@ -363,7 +368,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     float nearest=64;int found=-1,destination=-1;
     for(int i=0;i<fx_canvas.count;++i) {
         FxCanvasNode *n=&fx_canvas.node[i];if(n->at<0)continue;
-        for(int d=0;d<TS_FX_DESTINATIONS;++d)if(fx_visible_gain(n->row,d,pages,bank) && fx_canvas.dest[d]>=0) {
+        for(int d=0;d<fx_canvas.ports;++d)if(fx_visible_gain(n->row,d,pages,bank) && fx_canvas.dest[d]>=0) {
             float ax,ay,bx,by;fx_navigation_endpoints(n,d,&ax,&ay,&bx,&by);
             float distance=fx_cable(ax,ay,bx,by,0,0,x,y);
             if(distance<nearest){nearest=distance;found=i;destination=d;}}}

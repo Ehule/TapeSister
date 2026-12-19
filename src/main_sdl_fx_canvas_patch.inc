@@ -1,13 +1,16 @@
 /* Route surgery is staged as one transaction, including parked Gallery cards. */
-static int fx_bridge_route(TsSourceRoute *r,int slot,const TsSourceRoute *out)
+/* Compose incoming gains with outgoing gains before removing a processor.
+   The snapshot is disposable if any path cannot be represented exactly. */
+static int fx_bridge_source(MatrixSnapshot *s,MatrixRow row,TsSourceRoute *r,int port)
 {
-    int n=TS_MATRIX_EFFECT_BASE+slot,sc=TS_MATRIX_EFFECT_SC_BASE+slot,gain=r->matrix_gain[n];
-    r->matrix_gain[n]=r->matrix_gain[sc]=0;
+    int gain=fx_saved_gain(s,row,r,port);
     if(!gain)return 1;
-    for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(out->matrix_gain[d]) {
-        int v=r->matrix_gain[d]+(gain*out->matrix_gain[d]+500)/1000;
-        if(d==n || d==sc || v>2000)return 0;
-        r->matrix_gain[d]=(uint16_t)v;
+    if((row.kind==2 || row.kind==4) && ts_fx_delayed(&s->controls,row.index,port))return 0;
+    for(int d=0;d<ts_fx_ports(&s->controls);++d) {
+        int out=ts_fx_gain(&s->controls,port,d);if(!out)continue;
+        int value=fx_saved_gain(s,row,r,d)+(gain*out+500)/1000;
+        if(d==port || d==ts_fx_key(port) || value>2000 || ts_fx_delayed(&s->controls,port,d) ||
+           !fx_saved_connect(s,row,r,d,value))return 0;
     }
     return 1;
 }
@@ -20,20 +23,19 @@ static int fx_delete_effects(int retain,SDL_AudioDeviceID device,AudioState *aud
     for(int i=0;i<fx_canvas.wires.count;++i) {
         fx_remove_wire(s,fx_canvas.wires.items[i]);
     }
-    for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY && ok;++slot) {
-        uint32_t id=s->controls.effect[slot].id;
+    for(int slot=ts_fx_limit(&s->controls)-1;slot>=0 && ok;--slot) {
+        uint32_t id=ts_matrix_effect_at(&s->controls,slot)->id;
         if(!id || !fx_chosen((MatrixRow){.kind=4,.tile=id}))continue;
-        int n=TS_MATRIX_EFFECT_BASE+slot;
-        TsSourceRoute out=s->controls.row[n];
+        int n=ts_fx_port(slot);
         if(retain) {
-            /* Retiming an explicit feedback delay would change the patch. */
-            if(s->controls.delayed[n])ok=0;
-            for(int row=0;row<TS_MATRIX_ROWS;++row)
-                if(s->controls.delayed[row]&ts_matrix_feedback_bit(n))ok=0;
+            for(int d=0;d<ts_fx_ports(&s->controls);++d)if(ts_fx_delayed(&s->controls,n,d))ok=0;
             for(int row=0;row<TS_MATRIX_ROWS && ok;++row)if(row!=n)
-                ok=fx_bridge_route(&s->controls.row[row],slot,&out);
-            for(int i=0;i<s->count && ok;++i)ok=fx_bridge_route(&s->routes[i].route,slot,&out);
-        } else for(int i=0;i<s->count;++i)mx_clear_effect_route(&s->routes[i].route,slot);
+                ok=fx_bridge_source(s,(MatrixRow){.kind=2,.index=row},&s->controls.row[row],n);
+            for(int row=TS_FX_FIRST_PORT;row<ts_fx_ports(&s->controls) && ok;row+=2)if(row!=n)
+                ok=fx_bridge_source(s,(MatrixRow){.kind=4,.index=row},NULL,n);
+            for(int i=0;i<s->count && ok;++i)ok=fx_bridge_source(s,s->routes[i].row,&s->routes[i].route,n);
+        }
+        if(!fx_clear_source(s,slot)){ok=0;break;}
         ts_matrix_effect_remove(&s->controls,slot);++removed;
     }
     if(ok)ok=ts_matrix_valid(&s->controls);
@@ -51,7 +53,7 @@ static void fx_delete_request(int slot)
     MatrixWindow *w=&matrix_window;
     if(slot>=0) {
         fx_clear_selection();fx_clear_wires();
-        w->selection[w->selection_count++]=(MatrixRow){.kind=4,.index=TS_MATRIX_EFFECT_BASE+slot,.tile=w->controls.effect[slot].id};
+        w->selection[w->selection_count++]=(MatrixRow){.kind=4,.index=ts_fx_port(slot),.tile=ts_matrix_effect_at(&w->controls,slot)->id};
     }
     fx_canvas.confirm_delete=1;w->drag=0;w->dirty=1;
 }
@@ -80,8 +82,8 @@ static void fx_add_sends(int destination,SDL_AudioDeviceID device,AudioState *au
 {
     MatrixWindow *w=&matrix_window;
     if(!mx_editable() || !w->controls.enabled || !w->selection_count ||
-       !ts_matrix_destination_active(&w->controls,destination)) {
-        snprintf(w->status,sizeof(w->status),"SELECT SOURCE CARDS AND AN ACTIVE MATRIX INPUT");return;
+       !ts_fx_active(&w->controls,destination)) {
+        snprintf(w->status,sizeof(w->status),"SELECT SOURCE CARDS AND AN ACTIVE CANVAS INPUT");return;
     }
     MatrixSnapshot *s=mx_snapshot(device,audio,pages,bank);
     if(!s){snprintf(w->status,sizeof(w->status),"CANNOT ALLOCATE ROUTING SNAPSHOT");return;}
@@ -95,21 +97,21 @@ static void fx_add_sends(int destination,SDL_AudioDeviceID device,AudioState *au
         }
         if(row.kind==2 || row.kind==4) {
             if(row.index==destination && ts_matrix_is_processor(row.index)){error="CHOOSE A SEPARATE DESTINATION";break;}
-            if(r->matrix_gain[destination])continue;
-            if(ts_matrix_connect(&s->controls,row.index,destination,1000)!=1) {
+            if(fx_saved_gain(s,row,r,destination))continue;
+            if(!fx_saved_connect(s,row,r,destination,1000)) {
                 error="PARALLEL ROUTE WOULD CREATE AN INVALID CONNECTION";break;
             }
         } else {
             int visual=row.kind==0 && mx_recall_destination(destination);
             if(!visual && (r->mode==TS_SOURCE_INHERIT || mx_legacy_direct(*r))) {
-                error="CONVERT INHERITED TRACK OR LEGACY ROUTE IN THE MATRIX FIRST";break;
+                error="CONVERT INHERITED TRACK OR LEGACY ROUTE IN ROUTING FIRST";break;
             }
             if(!visual && mx_uses_bus(row,*r)) {
                 /* Keep the dry path through the live bus, including later bus edits. */
                 r->matrix_enabled=TS_ROUTE_BUS_AND_SENDS;
             } else if(!visual)*r=mx_display_route(*r);
-            if(r->matrix_gain[destination])continue;
-            r->matrix_gain[destination]=1000;
+            if(fx_saved_gain(s,row,r,destination))continue;
+            if(!fx_saved_connect(s,row,r,destination,1000)){error="INVALID SEND";break;}
         }
         ++added;
     }
@@ -123,31 +125,33 @@ static int fx_replace_effect(int type,const TsSunVoxControls *patch,SDL_AudioDev
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable())return 0;
     MatrixSnapshot *s=mx_snapshot(device,audio,pages,bank);if(!s)return 0;
-    int slot=-1;for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(s->controls.effect[i].id==fx_canvas.replace_id)slot=i;
+    int slot=ts_fx_find(&s->controls,fx_canvas.replace_id);
     if(slot<0){free(s);return 0;}
-    TsMatrixEffectControls old=s->controls.effect[slot];
-    int port=TS_MATRIX_EFFECT_BASE+slot;
-    if(type==TS_MATRIX_FX_RECALL)for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(s->controls.row[port].matrix_gain[d]) {
+    TsMatrixEffectControls old=*ts_matrix_effect_at(&s->controls,slot);
+    int port=ts_fx_port(slot);
+    if(type==TS_MATRIX_FX_RECALL)for(int d=0;d<ts_fx_ports(&s->controls);++d)if(ts_fx_gain(&s->controls,port,d)) {
         snprintf(w->status,sizeof(w->status),"DISCONNECT OUTPUT CABLES BEFORE REPLACING THIS EFFECT WITH A HOSTILE RECALL SEND.");
         free(s);return 0;
     }
     if(old.type==TS_MATRIX_FX_RECALL && type!=old.type)for(int i=0;i<s->count;++i) {
         const TsSourceRoute *r=&s->routes[i].route;
-        if(!r->matrix_enabled && r->matrix_gain[port]) {
+        if(!r->matrix_enabled && fx_source_gain(&s->controls,r,port)) {
             snprintf(w->status,sizeof(w->status),"DISCONNECT INHERITED TRACK TAPS BEFORE REPLACING THIS SEND WITH AN AUDIO EFFECT.");
             free(s);return 0;
         }
     }
-    ts_matrix_effect_default(&s->controls.effect[slot],type,old.id);
-    TsMatrixEffectControls *c=&s->controls.effect[slot];
+    TsMatrixEffectControls replacement,*c=&replacement;ts_matrix_effect_default(c,type,old.id);
     c->enabled=old.enabled;c->mix=old.mix;c->gain_db=old.gain_db;c->transition=old.transition;
     if(patch)c->sunvox=*patch;
     if(type!=TS_MATRIX_FX_COMPRESSOR && type!=TS_MATRIX_FX_MODULATOR) {
-        int sc=TS_MATRIX_EFFECT_SC_BASE+slot;
-        for(int i=0;i<TS_MATRIX_ROWS;++i){s->controls.row[i].matrix_gain[sc]=0;s->controls.delayed[i]&=~ts_matrix_feedback_bit(sc);}
-        for(int i=0;i<s->count;++i)s->routes[i].route.matrix_gain[sc]=0;
+        int sc=ts_fx_key(port);
+        for(int row=0;row<ts_fx_ports(&s->controls);++row) {
+            if(row>=TS_MATRIX_ROWS && (row<TS_FX_FIRST_PORT || ts_fx_is_key(row)))continue;
+            if(ts_fx_gain(&s->controls,row,sc))ts_fx_connect(&s->controls,row,sc,0);
+        }
+        for(int i=0;i<s->count;++i)if(!fx_source_patch(&s->controls,&s->routes[i].route,sc,0)){free(s);return 0;}
     }
-    int ok=ts_matrix_valid(&s->controls) && mx_apply(s,device,audio,ui,pages,bank);free(s);
+    int ok=ts_fx_set(&s->controls,slot,c) && ts_matrix_valid(&s->controls) && mx_apply(s,device,audio,ui,pages,bank);free(s);
     if(ok){w->effect_open=old.id;snprintf(w->status,sizeof(w->status),"REPLACED EFFECT / AUDIO LINKS, NAME, COLOR AND POSITION KEPT / CTRL+Z: UNDO");}
     return ok;
 }

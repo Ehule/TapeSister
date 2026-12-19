@@ -158,6 +158,7 @@ static TsSisterRuntimeFrame runtime_matrix_frame(TsSisterRuntime *r,
     r->matrix_effects.transport_serial=r->master_clock.reset_serial;
     r->post_fx.timing.quarter=r->matrix_effects.mod_quarter;r->post_fx.timing.transport_serial=r->master_clock.reset_serial;
     ts_matrix_modulation_begin(&r->matrix_effects);
+    r->matrix.effects=&r->matrix_effects;
     ts_matrix_process_sparse(&r->matrix,sums,live,runtime_matrix_node,&context);
     ts_matrix_modulation_end(&r->matrix_effects,1);
     ts_matrix_effects_end_frame(&r->matrix_effects);

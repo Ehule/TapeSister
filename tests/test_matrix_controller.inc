@@ -64,7 +64,7 @@ static void matrix_clear_reset(const char *directory)
     assert(ts_matrix_connect(&named,TS_MATRIX_MAIN,TS_MATRIX_SISTER,500)==1);
     assert(named.delayed[TS_MATRIX_MAIN]);
     assert(ts_matrix_set(&a.sister.matrix,&named,48000));
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
     matrix_click(455,102,SDL_BUTTON_LEFT); /* Filtered INPUTS must still clear everything. */
     assert(ts_note_bank_start(&a.notes,&bank,TS_AUDITION_CURRENT,12,0,48000)==TS_NOTE_STARTED);
     startPlaying(PLAYMODE_SONG,0);double energy[4];render(energy);render(energy);
@@ -133,7 +133,7 @@ static void matrix_controller(const char *directory)
     ts_matrix_default(&c);c.enabled=1;assert(ts_matrix_set(&a.sister.matrix,&c,48000));
     bank.bank[0].output_route=(TsSourceRoute){0};pages.tracker.lanes[0].output_route=(TsSourceRoute){0};
     ts_tapehead_routes_changed(bank.bank[0].tile_id,bank.bank[0].output_route);
-    assert(matrix_show(0,&a,&u,&pages,&bank,0,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,0,-1));
     SDL_SetWindowSize(matrix_window.window,MATRIX_W,MATRIX_H);
     TsSourceRoute legacy={.mode=TS_SOURCE_PAIR,.second=1,.mix_enabled=1,.clean_level=75,.send_level={50,0,0}};
     matrix_window.legacy.master_mix=1;TsSourceRoute shown=mx_display_route(legacy);
@@ -175,7 +175,7 @@ static void matrix_controller(const char *directory)
     assert(copy->lanes[0].output_route.matrix_gain[8]==1000);ts_sister_tracker_free(copy);free(copy);remove("matrix-score.tst");
     ts_tapehead_stop();
     /* Tile keyboard voices use the same path, independent of track overrides. */
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,0));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,0));
     /* First destination replaces the inherited live tile bus. */
     matrix_click(MATRIX_X+8*MATRIX_CW+8,MATRIX_Y+12,SDL_BUTTON_LEFT);
     assert(ts_note_bank_start(&a.notes,&bank,TS_AUDITION_CURRENT,12,0,48000)==TS_NOTE_STARTED);
@@ -203,7 +203,7 @@ static void matrix_controller(const char *directory)
     assert(out[2044*4+2]==0&&out[2044*4+3]==0);
     assert(a.sister.matrix.input_peak[TS_MATRIX_EQ]>.2f);
     ts_insert_duplex_block(&a.sister.insert,0,NULL,0,0);
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
     matrix_click(455,102,SDL_BUTTON_LEFT); /* INPUTS */
     matrix_click(80,MATRIX_Y+12,SDL_BUTTON_MIDDLE);assert(matrix_window.rename==0);
     strcpy(matrix_window.name,"Terra live");
@@ -235,7 +235,7 @@ static void matrix_controller(const char *directory)
     matrix_clear_reset(directory);matrix_history_bulk(directory);test_performance_transport(directory);
     /* An input can reach an OFF processor without an output from that node.
        The screenshot is a native render driven by actual callback samples. */
-    assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));
     c=a.sister.matrix.controls;c.row[TS_MATRIX_NODES].matrix_gain[TS_MATRIX_MAIN]=1000;
     c.row[TS_MATRIX_NODES].matrix_gain[TS_MATRIX_PRISM]=500;
     assert(ts_matrix_set(&a.sister.matrix,&c,48000));

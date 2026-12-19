@@ -16,9 +16,9 @@ static void sister_board_return(uint32_t id)
 { sister_board_open(id);board_preserve_origin=1; }
 static int sister_board_slot(const TsMatrixControls *c,uint32_t id)
 {
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
-        if(c->effect[i].id==id && c->effect[i].type==TS_MATRIX_FX_PEDALBOARD)return i;
-    return -1;
+    int slot=ts_fx_find(c,id);
+    const TsMatrixEffectControls *v=ts_matrix_effect_at(c,slot);
+    return v && v->type==TS_MATRIX_FX_PEDALBOARD?slot:-1;
 }
 /* The caller already holds the audio lock used for the other UI meters. */
 static void sister_board_activity(SisterWindow *s,const AudioState *audio,Uint32 now,int output_running)
@@ -34,9 +34,9 @@ static void sister_board_activity(SisterWindow *s,const AudioState *audio,Uint32
                 audio->sister.router.input_peak[TS_ROUTER_PEDALBOARD];
             else if(matrix->controls.enabled) {
                 int slot=sister_board_slot(&matrix->controls,s->board_ids[at]);
-                if(slot>=0)input=matrix->input_peak[TS_MATRIX_EFFECT_BASE+slot];
+                if(slot>=0)input=slot<TS_MATRIX_EFFECT_CAPACITY?matrix->input_peak[TS_MATRIX_EFFECT_BASE+slot]:ts_matrix_fx_level(&audio->sister.matrix_effects,slot,1);
             }
-            if(input>.0001f)receiving|=UINT32_C(1)<<at;
+            if(input>.0001f)receiving|=UINT32_C(1)<<(at%32);
         }
     }
     unsigned phase=(now/60u)%16u;
@@ -66,13 +66,21 @@ static void sister_board_sync(AudioState *audio,TsUiState *ui,SisterWindow *s)
         s->board_context=context;s->board_epoch=epoch;
         free(board_before);board_before=NULL;
     }
-    int count=1;uint32_t ids[TS_MATRIX_EFFECT_CAPACITY+1]={0};
     const TsMatrixControls *c=&audio->sister.matrix.controls;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_PEDALBOARD) {
-        int at=count++;while(at>1 && ids[at-1]>c->effect[i].id){ids[at]=ids[at-1];--at;}ids[at]=c->effect[i].id;
+    int count=1,limit=ts_fx_limit(c);
+    if(s->board_capacity<limit+1) {
+        uint32_t *p=realloc(s->board_ids,2*(size_t)(limit+1)*sizeof(*p));
+        if(!p)return;
+        s->board_ids=p;s->board_capacity=limit+1;
     }
-    int changed=memcmp(s->board_ids,ids,sizeof(ids))!=0;
-    memcpy(s->board_ids,ids,sizeof(ids));s->model.board_count=count;
+    uint32_t *ids=s->board_ids+s->board_capacity;ids[0]=0;
+    for(int i=0;i<limit;++i){
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(c,i);
+        if(!v->id || v->type!=TS_MATRIX_FX_PEDALBOARD)continue;
+        int at=count++;while(at>1 && ids[at-1]>v->id){ids[at]=ids[at-1];--at;}ids[at]=v->id;
+    }
+    int changed=count!=s->model.board_count || memcmp(s->board_ids,ids,count*sizeof(*ids))!=0;
+    memcpy(s->board_ids,ids,count*sizeof(*ids));s->model.board_count=count;
     int show_requested=board_request_pending;
     if(board_request_pending) {
         s->board_id=board_requested;board_request_pending=0;s->model.fx_page=1;
@@ -85,8 +93,8 @@ static void sister_board_sync(AudioState *audio,TsUiState *ui,SisterWindow *s)
     s->model.board_midi_id=s->board_id;
     if(s->board_id) {
         for(int i=1;i<count;++i)if(ids[i]==s->board_id)s->model.board_selected=i;
-        changed|=memcmp(&s->board_controls,&c->effect[slot],sizeof(s->board_controls))!=0;
-        s->board_controls=c->effect[slot];
+        changed|=memcmp(&s->board_controls,ts_matrix_effect_at(c,slot),sizeof(s->board_controls))!=0;
+        s->board_controls=*ts_matrix_effect_at(c,slot);
     }
     if(s->board_id!=previous_board){s->board_preset_index=SIZE_MAX;s->board_preset_modified=0;}
     sister_preset_model_sync(s,&audio->sister);
@@ -125,19 +133,19 @@ static int sister_board_publish(SDL_AudioDeviceID device,AudioState *audio,TsUiS
     int slot=sister_board_slot(&audio->sister.matrix.controls,s->board_id);
     if(slot<0)return 0;
     matrix_window.controls=audio->sister.matrix.controls;
-    TsMatrixEffectControls *c=&matrix_window.controls.effect[slot];
+    TsMatrixEffectControls requested=*ts_matrix_effect_at(&matrix_window.controls,slot),*c=&requested;
     c->board.count=s->model.parameters.fx.slot_count;c->board.next_id=s->model.parameters.fx.next_slot_id;
     memcpy(c->board.slot,s->model.parameters.fx.slot,sizeof(c->board.slot));
     c->board.transition=s->model.parameters.fx.transition;
     c->enabled=s->model.parameters.fx.enabled;c->transition=s->model.parameters.fx.master_transition;
     ts_pedalboard_identify(&c->board);
-    TsMatrixEffectControls requested=*c;
+    if(!ts_fx_set(&matrix_window.controls,slot,c))return 0;
     mx_commit_controls(device,audio,ui);
-    int ok=!memcmp(&requested,&audio->sister.matrix.controls.effect[slot],sizeof(*c));
+    int ok=!memcmp(&requested,ts_matrix_effect_at(&audio->sister.matrix.controls,slot),sizeof(*c));
     if(!ok)snprintf(s->model.status,sizeof(s->model.status),"%.127s",matrix_window.status);
     /* Commit may roll controls back on failed preparation. Always display the
        committed bank; keep that failure visible without touching P1. */
-    s->board_controls=audio->sister.matrix.controls.effect[slot];
+    s->board_controls=*ts_matrix_effect_at(&audio->sister.matrix.controls,slot);
     s->rendered_model_valid=0;if(ok){ui->project_modified=1;s->board_preset_modified=1;}
     return ok;
 }
@@ -400,7 +408,7 @@ static int sister_board_midi_value(const char *target,const TsUiState *ui,const 
     uint32_t b,id;int field,toggle;if(!sister_board_target(target,&b,&id,&field,&toggle))return 0;
     *value=0;const TsSisterFxSlotControls *slots=s->model.parameters.fx.slot;int count=s->model.parameters.fx.slot_count;
     if(b){int at=sister_board_slot(&ui->config.matrix,b);if(at<0)return 1;
-        const TsMatrixEffectControls *c=&ui->config.matrix.effect[at];
+        const TsMatrixEffectControls *c=ts_matrix_effect_at(&ui->config.matrix,at);
         if(!id){*value=toggle?c->enabled:field==0?c->board.transition:c->transition;return 1;}
         slots=c->board.slot;count=c->board.count;}
     int at=sister_board_child(slots,count,id);
@@ -411,13 +419,13 @@ static int sister_board_midi_value(const char *target,const TsUiState *ui,const 
 static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,SisterWindow *s,const char *target,float value)
 {
     uint32_t b,id;int field,toggle;if(!sister_board_target(target,&b,&id,&field,&toggle))return 0;
-    TsSisterParameters next=audio->sister.parameters;int parent=-1;
+    TsSisterParameters next=audio->sister.parameters;int parent=-1;TsMatrixEffectControls requested;
     TsSisterFxSlotControls *slots=next.fx.slot;int count=next.fx.slot_count;
     if(b){parent=sister_board_slot(&audio->sister.matrix.controls,b);if(parent<0)return 1;
-        matrix_window.controls=audio->sister.matrix.controls;slots=matrix_window.controls.effect[parent].board.slot;count=matrix_window.controls.effect[parent].board.count;}
+        matrix_window.controls=audio->sister.matrix.controls;requested=*ts_matrix_effect_at(&matrix_window.controls,parent);slots=requested.board.slot;count=requested.board.count;}
     value=SDL_clamp(value,0,1);
     if(!id) {
-        TsMatrixEffectControls *c=&matrix_window.controls.effect[parent];
+        if(parent<0)return 1;TsMatrixEffectControls *c=&requested;
         if(toggle)c->enabled=!c->enabled;
         else if(field==0)c->board.transition=value;
         else c->transition=value;
@@ -467,7 +475,7 @@ static int sister_board_midi(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
             TsSisterParameters p={0};p.fx.slot[0]=*slot;sister_set_parameter(&p,TS_SISTER_UI_SLOT_PARAMETER(0,field),value);*slot=p.fx.slot[0];
         }
     }
-    if(b)mx_commit_controls(device,audio,ui);
+    if(b){if(ts_fx_set(&matrix_window.controls,parent,&requested))mx_commit_controls(device,audio,ui);}
     else {
         if(device)SDL_LockAudioDevice(device);
         ts_sister_runtime_set_parameters(&audio->sister,&next);ts_sister_runtime_mark_selected_preset_modified(&audio->sister);

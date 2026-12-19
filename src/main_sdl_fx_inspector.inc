@@ -78,11 +78,11 @@ static int fx_inspector_build(void)
 {
     MatrixWindow *w=&matrix_window;int slot=mx_effect_slot(),node=-1;char label[192];
     if(slot<0 && w->selection_count==1 && w->selection[0].kind==2)node=w->selection[0].index;
-    uint64_t key=slot>=0?(UINT64_C(1)<<32)|w->controls.effect[slot].id:(uint64_t)(node+1);
+    uint64_t key=slot>=0?(UINT64_C(1)<<32)|ts_matrix_effect_at(&w->controls,slot)->id:(uint64_t)(node+1);
     if(key!=fx_canvas.inspector_key){fx_canvas.inspector_key=key;fx_canvas.inspector_page=0;}
     fx_inspector.count=0;fx_inspector.slot=slot;fx_inspector.node=node;
     if(slot>=0) {
-        const TsMatrixEffectControls *c=&w->controls.effect[slot];TsMatrixEffectControls defaults;
+        const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,slot);TsMatrixEffectControls defaults;
         ts_matrix_effect_default(&defaults,c->type,c->id);
         if(c->type==TS_MATRIX_FX_SUNVOX) {
             for(int i=0;i<ts_sunvox_parameter_count(&c->sunvox);++i) {
@@ -193,7 +193,7 @@ static int fx_inspector_build(void)
 static int fx_inspector_enabled(void)
 {
     const MatrixWindow *w=&matrix_window;
-    if(fx_inspector.slot>=0)return w->controls.effect[fx_inspector.slot].enabled;
+    if(fx_inspector.slot>=0)return ts_matrix_effect_at(&w->controls,fx_inspector.slot)->enabled;
     switch(fx_inspector.node) {
     case TS_MATRIX_EQ:return w->live_eq.enabled;
     case TS_MATRIX_LIMITER:return w->fixed.limiter_enabled;
@@ -208,7 +208,7 @@ static void fx_inspector_controls_paint(void)
 {
     MatrixWindow *w=&matrix_window;char label[192];int slot=fx_inspector.slot;
     int x=fx_inspector_x(),width=fx_inspector_width();
-    const TsMatrixEffectControls *c=slot>=0?&w->controls.effect[slot]:NULL;
+    const TsMatrixEffectControls *c=slot>=0?ts_matrix_effect_at(&w->controls,slot):NULL;
     const char *title=c?(c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):c->type==TS_MATRIX_FX_META?c->meta.name:ts_matrix_effect_name(c->type)):ts_matrix_node_name(fx_inspector.node);
     uint32_t color=c?fx_color(c->type):FX_CABLE;
     fx_panel_text(x,FX_TOP+9,width+5,47,title,FX_FOCUS,2,2);
@@ -244,7 +244,7 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
     int kind=control->kind,k=control->field,at=control->index;
     if(kind==FX_CONTROL_SUNVOX) {
         TsSunVoxParameter p;
-        if(!ts_sunvox_parameter(&w->controls.effect[at].sunvox,k,&p) || p.maximum==p.minimum)return;
+        if(!ts_sunvox_parameter(&ts_matrix_effect_at(&w->controls,at)->sunvox,k,&p) || p.maximum==p.minimum)return;
     }
     if(kind==FX_CONTROL_HEADROOM || kind==FX_CONTROL_BOARD_MODE) {
         if(kind==FX_CONTROL_HEADROOM)w->controls.main_headroom=(int)lroundf(v*2);else w->controls.board_insert=v>=.5f;
@@ -252,7 +252,7 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
     }
     int program_edit=kind==FX_CONTROL_EQ_MODE || kind==FX_CONTROL_PROGRAM_DIAL;
     if((kind<=FX_CONTROL_EXTERNAL || program_edit) && at>=0) {
-        TsMatrixEffectControls *c=&w->controls.effect[at];
+        TsMatrixEffectControls copy=*ts_matrix_effect_at(&w->controls,at),*c=&copy;
         if(program_edit) {
             if(c->type!=TS_MATRIX_FX_EQ)return;
             if(kind==FX_CONTROL_EQ_MODE)c->eq.mode=(int)lroundf(v);
@@ -264,6 +264,7 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
         else if(kind==FX_CONTROL_FILTER)ts_character_filter_set(&c->filter,k,v);
         else if(kind==FX_CONTROL_POWER)c->transient_power=(uint8_t)lroundf(v*3);
         else if(kind==FX_CONTROL_EXTERNAL)c->compressor.external=v>=.5f;
+        if(!ts_fx_set(&w->controls,at,c))return;
         mx_commit_controls(device,audio,ui);return;
     }
     if(device)SDL_LockAudioDevice(device);
@@ -318,7 +319,7 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
 static void fx_inspector_toggle(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable())return;
-    if(fx_inspector.slot>=0){w->controls.effect[fx_inspector.slot].enabled=!w->controls.effect[fx_inspector.slot].enabled;mx_commit_controls(device,audio,ui);return;}
+    if(fx_inspector.slot>=0){TsMatrixEffectControls v=*ts_matrix_effect_at(&w->controls,fx_inspector.slot);v.enabled=!v.enabled;if(!ts_fx_set(&w->controls,fx_inspector.slot,&v))return;mx_commit_controls(device,audio,ui);return;}
     if(device)SDL_LockAudioDevice(device);
     FxProcessorState next;mx_processor_read(audio,&next);
     switch(fx_inspector.node) {
@@ -345,7 +346,7 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     int count=fx_inspector_build();if(!count)return 1;
     int click=e->type==SDL_MOUSEBUTTONDOWN,left=click && e->button.button==SDL_BUTTON_LEFT;
     if(left && fx_inspector.slot>=0 && ts_ui_rect_contains(fx_inspector_replace_rect(),x,y)) {
-        fx_replace_request(w->controls.effect[fx_inspector.slot].id);return 1;
+        fx_replace_request(ts_matrix_effect_at(&w->controls,fx_inspector.slot)->id);return 1;
     }
     if(dragging) {
         if(e->type==SDL_MOUSEMOTION && fx_canvas.inspector_drag<count)
@@ -360,7 +361,7 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
         fx_canvas.inspector_page=SDL_clamp(fx_canvas.inspector_page,0,(count-1)/FX_INSPECT_ROWS);return 1;
     }
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
-        TsMatrixEffectControls *c=&w->controls.effect[fx_inspector.slot];
+        const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
         int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_SPECTRAL?"OPEN SPECTRAL":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
         if(x<left_x || x>=left_x+action_width)return 1;
         if(c->type==TS_MATRIX_FX_PEDALBOARD)sister_board_open(c->id);else if(c->type==TS_MATRIX_FX_SUNVOX)svfx_open(c->id);else if(c->type==TS_MATRIX_FX_META)fx_canvas.meta=c->id;

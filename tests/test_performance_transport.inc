@@ -50,7 +50,7 @@ static void test_performance_transport(const char *directory)
     assert(workspace_function_key_event(&e,window,0,&a,&u,&pages,&bank,NULL,48000));assert(u.tracker_open);
     assert(workspace_function_key_event(&e,window,0,&a,&u,&pages,&bank,NULL,48000));assert(!u.tracker_open);
     e.key.keysym.sym=SDLK_F9;
-    assert(workspace_function_key_event(&e,window,0,&a,&u,&pages,&bank,NULL,48000));assert(matrix_window.visible && !matrix_window.canvas);
+    assert(workspace_function_key_event(&e,window,0,&a,&u,&pages,&bank,NULL,48000));assert(matrix_window.visible && matrix_window.canvas);
     assert(workspace_function_key_event(&e,window,0,&a,&u,&pages,&bank,NULL,48000));assert(!matrix_window.visible);
     SDL_DestroyWindow(aux);e.key.windowID=SDL_GetWindowID(window);e.key.keysym.sym=SDLK_F11;
     e.key.keysym.mod=KMOD_ALT;

@@ -1,27 +1,27 @@
+static TsMatrixEffectControls sunvox_edit;
 static void midi_learn_escape(TsUiState *,SisterWindow *,Uint32);
 /* Browser/editor for the same stable Matrix instance used by FX Canvas. */
 static int svfx_slot(void)
 {
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
-        if(matrix_window.controls.effect[i].id==sunvox_editor.node &&
-           matrix_window.controls.effect[i].type==TS_MATRIX_FX_SUNVOX)return i;
+    int i=ts_fx_find(&matrix_window.controls,sunvox_editor.node);
+    if(i>=0 && ts_matrix_effect_at(&matrix_window.controls,i)->type==TS_MATRIX_FX_SUNVOX)return i;
     return -1;
 }
 static TsSunVoxControls *svfx_controls(void)
 {
-    if(!sunvox_editor.child){int at=svfx_slot();return at<0?NULL:&matrix_window.controls.effect[at].sunvox;}
+    if(!sunvox_editor.child){int at=svfx_slot();return at<0?NULL:&mx_editor_read(sunvox_editor.node,&sunvox_edit)->sunvox;}
     TsSisterFxSlotControls *slots=NULL;int count=0;
     if(!sunvox_editor.node){slots=matrix_window.fixed.parameters.fx.slot;count=matrix_window.fixed.parameters.fx.slot_count;}
-    else for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        TsMatrixEffectControls *c=&matrix_window.controls.effect[i];
-        if(c->id==sunvox_editor.node && c->type==TS_MATRIX_FX_PEDALBOARD){slots=c->board.slot;count=c->board.count;break;}
+    else {
+        TsMatrixEffectControls *c=mx_editor_read(sunvox_editor.node,&sunvox_edit);if(!c)return NULL;
+        if(c->id==sunvox_editor.node && c->type==TS_MATRIX_FX_PEDALBOARD){slots=c->board.slot;count=c->board.count;}
     }
     for(int i=0;i<count;++i)if(slots[i].id==sunvox_editor.child && slots[i].type==TS_SISTER_FX_SUNVOX)return &slots[i].sunvox;
     return NULL;
 }
 static void svfx_commit(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
-    if(!sunvox_editor.child || sunvox_editor.node){mx_commit_controls(device,audio,ui);return;}
+    if(!sunvox_editor.child || sunvox_editor.node){mx_editor_commit(sunvox_editor.node,&sunvox_edit,device,audio,ui);return;}
     TsSisterParameters next=audio->sister.parameters;next.fx=matrix_window.fixed.parameters.fx;
     TsSisterSunVoxPlan plan;
     if(sister_stage_fx(device,audio,&next.fx,&plan)) {

@@ -18,7 +18,7 @@ static void test_compressor_controller(const char *directory)
     TsMosaicEvent *card=ts_mosaic_add(m,source,0,0);assert(card);card->duration=30;card->looping=1;m->playing=1;
     startPlaying(PLAYMODE_SONG,0);double energy[4];for(int i=0;i<10;++i)render(energy);
     assert(energy[0]>1 && energy[2]>1);double kick=energy[0],dry=energy[2];
-    assert(matrix_show(0,&a,&u,&pages,&bank,0,-1));
+    assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,0,-1));
     matrix_click(1200,34,SDL_BUTTON_LEFT);assert(matrix_window.compressor_open);
     /* Real track row -> the new SC column. No second audible copy. */
     int sc_x=MATRIX_X+(mx_column_position(TS_MATRIX_SIDECHAIN)-matrix_window.column)*MATRIX_CW+12;

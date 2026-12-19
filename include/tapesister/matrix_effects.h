@@ -5,6 +5,7 @@
 
 typedef struct TsMatrixEffectNode TsMatrixEffectNode;
 typedef struct TsMatrixEffects {
+    struct TsRackProgram *rack,*retired;
     TsMatrixEffectNode *current[TS_MATRIX_EFFECT_CAPACITY],*previous[TS_MATRIX_EFFECT_CAPACITY];
     atomic_uint remaining[TS_MATRIX_EFFECT_CAPACITY];
     unsigned total[TS_MATRIX_EFFECT_CAPACITY],fading,rate;
@@ -33,7 +34,7 @@ void ts_matrix_recall_tracker_level(TsMatrixEffects *,const TsSourceRoute *,floa
 TsRecallReading ts_matrix_recall_take(TsMatrixEffects *,int slot);
 /* Publish under audio exclusion. Child zero observes a standalone EQ card. */
 void ts_matrix_effects_observe_eq(TsMatrixEffects *,uint32_t,uint32_t,TsEqSpectrum *);
-typedef struct {TsMatrixEffectNode *node[TS_MATRIX_EFFECT_CAPACITY];struct TsMatrixModulation *modulation[TS_MATRIX_EFFECT_CAPACITY];unsigned changed;TsSunVoxBatch *worker;TsPedalboardPlan board[TS_MATRIX_EFFECT_CAPACITY];} TsMatrixEffectPlan;
+typedef struct {struct TsRackProgram *rack; TsMatrixEffectNode *node[TS_MATRIX_EFFECT_CAPACITY];struct TsMatrixModulation *modulation[TS_MATRIX_EFFECT_CAPACITY];unsigned changed;TsSunVoxBatch *worker;TsPedalboardPlan board[TS_MATRIX_EFFECT_CAPACITY],retired_children;} TsMatrixEffectPlan;
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);
 /* Prepare on the control thread, before acquiring the device lock. The
@@ -68,6 +69,7 @@ unsigned ts_matrix_effects_span_limit(const TsMatrixEffects *fx,unsigned frames)
 void ts_matrix_effects_process_span(TsMatrixEffects *fx,int slot,
     const TsStereoFrame *input,const TsStereoFrame *key,TsStereoFrame *output,
     unsigned frames,int connected);
+float ts_matrix_fx_level(const TsMatrixEffects *,int slot,int input);
 float ts_matrix_effects_reduction(const TsMatrixEffects *fx,int slot);
 float ts_matrix_effects_progress(const TsMatrixEffects *fx,int slot);
 size_t ts_matrix_effects_memory(const TsMatrixEffects *fx);

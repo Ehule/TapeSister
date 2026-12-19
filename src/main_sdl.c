@@ -5,6 +5,7 @@
 #endif
 #include "tapesister/session_log.h"
 #include "tapesister/profile.h"
+#include "tapesister/fx_rack.h"
 #include "tapesister/spectral.h"
 #include "tapesister/mandala_sdl.h"
 #include "tapesister/ui_schedule.h"
@@ -575,7 +576,9 @@ static uint64_t instrument_state_fingerprint(const TsInstrument *instrument,int 
         state_hash_bytes(&hash, &bank->occupied, sizeof(bank->occupied));
         if (!bank->occupied) continue;
         state_hash_bytes(&hash, &bank->tile_id, sizeof(bank->tile_id));
-        state_hash_bytes(&hash,&bank->output_route,sizeof(bank->output_route));
+        state_hash_bytes(&hash,&bank->output_route,offsetof(TsSourceRoute,fx));
+        if(bank->output_route.fx)state_hash_bytes(&hash,bank->output_route.fx->send,
+            bank->output_route.fx->count*sizeof(TsSourceFxSend));
         state_hash_bytes(&hash, &bank->locked, sizeof(bank->locked));
         state_hash_sample(&hash, &bank->sample,quick);
         state_hash_bytes(&hash, &bank->tuning, sizeof(bank->tuning));
@@ -1280,6 +1283,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                                  audio->live_link_buffer,
                                  live_link_frames,
                                  (uint32_t)audio->output_rate);
+    TsFxMixScratch *previous_fx_scratch=ts_source_fx_bind(ts_rack_scratch(&audio->sister.matrix_effects));
     ts_sister_runtime_begin_audio_block(&audio->sister);
     if(audio->gallery && ts_gallery_active(audio->gallery)==audio->mosaic)ts_gallery_begin_block(audio->gallery,(unsigned)frames);
     else ts_mosaic_begin_block(audio->mosaic,(unsigned)frames);
@@ -1332,7 +1336,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     double master_source_quarter=0;
     double master_arp_interval=master_controls->enabled?60.0/master_controls->bpm/(1u<<master_controls->arp_division):0;
     int matrix=audio->sister.matrix.controls.enabled;
-    audio->tracker.recall=matrix && audio->sister.matrix_effects.recall_mask?&audio->sister.matrix_effects:NULL;
+    audio->tracker.recall=matrix && (audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
     const int matrix_tile_audition=matrix && audio->audition_route_tile;
     int matrix_was=atomic_exchange_explicit(&audio->sister.insert.matrix_active,matrix,memory_order_acq_rel);
     if(matrix!=matrix_was && audio->sister.insert.matrix_input)
@@ -1820,6 +1824,7 @@ audio_block_finish:
     ts_mandala_audio(out, (unsigned)frames, device_channels);
     ts_tracker_playback_end_block(&audio->tracker);
     ts_sister_runtime_end_audio_block(&audio->sister);
+    ts_source_fx_bind(previous_fx_scratch);
     matrix_audio_publish(audio);
     {
         uint16_t mask = ts_performance_tile_mask(&audio->tile_launchers);
@@ -9580,7 +9585,8 @@ typedef struct {
     TsSisterUiModel rendered_model, board_view;
     TsMatrixEffectControls board_controls;
     uint32_t board_id;
-    uint32_t board_ids[TS_MATRIX_EFFECT_CAPACITY+1];
+    uint32_t *board_ids;
+    int board_capacity;
     TsMosaic *board_context;uint64_t board_epoch;
     TsFramebuffer framebuffer;
     uint32_t window_id, return_window_id;
@@ -12611,9 +12617,9 @@ static float midi_target_current_value(const char *target,
     if (target == NULL || ui == NULL || sister == NULL) return 0.0f;
     float board_value;if(sister_board_midi_value(target,ui,sister,&board_value))return board_value;
     unsigned meta_id;int meta_field;
-    if(sscanf(target,"matrix.meta.%u.%d%c",&meta_id,&meta_field,&trailing)==2 && meta_field>=0 && meta_field<=6)
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(ui->config.matrix.effect[i].id==meta_id && ui->config.matrix.effect[i].type==TS_MATRIX_FX_META)
-            return meta_fx_get(&ui->config.matrix.effect[i],meta_field);
+    if(sscanf(target,"matrix.meta.%u.%d%c",&meta_id,&meta_field,&trailing)==2 && meta_field>=0 && meta_field<=6){
+        const TsMatrixEffectControls *fx=ts_matrix_effect_at(&ui->config.matrix,ts_fx_find(&ui->config.matrix,meta_id));
+        if(fx && fx->type==TS_MATRIX_FX_META)return meta_fx_get(fx,meta_field);}
     int sp=spatial_midi_index(target);
     if(sp>=0)return ui->config.spatial.value[sp];
     int dial=master_eq_midi_program(target);
@@ -19617,9 +19623,11 @@ int main(int argc, char **argv)
     meta_fx_close();
     gallery_windows_close();
     modulation_close();
+    free(sister_window.board_ids);
     if (sister_window.window) SDL_DestroyWindow(sister_window.window);
     spatial_window_close();speakers_close();
     performance_close();matrix_close();source_route_close();
+    fx_clipboard_clear();free(fx_canvas.dest);
     ts_audio_health_close();
     credits_close();
     if (exit_confirmed && ui.config.exit_credits &&
@@ -19631,7 +19639,7 @@ int main(int argc, char **argv)
     spectral_close();spectral_disconnect();
     recall_network_close();
     recall_network_sender=NULL;
-    ts_recall_close(recall_sender.socket);
+    recall_sender_disconnect(&recall_sender);
     SDL_Quit();
     diagnostic_log("shutdown complete diagnostic_failed=%d", diagnostic_failed);
     return diagnostic_failed ? 2 : 0;

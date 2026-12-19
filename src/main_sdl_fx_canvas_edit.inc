@@ -11,10 +11,10 @@ static int fx_wire_reserve(FxWireList *list,int count)
 }
 static uint32_t fx_wire_target_id(int destination)
 {
-    int slot=ts_matrix_effect_index(destination);
+    int slot=ts_fx_slot(destination);
     if(destination>=TS_MATRIX_EFFECT_SC_BASE && destination<TS_MATRIX_INSTANCE_DESTINATIONS)
         slot=destination-TS_MATRIX_EFFECT_SC_BASE;
-    return slot>=0?matrix_window.controls.effect[slot].id:0;
+    const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,slot);return v?v->id:0;
 }
 static int fx_wire_selected(MatrixRow source,int destination)
 {
@@ -57,7 +57,7 @@ static void fx_validate_wires(TsSamplePages *pages,TsInstrument *bank)
 {
     for(int i=0;i<fx_canvas.wires.count;) {
         FxCanvasWire *wire=&fx_canvas.wires.items[i];int at=fx_source_at(wire->source),d=wire->destination;
-        if(at<0 || d<0 || d>=TS_FX_DESTINATIONS || fx_canvas.dest[d]<0 ||
+        if(at<0 || d<0 || d>=fx_canvas.ports || fx_canvas.dest[d]<0 ||
            wire->target_id!=fx_wire_target_id(d) ||
            !fx_visible_gain(matrix_window.rows[at],d,pages,bank)) {
             *wire=fx_canvas.wires.items[--fx_canvas.wires.count];continue;
@@ -228,7 +228,7 @@ static void fx_box_update(int x,int y,TsSamplePages *pages,TsInstrument *bank)
             SDL_Rect rect={fx_x(n->x),fx_y(n->y),SDL_max(1,(int)(fx_node_w(n)*w->layout->canvas_zoom)),SDL_max(1,(int)(fx_node_h(n)*w->layout->canvas_zoom))};
             if(SDL_HasIntersection(&box,&rect) && !fx_chosen(n->row))w->selection[w->selection_count++]=n->row;
         } else if(n->at>=0) {
-            for(int d=0;d<TS_FX_DESTINATIONS;++d)if(fx_visible_gain(n->row,d,pages,bank) && fx_canvas.dest[d]>=0) {
+            for(int d=0;d<fx_canvas.ports;++d)if(fx_visible_gain(n->row,d,pages,bank) && fx_canvas.dest[d]>=0) {
                 float ax,ay,bx,by;fx_navigation_endpoints(n,d,&ax,&ay,&bx,&by);
                 if(fx_cable_crosses(ax,ay,bx,by,box) && !fx_select_wire(n->row,d,0)) {
                     fx_cancel_gesture();return;
@@ -242,12 +242,6 @@ static void fx_box_update(int x,int y,TsSamplePages *pages,TsInstrument *bank)
     }
     fx_primary_wire();fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;
 }
-static TsSourceRoute *fx_saved_route(MatrixSnapshot *s,MatrixRow row)
-{
-    if(row.kind==2 || row.kind==4)return &s->controls.row[row.index];
-    for(int i=0;i<s->count;++i)if(mx_same(s->routes[i].row,row))return &s->routes[i].route;
-    return NULL;
-}
 static void fx_disconnect_mosaic_bus(TsSourceRoute *r)
 {
     if(!r->matrix_enabled)memset(r->matrix_gain,0,sizeof(r->matrix_gain));
@@ -256,13 +250,11 @@ static void fx_disconnect_mosaic_bus(TsSourceRoute *r)
 static int fx_remove_wire(MatrixSnapshot *s,FxCanvasWire wire)
 {
     int slot=fx_control_source(wire.source);
-    if(slot>=0){TsModControls *c=&s->controls.effect[slot].modulation;int removed=0;
-        for(unsigned i=c->map_count;i-->0;)if(c->map[i].target==wire.target_id){memmove(c->map+i,c->map+i+1,(c->map_count-i-1)*sizeof(c->map[0]));memset(c->map+--c->map_count,0,sizeof(c->map[0]));removed=1;}return removed;}
+    if(slot>=0){TsMatrixEffectControls copy=*ts_matrix_effect_at(&s->controls,slot);TsModControls *c=&copy.modulation;int removed=0;
+        for(unsigned i=c->map_count;i-->0;)if(c->map[i].target==wire.target_id){memmove(c->map+i,c->map+i+1,(c->map_count-i-1)*sizeof(c->map[0]));memset(c->map+--c->map_count,0,sizeof(c->map[0]));removed=1;}return removed && ts_fx_set(&s->controls,slot,&copy);}
     TsSourceRoute *r=fx_saved_route(s,wire.source);if(!r)return 0;
     if(wire.destination==TS_FX_MOSAIC_BUS){fx_disconnect_mosaic_bus(r);return 1;}
-    r->matrix_gain[wire.destination]=0;
-    if(wire.source.kind==2 || wire.source.kind==4)s->controls.delayed[wire.source.index]&=~ts_matrix_feedback_bit(wire.destination);
-    return 1;
+    return fx_saved_connect(s,wire.source,r,wire.destination,0);
 }
 /* Stage the whole edit before publishing it. No per-wire commits or partially
    removed branch, and the shared event wrapper creates exactly one undo step. */
@@ -277,7 +269,7 @@ static void fx_edit_selection(int remove,int wheel,SDL_AudioDeviceID device,Audi
         if(wire.destination==TS_FX_MOSAIC_BUS || fx_control_source(wire.source)>=0)continue;
         if(wire.source.kind==0 && mx_recall_destination(wire.destination))continue;
         if(r->mode==TS_SOURCE_INHERIT || mx_legacy_direct(*r)) {
-            free(s);snprintf(w->status,sizeof(w->status),"UNCHANGED: CONVERT INHERITED / LEGACY SOURCE ROWS IN THE MATRIX FIRST.");return;
+            free(s);snprintf(w->status,sizeof(w->status),"UNCHANGED: CONVERT INHERITED / LEGACY SOURCE ROWS IN ROUTING FIRST.");return;
         }
         if(wire.source.kind!=2 && wire.source.kind!=4)*r=mx_display_route(*r);
     }
@@ -287,8 +279,8 @@ static void fx_edit_selection(int remove,int wheel,SDL_AudioDeviceID device,Audi
     if(!remove)for(int i=0;i<fx_canvas.wires.count;++i) {
         FxCanvasWire wire=fx_canvas.wires.items[i];TsSourceRoute *r=fx_saved_route(s,wire.source);if(!r)continue;
         if(wire.destination==TS_FX_MOSAIC_BUS || fx_control_source(wire.source)>=0)continue;
-        int gain=r->matrix_gain[wire.destination];if(!gain)continue;
-        int delayed=(wire.source.kind==2 || wire.source.kind==4) && (s->controls.delayed[wire.source.index]&ts_matrix_feedback_bit(wire.destination));
+        int gain=fx_saved_gain(s,wire.source,r,wire.destination);if(!gain)continue;
+        int delayed=(wire.source.kind==2 || wire.source.kind==4) && ts_fx_delayed(&s->controls,wire.source.index,wire.destination);
         low=fmaxf(low,1.f/gain);high=fminf(high,(delayed?500.f:2000.f)/gain);
     }
     factor=SDL_clamp(factor,low,high);
@@ -296,18 +288,16 @@ static void fx_edit_selection(int remove,int wheel,SDL_AudioDeviceID device,Audi
         FxCanvasWire wire=fx_canvas.wires.items[i];TsSourceRoute *r=fx_saved_route(s,wire.source);if(!r)continue;
         if(remove){changed|=fx_remove_wire(s,wire);continue;}
         if(wire.destination==TS_FX_MOSAIC_BUS || fx_control_source(wire.source)>=0)continue;
-        int old=r->matrix_gain[wire.destination];if(!old)continue;
+        int old=fx_saved_gain(s,wire.source,r,wire.destination);if(!old)continue;
         int gain=remove?0:SDL_clamp((int)lroundf(old*factor),1,2000);
-        if(wire.source.kind==2 || wire.source.kind==4) {
-            if(ts_matrix_connect(&s->controls,wire.source.index,wire.destination,gain)!=1){free(s);return;}
-        } else r->matrix_gain[wire.destination]=gain;
+        if(!fx_saved_connect(s,wire.source,r,wire.destination,gain)){free(s);return;}
         changed|=old!=gain;
     }
-    if(remove)for(int slot=0;slot<TS_MATRIX_EFFECT_CAPACITY;++slot) {
-        uint32_t id=s->controls.effect[slot].id;
+    if(remove)for(int slot=ts_fx_limit(&s->controls)-1;slot>=0;--slot) {
+        uint32_t id=ts_matrix_effect_at(&s->controls,slot)->id;
         if(!id || !fx_chosen((MatrixRow){.kind=4,.tile=id}))continue;
+        if(!fx_clear_source(s,slot)){free(s);return;}
         ts_matrix_effect_remove(&s->controls,slot);changed=1;
-        for(int i=0;i<s->count;++i)mx_clear_effect_route(&s->routes[i].route,slot);
     }
     if(changed && mx_apply(s,device,audio,ui,pages,bank)) {
         if(remove){fx_clear_wires();fx_clear_selection();w->effect_open=w->compressor_open=0;}
@@ -317,20 +307,31 @@ static void fx_edit_selection(int remove,int wheel,SDL_AudioDeviceID device,Audi
 }
 static struct {
     int count,pastes;
-    TsMatrixEffectControls effect[TS_MATRIX_EFFECT_CAPACITY];
-    TsSourceRoute route[TS_MATRIX_EFFECT_CAPACITY];
-    uint64_t delayed[TS_MATRIX_EFFECT_CAPACITY];
-    TsFxCanvasPosition position[TS_MATRIX_EFFECT_CAPACITY];
-    int slot[TS_MATRIX_EFFECT_CAPACITY];
+    TsMatrixControls controls;
+    TsFxCanvasPosition *position;
+    int *slot,*paste_slot;
+    uint32_t *paste_id;
 } fx_clipboard;
+static void fx_clipboard_clear(void)
+{
+    free(fx_clipboard.position);free(fx_clipboard.slot);free(fx_clipboard.paste_slot);free(fx_clipboard.paste_id);
+    memset(&fx_clipboard,0,sizeof(fx_clipboard));
+}
 static void fx_copy(void)
 {
-    MatrixWindow *w=&matrix_window;fx_clipboard.count=fx_clipboard.pastes=0;
+    MatrixWindow *w=&matrix_window;fx_clipboard_clear();
+    int count=fx_canvas.count;
+    fx_clipboard.position=calloc(count,sizeof(*fx_clipboard.position));
+    fx_clipboard.slot=calloc(count,sizeof(int));fx_clipboard.paste_slot=calloc(count,sizeof(int));
+    fx_clipboard.paste_id=calloc(count,sizeof(uint32_t));
+    if(!fx_clipboard.position || !fx_clipboard.slot || !fx_clipboard.paste_slot || !fx_clipboard.paste_id){
+        fx_clipboard_clear();return;
+    }
+    fx_clipboard.controls=w->controls;
     for(int i=0;i<fx_canvas.count;++i) {
         FxCanvasNode *n=&fx_canvas.node[i];if(n->row.kind!=4 || !fx_chosen(n->row))continue;
-        int slot=ts_matrix_effect_index(n->row.index),at=fx_clipboard.count++;
-        fx_clipboard.effect[at]=w->controls.effect[slot];fx_clipboard.route[at]=w->controls.row[n->row.index];
-        fx_clipboard.delayed[at]=w->controls.delayed[n->row.index];fx_clipboard.slot[at]=slot;
+        int at=fx_clipboard.count++;
+        fx_clipboard.slot[at]=ts_fx_slot(n->row.index);
         fx_clipboard.position[at]=(TsFxCanvasPosition){n->row.tile,4,n->x,n->y,n->scale};
         fx_clipboard.position[at].grid_sized=n->grid_sized;
         TsFxCanvasPosition *style=fx_position(n->row,0);
@@ -342,39 +343,47 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable() || !fx_clipboard.count || !w->controls.enabled)return;
     MatrixSnapshot *s=mx_snapshot(device,audio,pages,bank);if(!s)return;
-    int slots[TS_MATRIX_EFFECT_CAPACITY];uint32_t ids[TS_MATRIX_EFFECT_CAPACITY];
+    int *slots=fx_clipboard.paste_slot;uint32_t *ids=fx_clipboard.paste_id;
+    const TsMatrixControls *src=&fx_clipboard.controls;
     for(int i=0;i<fx_clipboard.count;++i) {
-        int slot=ts_matrix_effect_add(&s->controls,fx_clipboard.effect[i].type);
-        if(slot<0){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: NEED %d FREE EFFECT SLOTS.",fx_clipboard.count);return;}
-        slots[i]=slot;ids[i]=s->controls.effect[slot].id;
-        /* Even a legacy project with sends to an unused slot must not feed a
-           newly pasted branch through those old physical ports. */
-        ts_matrix_effect_remove(&s->controls,slot);
-        for(int r=0;r<s->count;++r)mx_clear_effect_route(&s->routes[r].route,slot);
-        s->controls.effect[slot]=fx_clipboard.effect[i];s->controls.effect[slot].id=ids[i];
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(src,fx_clipboard.slot[i]);
+        int slot=ts_matrix_port_add(&s->controls,v->type);
+        if(slot<0)slot=ts_rack_add(&s->controls,v->type,&v->sunvox);
+        if(slot<0)goto failed;
+        slots[i]=slot;ids[i]=ts_matrix_effect_at(&s->controls,slot)->id;
+        if(slot<TS_MATRIX_EFFECT_CAPACITY) {
+            ts_matrix_effect_remove(&s->controls,slot);
+            for(int r=0;r<s->count;++r)mx_clear_effect_route(&s->routes[r].route,slot);
+            ts_matrix_effect_default(&s->controls.effect[slot],v->type,ids[i]);
+        }
     }
     for(int i=0;i<fx_clipboard.count;++i) {
-        int row=TS_MATRIX_EFFECT_BASE+slots[i];TsSourceRoute *r=&s->controls.row[row];
-        if(s->controls.effect[slots[i]].type==TS_MATRIX_FX_MODULATOR) {
-            TsModControls *m=&s->controls.effect[slots[i]].modulation;unsigned keep=0;
+        int slot=fx_clipboard.slot[i],row=ts_fx_port(slot);
+        TsMatrixEffectControls copy=*ts_matrix_effect_at(src,slot);copy.id=ids[i];
+        if(copy.type==TS_MATRIX_FX_MODULATOR) {
+            TsModControls *m=&copy.modulation;unsigned keep=0;
             for(unsigned k=0;k<m->map_count;++k)for(int j=0;j<fx_clipboard.count;++j)
-                if(m->map[k].target==fx_clipboard.effect[j].id) {
+                if(m->map[k].target==ts_matrix_effect_at(src,fx_clipboard.slot[j])->id) {
                     m->map[keep]=m->map[k];m->map[keep++].target=ids[j];break;
                 }
             memset(m->map+keep,0,(TS_MOD_MAPS-keep)*sizeof(m->map[0]));m->map_count=keep;m->retrigger=0;
         }
-        *r=fx_clipboard.route[i];memset(r->matrix_gain,0,sizeof(r->matrix_gain));s->controls.delayed[row]=0;
-        for(int j=0;j<fx_clipboard.count;++j)for(int side=0;side<2;++side) {
-            int old=(side?TS_MATRIX_EFFECT_SC_BASE:TS_MATRIX_EFFECT_BASE)+fx_clipboard.slot[j];
-            int dest=(side?TS_MATRIX_EFFECT_SC_BASE:TS_MATRIX_EFFECT_BASE)+slots[j];
-            r->matrix_gain[dest]=fx_clipboard.route[i].matrix_gain[old];
-            if(fx_clipboard.delayed[i]&ts_matrix_feedback_bit(old))s->controls.delayed[row]|=ts_matrix_feedback_bit(dest);
-        }
+        if(!ts_fx_set(&s->controls,slots[i],&copy))goto failed;
+        const TsRackCard *card=slot<TS_MATRIX_EFFECT_CAPACITY?NULL:&src->rack->card[slot-TS_MATRIX_EFFECT_CAPACITY];
+        if(!ts_fx_pan(&s->controls,ts_fx_port(slots[i]),card?card->pan:src->row[row].pan,card?card->width:src->row[row].width))goto failed;
     }
-    if(!ts_matrix_valid(&s->controls)){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: INTERNAL FEEDBACK NEEDS MATRIX FEEDBACK ENABLED.");return;}
+    for(int delay=0;delay<2;++delay)for(int i=0;i<fx_clipboard.count;++i)for(int j=0;j<fx_clipboard.count;++j)for(int side=0;side<2;++side) {
+        int old=ts_fx_port(fx_clipboard.slot[j]),dest=ts_fx_port(slots[j]),row=ts_fx_port(fx_clipboard.slot[i]);
+        if(side){old=ts_fx_key(old);dest=ts_fx_key(dest);}
+        int gain=ts_fx_gain(src,row,old);
+        if(gain && ts_fx_delayed(src,row,old)==delay &&
+           !ts_fx_patch(&s->controls,ts_fx_port(slots[i]),dest,gain,delay))goto failed;
+    }
+    if(!ts_matrix_valid(&s->controls)){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: INTERNAL FEEDBACK NEEDS FEEDBACK ENABLED.");return;}
     /* Reclaim deleted-instance layout records before reserving the entire paste. */
     for(int i=s->layout.canvas_count-1;i>=0;--i)if(s->layout.canvas[i].kind==4) {
         int live=0;for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)live|=s->controls.effect[j].id==s->layout.canvas[i].id;
+        if(ts_rack_find(s->controls.rack,ts_rack_port((uint32_t)s->layout.canvas[i].id))>=0)live=1;
         if(!live){s->layout.canvas[i]=s->layout.canvas[--s->layout.canvas_count];memset(&s->layout.canvas[s->layout.canvas_count],0,sizeof(s->layout.canvas[0]));}
     }
     if(s->layout.canvas_count+fx_clipboard.count>TS_FX_CANVAS_POSITIONS){free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED: CANVAS POSITION STORAGE IS FULL.");return;}
@@ -384,11 +393,12 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
         TsFxCanvasPosition p=fx_clipboard.position[i];p.id=ids[i];p.x=SDL_clamp(p.x+dx,-100000.f,100000.f);p.y=SDL_clamp(p.y+dy,-100000.f,100000.f);
         if(snap){p.x=fx_snap(p.x);p.y=fx_snap_card_y(p.y,p.scale,p.grid_sized,p.scale);p.grid_sized=1;}
         p.group=0;s->layout.canvas[s->layout.canvas_count++]=p;
-        mx_append_port(&s->layout,TS_MATRIX_EFFECT_BASE+slots[i]);
-        if(fx_clipboard.effect[i].type==TS_MATRIX_FX_COMPRESSOR)mx_append_port(&s->layout,TS_MATRIX_EFFECT_SC_BASE+slots[i]);
+        if(slots[i]>=TS_MATRIX_EFFECT_CAPACITY)continue;
+        mx_append_port(&s->layout,ts_fx_port(slots[i]));
+        if(ts_matrix_effect_at(src,fx_clipboard.slot[i])->type==TS_MATRIX_FX_COMPRESSOR)mx_append_port(&s->layout,TS_MATRIX_EFFECT_SC_BASE+slots[i]);
     }
     if(mx_apply(s,device,audio,ui,pages,bank)) {
-        for(int j=0;j<fx_clipboard.count;++j)fx_canvas.revealed[slots[j]]=ids[j];
+        for(int j=0;j<fx_clipboard.count;++j)if(slots[j]<MATRIX_CAPACITY)fx_canvas.revealed[slots[j]]=ids[j];
         ++fx_clipboard.pastes;fx_clear_selection();fx_clear_wires();fx_build(pages,bank);
         for(int i=0;i<fx_canvas.count;++i)for(int j=0;j<fx_clipboard.count;++j)
             if(fx_canvas.node[i].row.kind==4 && fx_canvas.node[i].row.tile==ids[j])fx_select(&fx_canvas.node[i],1);
@@ -397,4 +407,7 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
         snprintf(w->status,sizeof(w->status),"PASTED %d INDEPENDENT EFFECTS / EXTERNAL PORTS FREE / G: MOVE / CTRL+Z: UNDO",fx_clipboard.count);
     }
     free(s);
+    return;
+failed:
+    free(s);snprintf(w->status,sizeof(w->status),"NOTHING PASTED / UNABLE TO PREPARE CARDS AND CONNECTIONS");
 }

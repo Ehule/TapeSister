@@ -23,7 +23,7 @@ static void mx_compressor_paint(void)
     }
     mx_text(32,779,w->controls.enabled?
         "COMP IN: SOUND TO COMPRESS | COMP SC: TRIGGER ONLY | ROUTE COMPRESSOR ROW TO MAIN / FX / OUT":
-        "COMPRESSOR NEEDS MATRIX MODE. USE MATRIX ABOVE TO IMPORT THE CURRENT ROUTING.",CP_COLOR(TS_COLOR_DIM,0xff94aaa7u),1);
+        "OPEN ROUTING AND CHOOSE USE CANVAS TO IMPORT THE CURRENT CHAIN.",CP_COLOR(TS_COLOR_DIM,0xff94aaa7u),1);
 }
 static void mx_compressor_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,int x,int y,int wheel)
 {

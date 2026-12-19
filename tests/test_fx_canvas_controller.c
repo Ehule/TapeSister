@@ -34,6 +34,7 @@ static int test_fx_choice(const SDL_MessageBoxData *dialog,int *choice)
 }
 #define SDL_ShowMessageBox test_fx_choice
 #define main tapesister_application_main
+#define TS_TEST_ROUTING_GRID
 #include "../src/main_sdl.c"
 #undef main
 #undef SDL_ShowSimpleMessageBox
@@ -262,6 +263,52 @@ static void text_labels(void)
 #include "test_fx_canvas_drawing.inc"
 #include "test_fx_canvas_inspector.inc"
 #include "test_fx_canvas_gallery.inc"
+static void extended_canvas_controls(void)
+{
+    MatrixWindow *w=&matrix_window;
+    assert(ts_matrix_effect_count(&w->controls)==16);
+    uint32_t id=w->controls.next_effect_id;
+    toolbar_click(FX_TOOL_ADD);assert(fx_canvas.popup==1);
+    click(fx_canvas.popup_x+75,fx_canvas.popup_y+44+30*(TS_MATRIX_FX_SPECTRAL-1),1);
+    assert(!fx_canvas.popup && w->canvas && w->effect_open==id);
+    fx_build(&pages,&bank);FxCanvasNode *extra=instance(id);
+    assert(extra && extra->destination==ts_fx_port(16) && fx_canvas.dest[extra->destination]>=0);
+    assert(ts_matrix_effect_at(&w->controls,16)->type==TS_MATRIX_FX_SPECTRAL);
+    assert(ts_matrix_effect_count(&audio.sister.matrix.controls)==17);
+    mx_draw_frame(&audio,&pages,&bank,&ui);
+    assert(fx_inspector_build() && fx_inspector.slot==16);
+    float old=mx_effect_value(ts_matrix_effect_at(&w->controls,16),0);
+    fx_inspector_set(&fx_inspector.control[0],old>.5f?.1f:.9f,0,0,0,&audio,&ui);
+    assert(mx_effect_value(ts_matrix_effect_at(&w->controls,16),0)!=old);
+    fx_select(extra,0);key(SDLK_m,0);assert(!ts_matrix_effect_at(&w->controls,16)->enabled);
+    key(SDLK_z,KMOD_CTRL);assert(ts_matrix_effect_at(&w->controls,16)->enabled);
+    fx_build(&pages,&bank);fx_select(node(TS_MATRIX_MOSAIC),0);
+    fx_add_sends(ts_fx_port(16),0,&audio,&ui,&pages,&bank);
+    assert(ts_fx_gain(&w->controls,TS_MATRIX_MOSAIC,ts_fx_port(16))==1000);
+    fx_build(&pages,&bank);fx_select(instance(id),0);
+    fx_add_sends(TS_MATRIX_MAIN,0,&audio,&ui,&pages,&bank);
+    assert(ts_fx_gain(&w->controls,ts_fx_port(16),TS_MATRIX_MAIN)==1000);
+    toolbar_click(FX_TOOL_ROUTING);assert(w->routing_panel && w->canvas);
+    click(fx_inspector_x()+30,FX_ROUTE_Y+FX_ROUTE_STEP+10,1);
+    assert(w->controls.rack->card[0].width==-100);
+    toolbar_click(FX_TOOL_ROUTING);assert(!w->routing_panel && w->canvas);
+    fx_build(&pages,&bank);fx_select(instance(id),0);key(SDLK_DELETE,0);key(SDLK_n,0);
+    assert(!w->controls.rack && w->canvas);
+    key(SDLK_z,KMOD_CTRL);assert(ts_matrix_effect_count(&w->controls)==17);
+    key(SDLK_y,KMOD_CTRL);assert(!w->controls.rack);
+    /* Double-click must take the same path as a board created before 17. */
+    uint32_t board=w->controls.next_effect_id;
+    toolbar_click(FX_TOOL_ADD);assert(fx_canvas.popup==1);
+    click(fx_canvas.popup_x+75,fx_canvas.popup_y+44+30*(TS_MATRIX_FX_PEDALBOARD-1),1);
+    fx_build(&pages,&bank);
+    extra=instance(board);assert(extra);fx_ensure_visible(extra);
+    board_request_pending=0;
+    click(fx_x(extra->x+fx_node_w(extra)*.5f),fx_y(extra->y+fx_node_h(extra)*.5f),2);
+    assert(board_request_pending && board_requested==board && w->canvas);
+    board_request_pending=0;
+    key(SDLK_z,KMOD_CTRL);assert(!w->controls.rack);
+    fx_view(1,&pages,&bank);
+}
 static void canvas_gestures(uint32_t id)
 {
     MatrixWindow *w=&matrix_window;TsMatrixLayout *l=w->layout;l->canvas_snap=0;
@@ -320,6 +367,7 @@ static void canvas_gestures(uint32_t id)
     /* Every available endpoint plus successive additions must fit below 20%. */
     w->input_ports=64;mx_rows(&pages,&bank);fx_build(&pages,&bank);
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(!w->controls.effect[i].id)mx_effect_add(0,&audio,&ui,&pages,&bank,TS_SISTER_FX_DELAY);
+    extended_canvas_controls();
     w->filter=0;mx_rows(&pages,&bank);fx_build(&pages,&bank);
     key(SDLK_a,KMOD_CTRL);assert(w->selection_count==fx_canvas.count);key(SDLK_z,KMOD_SHIFT);
     assert(l->canvas_zoom<.2f);
@@ -552,8 +600,8 @@ static void sunvox_browser(const char *dir)
     remove("browser patch.sunsynth");remove("browser-song.sunvox");
     click(1100,30,1);assert(!sunvox_editor.node && w->canvas);
     fx_build(&pages,&bank);assert(instance(id));
-    key(SDLK_F9,0);assert(!w->canvas && w->visible);
-    w->effect_open=id;click(480,707,1);assert(sunvox_editor.node==id);
+    key(SDLK_F9,0);assert(!w->visible);key(SDLK_F9,0);assert(w->canvas && w->visible);
+    w->effect_open=id;fx_select(instance(id),0);click(fx_inspector_x()+36,FX_INSPECT_ACTION+10,1);assert(sunvox_editor.node==id);
     key(SDLK_ESCAPE,0);assert(!sunvox_editor.node && w->visible);
     puts("SunVox factory/file browsers, quoted-path import, failure retention, controls and undo/redo passed.");
 }
@@ -603,7 +651,7 @@ int main(int argc,char **argv)
     key(SDLK_ESCAPE,0);assert(!fx_canvas.label_editing && !audio.engine_stopped);
     key(SDLK_BACKSPACE,KMOD_SHIFT);assert(audio.engine_stopped && ui.mosaic->time==0 && audio.tracker.running);
     key(SDLK_SPACE,0);assert(!audio.engine_stopped);
-    key(SDLK_F9,0);assert(matrix_window.visible && !matrix_window.canvas);
+    key(SDLK_F9,0);assert(!matrix_window.visible);key(SDLK_F9,0);assert(matrix_window.visible && matrix_window.canvas);
     matrix_window.rename=0;snprintf(matrix_window.name,sizeof(matrix_window.name),"abc");
     key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,KMOD_SHIFT);
     assert(!strcmp(matrix_window.name,"a") && !audio.engine_stopped);
@@ -612,6 +660,7 @@ int main(int argc,char **argv)
     assert(audio.engine_stopped && ui.mosaic->time==0 && audio.tracker.running);
     key(SDLK_SPACE,0);assert(!audio.engine_stopped);
     ui.mosaic->playing=0;audio.tracker.running=0;
+    key(SDLK_F9,0);assert(!matrix_window.visible);
     key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.visible && matrix_window.canvas);
     fx_build(&pages,&bank);fx_fit();assert(node(TS_MATRIX_MOSAIC) && instance(c.effect[meta].id));
     assert(fx_canvas.dest[TS_MATRIX_EFFECT_SC_BASE+rev]==-1);
@@ -740,7 +789,7 @@ int main(int argc,char **argv)
     pointer(SDL_MOUSEBUTTONDOWN,fx_x(rn->x+FX_NODE_W),fx_y(rn->y+FX_NODE_H*.5f),SDL_BUTTON_LEFT,1);
     pointer(SDL_MOUSEBUTTONUP,fx_x(rn->x),fx_y(rn->y+FX_NODE_H*.5f),SDL_BUTTON_LEFT,1);
     assert(!audio.sister.matrix.controls.row[TS_MATRIX_EFFECT_BASE+rev].matrix_gain[TS_MATRIX_EFFECT_BASE+rev]);
-    key(SDLK_F9,0);assert(!matrix_window.canvas && matrix_window.visible);
+    key(SDLK_F9,0);assert(!matrix_window.visible);
     assert(matrix_window.controls.row[TS_MATRIX_MOSAIC].matrix_gain[TS_MATRIX_EFFECT_BASE+comp]==1000);
     key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.canvas && audio.sister.matrix_effects.current[rev]==history);
     fx_canvas.wire=-1;float zoom=matrix_window.layout->canvas_zoom;

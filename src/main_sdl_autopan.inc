@@ -1,3 +1,4 @@
+static TsMatrixEffectControls autopan_edit;
 /* One modeless oscillator editor for Canvas, P1/Pn and MetaFX stages. */
 static struct {
     SDL_Window *window;SDL_Renderer *renderer;SDL_Texture *texture;TsFramebuffer fb;
@@ -40,8 +41,8 @@ static TsAutoPanSettings *autopan_resolve(TsUiState *ui,SisterWindow *sister,flo
     if(!autopan_window.source) {
         if(sister->board_id){autopan_hide();return NULL;}
         for(int i=0;i<sister->model.parameters.fx.slot_count;++i)if(sister->model.parameters.fx.slot[i].id==autopan_window.child)slot=&sister->model.parameters.fx.slot[i];
-    } else for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        TsMatrixEffectControls *v=&matrix_window.controls.effect[i];if(v->id!=autopan_window.node)continue;
+    } else {
+        TsMatrixEffectControls *v=mx_editor_read(autopan_window.node,&autopan_edit);if(!v){autopan_hide();return NULL;}
         if(autopan_window.source==1 && v->type==TS_MATRIX_FX_AUTOPAN){*a=&v->a;*b=&v->b;*c=&v->c;return &v->autopan;}
         if(autopan_window.source==2 && v->type==TS_MATRIX_FX_PEDALBOARD)
             for(int j=0;j<v->board.count;++j)if(v->board.slot[j].id==autopan_window.child)slot=&v->board.slot[j];
@@ -144,7 +145,7 @@ static int autopan_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioState 
     else if(down && e->button.button!=SDL_BUTTON_LEFT)return 1;
     if(steps)value=roundf(value*steps)/steps;
     *target=value;
-    if(autopan_window.source)mx_commit_controls(device,audio,ui);
+    if(autopan_window.source)mx_editor_commit(autopan_window.node,&autopan_edit,device,audio,ui);
     else {if(device)SDL_LockAudioDevice(device);ts_sister_runtime_set_parameters(&audio->sister,&sister->model.parameters);ts_sister_runtime_mark_selected_preset_modified(&audio->sister);if(device)SDL_UnlockAudioDevice(device);sister->rendered_model_valid=0;}
     ui->project_modified=1;matrix_window.dirty=1;
     if(down && e->button.button==SDL_BUTTON_LEFT && !steps)autopan_window.drag=k;

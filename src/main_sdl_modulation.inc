@@ -1,3 +1,4 @@
+static TsMatrixEffectControls mod_edit;
 /* Parameter curves share Matrix identity, persistence and history. Audio never
    depends on this window being open, and painting never edits control data. */
 #include "tapesister/matrix_modulation.h"
@@ -22,7 +23,7 @@ static const uint32_t mod_ink[]={0xffc4a4dcu,0xff91cbd3u,0xffe4bf8bu,0xffa9c7a4u
 static void modulation_flush(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
     if(!modulation_window.pending)return;
-    modulation_window.pending=0;mx_commit_controls(device,audio,ui);
+    modulation_window.pending=0;mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);
 }
 static float mod_hz(const TsModLane *l){return l->unlinked?l->frequency:1.f/l->seconds;}
 static void mod_set_hz(TsModLane *l,float hz)
@@ -68,8 +69,9 @@ static void modulation_open(uint32_t id)
 }
 static TsMatrixEffectControls *modulation_resolve(void)
 {
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(matrix_window.controls.effect[i].id==modulation_window.node &&
-        matrix_window.controls.effect[i].type==TS_MATRIX_FX_MODULATOR) return &matrix_window.controls.effect[i];
+    if(modulation_window.pending && mod_edit.id==modulation_window.node && ts_fx_find(&matrix_window.controls,mod_edit.id)>=TS_MATRIX_EFFECT_CAPACITY)return &mod_edit;
+    TsMatrixEffectControls *v=mx_editor_read(modulation_window.node,&mod_edit);
+    if(v && v->type==TS_MATRIX_FX_MODULATOR)return v;
     modulation_hide();return NULL;
 }
 static void mod_rect(int x,int y,int w,int h,uint32_t color)
@@ -136,10 +138,22 @@ static void mod_target_label(const TsMatrixEffectControls *v,uint32_t child,char
 /* Menus contain actual eligible destinations/parameters, including children of
    independent pedalboards. Each parameter has one owner to avoid hidden sums. */
 typedef struct {uint32_t target,child;unsigned field;char name[48];} ModChoice;
+static ModChoice *mod_choice_storage(int *capacity)
+{
+    static ModChoice *list;static int allocated;
+    int n=ts_fx_limit(&matrix_window.controls);
+    if(n>INT_MAX/(TS_SISTER_FX_SLOT_COUNT+1))return NULL;
+    int need=n*(TS_SISTER_FX_SLOT_COUNT+1);
+    if(need>allocated){
+        ModChoice *grown=realloc(list,(size_t)need*sizeof(*grown));if(!grown)return NULL;
+        list=grown;allocated=need;
+    }
+    *capacity=allocated;return list;
+}
 static int mod_owned(const TsModMap *map,int skip)
 {
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        const TsMatrixEffectControls *v=&matrix_window.controls.effect[i];
+    for(int i=0;i<ts_fx_limit(&matrix_window.controls);++i) {
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,i);
         if(v->type!=TS_MATRIX_FX_MODULATOR || !v->id)continue;
         for(unsigned j=0;j<v->modulation.map_count;++j) {
             const TsModMap *m=&v->modulation.map[j];
@@ -165,14 +179,14 @@ static int mod_choices(ModChoice *out,int capacity,const TsModControls *c)
     if(modulation_window.menu==2 && at>=0 && at<(int)c->map_count) {
         const TsModMap *m=&c->map[at];int target=ts_mod_target(&matrix_window.controls,m);
         if(target<0)return 0;
-        const TsMatrixEffectControls *v=&matrix_window.controls.effect[target];
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,target);
         for(unsigned f=0;f<85 && n<capacity;++f)if(ts_mod_field_available(v,m->child,f)) {
             TsModMap next=*m;next.field=f;if(mod_owned(&next,at))continue;
             out[n]=(ModChoice){.target=v->id,.child=m->child,.field=f};
             ts_mod_parameter_name(v,m->child,f,out[n].name,sizeof(out[n].name));++n;
         }
-    } else for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        const TsMatrixEffectControls *v=&matrix_window.controls.effect[i];
+    } else for(int i=0;i<ts_fx_limit(&matrix_window.controls);++i) {
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,i);
         if(!v->id || !ts_mod_can_connect(&matrix_window.controls,modulation_window.node,v->id))continue;
         for(int k=-1;k<(v->type==TS_MATRIX_FX_PEDALBOARD?v->board.count:0) && n<capacity;++k) {
             uint32_t child=k<0?0:v->board.slot[k].id;int f=mod_first_field(v,child,at);
@@ -198,7 +212,7 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     mod_rect(0,0,MOD_W,MOD_H,MOD_BG);mod_rect(0,0,MOD_W,65,0xff302736u);
     mod_text(24,20,"MODULATION",mod_ink[0],3);
     char title[48];mod_effect_label(v,title,sizeof(title));title[27]=0;mod_text(270,26,title,MOD_TEXT,2);
-    int instance=0;for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(matrix_window.controls.effect[i].id && matrix_window.controls.effect[i].type==TS_MATRIX_FX_MODULATOR){++instance;if(matrix_window.controls.effect[i].id==v->id)break;}
+    int instance=0;for(int i=0;i<ts_fx_limit(&matrix_window.controls);++i)if(ts_matrix_effect_at(&matrix_window.controls,i)->id && ts_matrix_effect_at(&matrix_window.controls,i)->type==TS_MATRIX_FX_MODULATOR){++instance;if(ts_matrix_effect_at(&matrix_window.controls,i)->id==v->id)break;}
     char nav[24];snprintf(nav,sizeof(nav),"< M%d >",instance);mod_button(620,18,164,nav,0);
     mod_button(800,18,190,"RETRIGGER",0);
     mod_button(1006,18,108,v->enabled?"ON":"BYPASS",v->enabled);
@@ -256,7 +270,7 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         int at=mod_map_at(c,r),y=600+r*30;
         if(at<0) {if(!r)mod_text(290,y+8,"NO ASSIGNMENTS. CHOOSE + ASSIGN TO CONNECT A PARAMETER.",MOD_DIM,1);break;}
         TsModMap *m=&c->map[at];int target=ts_mod_target(&matrix_window.controls,m);
-        const TsMatrixEffectControls *d=target>=0?&matrix_window.controls.effect[target]:NULL;
+        const TsMatrixEffectControls *d=target>=0?ts_matrix_effect_at(&matrix_window.controls,target):NULL;
         mod_rect(276,y,980,27,MOD_PANEL);
         if(d)mod_target_label(d,m->child,s,sizeof(s));else snprintf(s,sizeof(s),"MISSING TARGET #%u",m->target);
         mod_text(284,y+7,s,d?MOD_TEXT:MOD_YELLOW,2);
@@ -277,8 +291,8 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         if((SDL_GetTicks()-modulation_window.blink)/500%2==0)mod_rect(404+modulation_window.cursor*18,350,2,25,MOD_TEXT);mod_text(404,406,"ENTER: APPLY / ESC: CANCEL",MOD_TEXT,1);
     }
     if(modulation_window.menu) {
-        ModChoice choices[TS_MATRIX_EFFECT_CAPACITY*(TS_SISTER_FX_SLOT_COUNT+1)];
-        int count=mod_choices(choices,(int)(sizeof(choices)/sizeof(choices[0])),c);
+        int capacity=0;ModChoice *choices=mod_choice_storage(&capacity);
+        int count=mod_choices(choices,capacity,c);
         modulation_window.menu_first=SDL_clamp(modulation_window.menu_first,0,SDL_max(0,count-15));
         mod_rect(360,100,620,580,0xff41354bu);mod_text(380,120,modulation_window.menu==2?"CHOOSE PARAMETER":"CHOOSE DESTINATION",mod_ink[0],2);
         for(int r=0;r<15 && r+modulation_window.menu_first<count;++r) {
@@ -382,7 +396,7 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
                         if(modulation_window.edit==3){if(value>0)mod_set_hz(l,value);}
                         else if(l->timing)l->beats=SDL_clamp(value,.0625f,1024.f);else l->seconds=SDL_clamp(value,.05f,14400.f);
                     }}
-                modulation_window.edit=0;SDL_StopTextInput();mx_commit_controls(device,audio,ui);ui->project_modified=1;
+                modulation_window.edit=0;SDL_StopTextInput();mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;
                 modulation_history_finish(device,audio,pages,bank);
             }
         }
@@ -398,21 +412,27 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
         if(e->type==SDL_MOUSEWHEEL){modulation_window.menu_first=SDL_max(0,modulation_window.menu_first-e->wheel.y*3);return 1;}
         if(!left)return 1;
         if(x<376 || x>=964 || y<156 || y>=636){modulation_window.menu=0;return 1;}
-        ModChoice choices[TS_MATRIX_EFFECT_CAPACITY*(TS_SISTER_FX_SLOT_COUNT+1)];int n=mod_choices(choices,(int)(sizeof(choices)/sizeof(choices[0])),c);
+        int capacity=0;ModChoice *choices=mod_choice_storage(&capacity);int n=mod_choices(choices,capacity,c);
         int selected=(y-156)/32+modulation_window.menu_first;if(selected>=n || !mx_editable())return 1;
         if(!modulation_window.before)modulation_window.before=mx_snapshot(device,audio,pages,bank);
         int at=modulation_window.menu_row;
         if(at<0){if(c->map_count>=TS_MOD_MAPS)return 1;at=c->map_count++;c->map[at]=(TsModMap){.enabled=1,.lane=modulation_window.lane,.low=0,.high=1};}
         TsModMap *m=&c->map[at];m->target=choices[selected].target;m->child=choices[selected].child;m->field=choices[selected].field;
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(matrix_window.controls.effect[i].id==m->target)m->type=ts_mod_target_type(&matrix_window.controls.effect[i],m->child);
+        for(int i=0;i<ts_fx_limit(&matrix_window.controls);++i)if(ts_matrix_effect_at(&matrix_window.controls,i)->id==m->target)m->type=ts_mod_target_type(ts_matrix_effect_at(&matrix_window.controls,i),m->child);
         int menu=modulation_window.menu;modulation_window.menu=menu==1?2:0;modulation_window.menu_row=at;modulation_window.menu_first=0;
-        mx_commit_controls(device,audio,ui);ui->project_modified=1;return 1;
+        mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;return 1;
     }
     if(!mx_editable())return 1;
     if(left && x>=620 && x<784 && y>=18 && y<48) {
-        uint32_t ids[TS_MATRIX_EFFECT_CAPACITY];int count=0,at=0;
-        for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(matrix_window.controls.effect[i].id && matrix_window.controls.effect[i].type==TS_MATRIX_FX_MODULATOR){if(matrix_window.controls.effect[i].id==v->id)at=count;ids[count++]=matrix_window.controls.effect[i].id;}
-        if(count){modulation_flush(device,audio,ui);modulation_history_finish(device,audio,pages,bank);modulation_open(ids[(at+(x<702?-1:1)+count)%count]);}return 1;
+        int count=ts_fx_limit(&matrix_window.controls),at=ts_fx_find(&matrix_window.controls,v->id);
+        for(int n=1;n<=count;++n){
+            int slot=(at+(x<702?-n:n)+count)%count;
+            const TsMatrixEffectControls *next=ts_matrix_effect_at(&matrix_window.controls,slot);
+            if(!next->id || next->type!=TS_MATRIX_FX_MODULATOR)continue;
+            modulation_flush(device,audio,ui);modulation_history_finish(device,audio,pages,bank);
+            modulation_open(next->id);break;
+        }
+        return 1;
     }
     if(left && x>=1128 && y>=18 && y<48) {modulation_flush(device,audio,ui);modulation_history_finish(device,audio,pages,bank);modulation_hide();editor_return_window(modulation_window.return_id);return 1;}
     if(left && x<260) {
@@ -448,7 +468,7 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
             if(l->timing)l->beats=SDL_clamp(l->beats*factor,.0625f,1024.f);
             else if(x>=1006)mod_set_hz(l,mod_hz(l)*factor);else l->seconds=SDL_clamp(l->seconds*factor,.05f,14400.f);changed=1;
         } else if(y>=460 && y<490 && x>=872 && x<984){ts_mod_resize(l,SDL_clamp((int)l->count+change,2,TS_MOD_POINTS));changed=1;}
-        if(changed){mx_commit_controls(device,audio,ui);ui->project_modified=1;}
+        if(changed){mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;}
         modulation_history_finish(device,audio,pages,bank);return 1;
     }
     if(click && !modulation_window.before)modulation_window.before=mx_snapshot(device,audio,pages,bank);
@@ -524,7 +544,7 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
     }
     if(changed) {
         if(e->type==SDL_MOUSEMOTION)modulation_window.pending=1;
-        else mx_commit_controls(device,audio,ui);ui->project_modified=1;
+        else mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;
         snprintf(modulation_window.status,sizeof(modulation_window.status),"CTRL+Z: UNDO / SHIFT-DRAG: FINE / DOUBLE-CLICK TIME / HZ: TYPE VALUE / ESC: RETURN");
     }
     return 1;
@@ -537,21 +557,21 @@ static void modulation_close(void)
 }
 static int modulation_connect(uint32_t id,int destination,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
-    TsMatrixEffectControls *source=NULL;
-    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(matrix_window.controls.effect[i].id==id && matrix_window.controls.effect[i].type==TS_MATRIX_FX_MODULATOR)source=&matrix_window.controls.effect[i];
-    if(!source)return 0;
-    int slot=ts_matrix_effect_index(destination);
-    if(slot<0 || !matrix_window.controls.effect[slot].id || !mx_editable()) {
+    TsMatrixEffectControls *source=mx_editor_read(id,&mod_edit);
+    if(!source || source->type!=TS_MATRIX_FX_MODULATOR)return 0;
+    int slot=ts_fx_slot(destination);
+    const TsMatrixEffectControls *target=ts_matrix_effect_at(&matrix_window.controls,slot);
+    if(!target || !target->id || !mx_editable()) {
         snprintf(matrix_window.status,sizeof(matrix_window.status),"MODULATION: CONNECT TO AN ADDED EFFECT OR PEDALBOARD.");return 1;
     }
     MatrixSnapshot *before=matrix_window.pending?NULL:mx_snapshot(device,audio,pages,bank);
-    TsMatrixEffectControls *target=&matrix_window.controls.effect[slot];TsModControls *c=&source->modulation;
+    TsModControls *c=&source->modulation;
     if(!ts_mod_can_connect(&matrix_window.controls,id,target->id)){free(before);snprintf(matrix_window.status,sizeof(matrix_window.status),"CONTROL FEEDBACK IS NOT ALLOWED.");return 1;}
     int field=mod_first_field(target,0,-1);
     if(field<0 || c->map_count>=TS_MOD_MAPS){free(before);return 1;}
     int at=c->map_count++;
     c->map[at]=(TsModMap){.target=target->id,.type=(unsigned)target->type,.field=(unsigned)field,.lane=0,.enabled=1,.low=0,.high=1};
-    mx_commit_controls(device,audio,ui);ui->project_modified=1;
+    mx_editor_commit(id,source,device,audio,ui);ui->project_modified=1;
     if(before)mx_push(before);
     snprintf(matrix_window.status,sizeof(matrix_window.status),"MODULATION CONNECTED / DOUBLE-CLICK MODULATOR TO EDIT ASSIGNMENTS / CTRL+Z: UNDO");
     return 1;

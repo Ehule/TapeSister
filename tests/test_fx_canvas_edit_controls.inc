@@ -194,10 +194,15 @@ static void edit_controls(void)
     undo=w->history_cursor;key(SDLK_DELETE,0);assert(fx_canvas.confirm_delete);key(SDLK_n,0);assert(edit_slot(clone[0])<0 && edit_slot(id[0])>=0 && edit_slot(id[1])>=0);
     assert(!w->controls.row[TS_MATRIX_EFFECT_BASE].matrix_gain[TS_MATRIX_EFFECT_BASE+1] && w->history_cursor==undo+1);
     edit_settle();key(SDLK_z,KMOD_CTRL);assert(edit_slot(clone[0])>=0 && w->controls.row[TS_MATRIX_EFFECT_BASE].matrix_gain[TS_MATRIX_EFFECT_BASE+1]==700);edit_settle();
-    /* Not enough room must not paste a partial branch or spend instance IDs. */
-    while(ts_matrix_effect_add(&w->controls,TS_SISTER_FX_DISTORTION)>=0){}
+    /* A complete branch with its delayed feedback can cross the original slot boundary. */
+    /* This clipboard contains delayed feedback on the packed graph. */
+    while(ts_matrix_port_add(&w->controls,TS_SISTER_FX_DISTORTION)>=0){}
     mx_commit_controls(0,&audio,&ui);edit_settle();static TsMatrixControls full;full=w->controls;undo=w->history_cursor;
-    key(SDLK_v,KMOD_CTRL);assert(!memcmp(&full,&w->controls,sizeof(full)) && w->history_cursor==undo && strstr(w->status,"NOTHING PASTED"));
+    key(SDLK_v,KMOD_CTRL);assert(ts_rack_count(&w->controls)==5 && w->history_cursor==undo+1);
+    assert(ts_fx_gain(&w->controls,ts_fx_port(16),ts_fx_port(17))==700);
+    assert(ts_fx_delayed(&w->controls,ts_fx_port(17),ts_fx_port(16)));
+    assert(ts_fx_gain(&w->controls,ts_fx_port(16),ts_fx_key(ts_fx_port(18)))==1000);
+    edit_settle();key(SDLK_z,KMOD_CTRL);assert(!w->controls.rack && w->history_cursor==undo);edit_settle();
     /* A replaced physical destination must not inherit an old wire selection. */
     fx_build(&pages,&bank);fx_clear_selection();fx_clear_wires();fx_select_wire(instance(id[0])->row,TS_MATRIX_EFFECT_BASE+1,0);
     ts_matrix_effect_remove(&w->controls,1);assert(ts_matrix_effect_add(&w->controls,TS_SISTER_FX_DELAY)==1);

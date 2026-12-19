@@ -1,3 +1,4 @@
+static TsMatrixEffectControls meta_fx_edit;
 /* Modeless rack editor. The Matrix owns stable identities, preparation,
    topology crossfades and Undo/Redo. This window only edits control data. */
 static struct {
@@ -82,10 +83,8 @@ static TsMatrixEffectControls *meta_fx_resolve(TsUiState *ui) {
         meta_fx_hide();
         return NULL;
     }
-    for (int i = 0; i < TS_MATRIX_EFFECT_CAPACITY; ++i)
-        if (matrix_window.controls.effect[i].id == meta_fx_window.node &&
-            matrix_window.controls.effect[i].type == TS_MATRIX_FX_META)
-            return &matrix_window.controls.effect[i];
+    TsMatrixEffectControls *edit=mx_editor_read(meta_fx_window.node,&meta_fx_edit);
+    if(edit && edit->type==TS_MATRIX_FX_META)return edit;
     meta_fx_hide();
     return NULL;
 }
@@ -246,7 +245,7 @@ static int meta_fx_event(const SDL_Event *e, SDL_AudioDeviceID device, AudioStat
                     text[n + 1] = 0;
                 }
         if (meta_fx_window.edit != 1 && mx_editable()) {
-            mx_commit_controls(device, audio, ui);
+            mx_editor_commit(meta_fx_window.node,&meta_fx_edit,device,audio,ui);
             ui->project_modified = 1;
         }
         return 1;
@@ -499,7 +498,7 @@ static int meta_fx_event(const SDL_Event *e, SDL_AudioDeviceID device, AudioStat
     }
     if (changed) {
         if (ts_meta_valid(c)) {
-            mx_commit_controls(device, audio, ui);
+            mx_editor_commit(meta_fx_window.node,&meta_fx_edit,device,audio,ui);
             ui->project_modified = 1;
         } else {
             *control = old;
@@ -520,12 +519,10 @@ static int meta_fx_matrix_midi(SDL_AudioDeviceID device, AudioState *audio, TsUi
     if (field < 0 || field > 6)
         return 0;
     matrix_window.controls = audio->sister.matrix.controls;
-    for (int i = 0; i < TS_MATRIX_EFFECT_CAPACITY; ++i) {
-        TsMatrixEffectControls *c = &matrix_window.controls.effect[i];
-        if (c->id != id || c->type != TS_MATRIX_FX_META)
-            continue;
+    TsMatrixEffectControls *c=mx_editor_read(id,&meta_fx_edit);
+    if(c && c->type==TS_MATRIX_FX_META){
         meta_fx_set(c, field, value);
-        mx_commit_controls(device, audio, ui);
+        mx_editor_commit(id,c,device, audio, ui);
         ui->project_modified = 1;
         return 1;
     }

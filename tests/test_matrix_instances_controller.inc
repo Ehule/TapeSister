@@ -1,7 +1,7 @@
 static void matrix_instances_controller(const char *directory)
 {
     MatrixWindow *w=&matrix_window;double energy[4];ts_tapehead_stop();ts_note_bank_clear(&a.notes);
-    mx_reset_routes(0,&a,&u,&pages,&bank,1);assert(matrix_show(0,&a,&u,&pages,&bank,-1,-1));matrix_history_clear();
+    mx_reset_routes(0,&a,&u,&pages,&bank,1);assert(mx_open_grid_fixture(0,&a,&u,&pages,&bank,-1,-1));matrix_history_clear();
     matrix_click(1130,66,SDL_BUTTON_LEFT);assert(w->effect_menu);
     matrix_click(860,750,SDL_BUTTON_LEFT);assert(!w->effect_menu && w->effect_open==1);
     assert(w->controls.effect[0].type==TS_SISTER_FX_TRANSIENT && w->rows[w->selected].kind==4);

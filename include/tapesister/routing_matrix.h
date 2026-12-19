@@ -32,7 +32,10 @@ typedef struct {
     TsSourceRoute row[TS_MATRIX_ROWS];
     uint64_t delayed[TS_MATRIX_ROWS];
     uint32_t next_effect_id;
+    /* Original 16 ports keep their exact file and routing meaning. Further
+       cards are immutable value snapshots shared by the UI, undo and save. */
     TsMatrixEffectControls effect[TS_MATRIX_EFFECT_CAPACITY];
+    const struct TsFxRack *rack;
     char input_name[TS_MATRIX_INPUTS][TS_MATRIX_NAME];
     char output_name[TS_MATRIX_OUTPUTS][TS_MATRIX_NAME];
 } TsMatrixControls;
@@ -41,6 +44,7 @@ static inline int ts_matrix_main_clip(const TsMatrixControls *c)
     (c->main_headroom==TS_MATRIX_HEADROOM_AUTO && (c->serial_mask&(1u<<TS_MATRIX_MAIN))));}
 typedef struct {
     TsMatrixControls controls;
+    struct TsMatrixEffects *effects; /* borrowed for the current runtime render */
     TsSourceRouteVoice voice[TS_MATRIX_ROWS];
     int order[TS_MATRIX_PROCESSORS], ready;
     /* Prepared on graph edits. Runtime still honors retiring route slews. */
@@ -117,6 +121,11 @@ int ts_matrix_effect_index(int node);
 int ts_matrix_sidechain_for(int node);
 int ts_matrix_destination_active(const TsMatrixControls *c,int destination);
 int ts_matrix_effect_add(TsMatrixControls *c,int type);
+/* Only for operations explicitly targeting the original packed ports. */
+int ts_matrix_port_add(TsMatrixControls *c,int type);
+int ts_matrix_effect_count(const TsMatrixControls *c);
+const TsMatrixEffectControls *ts_matrix_effect_at(const TsMatrixControls *c,int slot);
+int ts_matrix_order(const TsMatrixControls *c,int *out);
 void ts_matrix_effect_remove(TsMatrixControls *c,int slot);
 /* Translate a source's old routing into the matrix without changing the source. */
 TsSourceRoute ts_matrix_source_route(TsSourceRoute route);

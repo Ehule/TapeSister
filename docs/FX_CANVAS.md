@@ -6,19 +6,17 @@ name/color editor, always on top by default. It initially opens beside the card
 and keeps your chosen position during the session. Apply commits one undoable
 change; Cancel, Escape, or its title-bar close discards the edit.
 
-Open **Mosaic → FX CANVAS** (below the master controls),
-**Routing Matrix → FX CANVAS**, or press
-**Shift+F9** from any workspace. **F9** switches to the routing matrix; Shift+F9
-switches back. The same window, graph, stable processor identities, audio
-histories and undo stack are used by both views. Opening either view does not
-activate or rewrite saved legacy routing. An inactive graph says SAVED GRAPH;
-USE SAVED CHAIN uses the existing preservation-aware importer.
+Open **Mosaic → FX CANVAS** or press **F9** or **Shift+F9**. **Routing** opens
+the routing page in the existing inspector. **Sources** reveals individual
+tile and track sources. Opening this window leaves the saved signal path in
+place. **Use Saved Chain** imports supported legacy routing.
+See [Adding effects](DYNAMIC_FX.md) for the new routing controls and project compatibility.
 
 The canvas contains effect instances and input/output endpoints. Samples,
 TrackSister patterns and generators continue to live in their existing editors.
 Mosaic Bus, TrackSister Bus and Live Tile Bus represent their ordinary audio;
 explicit tile/track/card routing overrides appear as individual endpoints.
-Inherited track-to-tile routing remains inspectable in the Matrix.
+Inherited track-to-tile routing remains visible under **Routing**.
 
 - Drag an output port on the right of a node to an input port on the left.
   Every destination sums its incoming connections. Fan out to multiple effects
@@ -26,7 +24,7 @@ Inherited track-to-tile routing remains inspectable in the Matrix.
 - Input and output squares follow their card's color, including custom colors
   and bypass dimming. The lower input is the sidechain; its cable is purple.
   Existing delayed feedback
-  edges are amber. The Matrix's cycle validation and feedback policy apply.
+  edges are amber. Use **Routing** to enable or cut feedback.
 - Click a cable to select it. **Plain wheel always zooms the outer canvas**,
   inside the graph; over an inspector parameter it edits that parameter. It never changes a cable gain. **Shift+wheel**
   adjusts selected cables together by 0.5 dB per step. The group stops at the
@@ -45,7 +43,7 @@ Inherited track-to-tile routing remains inspectable in the Matrix.
   divider width, selected card and parameter page.
 - Select an added effect to show its parameters in the inspector. All four Meta FX macros are available in
   the inspector. Sliders release on mouse-up, including outside their controls. Filter also opens its complete editor on double-click. Fixed processors
-  retain their existing editors; the Matrix exposes their ordinary routing controls.
+  retain their existing editors. **Routing** exposes their ordinary routing controls.
 - Drag selected nodes to organize them together. Middle-drag pans; wheel zooms
   around the pointer. **Z** frames selected nodes; **Shift+Z**, FIT or Home frames
   the whole graph. Fit includes all endpoints and can zoom below 20%.
@@ -72,10 +70,9 @@ Inherited track-to-tile routing remains inspectable in the Matrix.
   processor's placement.
 - Every processor stays on the canvas, including a completely isolated effect
   or a chain disconnected from Main. Select a cable and press Delete to remove
-  that one connection. You can leave any module unpatched. CLEAR CABLES runs
-  the Matrix’s Clear All command and can be undone. Open and named interface
+  that one connection. You can leave any module unpatched. CLEAR CABLES removes all connections and can be undone. Open and named interface
   ports are available to patch. Closed output ports say N/A.
-- Undo/Redo and Ctrl+Z/Ctrl+Y are shared with the Matrix. Audition keys pass through
+- Use Undo/Redo or Ctrl+Z/Ctrl+Y. Audition keys pass through
   to the instrument. MOSAIC / CLOSE returns to Mosaic without stopping audio.
 - **F10** opens TrackSister and returns to the workspace that opened it on the
   next press, including FX Canvas. **Ctrl+S** keeps FX Canvas open: the existing
@@ -175,7 +172,7 @@ where they are. Each arrangement is one undo step and saves with the project.
 Choose **+ EFFECT → MODULATOR**, then double-click its card to open it; adding it keeps you on the canvas. Four curve lanes
 open initially; **+ ADD LANE** expands the card to sixteen lanes. A lane can
 control several parameters, each with its own low/high range. The card supports
-64 assignments in total. Text entry shows a blinking caret and supports arrows, Home/End, Delete, and Ctrl+A. Curve and assignment edits use the shared Matrix undo
+64 assignments in total. Text entry shows a blinking caret and supports arrows, Home/End, Delete, and Ctrl+A. Curve and assignment edits use the shared canvas undo
 history and save with the project.
 
 ![Native modulation editor](screenshots/fx-modulation.png)

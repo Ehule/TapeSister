@@ -227,6 +227,7 @@ static _Thread_local TsMatrixEffects *recall_capture;
 int ts_tapehead_recall_lane(unsigned lane)
 {
     if(!recall_capture || tapeheadPatternContext || lane>=TS_TRACKER_LANES)return 0;
+    if(embed.track_routes[lane].fx)return 1;
     unsigned mask=recall_capture->recall_mask;
     for(unsigned i=0;mask;++i,mask>>=1)
         if((mask&1) && embed.track_routes[lane].matrix_gain[TS_MATRIX_EFFECT_BASE+i])return 1;
