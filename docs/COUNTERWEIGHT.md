@@ -2,6 +2,14 @@
 
 Press **F11** and choose **Counterweight** in the Control Center. Start at a comfortable level. The initial key is D1 with open fifths. No samples are required.
 
+## FX Canvas
+
+Add **Counterweight**, cable its output to a pedalboard, Granular or OUT 1/2, then double-click the card or choose **Open Board** in the inspector. Press Space for the instrument or P for Autopilot. No input cable is required. The playing board replaces its input at 100% Mix. Use Mix for parallel sound, Output for the return trim and Bypass for the original input. Bypassing a board also pauses its audio render. Stop a take before bypassing if you need continuous recorded time.
+
+Every card has its own board, clock, recorder and sound. The window title shows the FX number. Minimize the window or focus another instrument to keep playing. The F11 board still feeds the FM bus. A card feeds only its own output cable, including when it is the seventeenth effect or later. The dry instrument recorder sits before card Mix, Output and downstream effects. Use the program recorder for the entire chain.
+
+Click **Sound → Store Setup** on a card, then save the project. Opening the card again restores the campaign, seed, level opening, Match, drop clock, pace, tuning, sound controls and floor. The card starts stopped. Imported XSB rooms, current pushes, undo history, live FM preview and Mosaic links stay in the session. A stopped or closed board passes its input through, as does offline export. Record to Mosaic to include a live performance in an offline render.
+
 ## Try a match
 
 Press **M** and then **Shift+D**. Zoya pushes one steel block against the other. The pair disappears, the load comes off the deck and you earn 200 points. **Z** restores the position and score. Press **P** to let Zoya take over. A manual move gives control back to you.

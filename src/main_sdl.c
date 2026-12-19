@@ -867,6 +867,17 @@ static int launch_program(const char *path, char *error, size_t error_size)
     return 1;
 }
 
+/* Active FX boards are linked under audio exclusion. No lookup in the
+   sample loop, and no references held across project or graph changes. */
+typedef struct CwTrack {
+    struct CwTrack *next;
+    uint32_t id;
+    TsCwSynth *sound;
+    TsPerformanceRecorder *recorder;
+    int slot;
+    float program_gain;
+} CwTrack;
+
 /* Fixed callback scratch, owned with AudioState; no allocation or added
    buffering latency. Sources and sinks remain chronological within a span. */
 typedef struct {
@@ -1004,6 +1015,7 @@ typedef struct {
     Uint32 audio_health_started; /* UI-owned measurement epoch. */
     TsSpectralMixer *spectral;
     TsCwSynth *counterweight;
+    CwTrack *cw_tracks;
     TsPerformanceRecorder *cw_recorder;
     float fm_output_gain;
     float fm_output_target;
@@ -1229,7 +1241,26 @@ static unsigned audio_external_effect_roots(const AudioState *a)
 }
 /* The device remains open while stopped. No source/clock/FX state advances;
    recorders receive silence after a short ramp from the last rendered frame. */
-static void cw_close(SDL_AudioDeviceID,AudioState *,int);
+static void cw_close_all(SDL_AudioDeviceID,AudioState *);
+static void cw_open_card(SDL_Window *,SDL_AudioDeviceID,AudioState *,TsUiState *,uint32_t);
+static TsStereoFrame cw_graph_render(void *context,TsStereoFrame input)
+{
+    CwTrack *track=context;
+    TsCwSynth *s=track->sound;
+    if(!s->playing && !s->gain)return input;
+    TsStereoFrame wet=ts_cw_mix(s);
+    if(track->recorder && track->recorder->sample_rate==s->program.rate)
+        ts_performance_recorder_push_frame(track->recorder,wet);
+    return (TsStereoFrame){wet.l*track->program_gain,wet.r*track->program_gain};
+}
+static void cw_bus_trim(void *context,uint64_t epoch,uint64_t id,float *l,float *r)
+{
+    AudioState *audio=context;
+    if(audio->counterweight && audio->counterweight->playing)
+        ts_cw_modulate(audio->counterweight,epoch,id,l,r);
+    for(CwTrack *t=audio->cw_tracks;t;t=t->next)
+        if(t->slot>=0 && t->sound->playing)ts_cw_modulate(t->sound,epoch,id,l,r);
+}
 static void cw_preview(SDL_AudioDeviceID,const TsSample *);
 static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,unsigned channels)
 {
@@ -1290,7 +1321,18 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                                  (uint32_t)audio->output_rate);
     TsFxMixScratch *previous_fx_scratch=ts_source_fx_bind(ts_rack_scratch(&audio->sister.matrix_effects));
     TsCwSynth *cw_live=audio->offline_stereo?NULL:audio->counterweight;
-    if(cw_live && cw_live->playing)ts_mosaic_live_trim(ts_cw_modulate,cw_live);
+    CwTrack *boards=audio->offline_stereo?NULL:audio->cw_tracks;
+    unsigned board_roots=0;
+    for(CwTrack *t=boards;t;t=t->next){
+        const TsMatrixControls *c=&audio->sister.matrix.controls;
+        int slot=c->enabled?ts_fx_find(c,t->id):-1;
+        t->slot=-1;
+        if(slot<0 || !ts_matrix_counterweight_bind(&audio->sister.matrix_effects,slot,t->id,
+            (TsCwRender){t,cw_graph_render}))continue;
+        t->slot=slot;t->program_gain=audio->mixer.program_gain;
+        if(slot<TS_MATRIX_EFFECT_CAPACITY)board_roots|=1u<<slot;
+    }
+    if(boards || (cw_live && cw_live->playing))ts_mosaic_live_trim(cw_bus_trim,audio);
     ts_sister_runtime_begin_audio_block(&audio->sister);
     if(audio->gallery && ts_gallery_active(audio->gallery)==audio->mosaic)ts_gallery_begin_block(audio->gallery,(unsigned)frames);
     else ts_mosaic_begin_block(audio->mosaic,(unsigned)frames);
@@ -1323,7 +1365,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     ts_matrix_effects_suspend(&audio->sister.matrix_effects,
         audio->gallery && ts_gallery_active(audio->gallery)==audio->mosaic?
         ts_gallery_suspended_effects(audio->gallery,&audio->sister.matrix.controls,
-            &audio->gallery_effect_activity,audio->gallery_external_roots|audio_external_effect_roots(audio)):0);
+            &audio->gallery_effect_activity,board_roots|audio->gallery_external_roots|audio_external_effect_roots(audio)):0);
     const float *embedded_block=NULL;
     const TsSourceRouteMix *embedded_clean=NULL;
     /* Control edits share the output exclusion. Snapshot once so calls in
@@ -1370,7 +1412,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
             if(gallery_last_active!=audio->gallery->active || gallery_last_outgoing!=audio->gallery->outgoing) {
                 ts_matrix_effects_suspend(&audio->sister.matrix_effects,
                     ts_gallery_suspended_effects(audio->gallery,&audio->sister.matrix.controls,
-                        &audio->gallery_effect_activity,audio->gallery_external_roots|audio_external_effect_roots(audio)));
+                        &audio->gallery_effect_activity,board_roots|audio->gallery_external_roots|audio_external_effect_roots(audio)));
                 gallery_last_active=audio->gallery->active;gallery_last_outgoing=audio->gallery->outgoing;
             }
         }
@@ -1830,7 +1872,9 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     ts_master_clock_advance(&audio->sister.master_clock,master_controls,(unsigned)frames-master_span_start,
         (unsigned)audio->output_rate,master_source_quarter);
 audio_block_finish:
-    if(cw_live)ts_mosaic_live_trim(NULL,NULL);
+    if(cw_live || boards)ts_mosaic_live_trim(NULL,NULL);
+    for(CwTrack *t=boards;t;t=t->next)if(t->slot>=0)
+        ts_matrix_counterweight_bind(&audio->sister.matrix_effects,t->slot,t->id,(TsCwRender){0});
     audio->tracker.recall=NULL;
     /* Final physical output: after routing, spatial decode, fader and safety limiting. */
     ts_audio_range_mask(audio->output_range,out,(unsigned)frames,device_channels);
@@ -4729,7 +4773,7 @@ static int load_instrument(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
             free(sister_state);
             return 0;
         }
-        cw_close(device,audio,1);
+        cw_close_all(device,audio);
     }
     if (ui->workbench_loop_active) stop_all(device, audio, ui);
     lock_edit(device, audio);
@@ -19514,7 +19558,7 @@ int main(int argc, char **argv)
             window_drawable(spatial_window.window) || window_drawable(recall_net.window);
         unsigned service_ms = ts_ui_refresh_ms(any_visible, editing, animated);
         if ((recall_sender.socket || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
-        if (cw.window && service_ms>cw_interval()) service_ms=cw_interval();
+        service_ms=cw_service_interval(service_ms);
         if ((sp.window || sp.run || sp.filter) && service_ms>32u) service_ms=32u;
         if (window_drawable(recall_net.window) && service_ms>200u) service_ms=200u;
         if (eq_editor.visible && window_drawable(eq_editor.window) && service_ms>33u) service_ms=33u;
@@ -19535,7 +19579,7 @@ int main(int argc, char **argv)
         project_save_cancel(1);SDL_WaitThread(project_save_worker->thread,NULL);
         project_save_worker_free(project_save_worker);project_save_worker=NULL;
     }
-    cw_close(device,&audio,1);
+    cw_close_all(device,&audio);
     offline_close();
     palette_window_close();
     mandala_editor_close();

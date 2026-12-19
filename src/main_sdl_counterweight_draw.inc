@@ -5,7 +5,7 @@ enum {
     CW_FLOOR,CW_KEY,CW_SCALE,CW_TILE,CW_LINK,CW_UNDO,CW_NEXT,CW_DROP,CW_HELP,
     CW_MOSAIC,CW_MATCH,CW_HITS,CW_TONE,CW_DRIVE,CW_ACTOR,CW_TIMER,CW_LOCK,CW_GRID,
     CW_CAMPAIGN,CW_HINT,CW_RESCUE,CW_ENTER_ENDLESS,CW_ENTER_SHAPES,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
-    CW_BIND_MAT,CW_BIND,CW_CONTROLS
+    CW_BIND_MAT,CW_BIND,CW_STORE,CW_CONTROLS
 };
 static const SDL_Rect cw_rect[CW_CONTROLS]={
     {18,12,161,34},{502,12,150,34},{659,12,80,34},{757,12,85,34},{947,12,87,34},
@@ -17,7 +17,7 @@ static const SDL_Rect cw_rect[CW_CONTROLS]={
     {381,612,161,33},{19,180,120,31},{146,180,138,31},
     {19,72,136,33},{163,72,121,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
     {420,187,371,37},{610,242,210,35},{150,242,210,35},{380,242,210,35},
-    {371,458,199,35},{592,458,228,35}
+    {371,458,199,35},{592,458,228,35},{631,535,189,33}
 };
 enum { CW_INK=0x120f19,CW_WHITE=0xe8ddef,CW_MINT=0x85ded0,CW_SILVER=0xbfaccc,
        CW_AMBER=0xffb56d,CW_EDGE=0x584960,CW_RED=0xff7377 };
@@ -30,6 +30,7 @@ static int cw_hit(int x,int y)
         if(y<149+40*rows)return CW_GRID;
     }
     for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++){
+        if(i==CW_STORE && !cw.track.id)continue;
         if(i==CW_CAMPAIGN && cw.until)continue;
         if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && !cw.game.match)continue;
         if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
@@ -851,7 +852,11 @@ static void cw_sound_draw(void)
         40+10*SDL_min(6,prog->units[cw.binding_material]));
     else snprintf(line,sizeof line,"SELECT AUDIO CARDS IN MOSAIC TO LINK THEIR LEVEL");
     cw_text(150,507,line,count?CW_MINT:CW_WHITE);
-    cw_text(150,545,"LEFT / RIGHT CLICK TO CYCLE    L OR ESC TO RETURN",CW_SILVER);
+    if(cw.track.id){
+        snprintf(line,sizeof line,"FX #%u   /   L OR ESC TO RETURN",(unsigned)cw.track.id);
+        cw_text(150,545,line,CW_SILVER);
+        cw_button(CW_STORE,"STORE SETUP",0);
+    }else cw_text(150,545,"LEFT / RIGHT CLICK TO CYCLE    L OR ESC TO RETURN",CW_SILVER);
 }
 
 static void cw_help_draw(void)

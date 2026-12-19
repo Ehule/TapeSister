@@ -873,7 +873,8 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             if(c && c->type==TS_MATRIX_FX_MODULATOR)detail="CONTROL / DOUBLE-CLICK TO EDIT";
             const char *title=c && c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):c && c->type==TS_MATRIX_FX_META?c->meta.name:n->row.name;
             char compact[48];
-            if(c && c->type==TS_MATRIX_FX_SPECTRAL)detail=c->c>=.5f?"PHOTO / KEY MASK":"PHOTO / FULL RANGE";
+            if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)detail="OPEN BOARD / PLAY";
+            else if(c && c->type==TS_MATRIX_FX_SPECTRAL)detail=c->c>=.5f?"PHOTO / KEY MASK":"PHOTO / FULL RANGE";
             if(c && c->type==TS_MATRIX_FX_RECALL)detail="HIT + LEVEL / OSC";
             if(c && slot>=TS_MATRIX_EFFECT_CAPACITY && w->controls.rack->card[slot-TS_MATRIX_EFFECT_CAPACITY].insert>=0)
                 detail="INLINE / ROUTING TO UNLINK";

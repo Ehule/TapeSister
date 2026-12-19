@@ -16,6 +16,7 @@ struct TsMatrixEffectNode {
     TsProfileEffectIdentity profile;
     uint32_t id;int type;unsigned rate;
     SpFilter *photo;
+    TsCwRender game;
     TsSisterSingleFx *pedal;
     TsPedalboard *board;
     TsSunVoxEngine *sunvox;uint64_t sunvox_patch;unsigned sunvox_quantum;
@@ -34,16 +35,17 @@ static atomic_uint_least64_t profile_generation;
 static TsSisterFxType pedal_type(int type)
 {return type==TS_MATRIX_FX_FERRITE?TS_SISTER_FX_FERRITE:type==TS_MATRIX_FX_EQ?TS_SISTER_FX_EQ:type==TS_MATRIX_FX_AUTOPAN?TS_SISTER_FX_AUTOPAN:type==TS_MATRIX_FX_FILTER?TS_SISTER_FX_FILTER:type==TS_MATRIX_FX_DISPERSION?TS_SISTER_FX_DISPERSION:type==TS_MATRIX_FX_RESONATOR?TS_SISTER_FX_RESONATOR:(TsSisterFxType)type;}
 const char *ts_matrix_effect_name(int type)
-{return type==TS_MATRIX_FX_SPECTRAL?"SPECTRAL RETURN":type==TS_MATRIX_FX_RECALL?"HOSTILE RECALL SEND":type==TS_MATRIX_FX_MODULATOR?"MODULATOR":type==TS_MATRIX_FX_PEDALBOARD?"PEDALBOARD":type==TS_MATRIX_FX_SUNVOX?"SUNVOX FX":type==TS_MATRIX_FX_META?"META FX":type==TS_MATRIX_FX_COMPRESSOR?"COMPRESSOR":ts_sister_fx_type_name(pedal_type(type));}
+{return type==TS_MATRIX_FX_COUNTERWEIGHT?"COUNTERWEIGHT":type==TS_MATRIX_FX_SPECTRAL?"SPECTRAL RETURN":type==TS_MATRIX_FX_RECALL?"HOSTILE RECALL SEND":type==TS_MATRIX_FX_MODULATOR?"MODULATOR":type==TS_MATRIX_FX_PEDALBOARD?"PEDALBOARD":type==TS_MATRIX_FX_SUNVOX?"SUNVOX FX":type==TS_MATRIX_FX_META?"META FX":type==TS_MATRIX_FX_COMPRESSOR?"COMPRESSOR":ts_sister_fx_type_name(pedal_type(type));}
 const char *ts_matrix_effect_short_name(int type)
 {
-    static const char *names[]={"EMPTY","REV","DLY","DIST","GRAIN","TRANS","COMP","FILTER","DISP","RESON","META","SUNVOX","BOARD","MOD","PAN","EQ","HR SEND","FERRITE","SPECTRAL"};
+    static const char *names[]={"EMPTY","REV","DLY","DIST","GRAIN","TRANS","COMP","FILTER","DISP","RESON","META","SUNVOX","BOARD","MOD","PAN","EQ","HR SEND","FERRITE","SPECTRAL","WEIGHT"};
     return type>=0 && type<TS_MATRIX_FX_TYPES?names[type]:"FX";
 }
 void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
 {
     memset(c,0,sizeof(*c));c->id=id;c->type=type;c->enabled=1;c->a=c->b=c->c=.5f;c->mix=1;
     c->transition=ts_sister_fx_transition_normalized(12);
+    if(type==TS_MATRIX_FX_COUNTERWEIGHT)ts_cw_patch_default(&c->counterweight);
     if(type==TS_MATRIX_FX_SPECTRAL){c->a=1;c->b=.23f;c->c=0;}
     if(type==TS_SISTER_FX_REVERB){c->a=.58f;c->b=.42f;}
     if(type==TS_SISTER_FX_DELAY){c->a=.38f;c->b=.32f;}
@@ -72,6 +74,7 @@ int ts_matrix_effect_valid(const TsMatrixEffectControls *c)
         isfinite(c->gain_db) && c->gain_db>=-12 && c->gain_db<=12 &&
         isfinite(c->transition) && c->transition>=0 && c->transition<=1 && ts_compressor_valid(&c->compressor) &&
         ts_transient_states_valid(c->transient_power,&c->transient_states) &&
+        (c->type!=TS_MATRIX_FX_COUNTERWEIGHT || ts_cw_patch_valid(&c->counterweight)) &&
         (c->type!=TS_MATRIX_FX_FERRITE || ts_ferrite_valid(&c->ferrite)) &&
         (c->type!=TS_MATRIX_FX_EQ || ts_eq_curve_valid(&c->eq)) &&
         (c->type!=TS_MATRIX_FX_AUTOPAN || ts_autopan_settings_valid(&c->autopan)) &&
@@ -92,6 +95,7 @@ static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int c
         n->target=(float)c->enabled;n->remaining=n->total=frames;n->start=n->gate;
     }
     n->transition=c->transition;n->mix_target=c->mix;
+    if(n->type==TS_MATRIX_FX_COUNTERWEIGHT){n->gain_target=powf(10,c->gain_db*.05f);return;}
     if(n->photo){
         n->gain_target=powf(10,c->gain_db*.05f);
         n->photo->depth=c->a;n->photo->mask=c->c>=.5f;
@@ -148,7 +152,7 @@ static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rat
         n->photo=sp_filter_new(rate);
         if(!n->photo){free(n);return NULL;}
     }
-    else if(c->type!=TS_MATRIX_FX_MODULATOR && c->type!=TS_MATRIX_FX_RECALL && !(n->pedal=ts_sister_single_fx_new(pedal_type(c->type),rate,c->id*UINT32_C(0x9e3779b9)))){free(n);return NULL;}
+    else if(c->type!=TS_MATRIX_FX_COUNTERWEIGHT && c->type!=TS_MATRIX_FX_MODULATOR && c->type!=TS_MATRIX_FX_RECALL && !(n->pedal=ts_sister_single_fx_new(pedal_type(c->type),rate,c->id*UINT32_C(0x9e3779b9)))){free(n);return NULL;}
     n->profile = (TsProfileEffectIdentity){
         .generation=atomic_fetch_add_explicit(&profile_generation,1,memory_order_relaxed)+1,
         .patch=n->sunvox_patch,.id=c->id,.type=(uint32_t)c->type,.quantum=n->sunvox_quantum};
@@ -159,6 +163,14 @@ static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rat
     node_set(n,c,1);return n;
 }
 #include "ts_fx_rack_dsp.inc"
+int ts_matrix_counterweight_bind(TsMatrixEffects *fx,int slot,uint32_t id,TsCwRender live)
+{
+    const RackVoice *v=rack_voice(fx,slot);
+    TsMatrixEffectNode *n=v?v->node:slot>=0 && slot<TS_MATRIX_EFFECT_CAPACITY?fx->current[slot]:NULL;
+    if(!n || n->type!=TS_MATRIX_FX_COUNTERWEIGHT || n->id!=id)return 0;
+    n->game=live;
+    return 1;
+}
 void ts_matrix_effects_init(TsMatrixEffects *f)
 {
     memset(f,0,sizeof(*f));for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){atomic_init(&f->remaining[i],0);f->activity[i]=1;}
@@ -405,6 +417,16 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
             m->envelope+=(peak-m->envelope)*(peak>m->envelope?m->attack:m->release);if(m->envelope<1e-20f)m->envelope=0;}
         return (TsStereoFrame){0,0};}
     if(n->remaining){--n->remaining;n->gate=n->start+(n->target-n->start)*(1-(double)n->remaining/n->total);}
+    if(n->type==TS_MATRIX_FX_COUNTERWEIGHT){
+        if(!n->game.process)return in;
+        n->gain+=(n->gain_target-n->gain)*n->smooth;
+        n->mix+=(n->mix_target-n->mix)*n->smooth;
+        float amount=n->gate*n->mix;
+        if(amount<=0)return in;
+        TsStereoFrame wet=n->game.process(n->game.context,ts_stereo_frame_sanitize_inline(in));
+        return ts_stereo_frame_sanitize_inline((TsStereoFrame){in.l+(wet.l*n->gain-in.l)*amount,
+                                                                in.r+(wet.r*n->gain-in.r)*amount});
+    }
     if(!n->sunvox && !n->board && !connected && !in.l && !in.r && !key.l && !key.r)return (TsStereoFrame){0,0};
     if(n->sunvox) {
         float wet[2],dry[2];

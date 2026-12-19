@@ -1221,3 +1221,4 @@ int ts_cw_pilot(TsCwBoard *b,TsCwAction *act)
     b->walking=act->body?0:b->walking+1;
     return 1;
 }
+#include "ts_counterweight_patch.inc"
