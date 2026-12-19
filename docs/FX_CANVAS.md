@@ -167,6 +167,55 @@ width and each row's tallest card. With snapping enabled, legacy free-size
 cards adopt whole-cell bounds when you arrange them. Unselected objects stay
 where they are. Each arrangement is one undo step and saves with the project.
 
+## Negative Space
+
+Press **F9**, choose **+ Effect → Negative Space**, connect the right socket
+to **OUT 1/2** and double-click the card. **Edit Carve** in the inspector
+opens the same editor. Start with the output level low.
+
+| Try this | A · upper socket | B · lower socket | What you hear |
+| --- | --- | --- | --- |
+| Generate a storm | Choose **Storm**, leave A empty | Choose **White** or **Pink** | Moving clusters of resonances in fresh stereo noise |
+| Play noise with an instrument | Choose **Input** and patch a live input, tile or bus to A | Select a noise color | A controls the bands and their motion |
+| Carve one recording out of another | Set **Input** and patch the shape into A | Select **External** and patch the material into B | Only the parts of B that the shape admits |
+| Listen to the material | Choose **Open** | Choose any medium | The medium with the aperture open |
+
+The default is **Input + White**. For the carved signal alone, use **Mix 100%**
+and remove any separate dry cables from the sources to OUT. Lowering Mix
+brings back A. Bypass passes A. External never substitutes noise for a missing
+B. If the shape is rich in bass but the medium is a cymbal with no bass, those
+lows will be missing. The amber marks show the aperture. The grey bars show
+the available material and the green bars show what passes, before mix and
+output gain. Noise colors run from bass-heavy Brown and Pink through White
+to brighter Blue and Violet.
+
+- **Resolution** sets how narrowly the filter follows separate peaks.
+  **Erosion** reduces that detail along the repeating curve. Raise Erosion
+  to try the built-in swell or drag across the graph to draw. High points
+  make the shape coarser. Drawing at zero depth turns Erosion fully up.
+  **Reset** restores the swell. Set Erosion to zero for a fixed resolution.
+  **Cycle** ranges from half a second to two minutes and runs on the audio
+  clock. The Modulator can also move Resolution, Decay and Erosion.
+- **Exposure** controls how quickly bands open. **Decay** leaves an imprint
+  as the sound recedes. **Contrast** emphasizes stronger peaks as you turn it
+  up. **Storm Root** moves the built-in resonances. Try 73 Hz with Pink,
+  a 20-second cycle and a short, steep rise near the end of the curve.
+- **Freeze** holds the current shape while the medium keeps moving.
+  You can change medium, contrast and erosion during the hold. **Release**
+  resumes analysis. Changing the shape source releases the hold. **Invert**
+  opens the gaps, so a silent shape can pass the entire medium.
+- Drag a slider, use the wheel, hold Shift for smaller wheel steps, or
+  right-click a slider to restore its default. Escape returns to the canvas.
+
+The wet path uses overlapping 2,048-sample Hann windows with a 512-sample hop.
+At 48 kHz this gives about 43 ms of wet latency and 23.4 Hz between analysis
+bins. Erosion widens the shape bands without changing the window or timing.
+Very close frequencies can share a band. The external path scales B's complex
+bins, preserving its stereo phase. The dry path stays immediate. Settings and
+the 32 curve points travel with each card. Live analysis buffers and cycle
+position start fresh on load. A saved freeze waits for the first audible shape.
+Use a new project copy when sharing with an older build.
+
 ## Attraction and Where They Meet
 
 Press **F9**, choose **+ Effect → Attraction**, patch the card to **OUT 1/2**

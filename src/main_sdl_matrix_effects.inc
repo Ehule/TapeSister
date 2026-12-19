@@ -42,6 +42,11 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
         const float v[]={c->compressor.threshold_db,c->compressor.ratio,c->compressor.attack_ms,c->compressor.release_ms,c->compressor.output_db};
         snprintf(s,n,k==1?"%s %.1f:1":k==2 || k==3?"%s %.1f MS":"%s %+.1f DB",cn[k],v[k]);
     } else if(c->type==TS_MATRIX_FX_MODULATOR && k<3)snprintf(s,n,k==2?"AUDIO KEY %.0f%%":k==0?"KEY ATTACK %.1f MS":"KEY RELEASE %.1f MS",k==2?c->modulation.audio_amount*100:(k==0?1:10)*powf(1000,k==0?c->a:c->b));
+    else if(c->type==TS_MATRIX_FX_NEGATIVE_SPACE && k<3){
+        if(k==0)snprintf(s,n,"RESOLUTION %.0f%%",100*c->a);
+        if(k==1)snprintf(s,n,"DECAY %.3f S",ts_negative_decay(c->b));
+        if(k==2)snprintf(s,n,"EROSION %.0f%%",100*c->c);
+    }
     else if(c->type==TS_MATRIX_FX_ATTRACTION && k<3){
         if(k==0)snprintf(s,n,"STRENGTH %.0f%%",100*c->a);
         if(k==1)snprintf(s,n,"GLIDE %.2f S",fmaxf(.1f,60*c->b));
@@ -139,6 +144,10 @@ static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiS
     for(int i=0;i<w->count;++i)if(w->rows[i].kind==4 && w->rows[i].tile==w->effect_open){mx_select(i,0);w->scroll=SDL_max(0,i-MATRIX_VISIBLE+1);}
     w->destination=ts_fx_port(slot);if(slot<TS_MATRIX_EFFECT_CAPACITY)mx_reveal_column(type==TS_MATRIX_FX_COMPRESSOR?TS_MATRIX_EFFECT_SC_BASE+slot:w->destination);
     if(type==TS_MATRIX_FX_SUNVOX && !patch)svfx_open(w->effect_open);
+    if(type==TS_MATRIX_FX_NEGATIVE_SPACE){
+        snprintf(w->status,sizeof w->status,"SHAPE UPPER / MEDIUM LOWER / PATCH TO OUT / DOUBLE CLICK FOR STORM OR EXTERNAL.");
+        return;
+    }
     if(type==TS_MATRIX_FX_ATTRACTION){
         snprintf(w->status,sizeof w->status,"A UPPER / B LOWER / PATCH TO OUT / DOUBLE CLICK FOR STUDY PAIR.");
         return;

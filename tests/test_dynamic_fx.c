@@ -270,10 +270,12 @@ static void dynamic_profile(void)
     ts_profile_enable(0);
 }
 #include "test_attraction.inc"
+#include "test_negative_space.inc"
 int main(void)
 {
     ts_matrix_effects_init(&fx);
     insert_and_image();graph();growth();audio_types();tails();direct_sources();dynamic_profile();attraction_audio();attraction_routing();
+    negative_audio();negative_routing();
     ts_matrix_effects_free(&fx);
     puts("Dynamic FX routing, spans, image release, 129 cards, audio types, delay tails and recall passed");
     return 0;
