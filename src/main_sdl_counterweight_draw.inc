@@ -5,9 +5,10 @@ enum {
     CW_FLOOR,CW_KEY,CW_SCALE,CW_TILE,CW_LINK,CW_UNDO,CW_NEXT,CW_DROP,CW_HELP,
     CW_MOSAIC,CW_MATCH,CW_HITS,CW_TONE,CW_DRIVE,CW_ACTOR,CW_TIMER,CW_LOCK,CW_GRID,
     CW_CAMPAIGN,CW_HINT,CW_RESCUE,CW_ENTER_ENDLESS,CW_ENTER_SHAPES,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
-    CW_BIND_MAT,CW_BIND,CW_STORE,CW_BANK_OPEN,
+    CW_BIND_MAT,CW_BIND,CW_STORE,CW_BANK_OPEN,CW_SCORE_OPEN,
     CW_SOURCE,CW_ROLL,CW_FROM_LIBRARY,CW_EVOLVE,CW_PICK_MAT,CW_BANK_LOCK,CW_NEW_PARENT,CW_VARY,
-    CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_ROUTE,CW_INPUT_BALANCE,CW_CONTROLS,CW_MATERIAL_CHOSEN
+    CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_ROUTE,CW_INPUT_BALANCE,
+    CW_SCORE_RECORD,CW_SCORE_REPLAY,CW_SCORE_LOOP,CW_SCORE_SAVE,CW_CONTROLS,CW_MATERIAL_CHOSEN
 };
 static const SDL_Rect cw_rect[CW_CONTROLS]={
     {18,12,161,34},{502,12,150,34},{659,12,80,34},{757,12,85,34},{947,12,87,34},
@@ -19,10 +20,11 @@ static const SDL_Rect cw_rect[CW_CONTROLS]={
     {381,612,161,33},{19,180,120,31},{146,180,138,31},
     {19,72,136,33},{163,72,121,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
     {420,187,371,37},{610,242,210,35},{150,242,210,35},{380,242,210,35},
-    {371,458,199,35},{592,458,228,35},{631,535,189,33},{150,535,205,33},
+    {371,458,199,35},{592,458,228,35},{631,535,189,33},{150,535,205,33},{371,535,247,33},
     {150,138,154,34},{315,138,151,34},{477,138,162,34},{650,138,170,34},
     {150,311,215,34},{377,311,138,34},{526,311,154,34},{691,311,129,34},
-    {150,358,326,34},{489,358,331,34},{150,457,205,34},{366,457,205,34},{582,457,238,34},{150,535,211,33},{371,535,247,33}
+    {150,358,326,34},{489,358,331,34},{150,457,205,34},{366,457,205,34},{582,457,238,34},{150,535,211,33},{371,535,247,33},
+    {150,187,215,37},{378,187,216,37},{607,187,213,37},{150,535,205,33}
 };
 enum { CW_INK=0x120f19,CW_WHITE=0xe8ddef,CW_MINT=0x85ded0,CW_SILVER=0xbfaccc,
        CW_AMBER=0xffb56d,CW_EDGE=0x584960,CW_RED=0xff7377 };
@@ -37,6 +39,10 @@ static int cw_hit(int x,int y)
     for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++){
         if(cw.panel && i<CW_DISMISS && i!=CW_EXIT && i!=CW_PLAY && i!=CW_REC && i!=CW_PANEL)continue;
         if(cw.panel==1 && i>=CW_SOURCE)continue;
+        if(cw.panel==2 && i>=CW_SCORE_RECORD)continue;
+        if((i==CW_SCORE_SAVE && !cw.score.unsaved) || (i==CW_SCORE_RECORD && cw.score.home) ||
+           (i==CW_SCORE_REPLAY && cw.score.recording))continue;
+        if(cw.panel==3 && i>=CW_FLOOR_OCT && i<CW_SCORE_RECORD)continue;
         if(cw.panel==2 && i>=CW_FLOOR_OCT && i<CW_SOURCE && i!=CW_STORE)continue;
         if((i==CW_STORE || i==CW_ROUTE || i==CW_INPUT_BALANCE) && !cw.track.id)continue;
         if(i==CW_CAMPAIGN && cw.until)continue;
@@ -648,6 +654,13 @@ static void cw_board(Uint32 now)
     if(cw.cached)SDL_RenderCopy(cw.r,cw.scene,&viewport,&viewport);
     else cw_scene(now);
     TsCwBoard *b=&cw.game;TsCwLayout *a=&b->board;
+    if(cw.score.home){
+        char line[64];
+        snprintf(line,sizeof line,"F2  REPLAY  %02u:%02u   LV %d   %u PTS",cw.score.position/60000,
+            cw.score.position/1000%60,b->stage,a->points);
+        cw_box(19,72,490,33,CW_INK);cw_text(29,81,line,CW_MINT);
+        return;
+    }
     if(!b->match && !cw.panel && !cw.help){
         cw_button(CW_ENTER_ENDLESS,"N ENDLESS",0);
         cw_button(CW_ENTER_SHAPES,"Y SHAPES",0);
@@ -865,11 +878,40 @@ static void cw_sound_draw(void)
     else snprintf(line,sizeof line,"SELECT AUDIO CARDS IN MOSAIC TO LINK THEIR LEVEL");
     cw_text(150,507,line,count?CW_MINT:CW_WHITE);
     cw_button(CW_BANK_OPEN,"U MATERIALS",0);
-    if(cw.track.id){
-        snprintf(line,sizeof line,"FX #%u",(unsigned)cw.track.id);
-        cw_text(390,545,line,CW_SILVER);
-        cw_button(CW_STORE,"STORE SETUP",0);
-    }else cw_text(382,545,"LEFT / RIGHT CLICK TO CYCLE",CW_SILVER);
+    cw_button(CW_SCORE_OPEN,"F2 SCORE",cw.score.recording || cw.score.home);
+    if(cw.track.id)cw_button(CW_STORE,"STORE SETUP",0);
+}
+
+static void cw_score_draw(void)
+{
+    const CwScore *s=&cw.score;
+    unsigned ms=s->recording || s->home?s->position:s->duration;
+    char line[72];
+    cw_box(122,77,728,506,CW_EDGE);cw_box(125,80,722,500,CW_INK);
+    cw_box(125,80,722,3,CW_MINT);
+    cw_text(150,101,"PERFORMANCE SCORE",CW_MINT);
+    cw_button(CW_DISMISS,"BACK",0);
+    snprintf(line,sizeof line,"%s   %02u:%02u.%03u    %u CUES",
+        s->recording?"RECORDING":s->home?"PLAYING":s->count?"READY":"EMPTY",
+        ms/60000,ms/1000%60,ms%1000,s->count);
+    cw_text(150,147,line,s->recording?CW_RED:CW_WHITE);
+    if(!s->home)cw_button(CW_SCORE_RECORD,s->recording?"FINISH + SAVE":"RECORD MOVES",s->recording);
+    if(!s->recording)cw_button(CW_SCORE_REPLAY,s->home?"STOP REPLAY":"REPLAY",s->home!=NULL);
+    cw_button(CW_SCORE_LOOP,s->loop?"LOOP ON":"LOOP OFF",s->loop);
+    cw_box(150,249,670,6,CW_EDGE);
+    if(s->duration)cw_box(150,249,(int)(670ULL*SDL_min(s->position,s->duration)/s->duration),6,CW_MINT);
+    cw_text(150,284,"1  RECORD MOVES   PLAY BY HAND OR USE AUTOPILOT",CW_WHITE);
+    cw_text(150,319,"2  F2   FINISH + SAVE TO CAPTURES",CW_WHITE);
+    cw_text(150,354,"3  U   CHANGE MATERIALS THEN F2   REPLAY",CW_WHITE);
+    cw_text(150,389,"4  REC   MAKE A WAV WITH THE CURRENT SOUNDS",CW_WHITE);
+    cw_box(150,429,670,2,CW_EDGE);
+    cw_text(150,457,"DROP A .CWSCORE FILE ON THE BOARD TO LOAD IT",CW_MINT);
+    cw_text(150,492,"STOP RETURNS TO YOUR ORIGINAL PUZZLE",CW_SILVER);
+    if(s->unsaved)cw_button(CW_SCORE_SAVE,"RETRY SAVE",1);
+    else if(s->count){
+        snprintf(line,sizeof line,"INITIAL SEED  %08X",(unsigned)cw_get(s->cue->bytes+4,4));
+        cw_text(150,545,line,CW_SILVER);
+    }
 }
 
 static void cw_bank_draw(void)
@@ -941,7 +983,7 @@ static void cw_help_draw(void)
         "SHIFT+R RETRY   DRAG IN A SMALL XSB ROOM",
         "T TIMER   Q FLOOR   X DRIVE   C ZOYA/SASNA   G GRID",
         "P AUTOPILOT   MOVE TO TAKE OVER   SPACE PLAY",
-        "L SOUND   FM BLEND / OCTAVES / BPM / DECK FADE",
+        "L SOUND   U MATERIALS   F2 PERFORMANCE SCORE",
         "V AUTO FM / PLATE / SUB / BELL    O FM OCTAVE",
         "SELECT A TILE OR CARD THEN A PIECE AND LINK",
         "REC  WAV IN CAPTURES     TO MOSAIC  ADD TAKE",
@@ -979,7 +1021,7 @@ static void cw_draw(Uint32 now)
     cw_box(4,4,1272,712,CW_EDGE);cw_box(7,7,1266,706,CW_INK);
     cw_button(CW_EXIT,"< TAPESISTER",0);
     credits_text(cw.r,201,18,"COUNTERWEIGHT",232,222,246,3);
-    cw_button(CW_AUTO,"AUTOPILOT",cw.pilot);cw_button(CW_SPEED,cw_speed[cw.pace],0);
+    cw_button(CW_AUTO,cw.score.home?"REPLAY":"AUTOPILOT",cw.pilot || cw.score.home);cw_button(CW_SPEED,cw_speed[cw.pace],0);
     cw_button(CW_PLAY,cw.sound.playing?"STOP":"PLAY",cw.sound.playing);
     snprintf(line,sizeof line,"%02u:%02u",cw.seconds/60,cw.seconds%60);
     cw_center(893,22,line,CW_WHITE);cw_button(CW_REC,cw.writer?"REC ON":"REC",cw.writer!=NULL);
@@ -1030,7 +1072,8 @@ static void cw_draw(Uint32 now)
     cw_button(CW_TONE,source,cw.route || cw.sound.bank || (!b->tone && cw.sound.fm.data));
     cw_button(CW_HELP,"?",cw.help);
     cw_button(CW_MOSAIC,cw.reader?"LOADING...":"TO MOSAIC",cw.ready);
-    if(cw.panel==2)cw_bank_draw();else if(cw.panel)cw_sound_draw();
+    if(cw.score.recording){cw_box(443,15,49,27,CW_RED);cw_text(451,21,"F2",CW_INK);}
+    if(cw.panel==3)cw_score_draw();else if(cw.panel==2)cw_bank_draw();else if(cw.panel)cw_sound_draw();
     if(cw.help)cw_help_draw();
     if(scaled){
         SDL_SetRenderTarget(cw.r,NULL);

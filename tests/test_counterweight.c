@@ -1071,6 +1071,69 @@ static void bank_test(void)
     cw_close(device,&sound,1);
 }
 
+static void score_test(void)
+{
+    /* Check layouts with goals, locks, stacks, missing floor, and forms. */
+    TsCwBoard pose;ts_cw_init(&pose);
+    for(int kind=0;kind<CW_CAMPAIGNS;kind++)for(int lv=1;lv<=10;lv+=3){
+        TsCwBoard b;ts_cw_init(&b);b.match=1;b.campaign=kind;ts_cw_stage(&b,lv,135);
+        for(int n=0;n<12;n++){
+            TsCwAction action={0},read={0};CwCue cue;
+            if(n && !ts_cw_pilot(&b,&action))break;
+            cw_pack(&cue,n*100,&b,b.board.cleared,&action);
+            assert(cw_unpack(&cue,&pose,&read));
+            assert(pose.puzzle_seed==b.puzzle_seed && pose.stage==b.stage);
+            assert(pose.board.count==b.board.count && pose.board.goals==b.board.goals);
+            assert(pose.board.cleared==b.board.cleared && ts_cw_open(&pose)==ts_cw_open(&b));
+            assert(read.body==action.body && fabsf(read.hit-action.hit)<.003f);
+            for(int i=0;i<pose.board.count;i++){
+                assert(ts_cw_top(&pose.board,i)==ts_cw_top(&b.board,i));
+                assert(ts_cw_load(&pose.board,i)==ts_cw_load(&b.board,i));
+            }
+            cue.bytes[85]=3;assert(!cw_unpack(&cue,NULL,NULL));
+        }
+    }
+    cw_show(host,device,&sound,&view);press(SDLK_l,0);click_control(CW_SCORE_OPEN);
+    assert(cw.panel==3);cw_draw(SDL_GetTicks());
+    click_control(CW_SCORE_RECORD);assert(cw.score.recording && !cw.panel);
+    assert(render(30)>0);
+    press(SDLK_d,KMOD_SHIFT);assert(cw.game.board.piece[1].x==5);
+    assert(render(60)>0);press(SDLK_F2,0);click_control(CW_SCORE_RECORD);
+    assert(!cw.score.recording && !cw.score.unsaved && cw.score.duration==480 && cw.score.count>=2);
+    assert(cw_cue_time(cw.score.cue+1)==160 && cw.score.path[0]);
+    char path[1200];SDL_strlcpy(path,cw.score.path,sizeof path);
+    CwCue *prior=cw.score.cue;
+    FILE *bad=fopen("cw-test-takes/invalid.cwscore","wb");assert(bad);
+    fputs("CWSCORE",bad);fclose(bad);
+    assert(!cw_score_load("cw-test-takes/invalid.cwscore") && cw.score.cue==prior);
+    assert(!remove("cw-test-takes/invalid.cwscore"));
+    cw_close(device,&sound,1);cw_show(host,device,&sound,&view);
+    SDL_Event file;SDL_zero(file);file.type=SDL_DROPFILE;file.drop.windowID=cw.id;
+    file.drop.file=SDL_strdup(path);
+    assert(cw_event(&file,host,device,&sound,&view,&bank));
+    assert(cw.score.count>=2 && cw.panel==3 && !remove(path));
+    press(SDLK_u,0);click_control(CW_FROM_LIBRARY);bank_wait();assert(cw.sound.bank);
+    press(SDLK_F2,0);
+    TsCwLayout home=cw.game.board;
+    click_control(CW_SCORE_REPLAY);assert(cw.score.home && cw.sound.bank && !cw.panel);
+    press(SDLK_d,KMOD_SHIFT);assert(cw.game.board.piece[1].x==4);
+    Uint32 now=SDL_GetTicks();
+    assert(render(29)>0);cw_update(device,&sound,now+=154);
+    assert(cw.game.board.piece[1].x==4);
+    assert(render(1)>0);cw_update(device,&sound,now+=6);
+    assert(cw.game.board.piece[1].x==5 && cw.sound.voice[1].rub>0);
+    click_control(CW_KEY);int root=cw.game.root;
+    assert(render(60)>0);cw_update(device,&sound,now+=320);
+    assert(!cw.score.home && !cw.sound.playing && cw.game.root==root);
+    assert(cw.game.board.count==home.count && cw.game.board.selected==home.selected);
+    assert(cw.game.board.piece[1].x==home.piece[1].x && cw.game.board.points==home.points);
+    press(SDLK_F2,0);click_control(CW_SCORE_LOOP);click_control(CW_SCORE_REPLAY);
+    assert(render(91)>0);cw_update(device,&sound,now+=490);
+    assert(cw.score.home && cw.score.loop && cw.game.board.piece[1].x==4);
+    press(SDLK_BACKSPACE,0);assert(!cw.score.home && !cw.sound.playing);
+    cw_close(device,&sound,1);
+}
+
 static void filter_test(void)
 {
     const unsigned rates[]={44100,48000,96000};
@@ -1199,6 +1262,7 @@ int main(void)
     callback_test();
     canvas_test();
     bank_test();
+    score_test();
     ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
     ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);
     SDL_Quit();puts("Counterweight OK");return 0;
