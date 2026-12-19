@@ -143,7 +143,7 @@ static int fx_replace_effect(int type,const TsSunVoxControls *patch,SDL_AudioDev
     TsMatrixEffectControls replacement,*c=&replacement;ts_matrix_effect_default(c,type,old.id);
     c->enabled=old.enabled;c->mix=old.mix;c->gain_db=old.gain_db;c->transition=old.transition;
     if(patch)c->sunvox=*patch;
-    if(type!=TS_MATRIX_FX_COMPRESSOR && type!=TS_MATRIX_FX_MODULATOR) {
+    if(!ts_matrix_has_key(type)) {
         int sc=ts_fx_key(port);
         for(int row=0;row<ts_fx_ports(&s->controls);++row) {
             if(row>=TS_MATRIX_ROWS && (row<TS_FX_FIRST_PORT || ts_fx_is_key(row)))continue;

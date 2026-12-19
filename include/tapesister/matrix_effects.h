@@ -42,6 +42,12 @@ typedef struct {
     TsStereoFrame (*process)(void *,TsStereoFrame);
 } TsCwRender;
 int ts_matrix_counterweight_bind(TsMatrixEffects *,int slot,uint32_t id,TsCwRender);
+typedef struct {
+    float input[2],output[2],progress,phase,strength,seconds,gap;
+    int in_range;
+} TsAttractionMeter;
+/* Read a single selected card under device exclusion. */
+int ts_matrix_attraction_meter(const TsMatrixEffects *,int slot,uint32_t id,TsAttractionMeter *);
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);
 /* Prepare on the control thread, before acquiring the device lock. The

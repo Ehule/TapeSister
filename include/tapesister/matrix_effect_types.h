@@ -8,7 +8,32 @@
 #include "tapesister/modulation.h"
 #include "tapesister/counterweight_patch.h"
 
-enum { TS_MATRIX_FX_COMPRESSOR=6, TS_MATRIX_FX_FILTER=7, TS_MATRIX_FX_DISPERSION=8, TS_MATRIX_FX_RESONATOR=9, TS_MATRIX_FX_META=10, TS_MATRIX_FX_SUNVOX=11, TS_MATRIX_FX_PEDALBOARD=12, TS_MATRIX_FX_MODULATOR=13, TS_MATRIX_FX_AUTOPAN=14, TS_MATRIX_FX_EQ=15, TS_MATRIX_FX_RECALL=16, TS_MATRIX_FX_FERRITE=17, TS_MATRIX_FX_SPECTRAL=18, TS_MATRIX_FX_COUNTERWEIGHT=19, TS_MATRIX_FX_TYPES=20 };
+enum { TS_MATRIX_FX_COMPRESSOR=6, TS_MATRIX_FX_FILTER=7, TS_MATRIX_FX_DISPERSION=8, TS_MATRIX_FX_RESONATOR=9, TS_MATRIX_FX_META=10, TS_MATRIX_FX_SUNVOX=11, TS_MATRIX_FX_PEDALBOARD=12, TS_MATRIX_FX_MODULATOR=13, TS_MATRIX_FX_AUTOPAN=14, TS_MATRIX_FX_EQ=15, TS_MATRIX_FX_RECALL=16, TS_MATRIX_FX_FERRITE=17, TS_MATRIX_FX_SPECTRAL=18, TS_MATRIX_FX_COUNTERWEIGHT=19, TS_MATRIX_FX_ATTRACTION=20, TS_MATRIX_FX_TYPES=21 };
+static inline int ts_matrix_has_key(int type)
+{return type==TS_MATRIX_FX_COMPRESSOR || type==TS_MATRIX_FX_MODULATOR || type==TS_MATRIX_FX_ATTRACTION;}
+
+enum { TS_ATTRACT_B, TS_ATTRACT_A, TS_ATTRACT_BOTH };
+typedef struct {
+    uint16_t base10,spread100; /* Study pair in tenths of Hz and hundredths of Hz. */
+    uint8_t pair,pull,move,range,carve;
+    int8_t interval; /* signed semitones from A to B */
+} TsAttractionControls;
+static inline float ts_attraction_range(int index)
+{
+    static const float hz[]={2,12,50,250,2000};
+    return index>=0 && index<5?hz[index]:0;
+}
+static inline int ts_attraction_valid(const TsAttractionControls *v)
+{
+    return v->base10>=400 && v->base10<=8800 && v->spread100<=2000 &&
+        v->pair<=1 && v->pull<=1 && v->move<=TS_ATTRACT_BOTH && v->range<5 &&
+        v->carve<=100 && v->interval>=-12 && v->interval<=12;
+}
+static inline TsAttractionControls ts_attraction_default(void)
+{
+    TsAttractionControls v={1100,150,0,0,TS_ATTRACT_B,3,0,0};
+    return v;
+}
 typedef struct {
     uint32_t id; /* Never reused within the project; zero means unused port. */
     int type,enabled;
@@ -25,6 +50,7 @@ typedef struct {
     TsMasterEqControls eq;
     TsFerriteControls ferrite;
     TsCwPatch counterweight;
+    TsAttractionControls attraction;
 } TsMatrixEffectControls;
 void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id);
 int ts_matrix_effect_valid(const TsMatrixEffectControls *c);

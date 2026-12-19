@@ -117,7 +117,7 @@ static void fx_stroke_segment(FxPoint a,FxPoint b)
 {
     float radius=fx_stroke.scale,support=radius+.5f;
     int left=SDL_max(0,mx_px(20)),top=SDL_max(0,mx_py(FX_TOP));
-    int right=SDL_min(mx_pixel_w(),mx_px(fx_right())),bottom=SDL_min(mx_pixel_h(),mx_py(FX_BOTTOM));
+    int right=SDL_min(mx_pixel_w(),mx_px(fx_canvas.attraction?MATRIX_W:fx_right())),bottom=SDL_min(mx_pixel_h(),mx_py(FX_BOTTOM));
     if(!fx_clip_segment(&a,&b,left-support,top-support,right+support,bottom+support))return;
     float dx=b.x-a.x,dy=b.y-a.y;
     float squared_length=dx*dx+dy*dy,inverse_length=squared_length>0?1/sqrtf(squared_length):0;

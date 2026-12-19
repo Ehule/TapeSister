@@ -28,6 +28,7 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
     if(child && (i<0 || !type))return 0;
     if(field==TS_MOD_MIX)return 1;
     if(field==TS_MOD_GAIN)return child || c->type!=TS_MATRIX_FX_COMPRESSOR;
+    if(!child && c->type==TS_MATRIX_FX_ATTRACTION)return field<3;
     if(!child && c->type==TS_MATRIX_FX_META)return field>=TS_MOD_MACRO && field<TS_MOD_MORPH;
     if(!child && c->type==TS_MATRIX_FX_COMPRESSOR)return field>=TS_MOD_COMP && field<TS_MOD_COMP+5;
     if(type==TS_SISTER_FX_FILTER)return field>=TS_MOD_FILTER && field<TS_MOD_FILTER+TS_CF_COUNT && filter_field(field-TS_MOD_FILTER);
@@ -125,6 +126,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
 {
     if(field==TS_MOD_MIX){snprintf(s,size,c->type==TS_MATRIX_FX_MODULATOR?"INFLUENCE":"MIX");return;}
     if(field==TS_MOD_GAIN){snprintf(s,size,"OUTPUT");return;}
+    if(!child && c->type==TS_MATRIX_FX_ATTRACTION && field<3){
+        snprintf(s,size,"%s",((const char*[]){"STRENGTH","GLIDE","MIN GAP"})[field]);return;
+    }
     int at=child_at(c,child),type=child && at>=0?c->board.slot[at].type:native_type(c->type);
     if(type==TS_SISTER_FX_FILTER && field>=TS_MOD_FILTER && field<TS_MOD_FILTER+TS_CF_COUNT) {
         const char *names[]={"ROUTE","L MODEL","L MODE","L CUTOFF","L RESONANCE","L DRIVE","L HIGH PASS","L HP RES","L TRIM",
@@ -138,7 +142,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
 }
 void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsigned field,float value,char *s,size_t size)
 {
-    (void)c;(void)child;
+    if(c && !child && c->type==TS_MATRIX_FX_ATTRACTION && (field==1 || field==2)){
+        snprintf(s,size,field==1?"%.2f s":"%.2f Hz",field==1?fmaxf(.1f,60*value):5*value);return;
+    }
     if(field==TS_MOD_GAIN)snprintf(s,size,"%+.1f dB",value*24-12);
     else if(field==TS_MOD_FILTER+TS_CF_L_CUT || field==TS_MOD_FILTER+TS_CF_R_CUT || field==TS_MOD_FILTER+TS_CF_L_HP || field==TS_MOD_FILTER+TS_CF_R_HP) {
         float hz=ts_character_filter_cutoff(value);if(hz>=1000)snprintf(s,size,"%.2f kHz",hz/1000);else snprintf(s,size,"%.0f Hz",hz);

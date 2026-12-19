@@ -27,7 +27,7 @@ int ts_matrix_destination_active(const TsMatrixControls *c,int d)
     if(d<TS_MATRIX_SHARED_DESTINATIONS || d>=TS_MATRIX_AMBISONICS)return 1;
     int i=d<TS_MATRIX_EFFECT_SC_BASE?d-TS_MATRIX_EFFECT_BASE:d-TS_MATRIX_EFFECT_SC_BASE;
     return c->effect[i].id && (d<TS_MATRIX_EFFECT_SC_BASE?c->effect[i].type!=TS_MATRIX_FX_MODULATOR:
-        c->effect[i].type==TS_MATRIX_FX_COMPRESSOR || c->effect[i].type==TS_MATRIX_FX_MODULATOR);
+        ts_matrix_has_key(c->effect[i].type));
 }
 #include "ts_fx_rack.inc"
 int ts_matrix_port_add(TsMatrixControls *c,int type)
@@ -369,6 +369,11 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
     if(v->type==TS_MATRIX_FX_PEDALBOARD){snprintf(key,sizeof(key),"%sBoard%d",prefix,i);if(!ts_pedalboard_write(f,key,&v->board))return 0;}
     if(v->type==TS_MATRIX_FX_MODULATOR){snprintf(key,sizeof(key),"%sMod%d",prefix,i);if(!ts_mod_write(f,key,&v->modulation))return 0;}
     if(v->type==TS_MATRIX_FX_COUNTERWEIGHT){snprintf(key,sizeof(key),"%sCounterweight%d",prefix,i);if(!ts_cw_patch_write(f,key,&v->counterweight))return 0;}
+    if(v->type==TS_MATRIX_FX_ATTRACTION){
+        const TsAttractionControls *a=&v->attraction;
+        if(fprintf(f,"%sAttraction%d=1,%d,%d,%d,%d,%d,%d,%d,%d\n",prefix,i,
+                   a->base10,a->spread100,a->pair,a->pull,a->move,a->range,a->carve,a->interval)<0)return 0;
+    }
     if(v->type==TS_MATRIX_FX_FERRITE){snprintf(key,sizeof(key),"%sFerrite%d",prefix,i);if(!ts_ferrite_write(f,key,&v->ferrite))return 0;}
     if(v->type==TS_MATRIX_FX_EQ){snprintf(key,sizeof(key),"%sEq%d",prefix,i);if(!ts_eq_curve_write(f,key,&v->eq))return 0;}
     if(v->type==TS_MATRIX_FX_AUTOPAN){snprintf(key,sizeof(key),"%sAutoPan%d",prefix,i);if(!ts_autopan_write(f,key,&v->autopan))return 0;}
@@ -429,6 +434,17 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(ts_mod_read(&effects[n].modulation,key+used,v)!=1)return -1;
     } else if(sscanf(key,"Meta%d.%n",&n,&used)==1 && used>0 && n>=0 && n<slots) {
         if(ts_meta_read(&effects[n].meta,key+used,v)!=1)return -1;
+    } else if(sscanf(key,"Attraction%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
+        if(effects[n].type!=TS_MATRIX_FX_ATTRACTION)return -1;
+        int x[9];
+        const int lo[]={1,400,0,0,0,0,0,0,-12},hi[]={1,8800,2000,1,1,2,4,100,12};
+        for(int i=0;i<9;i++){
+            char *end;
+            errno=0;long a=strtol(v,&end,10);
+            if(errno || end==v || a<lo[i] || a>hi[i] || *end!=(i==8?0:','))return -1;
+            x[i]=(int)a;v=end+(i<8);
+        }
+        effects[n].attraction=(TsAttractionControls){x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8]};
     } else if(sscanf(key,"Counterweight%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
         if(effects[n].type!=TS_MATRIX_FX_COUNTERWEIGHT || !ts_cw_patch_read(&effects[n].counterweight,v))return -1;
     } else if(sscanf(key,"Ferrite%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
@@ -465,6 +481,7 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         e.modulation=effects[n].modulation;int pending_mod=e.type==TS_MATRIX_FX_MODULATOR && !e.modulation.initialized;
         if(pending_mod)ts_mod_default(&e.modulation);
         if(e.type==TS_MATRIX_FX_COUNTERWEIGHT)ts_cw_patch_default(&e.counterweight);
+        if(e.type==TS_MATRIX_FX_ATTRACTION)e.attraction=ts_attraction_default();
         e.ferrite=effects[n].ferrite;if(e.type==TS_MATRIX_FX_FERRITE && !e.ferrite.initialized)ts_ferrite_default(&e.ferrite);
         e.eq=effects[n].eq;if(e.type==TS_MATRIX_FX_EQ && !ts_eq_curve_valid(&e.eq)){ts_master_eq_default(&e.eq);e.eq.enabled=1;}
         e.autopan=effects[n].autopan;if(e.type==TS_MATRIX_FX_AUTOPAN && !e.autopan.initialized)ts_autopan_settings_default(&e.autopan);

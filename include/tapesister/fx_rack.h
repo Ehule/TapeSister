@@ -51,7 +51,7 @@ static inline int ts_fx_active(const TsMatrixControls *c,int dest)
 {
     if(dest<TS_FX_FIRST_PORT)return ts_matrix_destination_active(c,dest);
     const TsMatrixEffectControls *v=ts_matrix_effect_at(c,ts_fx_slot(dest));
-    return v && (ts_fx_is_key(dest)?v->type==TS_MATRIX_FX_COMPRESSOR || v->type==TS_MATRIX_FX_MODULATOR:
+    return v && (ts_fx_is_key(dest)?ts_matrix_has_key(v->type):
                   v->type!=TS_MATRIX_FX_MODULATOR);
 }
 static inline TsRackPort ts_fx_address(const TsMatrixControls *c,int port)

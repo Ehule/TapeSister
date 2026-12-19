@@ -136,7 +136,7 @@ static int rack_compile(const TsMatrixControls *c,TsFxRack *g)
            (a<0 && e.from>=TS_MATRIX_ROWS) || (b<0 && e.to>=TS_MATRIX_DESTINATIONS) ||
            (a>=0 && (g->card[a].insert>=0 || g->card[a].fx->type==TS_MATRIX_FX_RECALL || g->card[a].fx->type==TS_MATRIX_FX_MODULATOR)) ||
            (b>=0 && (g->card[b].insert>=0 || (!e.key && g->card[b].fx->type==TS_MATRIX_FX_MODULATOR))) ||
-           (e.key && (e.key!=1 || b<0 || (g->card[b].fx->type!=TS_MATRIX_FX_COMPRESSOR && g->card[b].fx->type!=TS_MATRIX_FX_MODULATOR))))goto bad;
+           (e.key && (e.key!=1 || b<0 || !ts_matrix_has_key(g->card[b].fx->type))))goto bad;
         int source=a<0?(int)e.from:TS_MATRIX_ROWS+a;
         for(int l=g->heads[source];l;l=g->next[l-1])
             if(g->cable[l-1].to==e.to && g->cable[l-1].key==e.key)goto bad;

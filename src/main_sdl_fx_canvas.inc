@@ -18,7 +18,7 @@ static struct {
     int count,*dest,ports,fit,wire,destination,mouse_x,mouse_y;
     MatrixRow source,moving;
     float origin_x,origin_y,pointer_x,pointer_y;
-    uint32_t meta;
+    uint32_t meta,attraction;
     TsFxCanvasPosition move[TS_FX_CANVAS_POSITIONS];int move_count;
     MatrixRow before[MATRIX_CAPACITY+TS_MATRIX_DESTINATIONS];int before_count;
     int popup,popup_x,popup_y,popup_category,popup_scroll,popup_selected,confirm_clear;
@@ -72,7 +72,7 @@ static void fx_divider_cursor(int active)
 }
 static void fx_navigation_free(void);
 static void fx_context_reset(void)
-{fx_navigation_free();fx_properties_close();memset(fx_canvas.labels,0,sizeof(fx_canvas.labels));fx_canvas.label_selected=-1;fx_canvas.label_editing=fx_canvas.properties=fx_canvas.confirm_delete=0;fx_canvas.group_selected=fx_canvas.properties_group=0;fx_canvas.replace_id=0;fx_divider_cursor(0);if(fx_canvas.divider_cursor)SDL_FreeCursor(fx_canvas.divider_cursor);fx_canvas.divider_cursor=NULL;svfx_close();fx_canvas.meta=0;fx_canvas.wire=fx_canvas.destination=-1;fx_canvas.fit=fx_canvas.popup=fx_canvas.confirm_clear=0;fx_canvas.inspector_key=0;fx_canvas.movement=0;fx_canvas.movement_popup=0;fx_canvas.active_view=0;fx_canvas.focus_count=0;fx_canvas.bundles=0;
+{fx_navigation_free();fx_properties_close();memset(fx_canvas.labels,0,sizeof(fx_canvas.labels));fx_canvas.label_selected=-1;fx_canvas.label_editing=fx_canvas.properties=fx_canvas.confirm_delete=0;fx_canvas.group_selected=fx_canvas.properties_group=0;fx_canvas.replace_id=0;fx_divider_cursor(0);if(fx_canvas.divider_cursor)SDL_FreeCursor(fx_canvas.divider_cursor);fx_canvas.divider_cursor=NULL;svfx_close();fx_canvas.attraction=fx_canvas.meta=0;fx_canvas.wire=fx_canvas.destination=-1;fx_canvas.fit=fx_canvas.popup=fx_canvas.confirm_clear=0;fx_canvas.inspector_key=0;fx_canvas.movement=0;fx_canvas.movement_popup=0;fx_canvas.active_view=0;fx_canvas.focus_count=0;fx_canvas.bundles=0;
  memset(fx_canvas.revealed,0,sizeof(fx_canvas.revealed));
  free(fx_canvas.properties_wires.items);fx_canvas.properties_wires=(FxWireList){0};
  free(fx_canvas.wires.items);free(fx_canvas.before_wires.items);fx_canvas.wires=(FxWireList){0};fx_canvas.before_wires=(FxWireList){0};}
@@ -698,6 +698,7 @@ static int fx_visible_gain(MatrixRow row,int destination,TsSamplePages *pages,Ts
     TsSourceRoute raw=mx_route(row,pages,bank),display=mx_display_route(raw);
     return fx_canvas_route_gain(row,destination,&raw,&display);
 }
+#include "main_sdl_attraction.inc"
 #include "main_sdl_fx_inspector.inc"
 #include "main_sdl_fx_routing.inc"
 static void fx_inspector_paint(TsSamplePages *pages,TsInstrument *bank)
@@ -845,6 +846,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
 {
     MatrixWindow *w=&matrix_window;mx_rect(0,0,MATRIX_W,MATRIX_H,FX_BG);char label[100];
     if(!fx_stroke_prepare()){fx_stroke_free();snprintf(w->status,sizeof(w->status),"CABLE DISPLAY BUFFER UNAVAILABLE.");}
+    if(fx_canvas.attraction && fx_attraction_paint())return;
     fx_build(pages,bank);if(fx_canvas.fit)fx_fit();
     mx_rect(16,FX_TOP-4,fx_right()-12,FX_BOTTOM-FX_TOP+8,FX_EDGE);
     mx_rect(20,FX_TOP,fx_right()-20,FX_BOTTOM-FX_TOP,FX_BG);
@@ -874,6 +876,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             const char *title=c && c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):c && c->type==TS_MATRIX_FX_META?c->meta.name:n->row.name;
             char compact[48];
             if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)detail="OPEN BOARD / PLAY";
+            if(c && c->type==TS_MATRIX_FX_ATTRACTION)detail=c->attraction.pair?"STUDY PAIR":"A UPPER / B LOWER";
             else if(c && c->type==TS_MATRIX_FX_SPECTRAL)detail=c->c>=.5f?"PHOTO / KEY MASK":"PHOTO / FULL RANGE";
             if(c && c->type==TS_MATRIX_FX_RECALL)detail="HIT + LEVEL / OSC";
             if(c && slot>=TS_MATRIX_EFFECT_CAPACITY && w->controls.rack->card[slot-TS_MATRIX_EFFECT_CAPACITY].insert>=0)
@@ -999,7 +1002,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
 }
 static void fx_view(int canvas,TsSamplePages *pages,TsInstrument *bank)
 {
-    fx_properties_close();fx_cancel_gesture();svfx_close();fx_clear_wires();MatrixWindow *w=&matrix_window;w->canvas=canvas;w->drag=0;w->effect_menu=0;fx_canvas.popup=fx_canvas.confirm_clear=0;fx_canvas.meta=0;fx_canvas.wire=-1;
+    fx_properties_close();fx_cancel_gesture();svfx_close();fx_clear_wires();MatrixWindow *w=&matrix_window;w->canvas=canvas;w->drag=0;w->effect_menu=0;fx_canvas.popup=fx_canvas.confirm_clear=0;fx_canvas.attraction=fx_canvas.meta=0;fx_canvas.wire=-1;
     if(canvas){w->filter=0;mx_rows(pages,bank);fx_build(pages,bank);if(!w->layout->canvas_view)fx_canvas.fit=1;}
     if(canvas && fx_canvas.movement && w->effect_open)
         for(int i=0;i<fx_canvas.count;++i)if(fx_canvas.node[i].row.kind==4 && fx_canvas.node[i].row.tile==w->effect_open){fx_ensure_visible(&fx_canvas.node[i]);break;}
