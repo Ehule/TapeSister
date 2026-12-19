@@ -6,6 +6,7 @@ static void gallery_sets_input(TsGallerySetsUi *s,int field)
     if(field==TS_SET_RENAME)snprintf(s->input,sizeof(s->input),"%s",s->active);
     SDL_StartTextInput();
 }
+#include "main_sdl_gallery_form.inc"
 static int gallery_sets_event(const SDL_Event *event,SDL_AudioDeviceID device,AudioState *a,
     TsUiState *ui,TsInstrument *bank,MosaicController *c,int x,int y,SDL_Keymod mod)
 {
@@ -21,6 +22,7 @@ static int gallery_sets_event(const SDL_Event *event,SDL_AudioDeviceID device,Au
     int escape=key && k==SDLK_ESCAPE;
     int change=wheel?(event->wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-event->wheel.y:event->wheel.y):0;
     int select=-1,generate=0,remove=0,stop=0,save=0,changed=0,reset=0,ok=1;
+    if(s->open==2)return gallery_form_event(event,device,a,ui,bank,c,x,y,mod);
     if(!s->open) {
         s->open=1;s->edit=s->confirm=0;s->page=g->set_index/TS_SET_ROWS;
         if(!q->movements) {
@@ -57,6 +59,12 @@ static int gallery_sets_event(const SDL_Event *event,SDL_AudioDeviceID device,Au
         }
     } else {
         if(key && event->key.repeat)return 1;
+        if(click && event->button.button==SDL_BUTTON_LEFT && x>=316 && x<444 && y>=16 && y<40){
+            if(g->preview && g->sequence.form.mode!=TS_FORM_TAKE){
+                snprintf(status,n,"KEEP OR DISCARD THE SHUFFLE FIRST");return 1;
+            }
+            s->open=2;s->confirm=0;status[0]=0;return 1;
+        }
         if((click || wheel) && y>=222 && y<246 && ((x>=16 && x<306) || (x>=328 && x<618))) {
             int *mode=x<306?&q->in_mode:&q->out_mode;
             int delta=wheel?change:event->button.button==SDL_BUTTON_LEFT?1:-1;

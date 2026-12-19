@@ -87,6 +87,13 @@ static void test_native_gallery_windows(SDL_AudioDeviceID device,AudioState *a,T
     const int sizes[][2]={{624,416},{1248,832},{1400,900}};
     for(int i=0;i<3;++i){SDL_SetWindowSize(gallery_windows[1].window,sizes[i][0],sizes[i][1]);int count=g->sequence.length;
         native_gallery_editor_click(1,40,326,device,a,u,c);assert(g->sequence.length==count+1);}
+    native_gallery_editor_click(1,200,24,device,a,u,c);
+    native_gallery_editor_click(1,371,24,device,a,u,c);assert(u->gallery_sets.open==2);
+    native_gallery_editor_click(1,26,122,device,a,u,c);
+    native_gallery_editor_click(1,122,72,device,a,u,c);
+    assert(g->sequence.form.density[2]>=98);
+    native_gallery_key(1,SDLK_ESCAPE,device,a,u,c);assert(u->gallery_sets.open==1);
+    native_gallery_key(1,SDLK_ESCAPE,device,a,u,c);assert(!u->gallery_sets.open);
     native_gallery_editor_click(1,40,60,device,a,u,c);assert(g->player.running);
     int count=g->sequence.length;native_gallery_editor_click(1,40,326,device,a,u,c);assert(g->sequence.length==count+1 && g->player.running);
     native_gallery_key(1,SDLK_SPACE,device,a,u,c);assert(g->player.paused);

@@ -21,8 +21,18 @@ typedef struct {
     int in_marker,out_marker; /* TIME/END or a zero-based marker slot. */
     double in_seconds,out_seconds,fade_seconds;
     int repeats,curve;
+    int role,returned; /* Form flags and original one-based memory cue, if used. */
 } TsGalleryStep;
+enum { TS_FORM_PLAN=1, TS_FORM_TAKE };
+enum { TS_FORM_MEMORY=1, TS_FORM_RETURN=2, TS_FORM_PIN=4 };
 typedef struct {
+    int mode,min_cards,max_cards,min_chance,max_chance;
+    uint32_t seed;
+    int density[TS_FORM_POINTS],recurrence[TS_FORM_POINTS];
+} TsGalleryForm;
+typedef struct { double at,span,stride; } TsGalleryTiming;
+typedef struct {
+    TsGalleryForm form;
     TsGalleryStep step[TS_GALLERY_SEQUENCE_STEPS];
     int length,loop,first,last;
 } TsGallerySequence;
@@ -71,6 +81,7 @@ typedef struct TsMosaicGallery {
     double fade_seconds,fade_position,fade_length;
     TsGallerySequence sequence;
     TsGallerySequencePlayer player;
+    TsGalleryTiming timing[TS_GALLERY_SEQUENCE_STEPS];
     TsMosaic *spare; /* Preallocated playback-only outgoing copy for same-canvas fades. */
     int spare_active,sequence_fade,fade_curve;
     unsigned block_frames;
@@ -89,6 +100,8 @@ int ts_gallery_set_select(TsMosaicGallery *,int,char *,size_t);
 int ts_gallery_set_keep(TsMosaicGallery *,const char *,char *,size_t);
 int ts_gallery_set_rename(TsMosaicGallery *,const char *,char *,size_t);
 int ts_gallery_set_delete(TsMosaicGallery *,char *,size_t);
+void ts_gallery_form_default(TsGalleryForm *);
+int ts_gallery_form_plan(const TsMosaicGallery *,const TsGallerySequence *,TsGallerySequence *,char *,size_t);
 int ts_gallery_shuffle(TsMosaicGallery *,const TsGalleryShuffle *,uint32_t,char *,size_t);
 /* The UI can plan from control-owned canvas edits without holding off audio.
    Publish under output exclusion, rechecking the stopped transport. */

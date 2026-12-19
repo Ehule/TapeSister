@@ -134,6 +134,53 @@ boundaries while running. Automatic turns follow the audio clock, including when
 the Gallery panel is closed. Mosaic follows the playing canvas when no card edit
 or gesture is in progress.
 
+### Playing a form twice
+
+Open **Mosaic → Gallery → Sequencer → Sets + Shuffle → Form**. Start with
+a saved set and Loop off. A form uses the whole set’s elapsed time, including
+repeats, tape speeds and overlaps. The two graphs have nine points each.
+Click or drag across them. Click a limit to raise it, right-click to lower
+it, or use the wheel. Shift changes chance by one percentage point.
+
+- **Density** limits simultaneous timeline cards per canvas. A low point
+  selects the minimum, a high point the maximum. Intermediate values change
+  continuously and round to whole cards. Eligible cards enter in Mosaic slot
+  order after mute and solo. The existing 5 ms gain ramp keeps voices in
+  phase. Direct audition, independently launched live loops and video stay
+  outside the limit. Both scenes can sound during a crossfade.
+- **Recurrence** sets the chance of a return at each eligible cue’s start.
+  Use the arrows to select a cue. **Remember** offers its passage for later
+  use. **Allow Return** lets a later cue borrow from the earlier memories.
+  A return begins at the donor’s IN and lasts exactly as long as one visit
+  to the target, preserving repeats and fades. Only long enough passages
+  qualify. An impossible return reports the cue and leaves the plan alone.
+- **Pin** protects the original passage and all its layers. A pinned cue
+  may still be remembered. Seed changes affect the choice of returns.
+  Stop before editing or generating. **Audition** on the plan plays the
+  original. **Preview Form** resolves the choices. Space starts or stops
+  audition. Escape leaves playback running. The gold line follows the take.
+  Stop and **Bypass** to get the source plan back.
+
+Try four equally long sections with several overlapping audio cards.
+Remember cues 1 and 2, allow a return at 3 and pin 4. Raise minimum return
+chance to 100%, set density limits to one and three, and draw a rise and fall.
+Preview with seed 1, audition, stop and **Keep As** Night A. Select the
+original set, choose seed 32 and keep Night B. The third cue changes from
+the first memory to the second. The shape and ending stay in place.
+
+**Save Project** writes the plan and named takes together. Keep the source
+set for new versions. Takes store curves, limits, seed and resolved steps.
+Their return labels refer to the original cue numbers. Each is an editable
+arrangement sharing the project’s canvases. Moving a marker or editing
+source audio can change playback. Replay from the start after changing
+timings to recalculate the curve. Use REC FILE or KEEP to preserve the
+actual performance including improvisation. Unkept previews remain temporary.
+
+For a repeatable check run `ctest -R mosaic_gallery --output-on-failure`
+in the build directory. Run `tapesister --diagnostic-performance 16 gallery-form-a`
+and then `tapesister --diagnostic-performance 16 gallery-form-b`. Each run
+uses synthetic tones and writes a separate stereo take through KEEP.
+
 ### Saved sets and timed shuffle
 
 Open **Gallery → Sequencer → Sets + Shuffle**. Click a saved name to switch

@@ -146,8 +146,11 @@ static void gallery_park(TsMosaicGallery *g)
     if(!g->spare_active)g->canvas[g->outgoing].parked=1;
     gallery_spare_release(g);g->outgoing=-1;g->sequence_fade=0;
 }
+static int gallery_form_valid(const TsGalleryForm *);
+static int gallery_form_clock(const TsMosaicGallery *,const TsGallerySequence *,TsGalleryTiming *,char *,size_t);
 #include "ts_gallery_sequence.inc"
 #include "ts_gallery_sets.inc"
+#include "ts_gallery_form.inc"
 int ts_gallery_switch(TsMosaicGallery *g,int i,char *e,size_t n)
 {
     if(!g || i<0 || i>=g->count)return gallery_error(e,n,"CANVAS IS NOT AVAILABLE");
@@ -239,6 +242,13 @@ uint64_t ts_gallery_hash(const TsMosaicGallery *g)
     for(int k=0;k<g->set_count;++k) {
         const TsGallerySequence *plan=ts_gallery_set_plan(g,k);
         gallery_hash_data(&h,g->sets[k].name,strlen(g->sets[k].name)+1);
+        if(plan->form.mode){
+            const TsGalleryForm *f=&plan->form;
+#define HASH_FORM(field) gallery_hash_data(&h,&f->field,sizeof(f->field))
+            HASH_FORM(mode);HASH_FORM(seed);HASH_FORM(min_cards);HASH_FORM(max_cards);
+            HASH_FORM(min_chance);HASH_FORM(max_chance);HASH_FORM(density);HASH_FORM(recurrence);
+#undef HASH_FORM
+        }
         gallery_hash_data(&h,&plan->length,sizeof(int));gallery_hash_data(&h,&plan->loop,sizeof(int));
         gallery_hash_data(&h,&plan->first,sizeof(int));gallery_hash_data(&h,&plan->last,sizeof(int));
         for(int i=0;i<plan->length && i<TS_GALLERY_SEQUENCE_STEPS;++i) {
@@ -246,6 +256,7 @@ uint64_t ts_gallery_hash(const TsMosaicGallery *g)
 #define HASH_STEP(field) gallery_hash_data(&h,&s->field,sizeof(s->field))
             HASH_STEP(canvas_id);HASH_STEP(in_marker);HASH_STEP(out_marker);HASH_STEP(in_seconds);HASH_STEP(out_seconds);
             HASH_STEP(fade_seconds);HASH_STEP(repeats);HASH_STEP(curve);
+            if(plan->form.mode){HASH_STEP(role);HASH_STEP(returned);}
 #undef HASH_STEP
         }
     }
