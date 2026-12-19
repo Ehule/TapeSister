@@ -2750,6 +2750,8 @@ int main(void)
         config.cdp_factory_seed[17] = UINT64_C(123456789);
         config.cdp_process_enabled[0] = 0;
         config.cdp_process_enabled[16] = 0;
+        config.counterweight_tone=3;
+        config.counterweight_quiet_robot=1;
         CHECK(ts_config_save(&config, "test-tapesister.ini", error, sizeof(error)));
         {
             FILE *saved = fopen("test-tapesister.ini", "rb");
@@ -2766,6 +2768,7 @@ int main(void)
         }
         ts_config_init(&reopened);
         CHECK(ts_config_load(&reopened, "test-tapesister.ini", error, sizeof(error)));
+        CHECK(reopened.counterweight_tone==3 && reopened.counterweight_quiet_robot==1);
         CHECK(strcmp(reopened.sample_path, config.sample_path) == 0);
         CHECK(strcmp(reopened.fasttracker_path, config.fasttracker_path) == 0);
         CHECK(strcmp(reopened.exchange_path, config.exchange_path) == 0);

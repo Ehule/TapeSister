@@ -148,6 +148,7 @@ static int project_new(SDL_Window *window, SDL_AudioDeviceID device,
     view->config.matrix = next->sister.matrix.controls;
     view->config.insert = next->sister.insert.controls;
 
+    cw_close(device,audio,1);
     ts_session_log_discontinuity("new project");
     /* No fallible project allocations remain past this point. Pause before
        joining workers; none may publish into the new document generation. */

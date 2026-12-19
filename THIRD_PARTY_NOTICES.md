@@ -129,3 +129,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
+
+## Boxoban puzzle data
+
+Counterweight includes a selection of 64 generated puzzles from
+[Boxoban](https://github.com/google-deepmind/boxoban-levels), licensed under
+[Apache 2.0](docs/BOXOBAN-LICENSE.txt). The coordinates in
+`src/ts_counterweight_maps.inc` use bit masks and omit the constant outer
+wall. The playable floor, starting positions and targets are preserved.
+Solutions, the musical rules, interface, artwork and sounds are independent.
+
+Arthur Guez, Mehdi Mirza, Karol Gregor, Rishabh Kabra, Sebastien Racaniere,
+Theophane Weber, David Raposo, Adam Santoro, Laurent Orseau, Tom Eccles,
+Greg Wayne, David Silver, Timothy Lillicrap and Victor Valdes (2018).
+*An investigation of Model-free planning: boxoban levels*.

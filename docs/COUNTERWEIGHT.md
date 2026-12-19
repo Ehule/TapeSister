@@ -1,0 +1,208 @@
+# Counterweight
+
+Press **F11** and choose **Counterweight** in the Control Center. Start at a comfortable level. The initial key is D1 with open fifths. No samples are required.
+
+## Try a match
+
+Press **M** and then **Shift+D**. Zoya pushes one steel block against the other. The pair disappears, the load comes off the deck and you earn 200 points. **Z** restores the position and score. Press **P** to let Zoya take over. A manual move gives control back to you.
+
+**M** enables matching on the same live board. Every group that already meets the current size clears immediately, including stacks. A matching pair of pink spheres also releases its gate. **Z** undoes the entire batch in one step. Try **Shift+D** in Free Play, then press **M** to collect the steel pair without pushing again. Classic Warehouse crates stay on the board.
+
+Switch Match off for Free Play. The timer pauses and you can arrange pieces without clearing them. Switching modes keeps the instrument, tilt and recording running. The musical layers follow the pieces that remain. During Match, an arrival on an empty square waits for a move. A landing on a like cube can complete a group immediately.
+
+Connect like materials along their edges. Bent groups count. Diagonals do not. Each block is worth 100 points, with multipliers of ×1, ×2 and ×3 for consecutive sets. Meet the set quota, release any gates, then **walk Zoya onto the glowing hatch**. She drops onto the next deck and the recorder keeps going.
+
+| Deck | Material goal | Obstacle |
+| --- | --- | --- |
+| 1 | Three pairs | Learn to push, match and reach the exit. |
+| 2 | Three triples | Touch the two pink spheres together to lower the gate for 150 points. |
+| 3 | Three groups of four | Push Fire beside the fuse to break the barrier for 250 points. |
+| 4 | Two groups of five | Use both keys and reach the hatch. |
+| 5 | Two groups of six | Push a cube matching the original surface into the marked gap to repair it. |
+| 6 | Two groups of four | Deliver the indicated metal to the mint IN socket. |
+| 7 onward | Mixed campaign | A warehouse every third room. Other rooms vary between four and eight per group, with walls, stacks, patches and deliveries. |
+
+A repair or delivery consumes the load, opens a walkable square and scores 300 points plus any stack bonus. The material is shown at the upper left. The patch remembers the floor at the start of the room even if you change its sound later. Striped wall blocks are solid. Empty space outside the cut edge is a drop. A fresh push over a rim costs 100 points per cube down to zero, resets the multiplier and sweeps a one-second low-pass filter over the instrument. Spheres stay on the plate. **G** shows the same board from above when stacks overlap.
+
+### Six campaigns
+
+Press **J** to start the current level again in the next campaign. **Shift+J** reverses the order. Changing campaign enables Match and restores the level's opening score. The recorder continues.
+
+- **Mixed** alternates matching rooms and the warehouse sequence starting on level 7, then 10, 13 and so on.
+- **Warehouse** plays 64 warehouse rooms in sequence, then cycles. From a fresh board press J to go straight to the first one. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
+- **Match** keeps the matches, changing decks and locks without warehouse interludes.
+- **Endless** builds new matching and cargo puzzles from a room code. Press **N** to jump directly to it. The original **J** and **Shift+J** shortcuts from Mixed still reach Warehouse and Advanced.
+- **Shapes** gives you four cubes and a silhouette. Press **Y** to jump in. A labelled hatch marks your way out from the first move.
+- **Advanced** alternates material-specific delivery rooms with mixed-stack matches. Press **Shift+J** once from Mixed, then **P** to hear a complete run. The first 128 stages include all 64 delivery layouts. The warehouse sequence cycles after that and match puzzles continue to vary.
+
+The 64 classic warehouse rooms and their Advanced variants use generated [Boxoban](https://github.com/google-deepmind/boxoban-levels) puzzle data. The outer wall becomes an impassable edge. Inside it the walls, initial player, four crate positions and targets retain the original coordinates. The 64 selected puzzles range from five to 44 shortest pushes, excluding walking. See [data credits](../THIRD_PARTY_NOTICES.md) and [license](BOXOBAN-LICENSE.txt).
+
+**Custom rooms.** Drop a plain XSB text file onto Counterweight. The first room must fit within 10 columns and 10 rows including enclosing walls. Use standard symbols for walls (#), floor (space, hyphen or underscore), boxes ($), targets (.), player (@), box on target (*) and player on target (+). The file must be under 4 KB. A single connected room needs one player and equal counts of boxes and targets. Parsing and a bounded solver run before replacing the current board. An unsolved or overly complex map stays out of play. **Shift+R** retries the imported room. Taking the exit resumes your campaign. No network access is needed.
+
+### Endless
+
+From a fresh board press **N** for Endless, then **P** for Autopilot or **I** for a single hint. You can also enter Endless at the current level from another campaign. The run seed is the eight-digit code at upper left. It is independent of the sound settings. The level number selects a room within that run.
+
+| Control | Action |
+| --- | --- |
+| N | Enter Endless, or show the current room code. |
+| Shift+N | Roll a new puzzle sequence at the current level with the level's starting score. |
+| Ctrl+C | Copy the current Endless room code. |
+| Ctrl+V | Start a practice run from a copied room code with a fresh score. This restores the opening puzzle and leaves your sound settings alone. |
+| I or Hint | Show one step along a verified route. For excavation it selects the target and material. Press Enter to make that drop. |
+| R or Rescue | Restore a verified position or restart the same room with the score kept. |
+| Shift+R | Retry the room from its opening. During an Endless puzzle this also protects the score. |
+
+Odd levels are matches. Even levels are cargo puzzles. Early rooms teach short pushes and plain pads. From level 11 you see more walls and locks. From 26, excavate stacks and deliver the correct material to each pad. After 50, look for interacting locks and multiple deliveries from one stack. Later rooms use more chambers, narrower crossings and longer solutions. Difficulty varies within each band. The generator chooses among verified candidates, so different routes can be shorter. The campaign continues past 500 and rolls to a new run after level 99,999,999.
+
+**Hinge rooms.** Try pasting `CW-02CD10FF-102` into Counterweight with Ctrl+V. The final load sits in a separate chute. Fill the other three pads to release the hinge. The last load is selected automatically. Click **+** to add weight until the plate holds at least 11° for five seconds. Your position also contributes to the tilt. The load slides to its pad and the hatch opens on the accessible deck. Autopilot can do this with the same mass controls.
+
+### Shapes
+
+Press **Y** or click **Y Shapes** on the Free Play board. Push four cubes together **anywhere on the playable floor** in the orientation shown at upper right. The mint marks show how many cubes already fit a single placement of that pattern. Tap **G** or click the diagram for an overhead view. In that view **W** goes up and **D** goes right.
+
+You can walk over **LOCK** while arranging cubes, but cannot park a cube there. A different connected cluster stays on the deck. Finish the pattern for 400 points, listen for the chord, then walk to the mint exit. All four cubes are essential. Match allows pushes only, blocks rim disposal and pauses new drops.
+
+| Levels | What changes |
+| --- | --- |
+| 1–5 | Line, square, L, T and zigzag, in that order. All four cubes share one material. |
+| 6–10 | Walls appear and the diagram can rotate between rooms. Follow the orientation you see. |
+| 11–20 | Each cube has its own material. Match the two-letter labels as well as the outline. |
+| 21 onward | More walls, longer routes and more switching between cubes. The next increase comes at 51. |
+
+**Reading the labels.** ST Steel, GL Glass, WD Wood, CN Concrete, WA Water, BR Brass, CU Copper, FI Fire, WI Wind, SP Space, AU Gold and AG Silver.
+
+**Try a room.** Paste `CS-02CD10FF-1` with **Ctrl+V** for a one-push line or `CS-02CD10FF-15` for a labelled zigzag. Pasting starts a fresh score. **Ctrl+C** copies your room, **Shift+Y** rolls a different run at the current level with its opening score and **Shift+R** retries the same room with your points protected. Use **I** for one hint, **P** for Autopilot, **Z** for Undo or **R** for Rescue.
+
+The generator starts with a finished arrangement, pulls it apart, then checks real pushes and the walk to the marked exit. After the first five rooms it favors candidates that require switching between cubes. The search counts pushes first and breaks ties by the fewest switches. A difficult search can stop without proving a dead end. In that case you can still play or use Rescue.
+
+Each shape has its own final chord. The line stacks octaves and the square pairs fifths. The L, T and zigzag spread those intervals across different registers. The four cube voices keep their material, pan, key and scale as they ring out.
+
+### When you feel stuck
+
+- In Warehouse, Shapes and delivery rooms every load matters. Direct pushes over the edge are blocked. A player may still be able to walk after a crate is stranded. If the search proves there is no push route, the game gives you 2.5 seconds to undo with **Z**, then rescues the position automatically.
+- In matching rooms you can push ordinary pieces over the rim for a penalty. Check for a useful pull, a matching drop or a side match. If an alternative is still possible, the game leaves the choice to you. A stopped search alone never declares a loss. If a hint cannot verify the current path, use **R** to return to a known solution.
+- Rescue looks through recent positions, then falls back to the same opening, including an imported local room. It keeps your current score and penalties. Replaying points already credited within that room does not pay them again. A rescue starts a new undo history. Gameplay and the recorder stay live.
+- The regular **Z** command still rewinds one edit and its score. **M** still gives you Free Play without automatic rescue.
+
+The generator works backward from connected sets or destinations. A separate forward pass checks real pushes, exposed layers, locks, pad order and the walk to the hatch. Search and generation run on the control thread. A timed arrival in Endless needs a verified continuation. If a slide would lose the route, the safety brake holds the load. A manual move can still create a dead end.
+
+### Advanced deliveries
+
+Read a stack from the bottom up. The opening load is **Steel → Water**. Push it onto **ST**. The Steel locks flush with the deck and scores 250 points, plus 100 for splitting the double. Walk or push across a filled pad. Push the remaining Water to **WA**. Send Copper to **CU** and Fire to **FI**. The side list identifies each code. When all four pads read **OK**, walk to the square exit. Crossing the wrong pad leaves the load intact. Use **G** to see behind a stack.
+
+These layouts use the original warehouse floors and targets with a separate assignment for each of four materials. In 62 rooms one or two starting cells hold doubles. Warehouse layouts 19 and 24 use four singles. Each opening position has a verified push-only solution. Random drops and manual discards stay off during deliveries.
+
+### Advanced matching
+
+Select a stack to see the bottom-to-top order at lower left. The base supplies the pitch and stays out of ordinary matches while covered by a different material. Choose a material with **E**, click a square or cube and press **Enter**. A timed arrival can land on a different material at its marked square, up to three high.
+
+- **Concrete → Glass** moves together when pushed. Land another Glass on top and both Glass layers disappear. The exposed Concrete can now join a set, repair a gap or reach a delivery socket.
+- **Concrete → Concrete** weighs twice as much and rings longer. Push it from behind. It can join a set with loose Concrete.
+- **Concrete → Glass → Steel** is jammed. Neither a push nor a downhill slide moves it. Put Steel on a neighboring square, or bring another exposed Steel top alongside it. Both exposed layers clear. The rest of each stack stays in place. A side match can start a chain of new matches.
+- Two neighboring stacks with the same top shed one layer each, even if both stacks are solid Concrete. This happens before counting the exposed group. Each upper layer removed earns 100 points. The pair itself does not count as a complete set. **M** resolves ready caps and sets together on entry. Switch Match off to listen to stacks without clearing them.
+
+### Balance and recovery
+
+In Advanced, leave Match and playback on to hear the suspension respond. The strip under **Balance** shows the warning, accumulated stress and time approaching a slip. **X** silences the tilt effects while leaving gravity active.
+
+| Tilt | What to listen for | What to do |
+| --- | --- | --- |
+| Up to 7° | Clean plate. A sustained strain resolves with a single ringing tail. | Keep the weight near the pivot. |
+| Above 7° to below 9° | Saturation and mechanical creaks begin. Stored stress drains. | Move uphill or shift a load inward. |
+| 9° to below 11° | The amber stress meter fills over five seconds. Holding the angle increases drive. | Reduce weight or complete a delivery. Filled pads steady the suspension. |
+| 11° and up | Faster creaks and a red **Slip** countdown. | Get below 11° to cancel. You always get five continuous seconds, even at full amber stress. |
+
+If time runs out, an exposed downhill load slides one square. Height increases its risk. Walls and occupied spaces block the slide. Sustained overload can send it over the rim with a crash and a low-pass sweep, costing 100 points per layer. In a delivery room the missing load returns after three seconds at the marked **IN** bay. If the original bay is occupied or the solver cannot find a route from there, the vacated square becomes the bay. In a matching room use **Z** or replace lost material with **E** and **Enter**.
+
+Autopilot uses the same pushes, drops and 5 kg adjustments as a player. It can lighten a load during sustained tilt even at slow walking speeds. After a detour it searches for a fresh delivery route. If the position is blocked it can undo to a solvable position or restart the room, retaining any rim penalty. The recorder continues.
+
+### Stacks and timed arrivals
+
+**T** cycles normal (30 seconds on deck 1 down to 12 on deck 10), slow (45 seconds), rush (8 seconds) and off. During Match playback the upper right shows the next material. Watch the marked landing square during the last five seconds. If a matching cube is there, the load stacks to a maximum of three. A player, full stack or blocked space redirects the landing or holds the drop. Outside Advanced, a different material also redirects it. Arrivals pause during transitions, once the exit opens and throughout warehouses.
+
+To make a stack yourself, choose a material with **E**, click a cube of that material, then press **Enter** or **Stack**. A stack moves as a unit. Its entire weight counts and each layer contributes to the connected group and rhythm. Five connected glass cubes plus a glass cube landing on one of them can complete a group of six. **G** shows the exact heights on the overhead grid.
+
+**Stacks are push-only in Match.** Plan an approach before adding weight. In Free Play you can still pull them with **Alt** when pulls are enabled. Each layer above the bottom earns **100 bonus points** when you match the stack, deliver it, patch a hole or set off a fuse. This bonus is added after the multiplier. A three-high stack earns 200 extra points, but pushing it over the rim costs 300. Select a stack in Match to see both amounts. **Z** restores the previous position and score.
+
+The original matching generator uses the reverse-play principle illustrated by [gym-sokoban](https://github.com/mpSchrader/gym-sokoban). It works back from completed groups, places barriers on push destinations and checks a legal push-only solution with a walk to the hatch. Timed arrivals avoid the verified route and premature group clears while that route is intact. Manual moves can create dead ends. Warehouse Autopilot can search again from the current position. Use Undo or retry if blocked.
+
+## Sound
+
+Press **L** or click **Sound**. You can keep playing while the panel is open. Left and right clicks cycle settings in opposite directions.
+
+- **Plate Oct** sets the floor register from 0 to 3. Click the note on the main board to change the shared root. New sessions start with D1 and open fifths.
+- **FM Oct** ranges from 1 to 5 and starts at 3. **O** cycles it. The root stays shared with the plate. In Auto FM, **FM Blend** mixes from the native sustained voices at zero to the FM preview at 100%. It starts at 72%. Board impacts, room, percussion and the effects route remain available. A missing preview leaves the native bed audible.
+- When a clear opens the hatch, the last cubes ring out as you walk to the exit. Wood fades sooner than Glass or Gold. Raise **Resonance** for a longer decay. Earlier matches still clear quickly.
+- **Fade** sets zero to 12 seconds between decks, initially six. **Floor Auto** advances material on descent. **Floor Hold** keeps your chosen surface. A release bank keeps the outgoing room sounding as the next one comes in. The pulse continues without restarting the bar.
+- **BPM** controls a local 16-step bar from 30 to 160 BPM in steps of five. Cycle below 30 for Off. There is one resonator per metal. Each Copper, Silver, Gold, Brass or Steel layer adds one evenly spaced strike per bar up to 16. Each metal enters on its own step. A moving white mark follows the clock. Metal positions influence pan. Wind deepens a low-pass sweep, Fire adds noise and touching Space adds reverb.
+- **Mosaic Group** links a material to the currently selected audio cards. Select one or more in Mosaic, choose the material in Sound, then click **Link Selected**. While both are playing, the cards retain 40% level with no cubes and gain 10 percentage points per layer up to unity at six. Click **Unlink** for that material to restore the mix. A card follows one material at a time. A separate piece link multiplies this trim. Material bindings are scoped to the active scene and survive deck changes.
+
+### Listening to layers
+
+A mixed stack shares one three-mode voice. The base retains its fundamental. The materials above it tune the upper modes and change decay, brightness and contact texture. Metal rhythms and Mosaic group links count the actual layers of each material.
+
+| Bottom and upper material | What to listen for |
+| --- | --- |
+| Concrete and Glass | Low concrete tone with bright, ringing overtones |
+| Steel and Water | Wavering metal partials over the steady root |
+| Copper and Fire | A saturated roll that accelerates into the next downbeat. One heated stack strikes steps 1, 7, 12 and 15. |
+| Glass and Wind | A moving low-pass filter on the glass voice |
+| Any material and Space | A wider, sustained reverb tail |
+| Three different materials | Stronger pitch movement and rough beating |
+
+## Playing the board
+
+The cube faces, stacked layers, walls and floor share a single perspective. Clicking an exposed upper layer selects the entire stack. The center rings mark the pivot. Move the amber dot toward the crosshair by moving weights, including Zoya. The balance gauge responds to the sum of the moments about the pivot. The floor rocks past equilibrium and settles. Staying off balance is allowed.
+
+| Control | Action |
+| --- | --- |
+| WASD or arrows | Walk along the two axes of the isometric grid. Hold to repeat. |
+| Shift + direction | Push the adjacent piece one cell. Walking into a piece without Shift taps it. |
+| Alt + direction | Pull the piece behind the player into its former position. |
+| Ctrl + direction | Press and rub against an adjacent piece without moving it. |
+| Click a body or Tab | Select a piece, including Zoya. Adjust its mass with the on-screen minus and plus controls. |
+| M | Toggle Match on the live board. |
+| J / Shift+J | Cycle campaigns forward or backward. |
+| N / Y | Enter Endless or Shapes. Hold Shift to roll a new run at the current level. |
+| Ctrl+C / Ctrl+V | Copy an Endless or Shapes room code or start a fresh practice run from one. |
+| G | Toggle the overhead grid. The same keys and click targets work in either view. |
+| C | Switch between Zoya and Sasna. Both keep the same position, mass, sound and links. |
+| K | Toggle push-only play. Pulling is allowed initially. |
+| T | Change the drop clock. The active timer panel is also clickable. |
+| Click an empty square or eligible cube | Set the landing target. E chooses the next material and Enter drops or stacks it. |
+| I / R | Hint / rescue during puzzle play. |
+| Z | Undo a push, pull, drop or weight edit, including the player position at that point. |
+| Q or F | Cycle the floor through the twelve materials. |
+| B | Toggle the player's movement and contact knocks. Scraping, falling loads and the player's mass remain. |
+| X | Toggle tilt distortion. Drive rises from zero at 7 degrees to full at 11 degrees and recedes as the deck settles. It affects only Counterweight. |
+| V | Choose Auto, Plate, Sub or Bell. The voice choice and player mute are saved with TapeSister preferences. |
+| P | Toggle Autopilot. The pace beside it sets seconds per decision. A manual movement takes control. Turning off Autopilot holds the resulting sound. |
+| Space or Play | Start or stop this instrument. Stop also finishes an active take. |
+| Backspace | Stop this instrument. Shift+Backspace is TapeSister's DSP panic. |
+| Shift+R | Retry this deck and clear object links. Keep the sound settings and player links. |
+| H or ? button | Show the key guide. |
+| Escape or back button | Close the board and finish any take. To leave it running, focus another window or minimize instead. |
+
+Left-click a key, scale, speed or material to cycle forward and right-click to reverse. Pitches follow the selected root and scale. Impacts, rubbing and the motor add unpitched texture. Floor material changes the plate's spectrum, decay, friction and color. The amber curve illustrates resonance. The level bars show the dry instrument.
+
+Steel, Glass, Wood, Concrete and the half-full Water cube are joined by Brass, Copper, Gold, Silver, Fire, Wind and Space. Brass rings brightly. Copper has a darker, shorter decay. Fire and Wind add filtered noise. Each cube touching Space sends more of the board into a stereo reverb. Press against a Space cube with Ctrl and a direction to swell the tail. Space is also available as a floor.
+
+In Free Play, Autopilot balances the deck, adds loads and moves the existing pieces when all sixteen object slots are full. In Match it follows the verified route and walks to the exit. Classic warehouses preserve the original number of crates. After an unplanned move it can look for nearby matches and releases, but it cannot guarantee a solution from every hand-built position.
+
+## Working with TapeSister
+
+- **Sound** travels through the existing FM bus, FX Canvas route and SYNTH capture tap. Check FM level and routing in F9 if the meters move but you hear nothing.
+- **Auto** starts on the plate when there is no FM preview. Leave Counterweight playing and open FM Logic. When the preview renders, **V AUTO FM** lights up. Each completed edit replaces the FM layer over the tuned plate. It loops up to four seconds of the render, transposed from C4 to the selected root and FM octave. This changes playback speed, including envelope and LFO rates. The FM patch keeps its own overtones and pitch movements. Closing FM Logic leaves this layer playing for the session. Choose **Plate**, **Sub** or **Bell** to use a fixed voice. Only the mode is remembered on restart.
+- **+ Tile** — Select a tile with audible material near the start on the main canvas. Click a piece in Counterweight, then **+ Tile** and Play. A **T** appears on that piece. The lower left shows its tile number, name and envelope meter when selected. The first four seconds of the tile shape the volume of its tuned sound. Try a rhythmic loop so the change is easy to hear. Click **– Tile** and attach it again to refresh a snapshot after edits.
+- **+ Card** — Select an audio card on Mosaic, click a piece in Counterweight, then **+ Card**. A **C** marks the linked piece. Start Counterweight and play Mosaic through that card. **WAIT FOR** shows the assigned card. **LIVE PAN** means Mosaic is processing that connection. Try linking Zoya and walking while a long card loops. Position and mass trim the card's stereo levels. A card follows one piece at a time. **– Card** or Stop restores the original mix. The link leaves card settings, pitch and transport intact.
+- **Rec** streams Counterweight, including its internal reverb, drive and falling filter, to a unique stereo WAV in Captures. A one-hour take at 48 kHz needs about 1.38 GB. Switching modes, retrying a deck and taking the hatch keep the recording running. It excludes downstream effects and the rest of Mosaic. Press Rec again to finish. Use TapeSister's program recorder to include other players and effects.
+- **To Mosaic** finishes the current take or uses the last completed one. It adds a single EVENT ONCE card at the current playhead of the active scene, with normal Mosaic undo. Switch the event to Loop before extending it for repetition. FM Logic can stay open during transfer. A conflicting edit, recording, Gallery sequence or full scene leaves the WAV available for retry. Above 262,144 frames the WAV loads in the background at the playhead position where you requested it. Above 16,777,216 frames (about 5 min 50 s at 48 kHz), check the memory estimate and click **To Mosaic** again within ten seconds to confirm. Keep Counterweight open until the import finishes. A scene change prevents placement in the wrong project. You can always drag the archived WAV from Captures to the Mosaic timeline.
+
+Closing Counterweight or replacing the project clears the live layout, score, links and snapshots. A cleared piece stops controlling its card. Undo can restore the link until its slot is reused or the deck changes. Player links travel with Zoya or Sasna between decks. Record a performance to keep it. Project files and offline rendering use the resulting audio cards.
+
+## Performance checks
+
+The closed state has no renderer, simulation, sample buffers, recorder worker or running voices. The control thread computes physics, note coefficients and paths. The device callback runs at most eighteen three-mode voices including the player and plate, one optional FM loop, five metal resonators and a fixed four-tap reverb per deck. A crossfade temporarily runs two decks. The warehouse solver is bounded at 16,384 search states. Only a recording starts a disk writer. The window skips minimized redraws, slows down at rest and stops repainting an idle board. Software rendering reuses the settled scene when meters and link indicators update.
+
+For a hardware check open F12 with a familiar arrangement playing. Compare callback load and underruns before opening, during fast Autopilot, while minimized and after closing. Try a card link, record a short take and check its WAV before saving a test copy of the project. Run the controller and audio regression with `ctest --test-dir build -R counterweight --output-on-failure`.

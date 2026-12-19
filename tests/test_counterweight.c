@@ -1,0 +1,998 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#define SDL_MAIN_HANDLED
+#define main tapesister_application_main
+#include "../src/main_sdl.c"
+#undef main
+#include <assert.h>
+
+static AudioState sound;
+static TsUiState view;
+static TsInstrument bank;
+static SDL_Window *host;
+static SDL_AudioDeviceID device;
+
+static void mechanics(void)
+{
+    TsCwBoard b;TsCwAction act;ts_cw_init(&b);
+    float before[2],after[2];
+    ts_cw_balance(&b.board,before);
+    assert(ts_cw_move(&b,1,0,CW_PRESS,&act) && act.rub>0 && !act.dx);
+    assert(ts_cw_move(&b,1,0,CW_STEP,&act) && b.board.piece[0].x==3 && act.hit>0);
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && b.board.piece[1].x==5);
+    assert(ts_cw_move(&b,-1,0,CW_PULL,&act) && b.board.piece[1].x==4);
+    assert(ts_cw_undo(&b) && ts_cw_undo(&b) && !ts_cw_undo(&b));
+    assert(ts_cw_move(&b,-1,0,CW_STEP,&act));
+    ts_cw_balance(&b.board,after);
+    assert(before[0]!=after[0] && before[1]!=after[1]); /* Player alone. */
+    for(int k=0;k<250;k++)ts_cw_tick(&b,.033f);
+    assert(fabsf(b.tilt[0]-after[0])<.001f);
+    assert(ts_cw_drop(&b,&act) && ts_cw_drop(&b,&act) && act.stacked);
+    assert(ts_cw_undo(&b) && !b.board.extra[7]);
+    assert(ts_cw_undo(&b) && b.board.count==7);
+    for(int seed=0;seed<40;seed++){
+        ts_cw_init(&b);b.seed=seed;
+        for(int k=0;k<2400;k++){
+            assert(ts_cw_pilot(&b,&act));
+            assert(b.board.count<=CW_PIECES && b.steps>=0 && b.steps<=64);
+            assert(b.walking<80);
+            for(int j=0;j<b.board.count;j++){
+                TsCwPiece p=b.board.piece[j];assert(ts_cw_at(&b.board,p.x,p.y)==j);
+            }
+        }
+        assert(b.board.count==CW_PIECES);
+    }
+    TsCwSynth s={0};ts_cw_start(&s);
+    for(int k=0;k<60;k++){
+        b.floor=k%CW_PLAYER;b.root=k%12;b.scale=k%CW_SCALES;
+        unsigned rate=k%3==0?44100:k%3==1?48000:96000;
+        ts_cw_prepare(&b,rate,&s.program);
+        double root=atan2(s.program.tone[CW_PLATE].sine[0],s.program.tone[CW_PLATE].cosine[0])*rate/(2*M_PI);
+        assert(fabs(root-32.7031956626*exp2(b.root/12.))<.0001);
+        for(int j=0;j<CW_PIECES;j++)ts_cw_strike(&s,(TsCwAction){j,0,0,1,1});
+        double sum=0;
+        for(int i=0;i<4096;i++){
+            TsStereoFrame f=ts_cw_mix(&s);sum+=fabs(f.l)+fabs(f.r);
+            assert(fabsf(f.l)<.7f && fabsf(f.r)<.7f);
+        }
+        assert(sum>1);
+    }
+    s.playing=0;
+    for(int i=0;i<2000;i++)ts_cw_mix(&s);
+    assert(!s.gain && !ts_cw_mix(&s).l);
+}
+
+static void match_test(void)
+{
+    TsCwBoard b;TsCwAction act;ts_cw_init(&b);
+    assert(!b.match && ts_cw_goal(&b)==2);
+    unsigned wait=b.clock_ms;
+    assert(!ts_cw_clock(&b,90000,&act) && b.clock_ms==wait);
+    ts_cw_match(&b);
+    assert(ts_cw_drop(&b,&act) && ts_cw_undo(&b));
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && act.cleared==6);
+    assert(b.board.points==200 && b.board.groups==1 && b.board.selected==3);
+    assert(ts_cw_at(&b.board,5,5)==-1 && ts_cw_at(&b.board,6,5)==-1);
+    float t[2],u[2];ts_cw_balance(&b.board,t);
+    b.board.piece[1].kg=200;ts_cw_balance(&b.board,u);
+    assert(t[0]==u[0] && t[1]==u[1]);
+    assert(ts_cw_undo(&b) && !b.board.cleared && !b.board.points && !b.board.groups);
+    b.board.piece[2].y=4; /* Only diagonal contact after this push. */
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && !act.cleared);
+    b.push_only=1;b.campaign=2;
+    for(int stage=1;stage<=120;stage++){
+        ts_cw_stage(&b,stage,500);
+        int size=ts_cw_goal(&b);
+        int socket=b.board.socket;
+        if(stage==5 || stage==6)assert(socket && b.board.delivery==(stage==6));
+        if(stage>1)assert(b.board.voids && b.board.posts);
+        assert(size>=2 && size<=8);
+        unsigned sets=ts_cw_sets(&b);
+        unsigned bonus=0;
+        for(int j=1;j<b.board.count;j++)bonus+=100u*b.board.extra[j];
+        assert(!ts_cw_match(&b).cleared && !ts_cw_match(&b).cleared);
+        int gate=b.board.gate,fuse=b.board.fuse;
+        if(stage==2 || stage==4)assert(gate);
+        if(stage==3 || stage==4)assert(fuse);
+        assert(!b.history && b.board.remaining>0);
+        int done=0,opened=0,broken=0;
+        for(int n=0;n<300 && !done;n++){
+            if(stage%2)ts_cw_clock(&b,8000,&act);
+            assert(ts_cw_pilot(&b,&act));
+            assert(!act.over && !(b.board.cleared&(1u<<b.board.selected)));
+            if(act.unlocked){assert(act.unlocked==gate && !b.board.gate);opened++;}
+            if(act.blast){assert(act.blast==fuse && !b.board.fuse);broken++;}
+            done=act.escape;
+            for(int i=0;i<b.board.count;i++){
+                TsCwPiece p=b.board.piece[i];
+                if(!(b.board.cleared&(1u<<i)))assert(ts_cw_at(&b.board,p.x,p.y)==i);
+            }
+        }
+        assert(done && ts_cw_open(&b) && opened==!!gate && broken==!!fuse);
+        assert(b.board.groups==sets && b.board.points==500u+bonus+50u*sets*(sets+1)*size+150u*opened+250u*broken+(socket?300:0));
+        assert(!ts_cw_clock(&b,60000,&act));
+    }
+}
+
+static void match_entry_test(void)
+{
+    TsCwBoard b;TsCwAction act;ts_cw_init(&b);
+    /* Finish a pair in Free Play, then turn on Match without moving again. */
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && !act.cleared);
+    TsCwLayout before=b.board;
+    act=ts_cw_match(&b);
+    assert(b.match && act.cleared==6 && b.board.points==200 && b.board.groups==1);
+    assert(b.history==2 && !b.board.remaining && b.board.selected==3);
+    assert(!ts_cw_match(&b).cleared && !ts_cw_match(&b).cleared);
+    assert(b.history==2 && b.board.points==200 && ts_cw_undo(&b));
+    assert(!memcmp(&b.board,&before,sizeof before));
+    assert(ts_cw_undo(&b) && b.board.piece[1].x==4);
+
+    /* A bent triple, an independent stack of three, a diagonal pair and
+       a sphere gate all on the same board. A retired slot can't match. */
+    ts_cw_init(&b);b.stage=2;
+    b.board=(TsCwLayout){.count=10,.gate=32,.hatch=55,.selected=3,.cleared=1u<<9,
+        .piece={{7,7,CW_PLAYER,35},{0,0,CW_WOOD,30},{0,1,CW_WOOD,30},{1,1,CW_WOOD,30},
+            {6,3,CW_GLASS,20},{3,4,CW_WOOD,30},{4,5,CW_WOOD,30},
+            {1,6,CW_ORB,25},{2,6,CW_ORB,25},{3,5,CW_WOOD,30}}};
+    b.board.extra[4]=2;b.board.extra[5]=1;
+    before=b.board;
+    act=ts_cw_match(&b);
+    assert(act.cleared==0x19e && act.unlocked==32 && !b.board.gate);
+    assert(b.board.groups==2 && act.stack_bonus==200 && b.board.points==1250 && b.board.selected==5);
+    assert(ts_cw_undo(&b) && !b.history && !memcmp(&b.board,&before,sizeof before));
+
+    /* Match the entire board, even if the hatch opens partway through. */
+    ts_cw_init(&b);b.board.count=9;
+    for(int i=1;i<9;i++)b.board.piece[i]=(TsCwPiece){(i-1)%2,2*((i-1)/2),CW_GLASS,20};
+    act=ts_cw_match(&b);
+    assert(act.cleared==0x1fe && ts_cw_open(&b) && b.board.points==1800);
+    assert(b.board.groups==3 && b.board.combo==3 && b.board.selected==0);
+    assert(ts_cw_undo(&b) && !ts_cw_open(&b) && !b.board.cleared && !b.history);
+
+    /* Even a like pair directly on adjacent pads stays in a warehouse. */
+    ts_cw_init(&b);b.board.goals=UINT64_C(3)<<45;b.board.piece[1].x=5;
+    before=b.board;
+    assert(!ts_cw_match(&b).cleared && !memcmp(&before,&b.board,sizeof before) && !b.history);
+}
+
+static void stack_test(void)
+{
+    TsCwBoard b;TsCwAction a;
+    ts_cw_init(&b);b.stage=5;b.board.extra[1]=2;
+    assert(ts_cw_move(&b,-1,0,CW_PULL,&a) && ts_cw_undo(&b));
+    assert(!ts_cw_match(&b).cleared);
+    assert(!ts_cw_move(&b,-1,0,CW_PULL,&a) && !b.history);
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && !a.cleared && ts_cw_undo(&b));
+    b.board.socket=5*8+6;b.board.required=CW_STEEL;b.board.delivery=1;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && a.patched && a.stack_bonus==200);
+    assert(b.board.points==500 && ts_cw_undo(&b) && !b.board.points);
+    b.board.socket=0;b.board.piece[0].x=6;b.board.piece[1].x=7;b.board.piece[2].x=2;
+    b.board.points=400;b.board.combo=2;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && a.over && a.penalty==300);
+    assert(b.board.points==100 && !b.board.combo && ts_cw_undo(&b));
+    assert(b.board.points==400 && b.board.combo==2 && b.board.extra[1]==2);
+    b.board.points=50;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && a.penalty==50 && !b.board.points);
+}
+
+static void challenge_test(void)
+{
+    TsCwBoard b;TsCwAction act;ts_cw_init(&b);ts_cw_match(&b);
+    TsCwPiece incoming;
+    assert(ts_cw_incoming(&b,&incoming));
+    assert(!ts_cw_clock(&b,b.clock_ms-1,&act) && b.clock_ms==1);
+    assert(ts_cw_clock(&b,1,&act) && act.hit==1 && b.board.count==8);
+    assert(ts_cw_at(&b.board,incoming.x,incoming.y)==act.body);
+    b.clock_mode=CW_UNTIMED;
+    assert(!ts_cw_clock(&b,90000,&act));
+    b.board.posts=UINT64_C(1)<<(5*8+5);
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && !act.dx && !act.over);
+    b.board.posts=UINT64_C(1)<<(5*8+2);
+    assert(!ts_cw_move(&b,-1,0,CW_STEP,&act));
+    b.board.posts=0;b.push_only=1;
+    assert(!ts_cw_move(&b,-1,0,CW_PULL,&act));
+    b.push_only=0;
+    assert(ts_cw_move(&b,-1,0,CW_PULL,&act) && ts_cw_undo(&b));
+    b.board.piece[0].x=6;b.board.piece[1].x=7;b.board.piece[2].x=2;
+    b.board.points=300;b.board.combo=2;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && act.over);
+    assert(b.board.points==200 && !b.board.combo && (b.board.cleared&2));
+    TsCwSynth s={0};ts_cw_start(&s);ts_cw_prepare(&b,48000,&s.program);
+    ts_cw_strike(&s,act);assert(s.sweep==1);
+    for(int i=0;i<49000;i++)assert(isfinite(ts_cw_mix(&s).l));
+    assert(s.sweep<=0 && ts_cw_undo(&b) && b.board.combo==2 && b.board.points==300);
+    for(int stage=2;stage<=3;stage++){
+        ts_cw_stage(&b,stage,0);
+        int gate=b.board.gate,fuse=b.board.fuse;
+        assert(ts_cw_pilot(&b,&act) && (act.unlocked || act.blast));
+        assert(ts_cw_undo(&b) && b.board.gate==gate && b.board.fuse==fuse && !b.board.points);
+    }
+    ts_cw_stage(&b,1,0);b.board.piece[1].material=CW_SPACE;
+    assert(ts_cw_move(&b,1,0,CW_PRESS,&act) && act.space);
+    ts_cw_prepare(&b,48000,&s.program);ts_cw_strike(&s,act);
+    assert(s.burst==1);
+    for(int i=0;i<4800;i++)assert(fabsf(ts_cw_mix(&s).r)<.7f);
+    assert(s.space>.3f && s.tail && fabsf(s.damped[0])>0);
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&act));ts_cw_prepare(&b,48000,&s.program);
+    assert(s.program.space>0);
+}
+
+static void room_test(void)
+{
+    TsCwBoard b;TsCwAction a;ts_cw_init(&b);ts_cw_match(&b);
+    b.campaign=1;
+    for(int level=1;level<=64;level++){
+        ts_cw_stage(&b,level,0);
+        assert(b.board.goals && b.warehouse==level && b.board.hatch==-1);
+        int pushes=b.board.remaining,done=0;
+        assert(pushes>=5 && pushes<=44 && !ts_cw_drop(&b,&a));
+        assert(!ts_cw_clock(&b,60000,&a));
+        for(int step=0;step<500 && !done;step++){
+            assert(ts_cw_pilot(&b,&a));
+            if(a.body)pushes--;
+            assert(!a.cleared && !a.over);
+            done=a.escape;
+        }
+        assert(done && !pushes && b.board.groups==4 && b.board.points==1000);
+    }
+    assert(ts_cw_read_room(&b,"; a small room\r\n#####\r\n#@$.#\r\n#####\r\n"));
+    assert(b.warehouse==-1 && b.board.remaining==1);
+    TsCwLayout old=b.board;
+    assert(!ts_cw_read_room(&b,"#####\n#$@.#\n#####\n"));
+    assert(!ts_cw_read_room(&b,"###\n#$@.\n###\n"));
+    assert(!memcmp(&old,&b.board,sizeof old));
+    assert(ts_cw_pilot(&b,&a) && b.board.groups==1 && ts_cw_open(&b));
+    assert(ts_cw_undo(&b) && !ts_cw_open(&b));
+    assert(ts_cw_pilot(&b,&a) && ts_cw_open(&b));
+
+    ts_cw_init(&b);ts_cw_match(&b);b.stage=5;
+    b.board.count=6;b.board.remaining=0;
+    for(int i=1;i<6;i++)b.board.piece[i]=(TsCwPiece){i,2,CW_GLASS,20};
+    b.x=2;b.y=2;b.drop=CW_STEEL;
+    assert(!ts_cw_drop(&b,&a)); /* occupied by a different material */
+    b.forecast=(TsCwPiece){2,2,CW_GLASS,20};
+    assert(ts_cw_clock(&b,b.clock_ms,&a) && a.stacked && a.cleared==62);
+    assert(b.board.groups==1 && b.board.points==700 && a.stack_bonus==100);
+    assert(ts_cw_undo(&b) && !b.board.extra[2] && !b.board.cleared);
+    ts_cw_match(&b);b.drop=CW_GLASS;
+    assert(ts_cw_drop(&b,&a) && a.stacked && !a.cleared);
+    assert(ts_cw_drop(&b,&a) && b.board.extra[2]==2 && !ts_cw_drop(&b,&a));
+    assert(b.board.count==6);
+    a=ts_cw_match(&b);
+    assert(a.cleared==62 && b.board.points==900 && b.board.groups==1 && a.stack_bonus==200);
+    assert(ts_cw_undo(&b) && b.board.extra[2]==2 && !b.board.cleared);
+    ts_cw_init(&b);ts_cw_match(&b);
+    b.board.required=CW_GLASS;
+    b.board.piece[1]=(TsCwPiece){4,5,CW_STEEL,80};
+    b.board.socket=5*8+6;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && !a.patched && b.board.socket);
+    b.board.piece[1].material=CW_GLASS;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&a) && a.patched && !b.board.socket);
+    assert(ts_cw_undo(&b) && b.board.socket && !b.board.points);
+}
+
+static void material_test(void)
+{
+    TsCwBoard b;TsCwAction action;TsCwProgram base,cap;
+    ts_cw_init(&b);b.campaign=CW_ADVANCED;b.match=1;b.stage=6;
+    TsCwLayout *a=&b.board;
+    a->advanced=1;a->count=2;a->remaining=0;
+    a->piece[1]=(TsCwPiece){4,5,CW_STONE,100};
+    ts_cw_prepare(&b,48000,&base);
+    b.x=4;b.y=5;b.drop=CW_STONE;
+    assert(ts_cw_drop(&b,&action) && ts_cw_load(a,1)==200);
+    assert(!ts_cw_move(&b,-1,0,CW_PULL,&action));
+    ts_cw_prepare(&b,48000,&cap);
+    assert(cap.tone[1].decay>base.tone[1].decay);
+    assert(ts_cw_undo(&b));
+    b.forecast=(TsCwPiece){4,5,CW_GLASS,20};
+    assert(ts_cw_clock(&b,b.clock_ms,&action) && action.stacked && action.body==1);
+    assert(ts_cw_top(a,1)==CW_GLASS && ts_cw_load(a,1)==120);
+    ts_cw_prepare(&b,48000,&cap);
+    assert(cap.count==base.count && base.tone[1].sine[0]==cap.tone[1].sine[0]);
+    assert(base.tone[1].sine[2]!=cap.tone[1].sine[2] && cap.tone[1].brightness>base.tone[1].brightness);
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && a->piece[1].x==5 && ts_cw_undo(&b));
+    b.x=4;b.y=5;b.drop=CW_GLASS;
+    assert(ts_cw_drop(&b,&action) && action.peeled==2 && !action.cleared);
+    assert(!a->extra[1] && !a->groups && ts_cw_top(a,1)==CW_STONE && ts_cw_undo(&b));
+    b.drop=CW_STEEL;
+    assert(ts_cw_drop(&b,&action) && ts_cw_jammed(a,1));
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && action.jammed && a->piece[1].x==4);
+    b.tilt[0]=9;b.tilt[1]=8;
+    assert(!ts_cw_gravity(&b,5000,&action) && a->piece[1].x==4);
+    b.tilt[0]=b.tilt[1]=0;
+    ts_cw_prepare(&b,48000,&cap);
+    assert(cap.tone[1].flutter>1 && cap.tone[1].grain>0);
+    b.y=4;
+    assert(ts_cw_drop(&b,&action) && action.peeled==6 && action.cleared==4);
+    assert(!ts_cw_jammed(a,1) && ts_cw_top(a,1)==CW_GLASS && ts_cw_undo(&b));
+    assert(ts_cw_undo(&b) && ts_cw_top(a,1)==CW_GLASS);
+    /* Two different bases touch with identical exposed caps on Match entry. */
+    ts_cw_match(&b);
+    b.drop=CW_WOOD;assert(ts_cw_drop(&b,&action));
+    b.drop=CW_GLASS;assert(ts_cw_drop(&b,&action));
+    action=ts_cw_match(&b);
+    assert(action.peeled==6 && !action.cleared && !ts_cw_mixed(a,1) && !ts_cw_mixed(a,2));
+    assert(ts_cw_undo(&b) && ts_cw_mixed(a,1) && ts_cw_mixed(a,2));
+    a->count=2;
+    a->piece[1].material=CW_STEEL;a->upper[1][0]=CW_WATER+1;
+    ts_cw_prepare(&b,44100,&cap);assert(cap.tone[1].flutter>.8f);
+    a->piece[1].material=CW_COPPER;a->upper[1][0]=CW_FIRE+1;
+    ts_cw_prepare(&b,48000,&cap);
+    assert(cap.units[CW_COPPER]==1 && cap.units[CW_FIRE]==1);
+    /* 0, 6, 11, 14 accelerate into the following downbeat. */
+    assert(cap.rhythm[0].heat && cap.rhythm[0].steps==0x4841);
+    a->piece[1].material=CW_GLASS;a->upper[1][0]=CW_WIND+1;
+    ts_cw_prepare(&b,96000,&cap);assert(cap.tone[1].sweep==1);
+    a->upper[1][0]=CW_SPACE+1;
+    ts_cw_prepare(&b,48000,&cap);assert(cap.space>.4f);
+
+    /* Same-material stacks peel on contact too. Their four units would
+       otherwise finish this set and swallow both bottom cubes. */
+    a->piece[1]=(TsCwPiece){4,5,CW_STONE,100};
+    a->piece[2]=(TsCwPiece){6,5,CW_STONE,100};a->count=3;
+    a->upper[1][0]=a->upper[2][0]=0;a->extra[1]=a->extra[2]=1;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && action.peeled==6);
+    assert(!action.cleared && !a->extra[1] && !a->extra[2] && !a->groups);
+    assert(ts_cw_undo(&b) && a->extra[1] && a->extra[2]);
+}
+
+static void instability_test(void)
+{
+    TsCwBoard b;TsCwAction action;
+    ts_cw_init(&b);b.match=1;
+    TsCwLayout *a=&b.board;
+    a->count=2;a->points=500;
+    a->piece[1]=(TsCwPiece){6,4,CW_STEEL,80};
+    b.tilt[0]=9;b.tilt[1]=8;
+    assert(!ts_cw_gravity(&b,6000,&action)); /* classic rules */
+    a->advanced=1;a->extra[1]=1;a->upper[1][0]=CW_WATER+1;
+    b.loading[1]=35;a->hatch=-1;a->goals=UINT64_C(3)<<37;
+    a->pad[37]=CW_STEEL+1;a->pad[38]=CW_WATER+1;
+    assert(!ts_cw_gravity(&b,4900,&action));
+    b.tilt[1]=0;
+    assert(!ts_cw_gravity(&b,100,&action) && !b.slip_ms && b.stress_ms==CW_STRESS_MS);
+    b.tilt[1]=8;
+    assert(!ts_cw_gravity(&b,4999,&action));
+    assert(ts_cw_gravity(&b,1,&action) && action.slid && !action.over && a->piece[1].x==7);
+    assert(ts_cw_gravity(&b,5000,&action) && action.over && action.penalty==200);
+    assert(a->pending==1 && a->cleared==2 && a->points==300);
+    assert(!ts_cw_gravity(&b,2999,&action));
+    assert(ts_cw_gravity(&b,1,&action) && action.returned && !a->pending && !a->cleared);
+    assert(ts_cw_top(a,1)==CW_WATER && ts_cw_at(a,3,4)==1);
+    assert(ts_cw_undo(&b) && a->piece[1].x==7 && a->points==500 && !a->pending);
+    b.loading[1]=43; /* The player occupies the original bay. */
+    assert(ts_cw_gravity(&b,5000,&action) && action.over && a->load_cell==39);
+    assert(ts_cw_at(a,7,4)==CW_POST && ts_cw_at(a,3,5)==0);
+    assert(ts_cw_gravity(&b,3000,&action) && action.returned && ts_cw_at(a,7,4)==1);
+    assert(ts_cw_undo(&b));
+    /* Wrong bottom crosses a pad. Correct bottom settles, top rolls on. */
+    a->piece[1].x=4;a->piece[1].y=5;
+    a->pad[37]=a->pad[38]=0;
+    a->goals=(UINT64_C(1)<<45)|(UINT64_C(1)<<46);
+    a->pad[45]=CW_WATER+1;a->pad[46]=CW_STEEL+1;
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && !action.delivered && !a->filled);
+    assert(ts_cw_move(&b,1,0,CW_PUSH,&action) && action.delivered==CW_STEEL+1);
+    assert(a->groups==1 && !a->extra[1] && a->piece[1].material==CW_WATER);
+    float anchored[2],loose[2];ts_cw_balance(a,anchored);
+    TsCwLayout free_load=*a;free_load.groups=0;ts_cw_balance(&free_load,loose);
+    assert(hypotf(anchored[0],anchored[1])<hypotf(loose[0],loose[1]));
+    assert(ts_cw_undo(&b) && !a->filled && ts_cw_mixed(a,1));
+
+    /* On delivery floor 7 a free loading bay can strand the cargo.
+       Reserve the other square and finish without resetting the room. */
+    b.campaign=CW_ADVANCED;ts_cw_stage(&b,13,1000);
+    for(int k=0;k<4;k++)assert(ts_cw_pilot(&b,&action));
+    b.tilt[0]=9;b.tilt[1]=-9;
+    assert(ts_cw_gravity(&b,CW_SLIP_MS,&action) && action.over);
+    assert(a->pending==3 && a->load_cell==28 && b.loading[3]==52);
+    assert(ts_cw_gravity(&b,CW_RELOAD_MS,&action) && action.returned);
+    for(int k=0;k<300 && !action.escape;k++)
+        assert(ts_cw_pilot(&b,&action) && !action.reset);
+    assert(action.escape && a->filled==a->goals);
+}
+
+static void pressure_test(void)
+{
+    TsCwBoard b;TsCwAction action;TsCwProgram p;
+    ts_cw_init(&b);b.match=1;
+    TsCwLayout *a=&b.board;a->advanced=1;a->count=3;
+    a->piece[1]=(TsCwPiece){5,4,CW_STONE,100};
+    a->piece[2]=(TsCwPiece){5,5,CW_GLASS,20};a->extra[2]=1;
+    b.tilt[0]=7;assert(!ts_cw_strain(&b));
+    b.tilt[0]=8;assert(!ts_cw_gravity(&b,6000,&action) && !b.stress_ms);
+    ts_cw_prepare(&b,48000,&p);assert(p.creak>0 && p.strain>0 && p.strain<.5f);
+    b.tilt[0]=9;float drive=ts_cw_strain(&b);
+    assert(!ts_cw_gravity(&b,2500,&action) && b.stress_ms==2500 && !b.slip_ms);
+    assert(ts_cw_strain(&b)>drive && ts_cw_strain(&b)<1);
+    b.tilt[0]=10.99f;
+    assert(!ts_cw_gravity(&b,30000,&action) && b.stress_ms==CW_STRESS_MS && !b.slip_ms);
+    b.tilt[0]=11;
+    assert(!ts_cw_gravity(&b,4999,&action) && b.slip_ms==4999);
+    ts_cw_prepare(&b,48000,&p);assert(p.creak>1 && p.strain==1);
+    b.clean=1;ts_cw_prepare(&b,48000,&p);assert(!p.strain && !p.creak);
+    assert(ts_cw_gravity(&b,1,&action) && action.slid && action.body==2);
+    b.clean=0;b.tilt[0]=7;
+    assert(ts_cw_gravity(&b,1,&action) && action.restored && !b.stress_ms && !b.slip_ms);
+    TsCwSynth s={0};ts_cw_prepare(&b,48000,&s.program);ts_cw_start(&s);
+    ts_cw_strike(&s,action);assert(s.voice[CW_PLATE].ring && s.burst && !s.voice[0].hit);
+    assert(!ts_cw_gravity(&b,1000,&action));
+    ts_cw_strike(&s,(TsCwAction){.body=2,.slid=1,.over=1});
+    assert(s.sweep && s.voice[CW_PLATE].hit && s.voice[CW_PLATE].rub);
+    for(int i=0;i<48000;i++){
+        TsStereoFrame f=ts_cw_mix(&s);assert(isfinite(f.l) && isfinite(f.r));
+    }
+}
+
+static void advanced_test(void)
+{
+    TsCwBoard b;TsCwAction action;ts_cw_init(&b);
+    b.match=1;b.campaign=CW_ADVANCED;b.push_only=1;b.clock_mode=CW_RUSH;
+    int doubles=0,jams=0,slips=0;
+    for(int stage=1;stage<=128;stage++){
+        b.floor=(stage-1)*7%CW_PLAYER;ts_cw_stage(&b,stage,0);
+        TsCwLayout *a=&b.board;
+        assert(a->advanced && !!a->goals==stage%2);
+        if(a->goals){
+            assert(b.warehouse==1+stage/2 && !ts_cw_drop(&b,&action));
+            doubles+=a->count<5;
+        }else{
+            assert(ts_cw_mixed(a,a->selected));
+            jams+=ts_cw_jammed(a,a->selected);
+        }
+        int escaped=0;
+        for(int step=0;step<500 && !escaped;step++){
+            for(int j=0;j<15;j++){
+                ts_cw_tick(&b,.1f);ts_cw_trim(&b,100);
+                if(ts_cw_gravity(&b,100,&action))slips+=action.slid;
+                else ts_cw_clock(&b,100,&action);
+            }
+            assert(ts_cw_pilot(&b,&action) && !action.reset);
+            escaped=action.escape;
+        }
+        assert(escaped && ts_cw_open(&b));
+        if(a->goals)assert(a->groups==4 && a->filled==a->goals);
+    }
+    assert(doubles==62 && jams>0 && !slips);
+    /* Start a new search after a real push and undo. */
+    ts_cw_stage(&b,1,0);
+    do{assert(ts_cw_pilot(&b,&action));}while(!action.body);
+    assert(ts_cw_undo(&b) && !b.board.remaining);
+    for(int i=0;i<200;i++){
+        assert(ts_cw_pilot(&b,&action) && !action.reset);
+        if(action.escape)break;
+    }
+    assert(action.escape);
+
+    /* A changed room may still have a plausible final push, even if
+       those pieces can no longer satisfy the set quota. Never repeat
+       that push and its undo indefinitely. */
+    ts_cw_stage(&b,2,0);
+    for(int i=0;i<200 && b.board.remaining>1;i++)assert(ts_cw_pilot(&b,&action));
+    assert(b.board.remaining==1 && b.board.groups==2);
+    b.board.groups=0;
+    int recovered=0;
+    for(int i=0;i<200;i++){
+        assert(ts_cw_pilot(&b,&action));
+        recovered+=!!action.reset;
+        if(action.escape)break;
+    }
+    assert(recovered==1);
+    assert(action.escape);
+}
+
+static void endless_test(void)
+{
+    TsCwBoard b;ts_cw_init(&b);b.campaign=CW_ENDLESS;b.match=b.push_only=1;
+    b.clock_mode=CW_RUSH;b.puzzle_seed=0x2cd10ffu;
+    TsCwAction act;TsCwPiece drop;
+    unsigned cages=0,slides=0;
+    const int levels[]={1,2,9,12,19,26,27,38,49,51,71,82,102,129,201,310,502,513,10001,99999998};
+    for(unsigned j=0;j<sizeof levels/sizeof *levels;j++){
+        int stage=levels[j];
+        ts_cw_stage(&b,stage,500);
+        assert(!b.warehouse && b.board.remaining>0 && !!b.board.goals==!(stage%2));
+        TsCwLayout opening=b.board;
+        b.floor=(b.floor+5)%CW_PLAYER;b.seed++;
+        ts_cw_stage(&b,stage,500);
+        assert(b.board.posts==opening.posts && b.board.voids==opening.voids &&
+            !memcmp(b.board.piece,opening.piece,sizeof opening.piece));
+        assert(ts_cw_check(&b)==CW_SOLVABLE);
+        TsCwBoard saved=b;
+        assert(ts_cw_hint(&b,&act,&drop) && !memcmp(&b,&saved,sizeof b));
+        cages+=!!b.board.chute;
+        int done=0;
+        for(int k=0;k<600 && !done;k++){
+            for(int t=0;t<15;t++){
+                ts_cw_tick(&b,.1f);ts_cw_trim(&b,100);
+                if(ts_cw_gravity(&b,100,&act))slides+=act.slid && act.delivered;
+                else ts_cw_clock(&b,100,&act);
+            }
+            assert(ts_cw_pilot(&b,&act) && !act.reset);done=act.escape;
+        }
+        assert(done && ts_cw_open(&b) && b.board.points>500);
+    }
+    assert(cages>=3 && cages==slides);
+    /* Scoring a split, retrying and solving the same split again pays once. */
+    ts_cw_stage(&b,36,700);
+    do{assert(ts_cw_pilot(&b,&act));}while(!act.delivered);
+    unsigned points=b.board.points;
+    assert(points>700 && ts_cw_recover(&b,&act,1) && act.reset==2);
+    assert(b.board.points==points);
+    do{assert(ts_cw_pilot(&b,&act));}while(!act.delivered);
+    assert(b.board.points==points);
+    do{assert(ts_cw_pilot(&b,&act));}while(!act.delivered);
+    assert(b.board.points>points);
+    /* The player can still walk here. The crate on the last row cannot
+       be pushed back to its pad. Restoring an XSB must keep that room. */
+    assert(ts_cw_read_room(&b,"#######\n#     #\n# @$ .#\n#     #\n#######\n"));
+    assert(ts_cw_move(&b,0,-1,CW_STEP,&act) && ts_cw_move(&b,1,0,CW_STEP,&act));
+    assert(ts_cw_move(&b,0,1,CW_PUSH,&act) && act.body);
+    assert(ts_cw_check(&b)==CW_BLOCKED);
+    points=b.board.points;
+    assert(ts_cw_recover(&b,&act,0) && act.reset==1 && b.board.points==points);
+    assert(b.warehouse==-1 && ts_cw_check(&b)==CW_SOLVABLE);
+    assert(ts_cw_recover(&b,&act,1) && act.reset==2 && b.warehouse==-1);
+    assert(ts_cw_hint(&b,&act,&drop) && act.dx==1);
+    ts_cw_match(&b);assert(ts_cw_check(&b)==CW_UNCERTAIN && !ts_cw_recover(&b,&act,0));
+}
+
+static void shapes_test(void)
+{
+    TsCwBoard b;ts_cw_init(&b);b.campaign=CW_SHAPES;
+    b.puzzle_seed=0x02cd10ffu;b.match=1;b.clock_mode=CW_RUSH;
+    TsCwAction act;TsCwPiece drop;
+    const int levels[]={1,2,3,4,5,6,9,10,11,12,13,14,15,21,27,51,87,500,99999999};
+    double voicing[CW_FORMS][4]={{0}};
+    for(unsigned k=0;k<sizeof levels/sizeof *levels;k++){
+        int stage=levels[k];
+        ts_cw_stage(&b,stage,600);
+        TsCwLayout start=b.board;
+        assert(start.form==1+(stage-1)%5 && start.count==5 && start.remaining>0);
+        assert(!ts_cw_open(&b) && ts_cw_fit(&start)!=15 && start.hatch>=0 && start.hatch<64);
+        unsigned used=0;
+        for(int i=0;i<4;i++){
+            int m=start.piece[i+1].material;
+            assert(m>=0 && m<CW_PLAYER);
+            if(stage>10){assert(start.labels[i]==m+1 && !(used&(1u<<m)));used|=1u<<m;}
+            else assert(!start.labels[i] && m==start.piece[1].material);
+        }
+        b.seed++;b.floor=(b.floor+1)%CW_PLAYER;
+        ts_cw_stage(&b,stage,600);
+        assert(start.hatch==b.board.hatch && start.posts==b.board.posts && start.voids==b.board.voids);
+        assert(!memcmp(start.piece,b.board.piece,sizeof start.piece));
+        assert(!memcmp(start.footprint,b.board.footprint,4) && !memcmp(start.labels,b.board.labels,4));
+        assert(!ts_cw_drop(&b,&act) && !ts_cw_incoming(&b,&drop) && !ts_cw_clock(&b,60000,&act));
+        assert(ts_cw_check(&b)==CW_SOLVABLE);
+        TsCwBoard saved=b;
+        assert(ts_cw_hint(&b,&act,&drop) && !memcmp(&b,&saved,sizeof b));
+        int done=0;
+        for(int step=0;step<500 && !done;step++){
+            assert(ts_cw_pilot(&b,&act) && !act.reset && !act.over);
+            if(act.cleared){
+                assert(act.cleared==30 && ts_cw_fit(&b.board)==15 && ts_cw_open(&b));
+                if(stage<=5){
+                    TsCwProgram prog;ts_cw_prepare(&b,48000,&prog);
+                    for(int i=1;i<=4;i++){
+                        TsCwPiece p=b.board.piece[i];int rank=0;
+                        for(int j=1;j<=4;j++){
+                            TsCwPiece q=b.board.piece[j];
+                            rank+=q.y*8+q.x<p.y*8+p.x;
+                        }
+                        assert(prog.tone[i].bloom>0 && prog.tone[i].release_decay>0);
+                        voicing[stage][rank]=prog.tone[i].sine[0];
+                    }
+                    for(int j=1;j<stage;j++)assert(memcmp(voicing[j],voicing[stage],sizeof voicing[j]));
+                }
+            }
+            done=act.escape;
+        }
+        assert(done && b.board.groups==1 && b.board.points==1000 && b.board.hatch==start.hatch);
+        assert(b.board.piece[0].y*8+b.board.piece[0].x==start.hatch);
+    }
+    /* A touching line cannot satisfy a square, nor can a square with
+       swapped labels. Moving the right arrangement off centre works. */
+    b.match=0;b.history=0;
+    b.board=(TsCwLayout){.form=CW_SQUARE,.footprint={0,1,8,9},.count=5,.hatch=63,
+        .piece={{0,0,CW_PLAYER,10},{1,4,CW_WOOD,10},{2,4,CW_WOOD,10},
+                {3,4,CW_WOOD,10},{4,4,CW_WOOD,10}}};
+    assert(!ts_cw_match(&b).cleared && !ts_cw_open(&b));
+    ts_cw_match(&b);
+    b.board.piece[3]=(TsCwPiece){1,5,CW_GLASS,10};b.board.piece[4].x=2;b.board.piece[4].y=5;
+    b.board.labels[2]=CW_WOOD+1;b.board.labels[3]=CW_GLASS+1;
+    assert(!ts_cw_match(&b).cleared && ts_cw_fit(&b.board)!=15);
+    ts_cw_match(&b);
+    b.board.piece[3].material=CW_WOOD;b.board.piece[4].material=CW_GLASS;
+    assert(ts_cw_match(&b).cleared==30 && ts_cw_open(&b));
+    assert(ts_cw_undo(&b) && !ts_cw_open(&b) && !b.board.cleared);
+    /* All four corners are stranded. No rim pushes, pulls or extra
+       arrivals can replace them. Recover, undo and solve again. */
+    ts_cw_stage(&b,1,600);
+    b.board=(TsCwLayout){.form=CW_SQUARE,.footprint={0,1,8,9},.count=5,.hatch=9,.points=600,
+        .piece={{1,0,CW_PLAYER,10},{0,0,CW_WOOD,10},{7,0,CW_WOOD,10},
+                {0,7,CW_WOOD,10},{7,7,CW_WOOD,10}}};
+    b.push_only=0;
+    assert(!ts_cw_move(&b,1,0,CW_PULL,&act));
+    assert(ts_cw_move(&b,-1,0,CW_PUSH,&act) && !act.over && b.board.piece[0].x==1);
+    assert(ts_cw_check(&b)==CW_BLOCKED);
+    assert(ts_cw_recover(&b,&act,0) && act.reset==2 && b.board.points==600);
+    assert(ts_cw_pilot(&b,&act) && act.cleared && b.board.points==1000);
+    assert(ts_cw_undo(&b) && ts_cw_check(&b)==CW_SOLVABLE && !b.board.remaining);
+    assert(ts_cw_pilot(&b,&act) && act.cleared && b.board.points==1000);
+    assert(ts_cw_recover(&b,&act,1) && ts_cw_pilot(&b,&act) && act.cleared && b.board.points==1000);
+    b.campaign=CW_MIXED;ts_cw_stage(&b,1,0);
+    assert(!b.board.form && ts_cw_sets(&b)==3);
+}
+
+static void music_test(void)
+{
+    static TsCwSynth synth,release,reference;
+    TsCwBoard b;ts_cw_init(&b);
+    ts_cw_start(&synth);
+    for(int i=1;i<=5;i++){
+        b.board.count=i+1;b.board.piece[i].material=CW_COPPER;
+        ts_cw_prepare(&b,48000,&synth.program);
+        int beats=0;
+        for(int j=0;j<16;j++)beats+=(synth.program.rhythm[0].steps>>j)&1;
+        assert(beats==i && synth.program.units[CW_COPPER]==i);
+    }
+    b.board.extra[2]=1;
+    b.board.piece[5].material=CW_WIND;
+    ts_cw_prepare(&b,48000,&synth.program);
+    assert(synth.program.wind>0 && synth.program.units[CW_COPPER]==5);
+    float ratio=synth.program.fm_step;
+    double floor=synth.program.tone[CW_PLATE].sine[0];
+    b.fm_octave++;ts_cw_prepare(&b,48000,&synth.program);
+    assert(fabs(synth.program.fm_step-2*ratio)<.00001);
+    assert(synth.program.tone[CW_PLATE].sine[0]==floor);
+    ts_cw_mix(&synth);assert(synth.metal[0].peak>0);
+    for(int i=0;i<777;i++)ts_cw_mix(&synth);
+    reference=synth;
+    ts_cw_transition(&synth,&release,1);
+    b.floor=CW_FIRE;ts_cw_prepare(&b,48000,&synth.program);
+    TsStereoFrame r=ts_cw_mix(&reference),x=ts_cw_mix(&synth);
+    assert(r.l==x.l && r.r==x.r && synth.fade_left==47999);
+    for(int i=0;i<47999;i++){x=ts_cw_mix(&synth);assert(isfinite(x.l) && isfinite(x.r));}
+    assert(!synth.fade_left && !synth.previous && synth.step==4);
+    TsCwBinding list[]={{5,CW_GOLD},{8,CW_COPPER}};
+    synth.bindings=list;synth.binding_count=2;synth.binding_epoch=9;
+    float l=1,rgt=1;
+    ts_cw_modulate(&synth,10,5,&l,&rgt);assert(l==1 && rgt==1);
+    ts_cw_modulate(&synth,9,8,&l,&rgt);assert(fabsf(l-.9f)<.0001 && l==rgt);
+}
+
+static void hatch_decay_test(void)
+{
+    /* Compare the same push as an ordinary match and as the final set.
+       Subtracting the two mixes excludes the continuous plate and FM. */
+    static TsCwSynth end,early;
+    const int rates[]={44100,48000,96000};
+    for(unsigned i=0;i<sizeof rates/sizeof *rates;i++){
+        int rate=rates[i];
+        TsCwBoard b;TsCwAction act;ts_cw_init(&b);b.match=1;b.quiet_robot=1;
+        b.board.cleared=0x78;b.board.groups=2;b.bpm=0;
+        memset(&end,0,sizeof end);ts_cw_prepare(&b,rate,&end.program);ts_cw_start(&end);
+        for(int n=0;n<rate/4;n++)ts_cw_mix(&end);
+        early=end;
+        assert(ts_cw_move(&b,1,0,CW_PUSH,&act) && act.cleared==6 && ts_cw_open(&b));
+        ts_cw_prepare(&b,rate,&end.program);ts_cw_strike(&end,act);
+        TsCwBoard other=b;other.board.groups=1;
+        ts_cw_prepare(&other,rate,&early.program);ts_cw_strike(&early,act);
+        double energy=0;
+        for(int n=0;n<rate;n++){
+            if(n==rate/2)ts_cw_prepare(&b,rate,&end.program);
+            TsStereoFrame a=ts_cw_mix(&end),c=ts_cw_mix(&early);
+            if(n>=rate/2)energy+=fabs(a.l-c.l)+fabs(a.r-c.r);
+        }
+        assert(energy>1 && early.voice[1].left<.00001f);
+        assert(end.voice[1].release>.13f && end.voice[1].release<.19f);
+        assert(end.voice[2].release && !end.voice[3].release && !end.voice[3].left);
+        early=end;
+        for(int n=0;n<6*rate;n++)ts_cw_mix(&end);
+        assert(!end.voice[1].release && end.voice[2].right<.00001f);
+        assert(ts_cw_undo(&b));ts_cw_prepare(&b,rate,&early.program);
+        for(int n=0;n<rate/4;n++)ts_cw_mix(&early);
+        assert(!early.voice[1].release && early.voice[1].left>.1f);
+    }
+}
+
+static void timbre_test(void)
+{
+    TsCwBoard b;ts_cw_init(&b);
+    TsCwSynth driven={0},dry={0};ts_cw_start(&driven);
+    b.tilt[0]=6.5f;assert(ts_cw_strain(&b)==0);
+    b.tilt[0]=9;assert(ts_cw_strain(&b)==.5f);
+    b.tilt[0]=12;b.quiet_robot=1;
+    ts_cw_prepare(&b,48000,&driven.program);
+    ts_cw_strike(&driven,(TsCwAction){0,1,0,0,.14f,0});
+    ts_cw_strike(&driven,(TsCwAction){1,0,0,.29f,0,0});
+    assert(!driven.voice[0].rub && !driven.voice[1].hit && !driven.voice[CW_PLATE].ring);
+    ts_cw_strike(&driven,(TsCwAction){1,1,0,.78f,.71f,0});
+    assert(!driven.voice[1].hit && driven.voice[1].rub>0);
+    ts_cw_strike(&driven,(TsCwAction){2,0,0,1,0,0});
+    assert(driven.voice[2].hit==1 && driven.voice[CW_PLATE].hit>0);
+    dry=driven;b.clean=1;ts_cw_prepare(&b,48000,&dry.program);
+    double diff=0;
+    for(int i=0;i<4096;i++){
+        TsStereoFrame a=ts_cw_mix(&driven),d=ts_cw_mix(&dry);
+        assert(fabsf(a.l)<.7f && fabsf(a.r)<.7f);
+        diff+=fabs(a.l-d.l);
+    }
+    assert(diff>1 && driven.strain==1 && !dry.strain);
+    b.tone=CW_SUB_TONE;ts_cw_prepare(&b,48000,&dry.program);
+    b.tone=CW_BELL_TONE;ts_cw_prepare(&b,48000,&driven.program);
+    assert(dry.program.tone[1].sine[0]<driven.program.tone[1].sine[0]);
+}
+
+static void press(int k,int mod)
+{
+    SDL_Event e;SDL_zero(e);
+    e.type=SDL_KEYDOWN;e.key.windowID=cw.id;e.key.keysym.sym=k;e.key.keysym.mod=mod;
+    assert(cw_event(&e,host,device,&sound,&view,&bank));
+    e.type=SDL_KEYUP;
+    if(cw.window)assert(cw_event(&e,host,device,&sound,&view,&bank));
+}
+static double render(int blocks)
+{
+    float buf[512];double energy=0;
+    for(int i=0;i<blocks;i++){
+        audio_callback(&sound,(Uint8 *)buf,sizeof buf);
+        for(int n=0;n<512;n++){assert(isfinite(buf[n]));energy+=fabs(buf[n]);}
+    }
+    return energy;
+}
+static void launch(void)
+{
+    /* Clear the entire event union, including modifier and repeat fields. */
+    SDL_Event e;SDL_zero(e);
+    e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_F11;e.key.windowID=SDL_GetWindowID(host);
+    if(!performance_transport.visible)
+        assert(workspace_function_key_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000));
+    assert(performance_transport.visible && performance_transport.id);
+    SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=performance_transport.id;
+    e.button.x=610;e.button.y=26;e.button.button=SDL_BUTTON_LEFT;
+    assert(performance_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000));
+    assert(cw.window && cw.atlas && cw.stage && cw.shaft && cw.elements && cw.gates && !sound.counterweight);
+    assert(!cw_event(&e,host,device,&sound,&view,&bank));
+}
+
+static void click_control(int id)
+{
+    SDL_Event e;SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=cw.id;
+    e.button.button=SDL_BUTTON_LEFT;
+    e.button.x=cw_rect[id].x+cw_rect[id].w/2;e.button.y=cw_rect[id].y+cw_rect[id].h/2;
+    assert(cw_event(&e,host,device,&sound,&view,&bank));
+    e.type=SDL_MOUSEBUTTONUP;
+    assert(cw_event(&e,host,device,&sound,&view,&bank));
+}
+
+static void callback_test(void)
+{
+    launch();assert(render(5)==0);
+    cw_pose_update();
+    SDL_Point center=cw_site(3.5f,3.5f),left=cw_site(0,7),right=cw_site(7,0);
+    cw.game.tilt[0]=10;cw_pose_update();
+    assert(cw_site(3.5f,3.5f).x==center.x && cw_site(3.5f,3.5f).y==center.y);
+    assert(cw_site(0,7).y<left.y-40 && cw_site(7,0).y>right.y+40);
+    SDL_Point body=cw_site(6,5);cw_pick(body.x,body.y-30);assert(cw.game.board.selected==2);
+    cw.game.board.selected=1;cw.game.tilt[0]=0;cw.dirty=1;
+    /* Keep the whole frame intact on small displays and restore hit testing. */
+    SDL_SetWindowSize(cw.window,960,540);
+    assert(SDL_RenderSetLogicalSize(cw.r,CW_W,CW_H)==0);
+    cw_draw(SDL_GetTicks());
+    assert(!SDL_GetRenderTarget(cw.r));
+    float x,y;
+    SDL_RenderWindowToLogical(cw.r,420,21,&x,&y);
+    assert(cw_hit((int)x,(int)y)==CW_AUTO);
+    if(SDL_RenderTargetSupported(cw.r))assert(cw.frame && !cw.frame_failed);
+    press(SDLK_p,0);assert(cw.pilot && sound.counterweight);
+    assert(render(40)>1);
+    press(SDLK_d,KMOD_SHIFT);assert(!cw.pilot && cw.game.board.piece[1].x==5);
+    press(SDLK_z,0);assert(cw.game.board.piece[1].x==4);
+    press(SDLK_q,0);assert(cw.game.floor==CW_GLASS && cw.game.drop==CW_WOOD);
+    press(SDLK_f,0);assert(cw.game.floor==CW_WOOD);
+    press(SDLK_e,0);assert(cw.game.drop==CW_STONE && cw.game.floor==CW_WOOD);
+    press(SDLK_b,0);assert(view.config.counterweight_quiet_robot && cw.sound.program.quiet_robot);
+    press(SDLK_x,0);assert(cw.game.clean);
+    TsSample preview={0};
+    ts_fm_patch_basic(&view.fm_patch,TS_FM_WAVE_SINE);
+    assert(render_fm_workspace(device,&sound,&view,&bank,&preview));
+    assert(cw.sound.fm.frames>4096 && cw.sound.fm.frames<=4*48000 && cw.sound.fm.data!=preview.data);
+    assert(render(8)>0 && cw.sound.fm_level==1 && cw.sound.fm_position>0);
+    float slice[1024];memcpy(slice,cw.sound.fm.data+1024,sizeof slice);
+    ts_fm_patch_basic(&view.fm_patch,TS_FM_WAVE_SQUARE);
+    assert(render_fm_workspace(device,&sound,&view,&bank,&preview));
+    assert(memcmp(slice,cw.sound.fm.data+1024,sizeof slice)!=0);
+    ts_sample_free(&preview);view.fm_preview_sample=NULL;
+    assert(render(8)>0 && cw.sound.fm_level==1);
+    press(SDLK_v,0);assert(view.config.counterweight_tone==CW_PLATE_TONE);
+    assert(render(8)>0 && !cw.sound.fm_level);
+    press(SDLK_RETURN,0);assert(cw.fall && cw.game.board.count==8);
+    cw_update(device,&sound,SDL_GetTicks()+400);assert(!cw.fall);
+    cw_record(device,&sound);assert(cw.writer && sound.cw_recorder);
+    assert(render(30)>1);
+    view.fm_open=1;view.mosaic_recording=1;
+    cw_mosaic(device,&sound,&view);
+    assert(cw.ready && !cw.writer && strstr(cw.message,"STOP MOSAIC RECORDING"));
+    view.mosaic_recording=0;
+    cw_mosaic(device,&sound,&view);
+    assert(!cw.ready && view.fm_open);
+    view.fm_open=0;
+    assert(!cw.writer && !sound.cw_recorder);
+    TsMosaic *m=view.mosaic;
+    TsMosaicEvent *card=ts_mosaic_find(m,view.mosaic_selected);
+    assert(card && !card->looping && card->source->sample.frames==30*256);
+    assert(!remove(cw.capture.path));
+    bank.current=card->source->sample;
+    cw_tile(device,&bank);
+    assert(cw.sound.texture[cw.game.board.selected].data);
+    bank.current=(TsSample){0};
+    cw.game.board.selected=1;
+    m->playing=1;
+    assert(render(3)>0);
+    double time=m->time;uint64_t revision=m->revision;
+    TsMosaicVoice *v=&m->voices[card-m->events];
+    float base=v->target_left;
+    cw_link(device,&view);
+    assert(render(3)>0 && v->target_left<base && (cw.sound.card_seen&2));
+    int selected=cw.game.board.selected;
+    TsCwLayout layout;
+    memcpy(&layout,&cw.game.board,sizeof layout);
+    TsCwSynth reference=cw.sound;
+    press(SDLK_c,0);assert(cw.sasna);cw_draw(SDL_GetTicks());
+    click_control(CW_ACTOR);assert(!cw.sasna);
+    press(SDLK_k,0);assert(cw.game.push_only);press(SDLK_k,0);
+    press(SDLK_t,0);assert(cw.game.clock_mode==CW_SLOW && cw.game.clock_ms==45000);
+    press(SDLK_g,0);assert(cw.grid);
+    cw_pick(CW_GX+CW_CELL*3+6,CW_GY+CW_CELL*5+6);assert(cw.game.board.selected==0);
+    cw_pick(CW_GX+CW_CELL*4+6,CW_GY+CW_CELL*5+6);assert(cw.game.board.selected==1);
+    cw_draw(SDL_GetTicks());press(SDLK_g,0);assert(!cw.grid);
+    press(SDLK_m,0);assert(cw.game.match && cw.game.stage==1);
+    assert(cw.game.floor==CW_WOOD && cw.game.quiet_robot && cw.sound.card_seen);
+    assert(!memcmp(&layout,&cw.game.board,sizeof layout));
+    for(int j=0;j<4096;j++){
+        TsStereoFrame x=ts_cw_mix(&reference),y=ts_cw_mix(&cw.sound);
+        assert(x.l==y.l && x.r==y.r);
+    }
+    assert(render(2)>0 && v->target_left<base);
+    press(SDLK_d,KMOD_SHIFT);assert(cw.clearing==6 && cw.sound.program.cleared==6);
+    press(SDLK_z,0);assert(!cw.clearing && !cw.sound.program.cleared);
+    press(SDLK_m,0);assert(!cw.game.match && cw.game.board.selected==selected);
+    assert(render(2)>0 && v->target_left<base && cw.sound.texture[7].data);
+    cw_link(device,&view);
+    assert(render(3)>0 && v->target_left==base && m->time>time && m->revision==revision);
+    press(SDLK_p,0);press(SDLK_BACKSPACE,KMOD_SHIFT);
+    assert(sound.engine_stopped && !cw.pilot && !cw.sound.playing);
+    render(4);assert(render(2)==0);sound.engine_stopped=0;
+    press(SDLK_ESCAPE,0);cw_update(device,&sound,SDL_GetTicks()+300);
+    assert(!cw.window && !sound.counterweight && !sound.cw_recorder);
+    launch();assert(cw.game.quiet_robot && cw.game.tone==CW_PLATE_TONE);
+    press(SDLK_SPACE,0);assert(render(10)>0);
+    cw_record(device,&sound);assert(cw.writer);
+    press(SDLK_m,0);press(SDLK_p,0);cw.pace=0;
+    Uint32 now=SDL_GetTicks();
+    for(int k=0;k<100 && cw.game.stage==1;k++){cw_update(device,&sound,now+=600);assert(render(1)>0);}
+    assert(cw.game.stage==2 && cw.game.board.points==1200 && cw.pilot);
+    assert(cw.game.floor==CW_FIRE && cw.sound.previous && cw.sound.fade_left);
+    assert(cw.sound.previous->voice[5].release>0 && !cw.sound.voice[5].release);
+    assert(cw.writer && sound.cw_recorder);
+    cw_finish_recording(device,&sound);assert(!remove(cw.capture.path));
+    press(SDLK_l,0);assert(cw.panel);cw_draw(now);press(SDLK_ESCAPE,0);assert(!cw.panel);
+    cw_update(device,&sound,now+=500);assert(!cw.flight);
+    press(SDLK_j,0);assert(cw.game.warehouse && !cw.pilot);
+    cw_draw(now);press(SDLK_g,0);cw_draw(now);
+    cw_record(device,&sound);assert(cw.writer);
+    for(int i=0;i<1100;i++){render(1);if(i%50==0)SDL_Delay(1);}
+    cw_mosaic(device,&sound,&view);assert(cw.reader);
+    for(int i=0;i<2000 && cw.reader;i++){SDL_Delay(1);cw_update(device,&sound,now++);}
+    card=ts_mosaic_find(view.mosaic,view.mosaic_selected);
+    assert(!cw.reader && card && card->source->sample.frames==1100*256);
+    assert(!remove(cw.capture.path));
+    cw_close(device,&sound,1);assert(!sound.counterweight);
+
+    launch();press(SDLK_c,0);press(SDLK_d,KMOD_SHIFT);
+    assert(!cw.game.match && !cw.game.board.cleared && cw.sasna);
+    press(SDLK_m,0);
+    assert(cw.clearing==6 && cw.sound.program.cleared==6 && !cw.started);
+    assert(cw.game.board.points==200 && !cw.sound.program.units[CW_STEEL]);
+    press(SDLK_z,0);assert(!cw.clearing && cw.sound.program.units[CW_STEEL]==2);
+    click_control(CW_MATCH);assert(!cw.game.match);
+    cw.game.x=2;cw.game.y=6;cw.game.drop=CW_WOOD;
+    press(SDLK_RETURN,0);assert(cw.fall);
+    click_control(CW_MATCH);
+    assert(!cw.fall && cw.clearing==6 && cw.sound.program.cleared==6);
+    assert(cw.sasna && cw.sound.playing && cw.game.board.points==200);
+    cw_close(device,&sound,1);
+
+    /* The last group can resolve during a drop. No gap before landing. */
+    launch();press(SDLK_m,0);press(SDLK_SPACE,0);
+    cw.game.board.groups=2;cw.game.x=4;cw.game.y=5;cw.game.drop=CW_STEEL;
+    press(SDLK_RETURN,0);
+    assert(cw.fall && ts_cw_open(&cw.game) && !(cw.sound.program.cleared&2));
+    assert(render(50)>0 && cw.sound.voice[1].left>.1f && !cw.sound.voice[1].release);
+    cw_land(device,&sound);
+    assert((cw.sound.program.cleared&2) && cw.sound.voice[1].release==1);
+    assert(render(50)>0 && cw.sound.voice[1].release>.5f);
+    cw_close(device,&sound,1);
+
+    launch();press(SDLK_j,KMOD_SHIFT);
+    assert(cw.game.campaign==CW_ADVANCED && cw.game.board.goals);
+    cw.game.tilt[0]=10;cw.game.tilt[1]=4;cw_pose_update();
+    SDL_FPoint cap=cw_project(1,1,2*CW_CUBE);
+    cw.game.board.selected=0;cw_pick((int)cap.x,(int)cap.y);
+    assert(cw.game.board.selected==1);
+    cw_draw(now);press(SDLK_g,0);cw_draw(now);press(SDLK_g,0);
+    press(SDLK_p,0);
+    for(int k=0;k<250 && cw.game.stage<3;k++){cw_update(device,&sound,now+=600);render(1);}
+    assert(cw.game.stage==3 && cw.pilot);
+    cw_close(device,&sound,1);
+
+    launch();press(SDLK_n,0);
+    assert(cw.game.campaign==CW_ENDLESS && cw.game.match);
+    unsigned seed=cw.game.puzzle_seed;
+    click_control(CW_HINT);assert(strstr(cw.message,"HINT") && !cw.game.history);
+    press(SDLK_c,KMOD_CTRL);press(SDLK_n,KMOD_SHIFT);
+    press(SDLK_v,KMOD_CTRL);assert(cw.game.puzzle_seed==seed && cw.game.stage==1);
+    press(SDLK_SPACE,0);cw_record(device,&sound);assert(cw.writer);
+    cw.game.board.points=1250;
+    assert(ts_cw_read_room(&cw.game,"#######\n#     #\n# @$ .#\n#     #\n#######\n"));
+    press(SDLK_w,0);press(SDLK_d,0);press(SDLK_s,KMOD_SHIFT);
+    now=SDL_GetTicks();cw_update(device,&sound,now);
+    assert(cw.rescue_at && cw.game.board.piece[1].y==2);
+    cw_update(device,&sound,now+2600);
+    assert(!cw.rescue_at && cw.game.board.piece[1].y==1 && cw.game.board.points==1250);
+    assert(cw.sound.playing && cw.writer && sound.cw_recorder && render(5)>0);
+    click_control(CW_RESCUE);assert(cw.writer && cw.game.board.points==1250);
+    cw_finish_recording(device,&sound);assert(!remove(cw.capture.path));
+    cw_close(device,&sound,1);
+
+    launch();click_control(CW_ENTER_SHAPES);
+    assert(cw.game.campaign==CW_SHAPES && cw.game.match && cw.game.board.form==CW_LINE);
+    assert(!SDL_SetClipboardText("CS-02CD10FF-15"));press(SDLK_v,KMOD_CTRL);
+    assert(cw.game.stage==15 && cw.game.board.form==CW_ZIGZAG && cw.game.board.labels[0]);
+    int grid=cw.grid;press(SDLK_g,0);assert(cw.grid!=grid);cw_draw(now);
+    press(SDLK_g,0);cw_draw(now);
+    click_control(CW_HINT);assert(strstr(cw.message,"HINT") && !cw.game.history);
+    press(SDLK_c,KMOD_CTRL);press(SDLK_y,KMOD_SHIFT);
+    press(SDLK_n,0);assert(cw.game.campaign==CW_ENDLESS && !cw.game.board.form);
+    press(SDLK_v,KMOD_CTRL);
+    assert(cw.game.campaign==CW_SHAPES && cw.game.puzzle_seed==0x02cd10ffu && cw.game.stage==15);
+    assert(!SDL_SetClipboardText("CS-02CD10FF-0"));press(SDLK_v,KMOD_CTRL);
+    assert(cw.game.stage==15);
+    cw_close(device,&sound,1);
+}
+
+int main(void)
+{
+    mechanics();
+    material_test();instability_test();pressure_test();advanced_test();endless_test();
+    match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
+    hatch_decay_test();
+    shapes_test();
+    SDL_SetMainReady();
+    SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);
+    SDL_setenv("SDL_RENDER_DRIVER","software",1);
+    SDL_setenv("TAPESISTER_CAPTURES","cw-test-takes",1);
+    assert(!SDL_Init(SDL_INIT_AUDIO|SDL_INIT_VIDEO|SDL_INIT_TIMER));
+    host=SDL_CreateWindow("Test",0,0,640,400,0);assert(host);
+    ts_ui_init(&view);ts_live_ui=&view;ts_live_config=&view.config;
+    ts_note_bank_init(&sound.notes);ts_performance_init(&sound.performance);
+    ts_capture_init(&sound.capture);ts_keyboard_sequence_init(&sound.keyboard_sequence);
+    ts_tracker_playback_init(&sound.tracker);ts_sister_runtime_init(&sound.sister);
+    ts_audio_mixer_init(&sound.mixer);tapeLinkReaderInit(&sound.live_link);
+    ts_instrument_init(&bank);sound.output_rate=48000;sound.output_device_channels=2;
+    sound.output_range=(TsAudioChannelRange){1,0};sound.fm_output_gain=sound.fm_output_target=1;
+    ts_speakers_default(&sound.speakers);char error[256];
+    assert(ts_sister_runtime_reconfigure(&sound.sister,48000,2,error,sizeof error));
+    view.mosaic=sound.mosaic=ts_mosaic_create();assert(view.mosaic);
+    SDL_AudioSpec wanted={0},obtained;
+    wanted.freq=48000;wanted.samples=256;wanted.channels=2;wanted.format=AUDIO_F32SYS;
+    wanted.callback=audio_callback;wanted.userdata=&sound;
+    device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
+    callback_test();
+    ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
+    ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);
+    SDL_Quit();puts("Counterweight OK");return 0;
+}

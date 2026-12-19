@@ -41,6 +41,7 @@ static void publish_fm_preview(SDL_AudioDeviceID device,AudioState *audio,
     ts_note_bank_replace_sample(&audio->notes,preview,preview,audio->output_rate);
     ui->fm_preview_sample=preview;
     if(device)SDL_UnlockAudioDevice(device);
+    cw_preview(device,job->ok && !job->quiet ? preview : NULL);
     ts_ui_waveform_cache_invalidate(ui,TS_UI_WAVEFORM_FM);
     if(!job->ok)snprintf(ui->fm_message,sizeof(ui->fm_message),"FM PREVIEW FAILED: %.72s",job->error);
     else if(job->quiet)snprintf(ui->fm_message,sizeof(ui->fm_message),"FM PREVIEW QUIET - CURRENT SETTINGS RETAINED");

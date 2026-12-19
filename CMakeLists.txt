@@ -41,6 +41,7 @@ add_library(tapesister_core src/ts_mandala.c src/ts_routing_matrix.c src/ts_matr
              third_party/tapehead/ft2_fasttracks_core.c)
 target_include_directories(tapesister_core PUBLIC include PRIVATE ${miniaudio_SOURCE_DIR} ${CMAKE_BINARY_DIR})
 target_link_libraries(tapesister_core PRIVATE tapesister_sunvox)
+target_sources(tapesister_core PRIVATE src/ts_counterweight.c src/ts_counterweight_audio.c)
 target_sources(tapesister_core PRIVATE src/ts_spectral.c src/ts_recall_osc.c src/ts_master_clock.c src/ts_loop_capture.c src/ts_mosaic_gallery.c src/ts_pedalboard.c src/ts_sister_sunvox.c src/ts_modulation.c src/ts_matrix_modulation.c)
 target_link_libraries(tapesister_core PUBLIC m)
 if(WIN32)
@@ -309,6 +310,13 @@ if(TAPESISTER_BUILD_SDL)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/tapesister_credits.png"
             "$<TARGET_FILE_DIR:tapesister>/assets/tapesister_credits.png"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-stage.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-shaft.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-elements.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-gates.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-pieces.png"
+            "$<TARGET_FILE_DIR:tapesister>/assets/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/palette.pal"
             "$<TARGET_FILE_DIR:tapesister>/assets/palette.pal"
@@ -1397,3 +1405,23 @@ add_test(NAME tapesister_spectral_tests COMMAND tapesister_spectral_tests)
 add_executable(tapesister_recall_audio_tests tests/test_recall_audio.c)
 target_link_libraries(tapesister_recall_audio_tests PRIVATE tapesister_core)
 add_test(NAME tapesister_recall_audio_tests COMMAND tapesister_recall_audio_tests)
+
+if(TAPESISTER_BUILD_SDL)
+  add_executable(tapesister_counterweight_tests tests/test_counterweight.c
+    src/tape_link.c src/tape_companion.c src/ts_startup_diag.c src/ts_midi_input.c)
+  target_include_directories(tapesister_counterweight_tests PRIVATE third_party)
+  target_link_libraries(tapesister_counterweight_tests PRIVATE tapesister_core tapesister_tapehead SDL2::SDL2)
+  if(UNIX AND NOT APPLE)
+    target_link_libraries(tapesister_counterweight_tests PRIVATE rt)
+  endif()
+  if(MINGW)
+    target_link_options(tapesister_counterweight_tests PRIVATE "-Wl,--stack,16777216")
+  endif()
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(tapesister_counterweight_tests PRIVATE -O1)
+  endif()
+  # Include this F11 performance instrument in the native release test filter.
+  add_test(NAME tapesister_counterweight_performance_tests COMMAND tapesister_counterweight_tests)
+  set_tests_properties(tapesister_counterweight_performance_tests PROPERTIES TIMEOUT 60
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()

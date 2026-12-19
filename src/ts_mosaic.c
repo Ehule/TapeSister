@@ -12,6 +12,10 @@
 
 /* The host brackets Mosaic/Gallery rendering on the audio thread. No retained
    engine pointer in saved canvases, and independent offline workers stay local. */
+static _Thread_local TsMosaicTrim live_trim;
+static _Thread_local void *trim_context;
+void ts_mosaic_live_trim(TsMosaicTrim trim,void *context)
+{live_trim=trim;trim_context=context;}
 static _Thread_local TsMatrixEffects *recall_capture;
 void ts_mosaic_recall_capture(TsMatrixEffects *effects){recall_capture=effects;}
 
@@ -538,9 +542,11 @@ static TsStereoFrame mosaic_sample_read(const TsMosaicEvent *e,const TsMosaicVoi
         ts_audition_read_looped_mode_frame(s,position,e->first,e->last,e->crossfade,e->mode);
 }
 
-static TsStereoFrame mosaic_event_read(void *pattern_engine,const TsMosaicEvent *e,TsMosaicVoice *v,double time,
+static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,TsMosaicVoice *v,double time,
     int rate,double speed,float level,int audible,TsSourceRouteMix *routes,uint64_t serial)
 {
+    /* The standalone envelope renderer has no scene or pattern engine. */
+    void *pattern_engine=scene?scene->pattern_engine:NULL;
     if(!v->active || v->id!=e->id || v->revision!=e->revision || v->start!=e->start) {
         int entering=!v->active || v->id!=e->id || v->start!=e->start;
         voice_begin(v,e,fmax(0,time-e->start),rate);
@@ -553,6 +559,7 @@ static TsStereoFrame mosaic_event_read(void *pattern_engine,const TsMosaicEvent 
     }
     if(v->control_serial!=serial) {
         event_balance(e,&v->target_left,&v->target_right);
+        if(live_trim && scene)live_trim(trim_context,scene->epoch,e->id,&v->target_left,&v->target_right);
         v->base_mode=ts_loop_base_mode(e->mode);v->starts_at_sample=ts_loop_starts_at_sample(e->mode);
         /* Fades are stable within this buffer; editing them retains voice phase. */
         ts_mosaic_event_fades(e,&v->fade_in,&v->fade_out);
@@ -674,7 +681,7 @@ static TsStereoFrame mosaic_read(TsMosaic *m,int rate,TsSourceRouteMix *routes)
         const TsMosaicEvent *e=&m->events[i];TsMosaicVoice *v=&m->voices[i];
         if(m->time>=e->start+e->duration) {v->active=0;continue;}
         m->schedule.active[retained++]=i;
-        TsStereoFrame card=mosaic_event_read(m->pattern_engine,e,v,m->time,rate,speed,m->gain*m->volume_current,
+        TsStereoFrame card=mosaic_event_read(m,e,v,m->time,rate,speed,m->gain*m->volume_current,
             !e->muted && (!any_solo || e->solo),routes,m->control_serial);
         out.l+=card.l;out.r+=card.r;
     }
@@ -719,7 +726,7 @@ static TsStereoFrame mosaic_audition_read(TsMosaic *m,int rate,TsSourceRouteMix 
     if(m->audition_rate!=rate){memset(&m->audition_voice,0,sizeof(m->audition_voice));m->audition_rate=rate;}
     /* Audition bypasses arrangement mutes/solos, retaining the card's chord,
        loop, fades, gain, pan and output route. The timeline clock is untouched. */
-    out=mosaic_event_read(m->pattern_engine,e,&m->audition_voice,e->start+m->audition_time,rate,m->speed,m->gain,
+    out=mosaic_event_read(m,e,&m->audition_voice,e->start+m->audition_time,rate,m->speed,m->gain,
         !m->audition_stopping,routes,m->control_serial);
     m->audition_time+=m->speed/rate;
     if(m->audition_stopping && m->audition_voice.audible_gain<=0)m->audition_id=0;

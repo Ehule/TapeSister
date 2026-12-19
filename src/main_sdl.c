@@ -7,6 +7,7 @@
 #include "tapesister/profile.h"
 #include "tapesister/fx_rack.h"
 #include "tapesister/spectral.h"
+#include "tapesister/counterweight.h"
 #include "tapesister/mandala_sdl.h"
 #include "tapesister/ui_schedule.h"
 #if defined(__SSE2__)
@@ -1002,6 +1003,8 @@ typedef struct {
     uint32_t audio_health_generation; /* UI-owned output device epoch. */
     Uint32 audio_health_started; /* UI-owned measurement epoch. */
     TsSpectralMixer *spectral;
+    TsCwSynth *counterweight;
+    TsPerformanceRecorder *cw_recorder;
     float fm_output_gain;
     float fm_output_target;
     TapeLinkReader live_link;
@@ -1226,6 +1229,8 @@ static unsigned audio_external_effect_roots(const AudioState *a)
 }
 /* The device remains open while stopped. No source/clock/FX state advances;
    recorders receive silence after a short ramp from the last rendered frame. */
+static void cw_close(SDL_AudioDeviceID,AudioState *,int);
+static void cw_preview(SDL_AudioDeviceID,const TsSample *);
 static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,unsigned channels)
 {
     unsigned ramp=(unsigned)fmax(1,a->output_rate*.005);
@@ -1284,6 +1289,8 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                                  live_link_frames,
                                  (uint32_t)audio->output_rate);
     TsFxMixScratch *previous_fx_scratch=ts_source_fx_bind(ts_rack_scratch(&audio->sister.matrix_effects));
+    TsCwSynth *cw_live=audio->offline_stereo?NULL:audio->counterweight;
+    if(cw_live && cw_live->playing)ts_mosaic_live_trim(ts_cw_modulate,cw_live);
     ts_sister_runtime_begin_audio_block(&audio->sister);
     if(audio->gallery && ts_gallery_active(audio->gallery)==audio->mosaic)ts_gallery_begin_block(audio->gallery,(unsigned)frames);
     else ts_mosaic_begin_block(audio->mosaic,(unsigned)frames);
@@ -1456,6 +1463,14 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         if(matrix_tile_audition)buses.legacy_preview=(TsStereoFrame){0,0};
         uint64_t profile_voices = ts_profile_begin(TS_PROF_VOICES);
         runtime_note_render(audio, &buses, &synth_capture);
+        /* Same routed FM and SYNTH capture taps as the spectral instrument. */
+        if(cw_live){
+            TsStereoFrame w=ts_cw_mix(cw_live);
+            buses.fm.l+=w.l;buses.fm.r+=w.r;
+            synth_capture.l+=w.l;synth_capture.r+=w.r;
+            if(audio->cw_recorder && audio->output_rate==(int)audio->cw_recorder->sample_rate)
+                ts_performance_recorder_push_frame(audio->cw_recorder,w);
+        }
         if(audio->spectral && audio->spectral->sounding){
             float l,r;
             ts_spectral_mix(audio->spectral,audio->output_rate,&l,&r);
@@ -1814,6 +1829,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     ts_master_clock_advance(&audio->sister.master_clock,master_controls,(unsigned)frames-master_span_start,
         (unsigned)audio->output_rate,master_source_quarter);
 audio_block_finish:
+    if(cw_live)ts_mosaic_live_trim(NULL,NULL);
     audio->tracker.recall=NULL;
     /* Final physical output: after routing, spatial decode, fader and safety limiting. */
     ts_audio_range_mask(audio->output_range,out,(unsigned)frames,device_channels);
@@ -4712,6 +4728,7 @@ static int load_instrument(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
             free(sister_state);
             return 0;
         }
+        cw_close(device,audio,1);
     }
     if (ui->workbench_loop_active) stop_all(device, audio, ui);
     lock_edit(device, audio);
@@ -14375,6 +14392,7 @@ static int keyboard_sustain_event(const SDL_Event *event,SDL_Window *window,
 #include "main_sdl_tracker_embed.inc"
 #include "main_sdl_offline_job.inc"
 #include "main_sdl_offline_ui.inc"
+#include "main_sdl_counterweight.inc"
 #include "main_sdl_performance_transport.inc"
 #include "main_sdl_canvas_eq.inc"
 #include "main_sdl_palette.inc"
@@ -15271,6 +15289,7 @@ int main(int argc, char **argv)
             if(workspace_function_key_event(&event,window,device,&audio,&ui,&sample_pages,&instrument,&fm_preview,obtained.freq)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();continue;
             }
+            if(cw_event(&event,window,device,&audio,&ui,audio.workspace_bank?audio.workspace_bank:&instrument))continue;
             if(spectral_event(&event,window,device,&audio,&ui,&instrument,&sample_pages))continue;
             if(recall_network_event(&event,window))continue;
             gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
@@ -19444,6 +19463,7 @@ int main(int argc, char **argv)
 #endif
         palette_window_update(window,&ui,&sister_window);
         offline_update();
+        cw_update(device,&audio,SDL_GetTicks());
         mandala_editor_update(&audio.sister.mandala);
         uint64_t profile_aux = ts_profile_begin(TS_PROF_AUX_UI);
         TsMandalaPreferences visual_prefs={ui.config.visual_quality,ui.config.visual_display,ui.config.visual_fullscreen};
@@ -19493,6 +19513,7 @@ int main(int argc, char **argv)
             window_drawable(spatial_window.window) || window_drawable(recall_net.window);
         unsigned service_ms = ts_ui_refresh_ms(any_visible, editing, animated);
         if ((recall_sender.socket || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
+        if (cw.window && service_ms>cw_interval()) service_ms=cw_interval();
         if ((sp.window || sp.run || sp.filter) && service_ms>32u) service_ms=32u;
         if (window_drawable(recall_net.window) && service_ms>200u) service_ms=200u;
         if (eq_editor.visible && window_drawable(eq_editor.window) && service_ms>33u) service_ms=33u;
@@ -19513,6 +19534,7 @@ int main(int argc, char **argv)
         project_save_cancel(1);SDL_WaitThread(project_save_worker->thread,NULL);
         project_save_worker_free(project_save_worker);project_save_worker=NULL;
     }
+    cw_close(device,&audio,1);
     offline_close();
     palette_window_close();
     mandala_editor_close();
