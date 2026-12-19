@@ -37,6 +37,9 @@ static int cw_hit(int x,int y)
         if(y<149+40*rows)return CW_GRID;
     }
     for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++){
+        if(i==CW_CAMPAIGN && cw.until)continue;
+        if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && !cw.game.match)continue;
+        if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
         if(cw.panel && i<CW_DISMISS && i!=CW_EXIT && i!=CW_PLAY && i!=CW_REC && i!=CW_PANEL)continue;
         if(cw.panel==1 && i>=CW_SOURCE)continue;
         if(cw.panel==2 && i>=CW_SCORE_RECORD)continue;
@@ -45,9 +48,6 @@ static int cw_hit(int x,int y)
         if(cw.panel==3 && i>=CW_FLOOR_OCT && i<CW_SCORE_RECORD)continue;
         if(cw.panel==2 && i>=CW_FLOOR_OCT && i<CW_SOURCE && i!=CW_STORE)continue;
         if((i==CW_STORE || i==CW_ROUTE || i==CW_INPUT_BALANCE) && !cw.track.id)continue;
-        if(i==CW_CAMPAIGN && cw.until)continue;
-        if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && !cw.game.match)continue;
-        if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
         if(SDL_PointInRect(&p,&cw_rect[i]))return i;
     }
     if(cw.panel==2 && x>=150 && x<822 && y>=187 && y<301){
@@ -72,6 +72,10 @@ static void cw_center(int x,int y,const char *s,int c)
 {cw_text(x-6*(int)strlen(s),y,s,c);}
 static void cw_button(int id,const char *s,int active)
 {
+    if(cw.score.home){
+        if(id==CW_AUTO){s="F2 SCORE";active=1;}
+        if(id==CW_HINT || id==CW_RESCUE)return;
+    }
     SDL_Rect q=cw_rect[id];
     int color=active?(id==CW_REC?CW_RED:CW_MINT):CW_EDGE;
     cw_box(q.x,q.y,q.w,q.h,color);
@@ -1021,7 +1025,7 @@ static void cw_draw(Uint32 now)
     cw_box(4,4,1272,712,CW_EDGE);cw_box(7,7,1266,706,CW_INK);
     cw_button(CW_EXIT,"< TAPESISTER",0);
     credits_text(cw.r,201,18,"COUNTERWEIGHT",232,222,246,3);
-    cw_button(CW_AUTO,cw.score.home?"REPLAY":"AUTOPILOT",cw.pilot || cw.score.home);cw_button(CW_SPEED,cw_speed[cw.pace],0);
+    cw_button(CW_AUTO,"AUTOPILOT",cw.pilot);cw_button(CW_SPEED,cw_speed[cw.pace],0);
     cw_button(CW_PLAY,cw.sound.playing?"STOP":"PLAY",cw.sound.playing);
     snprintf(line,sizeof line,"%02u:%02u",cw.seconds/60,cw.seconds%60);
     cw_center(893,22,line,CW_WHITE);cw_button(CW_REC,cw.writer?"REC ON":"REC",cw.writer!=NULL);
@@ -1072,7 +1076,7 @@ static void cw_draw(Uint32 now)
     cw_button(CW_TONE,source,cw.route || cw.sound.bank || (!b->tone && cw.sound.fm.data));
     cw_button(CW_HELP,"?",cw.help);
     cw_button(CW_MOSAIC,cw.reader?"LOADING...":"TO MOSAIC",cw.ready);
-    if(cw.score.recording){cw_box(443,15,49,27,CW_RED);cw_text(451,21,"F2",CW_INK);}
+    if(cw.score.recording){cw_box(468,15,32,27,CW_RED);cw_text(473,21,"F2",CW_INK);}
     if(cw.panel==3)cw_score_draw();else if(cw.panel==2)cw_bank_draw();else if(cw.panel)cw_sound_draw();
     if(cw.help)cw_help_draw();
     if(scaled){

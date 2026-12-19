@@ -999,7 +999,7 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     if(cw.panel && action<CW_PANEL && action!=CW_PLAY && action!=CW_REC && action!=CW_EXIT){
         cw.panel=0;return 1;
     }
-    if(action==CW_SCORE_OPEN){cw.panel=3;return 1;}
+    if(action==CW_SCORE_OPEN || (cw.score.home && action==CW_AUTO)){cw.panel=3;return 1;}
     if(action>=CW_SCORE_RECORD && action<CW_CONTROLS){
         cw_score_action(action,device,a);return 1;
     }
