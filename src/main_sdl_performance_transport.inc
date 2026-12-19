@@ -233,6 +233,7 @@ static void perf_button(int x,int y,int width,int height,const char *label,int b
 }
 #include "main_sdl_performance_inputs.inc"
 #include "main_sdl_clock_routing.inc"
+#include "main_sdl_evolution.inc"
 #include "main_sdl_cockpit.inc"
 static void performance_gain(SDL_AudioDeviceID device,AudioState *audio,int channel,float gain)
 {
@@ -263,7 +264,7 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
        registered window, even when a local editor owns the other keys. */
     if(openkey){
         if(!e->key.repeat){
-            if(performance_transport.visible)performance_hide(audio);
+            if(performance_transport.visible){evo_stop(device,audio);performance_hide(audio);}
             else performance_show(ui,audio);
         }
         return 1;
@@ -288,7 +289,7 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         performance_transport.drag=performance_transport.input_drag=0;SDL_CaptureMouse(SDL_FALSE);
     }
     if((e->type==SDL_WINDOWEVENT && e->window.event==SDL_WINDOWEVENT_CLOSE) || (key && e->key.keysym.sym==SDLK_ESCAPE)) {
-        performance_hide(audio);return 1;
+        evo_stop(device,audio);performance_hide(audio);return 1;
     }
     if(key && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
         if(e->key.keysym.sym==SDLK_TAB) {
@@ -300,6 +301,27 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         }
         if(e->key.keysym.sym==SDLK_F12)return ts_audio_health_event(e,window,audio,ui);
     }
+    if(evo.open && e->type==SDL_DROPFILE){
+        evo_drop(e->drop.file);SDL_free(e->drop.file);return 1;
+    }
+    if(evo.open && key && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI|KMOD_SHIFT)) &&
+       e->key.keysym.sym>=SDLK_0 && e->key.keysym.sym<=SDLK_8){
+        if(!e->key.repeat)evo_play(device,audio,e->key.keysym.sym-SDLK_0);
+        return 1;
+    }
+    if(e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT){
+        int px,py;perf_pointer(e,&px,&py);
+        if(px>=824 && px<940 && py>=54 && py<88){
+            if(evo.open){evo_stop(device,audio);evo.open=0;}
+            else if(evo_open()){performance_page_set(audio,PERF_OVERVIEW);evo.open=1;}
+            else snprintf(ui->status,sizeof ui->status,"CANNOT OPEN EVOLUTION STORAGE");
+            return 1;
+        }
+        if(evo.open && py>=144 && py<542){
+            evo_action(evo_panel(px,py,0,0,0),device,audio,bank);return 1;
+        }
+    }
+    if(evo.open && (e->type==SDL_MOUSEWHEEL || (e->type==SDL_MOUSEBUTTONDOWN && e->button.button!=SDL_BUTTON_LEFT)))return 1;
     if(performance_inputs_event(e,device,audio))return 1;
     if(performance_clock_event(e,window,device,audio,ui,pages,bank,rate))return 1;
     if(e->type!=SDL_MOUSEBUTTONDOWN && e->type!=SDL_MOUSEMOTION && e->type!=SDL_MOUSEWHEEL)return 1;
