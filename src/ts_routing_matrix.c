@@ -368,6 +368,7 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
     if(v->type==TS_MATRIX_FX_META){snprintf(key,sizeof(key),"%sMeta%d",prefix,i);if(!ts_meta_write(f,key,&v->meta))return 0;}
     if(v->type==TS_MATRIX_FX_PEDALBOARD){snprintf(key,sizeof(key),"%sBoard%d",prefix,i);if(!ts_pedalboard_write(f,key,&v->board))return 0;}
     if(v->type==TS_MATRIX_FX_MODULATOR){snprintf(key,sizeof(key),"%sMod%d",prefix,i);if(!ts_mod_write(f,key,&v->modulation))return 0;}
+    if(v->type==TS_MATRIX_FX_COUNTERWEIGHT){snprintf(key,sizeof(key),"%sCounterweight%d",prefix,i);if(!ts_cw_patch_write(f,key,&v->counterweight))return 0;}
     if(v->type==TS_MATRIX_FX_FERRITE){snprintf(key,sizeof(key),"%sFerrite%d",prefix,i);if(!ts_ferrite_write(f,key,&v->ferrite))return 0;}
     if(v->type==TS_MATRIX_FX_EQ){snprintf(key,sizeof(key),"%sEq%d",prefix,i);if(!ts_eq_curve_write(f,key,&v->eq))return 0;}
     if(v->type==TS_MATRIX_FX_AUTOPAN){snprintf(key,sizeof(key),"%sAutoPan%d",prefix,i);if(!ts_autopan_write(f,key,&v->autopan))return 0;}
@@ -428,6 +429,8 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(ts_mod_read(&effects[n].modulation,key+used,v)!=1)return -1;
     } else if(sscanf(key,"Meta%d.%n",&n,&used)==1 && used>0 && n>=0 && n<slots) {
         if(ts_meta_read(&effects[n].meta,key+used,v)!=1)return -1;
+    } else if(sscanf(key,"Counterweight%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
+        if(effects[n].type!=TS_MATRIX_FX_COUNTERWEIGHT || !ts_cw_patch_read(&effects[n].counterweight,v))return -1;
     } else if(sscanf(key,"Ferrite%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
         if(!ts_ferrite_read(&effects[n].ferrite,v))return -1;
     } else if(sscanf(key,"Eq%d%n",&n,&used)==1 && !key[used] && n>=0 && n<slots) {
@@ -461,6 +464,7 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(pending_board)ts_pedalboard_default(&e.board);
         e.modulation=effects[n].modulation;int pending_mod=e.type==TS_MATRIX_FX_MODULATOR && !e.modulation.initialized;
         if(pending_mod)ts_mod_default(&e.modulation);
+        if(e.type==TS_MATRIX_FX_COUNTERWEIGHT)ts_cw_patch_default(&e.counterweight);
         e.ferrite=effects[n].ferrite;if(e.type==TS_MATRIX_FX_FERRITE && !e.ferrite.initialized)ts_ferrite_default(&e.ferrite);
         e.eq=effects[n].eq;if(e.type==TS_MATRIX_FX_EQ && !ts_eq_curve_valid(&e.eq)){ts_master_eq_default(&e.eq);e.eq.enabled=1;}
         e.autopan=effects[n].autopan;if(e.type==TS_MATRIX_FX_AUTOPAN && !e.autopan.initialized)ts_autopan_settings_default(&e.autopan);

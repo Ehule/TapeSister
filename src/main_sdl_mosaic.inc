@@ -94,6 +94,7 @@ static void mosaic_transport_apply(SDL_AudioDeviceID device,AudioState *audio,Ts
     if(panic){
         audio->engine_stopped=1;
         if(audio->spectral)ts_spectral_play(audio->spectral,0);
+        for(CwTrack *t=audio->cw_tracks;t;t=t->next)t->sound->playing=0,t->sound->gain=0;
         if(audio->counterweight){
             audio->counterweight->playing=0;audio->counterweight->gain=0;
         }

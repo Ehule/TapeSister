@@ -35,6 +35,13 @@ TsRecallReading ts_matrix_recall_take(TsMatrixEffects *,int slot);
 /* Publish under audio exclusion. Child zero observes a standalone EQ card. */
 void ts_matrix_effects_observe_eq(TsMatrixEffects *,uint32_t,uint32_t,TsEqSpectrum *);
 typedef struct {struct TsRackProgram *rack; TsMatrixEffectNode *node[TS_MATRIX_EFFECT_CAPACITY];struct TsMatrixModulation *modulation[TS_MATRIX_EFFECT_CAPACITY];unsigned changed;TsSunVoxBatch *worker;TsPedalboardPlan board[TS_MATRIX_EFFECT_CAPACITY],retired_children;} TsMatrixEffectPlan;
+/* A live board lends its render function only for the current device block.
+   Inactive and offline cards are transparent and do not own a synth. */
+typedef struct {
+    void *context;
+    TsStereoFrame (*process)(void *,TsStereoFrame);
+} TsCwRender;
+int ts_matrix_counterweight_bind(TsMatrixEffects *,int slot,uint32_t id,TsCwRender);
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);
 /* Prepare on the control thread, before acquiring the device lock. The

@@ -2,9 +2,9 @@
 static int mx_effect_slot(void)
 {return ts_fx_find(&matrix_window.controls,matrix_window.effect_open);}
 static int mx_effect_controls(const TsMatrixEffectControls *c)
-{return c->type==TS_MATRIX_FX_RECALL?0:c->type==TS_MATRIX_FX_MODULATOR?5:(c->type==TS_MATRIX_FX_FERRITE || c->type==TS_MATRIX_FX_EQ || c->type==TS_MATRIX_FX_SUNVOX || c->type==TS_MATRIX_FX_PEDALBOARD)?3:c->type==TS_MATRIX_FX_COMPRESSOR?7:c->type>=TS_SISTER_FX_GRAIN?6:5;}
+{return c->type==TS_MATRIX_FX_RECALL?0:c->type==TS_MATRIX_FX_MODULATOR?5:(c->type==TS_MATRIX_FX_COUNTERWEIGHT || c->type==TS_MATRIX_FX_FERRITE || c->type==TS_MATRIX_FX_EQ || c->type==TS_MATRIX_FX_SUNVOX || c->type==TS_MATRIX_FX_PEDALBOARD)?3:c->type==TS_MATRIX_FX_COMPRESSOR?7:c->type>=TS_SISTER_FX_GRAIN?6:5;}
 static int mx_effect_control_id(const TsMatrixEffectControls *c,int position)
-{return c->type==TS_MATRIX_FX_MODULATOR?((int[]){3,2,0,1,5})[position]:(c->type==TS_MATRIX_FX_FERRITE || c->type==TS_MATRIX_FX_EQ || c->type==TS_MATRIX_FX_SUNVOX || c->type==TS_MATRIX_FX_PEDALBOARD)?position+3:c->type!=TS_MATRIX_FX_COMPRESSOR && c->type<TS_SISTER_FX_GRAIN && position>=2?position+1:position;}
+{return c->type==TS_MATRIX_FX_MODULATOR?((int[]){3,2,0,1,5})[position]:(c->type==TS_MATRIX_FX_COUNTERWEIGHT || c->type==TS_MATRIX_FX_FERRITE || c->type==TS_MATRIX_FX_EQ || c->type==TS_MATRIX_FX_SUNVOX || c->type==TS_MATRIX_FX_PEDALBOARD)?position+3:c->type!=TS_MATRIX_FX_COMPRESSOR && c->type<TS_SISTER_FX_GRAIN && position>=2?position+1:position;}
 static float mx_effect_value(const TsMatrixEffectControls *c,int position)
 {
     int k=mx_effect_control_id(c,position);
@@ -85,6 +85,7 @@ static void mx_effect_paint(void)
     else if(c->type==TS_MATRIX_FX_PEDALBOARD)mx_button(410,696,200,"OPEN PEDALBOARD",0);
     else if(c->type==TS_MATRIX_FX_MODULATOR)mx_button(410,696,200,"EDIT MODULATION",0);
     else if(c->type==TS_MATRIX_FX_SUNVOX)mx_button(410,696,200,"BROWSE SUNVOX",0);
+    else if(c->type==TS_MATRIX_FX_COUNTERWEIGHT)mx_button(410,696,200,"OPEN BOARD",0);
     else if(c->type==TS_MATRIX_FX_SPECTRAL)mx_button(410,696,200,"OPEN SPECTRAL",0);
     else if(c->type==TS_MATRIX_FX_FERRITE)mx_button(410,696,200,"EDIT FERRITE",0);
     else if(c->type==TS_MATRIX_FX_EQ)mx_button(410,696,200,"EDIT EQ",0);
@@ -133,6 +134,10 @@ static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiS
     for(int i=0;i<w->count;++i)if(w->rows[i].kind==4 && w->rows[i].tile==w->effect_open){mx_select(i,0);w->scroll=SDL_max(0,i-MATRIX_VISIBLE+1);}
     w->destination=ts_fx_port(slot);if(slot<TS_MATRIX_EFFECT_CAPACITY)mx_reveal_column(type==TS_MATRIX_FX_COMPRESSOR?TS_MATRIX_EFFECT_SC_BASE+slot:w->destination);
     if(type==TS_MATRIX_FX_SUNVOX && !patch)svfx_open(w->effect_open);
+    if(type==TS_MATRIX_FX_COUNTERWEIGHT) {
+        snprintf(w->status,sizeof w->status,"PATCH COUNTERWEIGHT #%u TO AN EFFECT OR OUT. DOUBLE CLICK TO PLAY.",(unsigned)w->effect_open);
+        return;
+    }
     if(type==TS_MATRIX_FX_RECALL) {
         snprintf(w->status,sizeof(w->status),"PATCH A TRACK TO HR SEND #%u. SELECT THIS SEND NUMBER IN HOSTILE RECALL.",(unsigned)w->effect_open);
         return;
@@ -222,6 +227,7 @@ static void mx_effect_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
         if(c->type==TS_MATRIX_FX_SUNVOX && x>=410 && x<610){svfx_open(c->id);return;}
         if(c->type==TS_MATRIX_FX_META && x>=410 && x<610){meta_fx_open(c->id);return;}
         if(c->type==TS_MATRIX_FX_MODULATOR && x>=410 && x<610){modulation_open(c->id);return;}
+        if(c->type==TS_MATRIX_FX_COUNTERWEIGHT && x>=410 && x<610){cw_open_card(w->window,device,audio,ui,c->id);return;}
         if(c->type==TS_MATRIX_FX_SPECTRAL && x>=410 && x<610){spectral_show(w->window);return;}
         if(c->type==TS_MATRIX_FX_FERRITE && x>=410 && x<610){ferrite_editor_open(audio,ui,1,c->id,0,matrix_window.id);return;}
         if(c->type==TS_MATRIX_FX_EQ && x>=410 && x<610){eq_editor_open(device,audio,ui,1,c->id,0,matrix_window.id);return;}

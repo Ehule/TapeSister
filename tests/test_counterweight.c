@@ -1017,6 +1017,57 @@ static void callback_test(void)
     cw_close(device,&sound,1);
 }
 
+static void canvas_test(void)
+{
+    static TsMatrixControls c,copy;
+    ts_matrix_default(&c);c.enabled=1;
+    for(int i=0;i<=16;i++)
+        assert(ts_matrix_effect_add(&c,i && i<16?TS_MATRIX_FX_RECALL:TS_MATRIX_FX_COUNTERWEIGHT)==i);
+    uint32_t first=c.effect[0].id,second=ts_matrix_effect_at(&c,16)->id;
+    assert(ts_fx_connect(&c,ts_fx_port(0),ts_matrix_output_destination(0),1000)==1);
+    assert(ts_fx_connect(&c,ts_fx_port(16),ts_matrix_output_destination(0),1000)==1);
+    assert(ts_matrix_effects_restore(&sound.sister.matrix_effects,&c,48000));
+    assert(ts_matrix_set(&sound.sister.matrix,&c,48000));
+    matrix_window.controls=view.config.matrix=c;
+    cw_open_card(host,device,&sound,&view,first);
+    CwWindow *one=cw_cards;assert(one && one->window);
+    cw_open_card(host,device,&sound,&view,second);
+    CwWindow *two=cw_cards;assert(two && two!=one && two->window);
+    cw_open_card(host,device,&sound,&view,first);
+    assert(cw_cards==two && two->next_card==one && !one->next_card);
+    SDL_Event e={0};e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_SPACE;
+    e.key.windowID=one->id;
+    assert(cw_event(&e,host,device,&sound,&view,&bank));
+    assert(!sound.counterweight && render(10)>0 && one->sound.frames==2560 && !two->sound.frames);
+    e.key.windowID=two->id;
+    assert(cw_event(&e,host,device,&sound,&view,&bank));
+    assert(render(10)>0 && two->sound.frames==2560 && one->sound.frames==5120);
+    cw_focus=two;
+    two->game.root=9;two->game.puzzle_seed=UINT32_MAX;two->game.octave=0;
+    cw_store_patch(device,&sound,&view);
+    cw_focus=&cw;
+    FILE *f=tmpfile();assert(f && ts_matrix_write(f,&sound.sister.matrix.controls));rewind(f);
+    ts_matrix_default(&copy);char line[16384];
+    while(fgets(line,sizeof line,f)){
+        char *value=strchr(line,'=');assert(value);*value++=0;
+        value[strcspn(value,"\r\n")]=0;assert(ts_matrix_read(&copy,line,value)==1);
+    }
+    fclose(f);
+    assert(ts_matrix_valid(&copy) && copy.effect[0].counterweight.root==2);
+    TsCwPatch patch=ts_matrix_effect_at(&copy,16)->counterweight;
+    assert(patch.root==9 && patch.puzzle_seed==UINT32_MAX && !patch.octave);
+    assert(!ts_cw_patch_read(&patch,"1,0,243,99999999999999999999"));
+    assert(!ts_cw_patch_read(&patch,"1,0,1,0,0,0,1,12,0,1,3,0,0,60,6,0,0,0,62,64,72"));
+    e.key.keysym.sym=SDLK_ESCAPE;
+    assert(cw_event(&e,host,device,&sound,&view,&bank));
+    cw_update(device,&sound,SDL_GetTicks()+200);
+    assert(cw_cards==one && !one->next_card && sound.cw_tracks==&one->track);
+    cw_open_card(host,device,&sound,&view,second);
+    assert(cw_cards->game.root==9 && !cw_cards->sound.playing);
+    cw_close_all(device,&sound);assert(!sound.cw_tracks && !cw_cards);
+    assert(render(5)==0);
+}
+
 int main(void)
 {
     mechanics();
@@ -1046,6 +1097,7 @@ int main(void)
     device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
     level_test();
     callback_test();
+    canvas_test();
     ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
     ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);
     SDL_Quit();puts("Counterweight OK");return 0;

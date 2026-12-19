@@ -352,6 +352,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             if(c->type==TS_MATRIX_FX_MODULATOR){modulation_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_SUNVOX){svfx_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_META){fx_canvas.meta=c->id;w->effect_open=0;return 1;}
+            if(c->type==TS_MATRIX_FX_COUNTERWEIGHT){cw_open_card(w->window,device,audio,ui,c->id);return 1;}
             if(c->type==TS_MATRIX_FX_SPECTRAL){spectral_show(w->window);return 1;}
             if(c->type==TS_MATRIX_FX_FERRITE){ferrite_editor_open(audio,ui,1,c->id,0,e->button.windowID);return 1;}
             if(c->type==TS_MATRIX_FX_EQ){eq_editor_open(device,audio,ui,1,c->id,0,e->button.windowID);return 1;}
