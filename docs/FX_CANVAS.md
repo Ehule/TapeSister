@@ -167,6 +167,51 @@ width and each row's tallest card. With snapping enabled, legacy free-size
 cards adopt whole-cell bounds when you arrange them. Unselected objects stay
 where they are. Each arrangement is one undo step and saves with the project.
 
+## Attraction and Where They Meet
+
+Press **F9**, choose **+ Effect → Attraction**, patch the card to **OUT 1/2**
+or a monitored chain and double-click the card. Start audio at a comfortable
+level. The card opens on **Live Inputs** with the pull released.
+
+1. Click **90 BPM** to recall the study. It selects **Study Pair**, sets
+   A to 110 Hz and B to 111.50 Hz, and releases the pull. The tones line up
+   1.5 times a second. Their difference creates the beat. Project tempo
+   stays unchanged.
+2. Click **Attract**. B glides toward A for 12 seconds. The beat slows
+   through roughly 45 BPM halfway and disappears at unison. Watch the
+   pitch traces and listen for the steady tone. **Release** fades back
+   to the free pitches. Esc returns to the canvas and leaves audio running.
+3. Set **Min Gap** to 0.50 Hz and attract again. The pulse settles at
+   30 BPM. Choose **Both** to move the two pitches toward each other.
+   **Pair A** and **Pair Gap** tune the two internal oscillators.
+4. Choose **Live Inputs** to switch back to wired audio. Connect one
+   steady note to the upper input (A) and a second to the lower diamond
+   (B). Both inputs carry stereo audio. Remove parallel dry routes when
+   listening in isolation. Leave room for the sum of the two signals.
+
+**Interval** sets the desired pitch of B relative to A in semitones
+(-12 to +12). **Range** limits how far B may start from that target in Hz.
+**Min Gap** stops the approach short by the selected number of Hz and
+leaves an already closer pair alone. **Strength** scales the correction.
+**Glide** sets the time from 0.1 to 60 seconds. Drag, wheel, Shift+wheel
+for fine steps or right-click to restore one setting. A Modulator can
+drive Strength, Glide, Min Gap, Mix or Output. The live readout shows the
+effective values, while the controls keep the saved settings.
+
+**Carve** uses the relative phase to open the low, middle and high bands
+at one, three and four times the beat. It fades away near unison and for
+wide separations. **Mix** blends the processed result with the two wired
+inputs. **Bypass** returns their unshifted sum and fades out the study
+oscillators. The inspector also provides Output and Bypass Fade.
+
+Use one stable fundamental per input, approximately 32–2000 Hz. The
+tracker needs several similar periods before it engages. Missing or
+unstable pitch releases the pull. Chords, transients, strong overtones
+and noise can prevent a lock or make it follow a harmonic. The graph
+shows the estimated wet pitches before Mix, Output and Bypass. It keeps
+the last 16 seconds while the editor is open. Projects save the settings
+and cabling. Reopening starts the glide again if Attract was engaged.
+
 ## Sample a passage's behavior
 
 1. Select 50 ms to 60 seconds on the current Sample tile. Try two attacks

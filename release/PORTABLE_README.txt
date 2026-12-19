@@ -83,6 +83,14 @@ THIRD_PARTY_NOTICES.md. TapeSister source is available from:
 
   https://github.com/Ehule/TapeSister
 
+ATTRACTION / WHERE THEY MEET
+----------------------------
+F9 > + EFFECT > ATTRACTION. Patch the card to OUT 1/2 and double-click it.
+With audio running, click 90 BPM, then ATTRACT. Listen as 111.50 Hz glides
+to 110 Hz in 12 seconds. RELEASE restores the beat. Try MIN GAP at 0.50 Hz
+for a 30 BPM pulse. LIVE INPUTS accepts one steady tone on each port, A above
+and B below. Esc returns to the canvas. See docs/FX_CANVAS.md.
+
 COUNTERWEIGHT
 -------------
 Open F11 and select Counterweight. In Match, Hint (I) and Rescue (R) sit beside

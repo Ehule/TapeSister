@@ -1128,6 +1128,7 @@ static void matrix_update(SDL_AudioDeviceID device,AudioState *audio,TsUiState *
     mx_bind_mosaic(ui,pages);
     if(w->canvas)w->filter=0;
     mx_capture_activity(device,audio,pages,bank,elapsed);w->polled=SDL_GetTicks();
+    if(w->canvas && fx_canvas.attraction)fx_attraction_poll(device,audio);
     if(w->canvas)fx_build(pages,bank);
     mx_prepare_surface(w);
     /* Learn changes live outside the Matrix snapshot. Repaint the visible

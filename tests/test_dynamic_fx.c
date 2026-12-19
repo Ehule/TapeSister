@@ -269,10 +269,11 @@ static void dynamic_profile(void)
     assert(!ts_profile_card_read(&p,16).samples && !ts_profile_card_read(&p,32).samples);
     ts_profile_enable(0);
 }
+#include "test_attraction.inc"
 int main(void)
 {
     ts_matrix_effects_init(&fx);
-    insert_and_image();graph();growth();audio_types();tails();direct_sources();dynamic_profile();
+    insert_and_image();graph();growth();audio_types();tails();direct_sources();dynamic_profile();attraction_audio();attraction_routing();
     ts_matrix_effects_free(&fx);
     puts("Dynamic FX routing, spans, image release, 129 cards, audio types, delay tails and recall passed");
     return 0;

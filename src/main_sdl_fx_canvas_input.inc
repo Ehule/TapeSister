@@ -48,6 +48,7 @@ static void fx_toggle_flow(MatrixWindow *w)
 static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int x,int y,int wheel)
 {
     MatrixWindow *w=&matrix_window;TsMatrixLayout *l=w->layout;
+    if(fx_canvas.attraction && fx_attraction_event(e,x,y,wheel,device,audio,ui))return 1;
     if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_event(e,x,y,wheel,pages,bank);return 1;}
     if(fx_group_drag(e,x,y))return 1;
     if(fx_canvas.label_editing)return fx_label_edit_event(e);
@@ -353,6 +354,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             if(c->type==TS_MATRIX_FX_SUNVOX){svfx_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_META){fx_canvas.meta=c->id;w->effect_open=0;return 1;}
             if(c->type==TS_MATRIX_FX_COUNTERWEIGHT){cw_open_card(w->window,device,audio,ui,c->id);return 1;}
+            if(c->type==TS_MATRIX_FX_ATTRACTION){fx_attraction_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_SPECTRAL){spectral_show(w->window);return 1;}
             if(c->type==TS_MATRIX_FX_FERRITE){ferrite_editor_open(audio,ui,1,c->id,0,e->button.windowID);return 1;}
             if(c->type==TS_MATRIX_FX_EQ){eq_editor_open(device,audio,ui,1,c->id,0,e->button.windowID);return 1;}

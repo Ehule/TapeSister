@@ -395,7 +395,7 @@ static void fx_paste(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,Ts
         p.group=0;s->layout.canvas[s->layout.canvas_count++]=p;
         if(slots[i]>=TS_MATRIX_EFFECT_CAPACITY)continue;
         mx_append_port(&s->layout,ts_fx_port(slots[i]));
-        if(ts_matrix_effect_at(src,fx_clipboard.slot[i])->type==TS_MATRIX_FX_COMPRESSOR)mx_append_port(&s->layout,TS_MATRIX_EFFECT_SC_BASE+slots[i]);
+        if(ts_matrix_has_key(ts_matrix_effect_at(src,fx_clipboard.slot[i])->type))mx_append_port(&s->layout,TS_MATRIX_EFFECT_SC_BASE+slots[i]);
     }
     if(mx_apply(s,device,audio,ui,pages,bank)) {
         for(int j=0;j<fx_clipboard.count;++j)if(slots[j]<MATRIX_CAPACITY)fx_canvas.revealed[slots[j]]=ids[j];
