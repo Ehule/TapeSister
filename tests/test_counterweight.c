@@ -743,6 +743,59 @@ static double render(int blocks)
     }
     return energy;
 }
+/* Measure the same stereo callback for the startup audition and the board.
+   A duplicated mono voice has two channels here. Count the welcome's pauses
+   too, and leave room for the different crest factors of speech and a drone. */
+static double output_power(int blocks)
+{
+    double power=0;
+    for(int i=0;i<blocks;i++){
+        float samples[512];
+        audio_callback(&sound,(Uint8 *)samples,sizeof samples);
+        for(int j=0;j<512;j++){
+            assert(isfinite(samples[j]) && fabsf(samples[j])<.8f);
+            power+=samples[j]*samples[j];
+        }
+    }
+    return power/(blocks*512);
+}
+
+static void level_test(void)
+{
+    char error[160];
+    assert(ts_instrument_load_wav(&bank,"assets/tapesister_welcome.wav",error,sizeof error));
+    view.audition_source=TS_AUDITION_CURRENT;
+    sound.fm_output_gain=sound.fm_output_target=TS_FM_OUTPUT_PERCENT_DEFAULT*.01f;
+    begin_audition(device,&sound,&view,&bank,TS_AUDITION_ALL,1.,48000);
+    int blocks=(int)(sound.range_end/256)+1;
+    assert(sound.playing && blocks>100);
+    double reference=output_power(blocks);
+    assert(!sound.playing && reference>.001);
+    TsCwBoard board;
+    TsCwSynth synth={0};
+    ts_cw_init(&board);
+    ts_cw_prepare(&board,48000,&synth.program);
+    ts_cw_start(&synth);
+    sound.counterweight=&synth;
+    double plate=output_power(blocks);
+    /* The FM editor's own trim must not attenuate a second instrument. */
+    sound.fm_output_gain=sound.fm_output_target=0;
+    double independent=output_power(blocks);
+    printf("Welcome / plate / FM trim off, stereo RMS %.1f / %.1f / %.1f dBFS\n",
+           10*log10(reference),10*log10(plate),10*log10(independent));
+    assert(plate>reference*.5 && plate<reference*6);
+    assert(independent>plate*.65 && independent<plate*1.5);
+    board.level=0;
+    ts_cw_prepare(&board,48000,&synth.program);
+    render(10);
+    assert(output_power(8)==0);
+    sound.counterweight=NULL;
+    sound.fm_output_gain=sound.fm_output_target=1;
+    sound.sample=NULL;
+    ts_instrument_free(&bank);
+    ts_instrument_init(&bank);
+}
+
 static void launch(void)
 {
     /* Clear the entire event union, including modifier and repeat fields. */
@@ -991,6 +1044,7 @@ int main(void)
     wanted.freq=48000;wanted.samples=256;wanted.channels=2;wanted.format=AUDIO_F32SYS;
     wanted.callback=audio_callback;wanted.userdata=&sound;
     device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
+    level_test();
     callback_test();
     ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
     ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);
