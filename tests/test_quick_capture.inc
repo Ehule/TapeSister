@@ -29,6 +29,7 @@ static void test_quick_capture(SDL_Window *window,SDL_AudioDeviceID device)
     char directory[160];snprintf(directory,sizeof(directory),"quick-capture-%lu",(unsigned long)SDL_GetTicks());
     assert(!SDL_setenv("TAPESISTER_CAPTURES",directory,1));
     assert(!strcmp(capture_archive_directory(),directory));
+    keep_action(0,device,a,u);assert(a->history);
     SDL_Event e;SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=SDL_GetWindowID(window);
     e.button.x=580;e.button.y=320;e.button.button=SDL_BUTTON_LEFT;
     assert(quick_capture_event(&e,window,device,&input_device,a,input,u,bank,pages));
@@ -68,6 +69,10 @@ static void test_quick_capture(SDL_Window *window,SDL_AudioDeviceID device)
     assert(a->keyboard_sequence.source==arp && ts_keyboard_sequence_active(&a->keyboard_sequence));
     assert(ts_sister_runtime_source_mask(&a->sister)==mask && ts_performance_count(&a->sister.performance)==2);
     assert(u->captured_tile_slot==2 && u->captured_tile_until_ms);
+    float history[4096];
+    assert(history_end(a->history)==2048 && history_copy(a->history,2048,2048,history));
+    assert(!memcmp(history,take->data,sizeof history));
+    keep_detach(device,a);
     /* Cancel a take without changing the group, live instrument or ARP. */
     u->show_keyboard=1;e.button.x=335;e.button.y=320;
     assert(quick_capture_event(&e,window,device,&input_device,a,input,u,bank,pages));

@@ -318,6 +318,12 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         return 1;
     }
     int left=e->button.button==SDL_BUTTON_LEFT;
+    if(left && y>=12 && y<42 && x>=166 && x<570){
+        if(x<326)keep_action(0,device,audio,ui);
+        else if(x>=334 && x<412)keep_action(1,device,audio,ui);
+        else if(x>=420)keep_action(2,device,audio,ui);
+        return 1;
+    }
     if(left && x>=580 && x<764 && y>=12 && y<42) {
         cw_show(window,device,audio,ui);return 1;
     }

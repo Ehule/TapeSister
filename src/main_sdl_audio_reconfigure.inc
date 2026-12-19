@@ -16,6 +16,7 @@ static void ts_audio_session_close(void)
     if (ts_output_obtained_target) SDL_zero(*ts_output_obtained_target);
     AudioState *audio = ts_output_userdata;
     if (audio) {
+        audio->history=NULL;
         audio->output_rate = 0;
         audio->output_device_channels = 0;
         audio->sister.insert.output_channels = 0;

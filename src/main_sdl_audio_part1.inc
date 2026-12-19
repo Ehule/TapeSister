@@ -839,7 +839,7 @@ static void ts_audio_handle_removed(int is_capture, const char *error)
         ts_real_output = 0;
         if (ts_output_obtained_target != NULL)
             SDL_zero(*ts_output_obtained_target);
-        if (audio != NULL) {audio->output_rate = 0;audio->output_device_channels=0;audio->sister.insert.output_channels=0;}
+        if (audio != NULL) {audio->history=NULL;audio->output_rate = 0;audio->output_device_channels=0;audio->sister.insert.output_channels=0;}
     }
     ts_audio_log_endpoint(endpoint);
 }
