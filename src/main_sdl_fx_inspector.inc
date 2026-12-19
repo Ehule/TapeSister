@@ -231,6 +231,7 @@ static void fx_inspector_controls_paint(void)
     if(c && c->type==TS_MATRIX_FX_SUNVOX)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("BROWSE SUNVOX",2,0)),"BROWSE SUNVOX",0);
     else if(c && c->type==TS_MATRIX_FX_PEDALBOARD)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN BOARD",2,0)),"OPEN BOARD",0);
     else if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN BOARD",2,0)),"OPEN BOARD",0);
+    else if(c && c->type==TS_MATRIX_FX_NEGATIVE_SPACE)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT CARVE",2,0)),"EDIT CARVE",0);
     else if(c && c->type==TS_MATRIX_FX_ATTRACTION)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT ATTRACTION",2,0)),"EDIT ATTRACTION",0);
     else if(c && c->type==TS_MATRIX_FX_SPECTRAL)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN SPECTRAL",2,0)),"OPEN SPECTRAL",0);
     else if(c && c->type==TS_MATRIX_FX_FERRITE)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT FERRITE",2,0)),"EDIT FERRITE",0);
@@ -364,10 +365,11 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     }
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
-        int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_COUNTERWEIGHT?"OPEN BOARD":c->type==TS_MATRIX_FX_ATTRACTION?"EDIT ATTRACTION":c->type==TS_MATRIX_FX_SPECTRAL?"OPEN SPECTRAL":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
+        int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_COUNTERWEIGHT?"OPEN BOARD":c->type==TS_MATRIX_FX_NEGATIVE_SPACE?"EDIT CARVE":c->type==TS_MATRIX_FX_ATTRACTION?"EDIT ATTRACTION":c->type==TS_MATRIX_FX_SPECTRAL?"OPEN SPECTRAL":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
         if(x<left_x || x>=left_x+action_width)return 1;
         if(c->type==TS_MATRIX_FX_PEDALBOARD)sister_board_open(c->id);else if(c->type==TS_MATRIX_FX_SUNVOX)svfx_open(c->id);else if(c->type==TS_MATRIX_FX_META)fx_canvas.meta=c->id;
         else if(c->type==TS_MATRIX_FX_COUNTERWEIGHT)cw_open_card(w->window,device,audio,ui,c->id);
+        else if(c->type==TS_MATRIX_FX_NEGATIVE_SPACE)fx_negative_open(c->id);
         else if(c->type==TS_MATRIX_FX_ATTRACTION)fx_attraction_open(c->id);
         else if(c->type==TS_MATRIX_FX_SPECTRAL)spectral_show(w->window);
         else if(c->type==TS_MATRIX_FX_FERRITE)ferrite_editor_open(audio,ui,1,c->id,0,w->id);

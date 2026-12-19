@@ -28,7 +28,7 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
     if(child && (i<0 || !type))return 0;
     if(field==TS_MOD_MIX)return 1;
     if(field==TS_MOD_GAIN)return child || c->type!=TS_MATRIX_FX_COMPRESSOR;
-    if(!child && c->type==TS_MATRIX_FX_ATTRACTION)return field<3;
+    if(!child && (c->type==TS_MATRIX_FX_ATTRACTION || c->type==TS_MATRIX_FX_NEGATIVE_SPACE))return field<3;
     if(!child && c->type==TS_MATRIX_FX_META)return field>=TS_MOD_MACRO && field<TS_MOD_MORPH;
     if(!child && c->type==TS_MATRIX_FX_COMPRESSOR)return field>=TS_MOD_COMP && field<TS_MOD_COMP+5;
     if(type==TS_SISTER_FX_FILTER)return field>=TS_MOD_FILTER && field<TS_MOD_FILTER+TS_CF_COUNT && filter_field(field-TS_MOD_FILTER);
@@ -126,6 +126,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
 {
     if(field==TS_MOD_MIX){snprintf(s,size,c->type==TS_MATRIX_FX_MODULATOR?"INFLUENCE":"MIX");return;}
     if(field==TS_MOD_GAIN){snprintf(s,size,"OUTPUT");return;}
+    if(!child && c->type==TS_MATRIX_FX_NEGATIVE_SPACE && field<3){
+        snprintf(s,size,"%s",((const char*[]){"RESOLUTION","DECAY","EROSION"})[field]);return;
+    }
     if(!child && c->type==TS_MATRIX_FX_ATTRACTION && field<3){
         snprintf(s,size,"%s",((const char*[]){"STRENGTH","GLIDE","MIN GAP"})[field]);return;
     }
@@ -142,6 +145,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
 }
 void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsigned field,float value,char *s,size_t size)
 {
+    if(c && !child && c->type==TS_MATRIX_FX_NEGATIVE_SPACE && field==1){
+        snprintf(s,size,"%.3f s",ts_negative_decay(value));return;
+    }
     if(c && !child && c->type==TS_MATRIX_FX_ATTRACTION && (field==1 || field==2)){
         snprintf(s,size,field==1?"%.2f s":"%.2f Hz",field==1?fmaxf(.1f,60*value):5*value);return;
     }

@@ -369,6 +369,13 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
     if(v->type==TS_MATRIX_FX_PEDALBOARD){snprintf(key,sizeof(key),"%sBoard%d",prefix,i);if(!ts_pedalboard_write(f,key,&v->board))return 0;}
     if(v->type==TS_MATRIX_FX_MODULATOR){snprintf(key,sizeof(key),"%sMod%d",prefix,i);if(!ts_mod_write(f,key,&v->modulation))return 0;}
     if(v->type==TS_MATRIX_FX_COUNTERWEIGHT){snprintf(key,sizeof(key),"%sCounterweight%d",prefix,i);if(!ts_cw_patch_write(f,key,&v->counterweight))return 0;}
+    if(v->type==TS_MATRIX_FX_NEGATIVE_SPACE){
+        const TsNegativeControls *p=&v->negative;
+        if(fprintf(f,"%sNegativeSpace%d=1,%u,%u,%u,%u,%u,%u,%u,%u",prefix,i,
+                   p->cycle_ds,p->root_hz,p->shape,p->medium,p->exposure,p->contrast,p->freeze,p->invert)<0)return 0;
+        for(int j=0;j<TS_NS_POINTS;j++)if(fprintf(f,",%u",p->erosion[j])<0)return 0;
+        if(fputc('\n',f)==EOF)return 0;
+    }
     if(v->type==TS_MATRIX_FX_ATTRACTION){
         const TsAttractionControls *a=&v->attraction;
         if(fprintf(f,"%sAttraction%d=1,%d,%d,%d,%d,%d,%d,%d,%d\n",prefix,i,
@@ -434,6 +441,18 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(ts_mod_read(&effects[n].modulation,key+used,v)!=1)return -1;
     } else if(sscanf(key,"Meta%d.%n",&n,&used)==1 && used>0 && n>=0 && n<slots) {
         if(ts_meta_read(&effects[n].meta,key+used,v)!=1)return -1;
+    } else if(sscanf(key,"NegativeSpace%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
+        if(effects[n].type!=TS_MATRIX_FX_NEGATIVE_SPACE)return -1;
+        int x[9+TS_NS_POINTS];
+        for(int j=0;j<9+TS_NS_POINTS;j++){
+            if(!integer(&v,&x[j]) || x[j]<0 || x[j]>(j==1 || j==2?1200:100))return -1;
+            if(j<8+TS_NS_POINTS && *v++!=',')return -1;
+        }
+        if(*v || x[0]!=1)return -1;
+        TsNegativeControls p={x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],{0}};
+        for(int j=0;j<TS_NS_POINTS;j++)p.erosion[j]=x[9+j];
+        if(!ts_negative_valid(&p))return -1;
+        effects[n].negative=p;
     } else if(sscanf(key,"Attraction%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
         if(effects[n].type!=TS_MATRIX_FX_ATTRACTION)return -1;
         int x[9];
@@ -481,6 +500,7 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         e.modulation=effects[n].modulation;int pending_mod=e.type==TS_MATRIX_FX_MODULATOR && !e.modulation.initialized;
         if(pending_mod)ts_mod_default(&e.modulation);
         if(e.type==TS_MATRIX_FX_COUNTERWEIGHT)ts_cw_patch_default(&e.counterweight);
+        if(e.type==TS_MATRIX_FX_NEGATIVE_SPACE)e.negative=ts_negative_default();
         if(e.type==TS_MATRIX_FX_ATTRACTION)e.attraction=ts_attraction_default();
         e.ferrite=effects[n].ferrite;if(e.type==TS_MATRIX_FX_FERRITE && !e.ferrite.initialized)ts_ferrite_default(&e.ferrite);
         e.eq=effects[n].eq;if(e.type==TS_MATRIX_FX_EQ && !ts_eq_curve_valid(&e.eq)){ts_master_eq_default(&e.eq);e.eq.enabled=1;}
