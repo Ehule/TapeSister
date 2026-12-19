@@ -110,7 +110,25 @@ static void behavior_paint(const TsModControls *c)
     BehaviorTargets t;
     behavior_targets(c,&t);
     char s[96];
-    mod_rect(266,65,1014,735,MOD_BG);
+    /* Hide inactive editor controls while the passage is staged. */
+    mod_rect(0,0,1280,800,MOD_BG);
+    mod_rect(0,0,1280,65,0xff302736u);
+    mod_text(24,20,"BEHAVIOR",mod_ink[0],3);
+    mod_text(300,26,"CURRENT SAMPLE / FX CANVAS",MOD_TEXT,2);
+    mod_rect(16,80,248,678,MOD_PANEL);
+    mod_text(32,100,"01 / PREVIEW",mod_ink[0],2);
+    mod_text(32,138,"HEAR THE RHYTHM ON A GUIDE TONE.",MOD_TEXT,1);
+    mod_text(32,162,"STOP LEAVES OTHER NOTES PLAYING.",MOD_TEXT,1);
+    mod_text(32,258,"02 / EDIT",mod_ink[1],2);
+    mod_text(32,296,"TRIM BY DRAGGING EITHER END.",MOD_TEXT,1);
+    mod_text(32,320,"RESET RESTORES ALL THREE GRAPHS.",MOD_TEXT,1);
+    mod_text(32,416,"03 / ASSIGN",mod_ink[2],2);
+    mod_text(32,454,"USE THE ARROWS TO CHANGE TARGET.",MOD_TEXT,1);
+    mod_text(32,478,"DRAG A GRAPH TO A CONTROL.",MOD_TEXT,1);
+    mod_text(32,574,"04 / PLAY",mod_ink[3],2);
+    mod_text(32,612,"RETRIGGER TO REPLAY THE LANE.",MOD_TEXT,1);
+    mod_text(32,636,"ADJUST LOW AND HIGH TO LIMIT IT.",MOD_TEXT,1);
+    mod_text(32,660,"CTRL+Z UNDOES THE DROP.",MOD_TEXT,1);
     snprintf(s,sizeof s,"SAMPLE BEHAVIOR / LANE %d / %.3f S",modulation_window.lane+1,behavior.lane[0].seconds);
     mod_text(300,90,s,MOD_TEXT,2);
     mod_button(900,80,144,"STOP",0);
