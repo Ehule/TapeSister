@@ -9,6 +9,7 @@ enum {
     CW_SOURCE,CW_ROLL,CW_FROM_LIBRARY,CW_EVOLVE,CW_PICK_MAT,CW_BANK_LOCK,CW_NEW_PARENT,CW_VARY,
     CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_ROUTE,CW_INPUT_BALANCE,
     CW_SCORE_RECORD,CW_SCORE_REPLAY,CW_SCORE_LOOP,CW_SCORE_SAVE,
+    CW_SCORE_PAIR,CW_SCORE_PREV,CW_SCORE_NEXT,CW_SCORE_BRANCH,CW_SCORE_BANK,
     CW_SOUND_LINKS,CW_BANK_LINKS,CW_LINK_SOUNDS,CW_LINK_PIECES,CW_LINK_GROUPS,
     CW_LINK_POOL,CW_LINK_ROLL,CW_LINK_AUTO,CW_LINK_MANAGE,CW_CONTROLS,
     CW_CANCEL_RESET=CW_CONTROLS,CW_CONFIRM_RESET,CW_BUTTONS,CW_MATERIAL_CHOSEN
@@ -28,6 +29,7 @@ static const SDL_Rect cw_rect[CW_BUTTONS]={
     {150,311,215,34},{377,311,138,34},{526,311,154,34},{691,311,129,34},
     {150,358,326,34},{489,358,331,34},{150,457,205,34},{366,457,205,34},{582,457,238,34},{150,535,211,33},{371,535,247,33},
     {150,187,215,37},{378,187,216,37},{607,187,213,37},{150,535,205,33},
+    {150,278,215,36},{150,362,152,36},{313,362,152,36},{477,362,343,36},{607,278,213,36},
     {150,458,205,35},{549,95,171,29},
     {150,137,215,36},{378,137,215,36},{606,137,215,36},
     {150,217,215,36},{378,217,215,36},{606,217,215,36},{605,535,216,33},
@@ -64,6 +66,9 @@ static int cw_hit(int x,int y)
         if(cw.panel==2 && i>=CW_SCORE_RECORD)continue;
         if((i==CW_SCORE_SAVE && !cw.score.unsaved) || (i==CW_SCORE_RECORD && cw.score.home) ||
            (i==CW_SCORE_REPLAY && cw.score.recording))continue;
+        if(i>=CW_SCORE_PAIR && i<=CW_SCORE_BANK &&
+           (cw.panel!=3 || cw.score.recording || cw.score.home || cw.score.unsaved ||
+            (i!=CW_SCORE_PAIR && !cw.score.has_bank)))continue;
         if(cw.panel==3 && i>=CW_FLOOR_OCT && i<CW_SCORE_RECORD)continue;
         if(cw.panel==2 && i>=CW_FLOOR_OCT && i<CW_SOURCE && i!=CW_STORE)continue;
         if((i==CW_STORE || i==CW_ROUTE || i==CW_INPUT_BALANCE) && !cw.track.id)continue;
@@ -933,13 +938,32 @@ static void cw_score_draw(void)
     cw_button(CW_SCORE_LOOP,s->loop?"LOOP ON":"LOOP OFF",s->loop);
     cw_box(150,249,670,6,CW_EDGE);
     if(s->duration)cw_box(150,249,(int)(670ULL*SDL_min(s->position,s->duration)/s->duration),6,CW_MINT);
-    cw_text(150,284,"1  RECORD MOVES   PLAY BY HAND OR USE AUTOPILOT",CW_WHITE);
-    cw_text(150,319,"2  F2   FINISH + SAVE TO CAPTURES",CW_WHITE);
-    cw_text(150,354,"3  U   CHANGE MATERIALS THEN F2   REPLAY",CW_WHITE);
-    cw_text(150,389,"4  REC   MAKE A WAV WITH THE CURRENT SOUNDS",CW_WHITE);
+    if(s->recording){
+        cw_text(150,284,s->paired?"RECORDING WAV + SCORE":"RECORDING MOVES ONLY",CW_RED);
+        cw_text(150,331,"P   AUTOPILOT     ARROW   TAKE OVER",CW_WHITE);
+        cw_text(150,376,"FINISH + SAVE KEEPS THE PAUSE AT THE END",CW_SILVER);
+    }else if(s->home){
+        cw_text(150,284,"U   TRY A DIFFERENT BANK DURING REPLAY",CW_WHITE);
+        cw_text(150,331,"STOP REPLAY TO RETURN TO YOUR PUZZLE",CW_WHITE);
+        cw_text(150,376,"THEN PICK A MOVE TO START A NEW TAKE",CW_SILVER);
+    }else if(!s->unsaved){
+        cw_button(CW_SCORE_PAIR,"WAV + SCORE",0);
+        if(s->has_bank){
+            cw_button(CW_SCORE_BANK,"RECALL BANK",0);
+            unsigned t=cw_cue_time(s->cue+s->fork);
+            snprintf(line,sizeof line,"BRANCH POINT   %02u:%02u.%03u   CUE %u",
+                t/60000,t/1000%60,t%1000,s->fork+1);
+            cw_text(150,330,line,CW_MINT);
+            cw_button(CW_SCORE_PREV,"< MOVE",0);cw_button(CW_SCORE_NEXT,"MOVE >",0);
+            cw_button(CW_SCORE_BRANCH,"BRANCH + RECORD",0);
+        }else{
+            cw_text(150,337,"PAIR YOUR NEXT SCORE WITH A BOARD WAV",CW_WHITE);
+            cw_text(150,377,"F2   FINISH + SAVE     U   MATERIALS",CW_SILVER);
+        }
+    }else cw_text(150,321,"SCORE IN MEMORY / RETRY BEFORE CLOSING",CW_RED);
     cw_box(150,429,670,2,CW_EDGE);
     cw_text(150,457,"DROP A .CWSCORE FILE ON THE BOARD TO LOAD IT",CW_MINT);
-    cw_text(150,492,"STOP RETURNS TO YOUR ORIGINAL PUZZLE",CW_SILVER);
+    cw_text(150,492,"P   AUTOPILOT     ARROW   TAKE OVER",CW_SILVER);
     if(s->unsaved)cw_button(CW_SCORE_SAVE,"RETRY SAVE",1);
     else if(s->count){
         snprintf(line,sizeof line,"INITIAL SEED  %08X",(unsigned)cw_get(s->cue->bytes+4,4));
