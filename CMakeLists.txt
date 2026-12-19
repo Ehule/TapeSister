@@ -1424,6 +1424,8 @@ if(TAPESISTER_BUILD_SDL)
   endif()
   # Include this F11 performance instrument in the native release test filter.
   add_test(NAME tapesister_counterweight_performance_tests COMMAND tapesister_counterweight_tests)
-  set_tests_properties(tapesister_counterweight_performance_tests PROPERTIES TIMEOUT 60
+  add_test(NAME tapesister_counterweight_branch_performance_tests COMMAND tapesister_counterweight_tests --branch)
+  set_tests_properties(tapesister_counterweight_performance_tests tapesister_counterweight_branch_performance_tests
+    PROPERTIES TIMEOUT 60 RESOURCE_LOCK counterweight_capture
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

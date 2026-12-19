@@ -101,12 +101,14 @@ static void cw_preview_one(SDL_AudioDeviceID device,const TsSample *preview)
     free(old.data);cw.dirty=1;
 }
 
+static void cw_score_end(uint64_t frames);
 static void cw_finish_recording(SDL_AudioDeviceID device,AudioState *a)
 {
     if(!cw.writer)return;
     if(device)SDL_LockAudioDevice(device);
     if(cw.track.id)cw.track.recorder=NULL;
     else a->cw_recorder=NULL;
+    uint64_t end=cw.sound.frames;
     ts_performance_recorder_request_stop(&cw.capture);
     if(device)SDL_UnlockAudioDevice(device);
     SDL_WaitThread(cw.writer,NULL);cw.writer=NULL;
@@ -116,6 +118,11 @@ static void cw_finish_recording(SDL_AudioDeviceID device,AudioState *a)
     cw_note(error?"RECORDING INTERRUPTED / CHECK WAV IN CAPTURES":
         cw.ready?"WAV IN CAPTURES / TO MOSAIC ADDS THIS TAKE":"NO AUDIO RECEIVED");
     free(cw.capture.ring);cw.capture.ring=NULL;
+    if(cw.score.paired){
+        cw.score.paired=0;
+        cw_score_end(end);
+        if(error)cw_note("WAV INTERRUPTED / CHECK CAPTURES AND SCORE");
+    }
 }
 
 static void cw_score_finish(SDL_AudioDeviceID device);
@@ -228,9 +235,10 @@ static int cw_play(SDL_AudioDeviceID device,AudioState *a)
 }
 
 static void cw_links_room(SDL_AudioDeviceID device);
+static void cw_record_from(SDL_AudioDeviceID,AudioState *,const TsCwBoard *);
 #include "main_sdl_counterweight_score.inc"
 
-static void cw_record(SDL_AudioDeviceID device,AudioState *a)
+static void cw_record_from(SDL_AudioDeviceID device,AudioState *a,const TsCwBoard *pose)
 {
     if(cw.reader){cw_note("WAIT FOR THE CURRENT IMPORT TO FINISH");return;}
     if(cw.writer){cw_finish_recording(device,a);return;}
@@ -252,12 +260,24 @@ static void cw_record(SDL_AudioDeviceID device,AudioState *a)
         ts_performance_recorder_free(&cw.capture);
         cw_note("CANNOT START WAV WRITER");return;
     }
+    /* Keep the original position until the new WAV is open. Publish the
+       branch before attaching its sink, so no earlier pose is recorded. */
+    if(pose){
+        cw.game=*pose;cw.pilot=cw.held_x=cw.held_y=cw.started=cw.clearing=cw.over=0;
+        cw.check_moves=cw.game.match;cw.clock_at=cw.tick=SDL_GetTicks();
+        cw_publish(device,a,NULL);
+    }
     SDL_LockAudioDevice(device);
+    /* Sample the same board clock at the exact attachment boundary. */
+    if(cw.score.paired)cw.score.origin=cw.sound.frames;
     if(cw.track.id)cw.track.recorder=&cw.capture;
     else a->cw_recorder=&cw.capture;
     SDL_UnlockAudioDevice(device);
     cw_note("RECORDING COUNTERWEIGHT ONLY / PRE FX");
 }
+
+static void cw_record(SDL_AudioDeviceID device,AudioState *a)
+{cw_record_from(device,a,NULL);}
 
 static const char *cw_import_blocked(const AudioState *a,const TsUiState *ui)
 {
