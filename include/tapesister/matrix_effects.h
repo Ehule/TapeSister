@@ -47,6 +47,7 @@ typedef struct {
     int in_range;
 } TsAttractionMeter;
 /* Read a single selected card under device exclusion. */
+int ts_matrix_negative_meter(const TsMatrixEffects *,int slot,uint32_t id,TsNegativeMeter *);
 int ts_matrix_attraction_meter(const TsMatrixEffects *,int slot,uint32_t id,TsAttractionMeter *);
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);

@@ -82,6 +82,7 @@ static void shot(const char *path)
 }
 #include "test_behavior.inc"
 #include "test_attraction_controller.inc"
+#include "test_negative_space_controller.inc"
 int main(int argc,char **argv)
 {
     SDL_SetMainReady();SDL_setenv("SDL_VIDEODRIVER","dummy",1);assert(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER));
@@ -155,6 +156,6 @@ int main(int argc,char **argv)
     modulation_hide();assert(modulation_connect(other_id,TS_MATRIX_EFFECT_BASE+mod,0,&audio,&ui,&pages,&bank));assert(!modulation_window.visible && matrix_window.controls.effect[other].modulation.map_count==1);
     assert(modulation_connect(c.effect[mod].id,TS_MATRIX_EFFECT_BASE+other,0,&audio,&ui,&pages,&bank));assert(matrix_window.controls.effect[mod].modulation.map_count==3 && ts_matrix_valid(&matrix_window.controls));
     modulation_open(c.effect[mod].id);ts_matrix_effect_remove(&matrix_window.controls,mod);assert(!modulation_resolve() && !modulation_window.visible);
-    modulation_close();matrix_history_clear();attraction_editor();ts_sister_runtime_disable(&audio.sister);ts_sample_pages_free(&pages);ts_instrument_free(&bank);SDL_Quit();
+    modulation_close();matrix_history_clear();attraction_editor();negative_editor(getenv("TS_NEGATIVE_SHOT"));ts_sister_runtime_disable(&audio.sister);ts_sample_pages_free(&pages);ts_instrument_free(&bank);SDL_Quit();
     puts("Modulation native curve edits, menus, ranges, undo, resizing, stable IDs, connect gesture and Escape passed.");return 0;
 }
