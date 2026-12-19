@@ -121,10 +121,11 @@ Each shape has its own final chord. The line stacks octaves and the square pairs
 
 ### When you feel stuck
 
-- In Warehouse, Shapes and delivery rooms every load matters. Direct pushes over the edge are blocked. A player may still be able to walk after a crate is stranded. If the search proves there is no push route, the game gives you 2.5 seconds to undo with **Z**, then rescues the position automatically.
+- In Warehouse, Shapes and delivery rooms, direct pushes over the edge are blocked. You can sometimes keep walking after a crate is stranded. When Counterweight proves the room is blocked, it asks **“No more moves, reset?”** The board waits for your answer. Audio and recording continue.
+- **Reset** or **Enter** restarts the same room with your score and penalties intact. **Cancel** or **Esc** keeps your position and undo history. You can also press **Z** at the question to undo the last edit.
 - In matching rooms you can push ordinary pieces over the rim for a penalty. Check for a useful pull, a matching drop or a side match. If an alternative is still possible, the game leaves the choice to you. A stopped search alone never declares a loss. If a hint cannot verify the current path, use **R** to return to a known solution.
 - Rescue looks through recent positions, then falls back to the same opening, including an imported local room. It keeps your current score and penalties. Replaying points already credited within that room does not pay them again. A rescue starts a new undo history. Gameplay and the recorder stay live.
-- The regular **Z** command still rewinds one edit and its score. **M** still gives you Free Play without automatic rescue.
+- **Z** rewinds one edit and its score. **M** returns to Free Play.
 
 The generator works backward from connected sets or destinations. A separate forward pass checks real pushes, exposed layers, locks, pad order and the walk to the hatch. Search and generation run on the control thread. A timed arrival in Endless needs a verified continuation. If a slide would lose the route, the safety brake holds the load. A manual move can still create a dead end.
 
@@ -156,7 +157,7 @@ In Advanced, leave Match and playback on to hear the suspension respond. The str
 
 If time runs out, an exposed downhill load slides one square. Height increases its risk. Walls and occupied spaces block the slide. Sustained overload can send it over the rim with a crash and a low-pass sweep, costing 100 points per layer. In a delivery room the missing load returns after three seconds at the marked **IN** bay. If the original bay is occupied or the solver cannot find a route from there, the vacated square becomes the bay. In a matching room use **Z** or replace lost material with **E** and **Enter**.
 
-Autopilot uses the same pushes, drops and 5 kg adjustments as a player. It can lighten a load during sustained tilt even at slow walking speeds. After a detour it searches for a fresh delivery route. If the position is blocked it can undo to a solvable position or restart the room, retaining any rim penalty. The recorder continues.
+Autopilot uses the same pushes, drops and 5 kg adjustments as a player. It can lighten a load during sustained tilt even at slow walking speeds. After a detour it searches for a fresh delivery route. If it runs out of planned moves, it hands control back to you. Only a proven dead end brings up the reset question. Press **P** when you want Autopilot to take over again.
 
 ### Stacks and timed arrivals
 
@@ -247,3 +248,5 @@ Closing Counterweight or replacing the project clears the live layout, score, li
 The closed state has no renderer, simulation, sample buffers, recorder worker or running voices. The control thread computes physics, note coefficients and paths. The device callback runs at most eighteen three-mode voices including the player and plate, one optional FM loop, five metal resonators and a fixed four-tap reverb per deck. A crossfade temporarily runs two decks. The warehouse solver is bounded at 16,384 search states. Only a recording starts a disk writer. The window skips minimized redraws, slows down at rest and stops repainting an idle board. Software rendering reuses the settled scene when meters and link indicators update.
 
 For a hardware check open F12 with a familiar arrangement playing. Compare callback load and underruns before opening, during fast Autopilot, while minimized and after closing. Try a card link, record a short take and check its WAV before saving a test copy of the project. Run the controller and audio regression with `ctest --test-dir build -R counterweight --output-on-failure`.
+
+In match play, **I Hint** and **R Rescue** share the top bar with Autopilot, above the board in both projected and grid views. The I and R shortcuts still work.

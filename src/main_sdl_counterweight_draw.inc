@@ -8,37 +8,45 @@ enum {
     CW_BIND_MAT,CW_BIND,CW_STORE,CW_BANK_OPEN,CW_SCORE_OPEN,
     CW_SOURCE,CW_ROLL,CW_FROM_LIBRARY,CW_EVOLVE,CW_PICK_MAT,CW_BANK_LOCK,CW_NEW_PARENT,CW_VARY,
     CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_ROUTE,CW_INPUT_BALANCE,
-    CW_SCORE_RECORD,CW_SCORE_REPLAY,CW_SCORE_LOOP,CW_SCORE_SAVE,CW_CONTROLS,CW_MATERIAL_CHOSEN
+    CW_SCORE_RECORD,CW_SCORE_REPLAY,CW_SCORE_LOOP,CW_SCORE_SAVE,CW_CONTROLS,
+    CW_CANCEL_RESET=CW_CONTROLS,CW_CONFIRM_RESET,CW_BUTTONS,CW_MATERIAL_CHOSEN
 };
-static const SDL_Rect cw_rect[CW_CONTROLS]={
+static const SDL_Rect cw_rect[CW_BUTTONS]={
     {18,12,161,34},{502,12,150,34},{659,12,80,34},{757,12,85,34},{947,12,87,34},
     {1085,327,32,32},{1218,327,32,32},{998,447,252,24},{998,498,252,24},
     {997,535,254,35},{997,576,82,34},{1086,576,165,34},{997,616,118,32},{1122,616,129,32},
     {176,672,108,34},{294,672,172,34},{476,672,92,34},{958,672,50,34},{1030,672,232,34},
     {18,672,148,34},{578,672,164,34},{752,672,196,34},{1104,66,150,27},
     {670,612,118,33},{750,72,205,56},{796,612,159,33},{550,612,112,33},
-    {381,612,161,33},{19,180,120,31},{146,180,138,31},
+    {381,612,161,33},{197,12,120,34},{328,12,138,34},
     {19,72,136,33},{163,72,121,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
     {420,187,371,37},{610,242,210,35},{150,242,210,35},{380,242,210,35},
     {371,458,199,35},{592,458,228,35},{631,535,189,33},{150,535,205,33},{371,535,247,33},
     {150,138,154,34},{315,138,151,34},{477,138,162,34},{650,138,170,34},
     {150,311,215,34},{377,311,138,34},{526,311,154,34},{691,311,129,34},
     {150,358,326,34},{489,358,331,34},{150,457,205,34},{366,457,205,34},{582,457,238,34},{150,535,211,33},{371,535,247,33},
-    {150,187,215,37},{378,187,216,37},{607,187,213,37},{150,535,205,33}
+    {150,187,215,37},{378,187,216,37},{607,187,213,37},{150,535,205,33},
+    {294,367,184,42},{498,367,184,42}
 };
 enum { CW_INK=0x120f19,CW_WHITE=0xe8ddef,CW_MINT=0x85ded0,CW_SILVER=0xbfaccc,
        CW_AMBER=0xffb56d,CW_EDGE=0x584960,CW_RED=0xff7377 };
 static int cw_hit(int x,int y)
 {
     SDL_Point p={x,y};
+    if(cw.rescue_at){
+        if(SDL_PointInRect(&p,&cw_rect[CW_CANCEL_RESET]))return CW_CANCEL_RESET;
+        if(SDL_PointInRect(&p,&cw_rect[CW_CONFIRM_RESET]))return CW_CONFIRM_RESET;
+        return -1;
+    }
     if(cw.game.match && cw.game.board.form && !cw.panel && x>=750 && x<955 && y>=72){
         int rows=0;
         for(int j=0;j<4;j++)rows=SDL_max(rows,1+cw.game.board.footprint[j]/8);
         if(y<149+40*rows)return CW_GRID;
     }
     for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++){
+        if((i==CW_HINT || i==CW_RESCUE) && (cw.panel || cw.help))continue;
         if(i==CW_CAMPAIGN && cw.until)continue;
-        if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && !cw.game.match)continue;
+        if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && (!cw.game.match || cw.score.home))continue;
         if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
         if(cw.panel && i<CW_DISMISS && i!=CW_EXIT && i!=CW_PLAY && i!=CW_REC && i!=CW_PANEL)continue;
         if(cw.panel==1 && i>=CW_SOURCE)continue;
@@ -81,6 +89,17 @@ static void cw_button(int id,const char *s,int active)
     cw_box(q.x,q.y,q.w,q.h,color);
     cw_box(q.x+2,q.y+2,q.w-4,q.h-4,active?(id==CW_REC?0x5f2537:0x25413e):0x2a2232);
     cw_center(q.x+q.w/2,q.y+(q.h-14)/2,s,active?color:CW_WHITE);
+}
+static void cw_reset_prompt(void)
+{
+    /* Keep the live meters visible. Centre the question over this deck. */
+    cw_color(CW_INK,145);SDL_RenderFillRect(cw.r,&(SDL_Rect){8,58,960,600});
+    cw_box(254,282,468,152,CW_EDGE);cw_box(257,285,462,146,CW_INK);
+    cw_box(257,285,462,4,CW_AMBER);
+    const char *question="No more moves, reset?";
+    credits_text(cw.r,488-9*(int)strlen(question),316,question,232,221,239,3);
+    cw_button(CW_CANCEL_RESET,"ESC CANCEL",0);
+    cw_button(CW_CONFIRM_RESET,"ENTER RESET",1);
 }
 static void cw_oval(int x,int y,int w,int h,int color,int alpha)
 {
@@ -675,7 +694,6 @@ static void cw_board(Uint32 now)
         int joined=0;
         for(unsigned bits=fit;bits;bits&=bits-1)joined++;
         cw_box(19,72,265,100,CW_INK);cw_box(19,72,3,100,CW_MINT);
-        cw_button(CW_HINT,"I HINT",0);cw_button(CW_RESCUE,"R RESCUE",cw.rescue_at!=0);
         if(a->form)snprintf(row,sizeof row,"LV %02d  %s",b->stage,ts_cw_form[a->form]);
         else if(a->chute)snprintf(row,sizeof row,"LV %02d  HINGE",b->stage);
         else if(a->goals)snprintf(row,sizeof row,"LV %02d  %s",b->stage,a->advanced?"DELIVERY":"WAREHOUSE");
@@ -1024,7 +1042,10 @@ static void cw_draw(Uint32 now)
     cw_color(CW_INK,255);SDL_RenderClear(cw.r);
     cw_box(4,4,1272,712,CW_EDGE);cw_box(7,7,1266,706,CW_INK);
     cw_button(CW_EXIT,"< TAPESISTER",0);
-    credits_text(cw.r,201,18,"COUNTERWEIGHT",232,222,246,3);
+    if(b->match && !cw.panel && !cw.help){
+        cw_button(CW_HINT,"I HINT",0);
+        cw_button(CW_RESCUE,"R RESCUE",cw.rescue_at!=0);
+    }else credits_text(cw.r,201,18,"COUNTERWEIGHT",232,222,246,3);
     cw_button(CW_AUTO,"AUTOPILOT",cw.pilot);cw_button(CW_SPEED,cw_speed[cw.pace],0);
     cw_button(CW_PLAY,cw.sound.playing?"STOP":"PLAY",cw.sound.playing);
     snprintf(line,sizeof line,"%02u:%02u",cw.seconds/60,cw.seconds%60);
@@ -1079,6 +1100,7 @@ static void cw_draw(Uint32 now)
     if(cw.score.recording){cw_box(468,15,32,27,CW_RED);cw_text(473,21,"F2",CW_INK);}
     if(cw.panel==3)cw_score_draw();else if(cw.panel==2)cw_bank_draw();else if(cw.panel)cw_sound_draw();
     if(cw.help)cw_help_draw();
+    if(cw.rescue_at)cw_reset_prompt();
     if(scaled){
         SDL_SetRenderTarget(cw.r,NULL);
         cw_color(CW_INK,255);SDL_RenderClear(cw.r);

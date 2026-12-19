@@ -473,13 +473,17 @@ static void advanced_test(void)
     for(int i=0;i<200 && b.board.remaining>1;i++)assert(ts_cw_pilot(&b,&action));
     assert(b.board.remaining==1 && b.board.groups==2);
     b.board.groups=0;
-    int recovered=0;
+    int stopped=0;
     for(int i=0;i<200;i++){
-        assert(ts_cw_pilot(&b,&action));
-        recovered+=!!action.reset;
-        if(action.escape)break;
+        TsCwLayout before=b.board;
+        if(!ts_cw_pilot(&b,&action)){
+            assert(!memcmp(&before,&b.board,sizeof before));
+            stopped=1;break;
+        }
+        assert(!action.reset && !action.escape);
     }
-    assert(recovered==1);
+    assert(stopped && ts_cw_recover(&b,&action,0));
+    for(int i=0;i<200 && !action.escape;i++)assert(ts_cw_pilot(&b,&action) && !action.reset);
     assert(action.escape);
 }
 
@@ -821,6 +825,62 @@ static void click_control(int id)
     assert(cw_event(&e,host,device,&sound,&view,&bank));
 }
 
+static void rescue_prompt_test(void)
+{
+    /* Autopilot can lose its route while legal drops are still available. */
+    cw.game.board.remaining=0;
+    assert(ts_cw_check(&cw.game)==CW_UNCERTAIN);
+    press(SDLK_p,0);cw_update(device,&sound,cw.next);
+    assert(!cw.pilot && !cw.rescue_at && !cw.game.board.remaining);
+
+    /* Walk above the crate and strand it on the bottom row of a local room. */
+    cw.game.board.points=1250;
+    assert(ts_cw_read_room(&cw.game,"#######\n#     #\n# @$ .#\n#     #\n#######\n"));
+    press(SDLK_w,0);press(SDLK_d,0);press(SDLK_s,KMOD_SHIFT);
+    Uint32 now=SDL_GetTicks();
+    cw_update(device,&sound,now);
+    assert(cw.rescue_at && cw.game.board.piece[1].y==2 && cw.game.history==1);
+    TsCwBoard blocked=cw.game;
+    cw_draw(now);
+    /* No timeout, click-through, held movement or repeated Enter from a drop. */
+    click_control(CW_RESCUE);click_control(CW_MATCH);press(SDLK_p,0);press(SDLK_d,KMOD_SHIFT);
+    SDL_Event key;SDL_zero(key);
+    key.type=SDL_KEYDOWN;key.key.windowID=cw.id;key.key.keysym.sym=SDLK_RETURN;key.key.repeat=1;
+    assert(cw_event(&key,host,device,&sound,&view,&bank));
+    key.key.repeat=0;key.key.timestamp=cw.rescue_at-2;
+    assert(cw_event(&key,host,device,&sound,&view,&bank));
+    cw_update(device,&sound,now+2600);cw_update(device,&sound,now+60000);
+    assert(cw.rescue_at && !cw.pilot && !cw.held_x && !cw.held_y);
+    assert(!memcmp(&blocked,&cw.game,sizeof blocked));
+    assert(cw.sound.playing && cw.writer && sound.cw_recorder && render(5)>0);
+    click_control(CW_CANCEL_RESET);
+    assert(!cw.rescue_at && !memcmp(&blocked,&cw.game,sizeof blocked));
+    cw_update(device,&sound,SDL_GetTicks());
+    assert(!cw.rescue_at && cw.game.history==1);
+
+    /* Autopilot also asks. Escape dismisses only the question. */
+    press(SDLK_p,0);cw_update(device,&sound,cw.next);
+    assert(cw.rescue_at && !cw.pilot && cw.game.board.piece[1].y==2);
+    press(SDLK_ESCAPE,0);assert(cw.window && !cw.rescue_at && cw.game.history==1);
+    press(SDLK_p,0);cw_update(device,&sound,cw.next);
+    assert(cw.rescue_at);press(SDLK_z,0);
+    assert(!cw.rescue_at && !cw.game.history && cw.game.board.piece[1].y==1);
+
+    /* Reset returns to the opening, while manual Rescue can rewind one push. */
+    press(SDLK_s,KMOD_SHIFT);cw_update(device,&sound,SDL_GetTicks());
+    assert(cw.rescue_at);click_control(CW_CONFIRM_RESET);
+    assert(!cw.rescue_at && !cw.game.history && cw.game.warehouse==-1);
+    assert(!memcmp(&cw.game.board,&cw.game.custom,sizeof cw.game.board));
+    press(SDLK_w,0);press(SDLK_d,0);press(SDLK_s,KMOD_SHIFT);
+    cw_update(device,&sound,SDL_GetTicks());
+    assert(cw.rescue_at);press(SDLK_RETURN,0);
+    assert(!cw.rescue_at && cw.game.board.points==1250 && cw.game.board.piece[1].y==1);
+    press(SDLK_w,0);press(SDLK_d,0);press(SDLK_s,KMOD_SHIFT);
+    cw_update(device,&sound,SDL_GetTicks());press(SDLK_ESCAPE,0);click_control(CW_RESCUE);
+    assert(!cw.rescue_at && cw.game.board.piece[0].y==0 && cw.game.board.piece[1].y==1);
+    assert(cw.sound.playing && cw.writer && cw.game.board.points==1250 && render(5)>0);
+}
+
 static void callback_test(void)
 {
     launch();assert(render(5)==0);
@@ -989,15 +1049,7 @@ static void callback_test(void)
     press(SDLK_c,KMOD_CTRL);press(SDLK_n,KMOD_SHIFT);
     press(SDLK_v,KMOD_CTRL);assert(cw.game.puzzle_seed==seed && cw.game.stage==1);
     press(SDLK_SPACE,0);cw_record(device,&sound);assert(cw.writer);
-    cw.game.board.points=1250;
-    assert(ts_cw_read_room(&cw.game,"#######\n#     #\n# @$ .#\n#     #\n#######\n"));
-    press(SDLK_w,0);press(SDLK_d,0);press(SDLK_s,KMOD_SHIFT);
-    now=SDL_GetTicks();cw_update(device,&sound,now);
-    assert(cw.rescue_at && cw.game.board.piece[1].y==2);
-    cw_update(device,&sound,now+2600);
-    assert(!cw.rescue_at && cw.game.board.piece[1].y==1 && cw.game.board.points==1250);
-    assert(cw.sound.playing && cw.writer && sound.cw_recorder && render(5)>0);
-    click_control(CW_RESCUE);assert(cw.writer && cw.game.board.points==1250);
+    rescue_prompt_test();
     cw_finish_recording(device,&sound);assert(!remove(cw.capture.path));
     cw_close(device,&sound,1);
 
@@ -1006,8 +1058,18 @@ static void callback_test(void)
     assert(!SDL_SetClipboardText("CS-02CD10FF-15"));press(SDLK_v,KMOD_CTRL);
     assert(cw.game.stage==15 && cw.game.board.form==CW_ZIGZAG && cw.game.board.labels[0]);
     int grid=cw.grid;press(SDLK_g,0);assert(cw.grid!=grid);cw_draw(now);
+    for(int id=CW_HINT;id<=CW_RESCUE;id++){
+        SDL_Rect r=cw_rect[id];
+        assert(r.y+r.h<54 && cw_hit(r.x+1,r.y+1)==id);
+        click_control(id);
+    }
+    press(SDLK_i,0);assert(strstr(cw.message,"HINT"));
+    press(SDLK_r,0);assert(cw.game.stage==15);
     press(SDLK_g,0);cw_draw(now);
     click_control(CW_HINT);assert(strstr(cw.message,"HINT") && !cw.game.history);
+    assert(cw_hit(42,194)==-1 && cw_hit(204,194)==-1);
+    press(SDLK_h,0);assert(cw_hit(230,29)==-1);press(SDLK_ESCAPE,0);
+    press(SDLK_F2,0);assert(cw_hit(386,29)==-1);press(SDLK_ESCAPE,0);
     press(SDLK_c,KMOD_CTRL);press(SDLK_y,KMOD_SHIFT);
     press(SDLK_n,0);assert(cw.game.campaign==CW_ENDLESS && !cw.game.board.form);
     press(SDLK_v,KMOD_CTRL);

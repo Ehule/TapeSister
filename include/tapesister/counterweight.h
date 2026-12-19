@@ -129,6 +129,7 @@ int ts_cw_move(TsCwBoard *,int dx,int dy,int mode,TsCwAction *);
 int ts_cw_drop(TsCwBoard *,TsCwAction *);
 int ts_cw_undo(TsCwBoard *);
 void ts_cw_mass(TsCwBoard *,int delta);
+/* No planned step returns zero. Only a player request may recover a room. */
 int ts_cw_pilot(TsCwBoard *,TsCwAction *);
 enum { CW_UNCERTAIN, CW_SOLVABLE, CW_BLOCKED };
 /* One-shot controller queries. A search budget is never proof of a loss. */

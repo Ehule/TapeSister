@@ -137,11 +137,6 @@ int ts_cw_recover(TsCwBoard *b,TsCwAction *act,int restart)
     return 1;
 }
 
-static int pilot_recover(TsCwBoard *b,TsCwAction *act)
-{
-    return ts_cw_recover(b,act,0);
-}
-
 int ts_cw_hint(const TsCwBoard *b,TsCwAction *act,TsCwPiece *drop)
 {
     if(!b->match || b->board.pending)return 0;
@@ -149,7 +144,7 @@ int ts_cw_hint(const TsCwBoard *b,TsCwAction *act,TsCwPiece *drop)
     rejoin_route(&test);
     if(!verified(&test))return 0;
     test=*b;test.steps=0;
-    if(!ts_cw_pilot(&test,act) || act->reset)return 0;
+    if(!ts_cw_pilot(&test,act))return 0;
     *drop=(TsCwPiece){test.x,test.y,test.drop,0};
     return 1;
 }
