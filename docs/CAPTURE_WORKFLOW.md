@@ -1,5 +1,52 @@
 # Realtime capture workflow
 
+## KEEP OUT — retrospective stereo history
+
+1. Open **F11** and click **HISTORY OFF** to start a fresh rolling history.
+   The button and main window title count available minutes and seconds.
+   Use **Ctrl+Shift+H** from any workspace to toggle it. Switching it off
+   discards the unsaved history. History starts off at launch.
+2. Click the length beside it or use **Ctrl+Shift+J** to cycle 30 s, 60 s
+   and 5 min. This changes the next request without clearing earlier audio.
+3. Play a chord, let the effects decay and leave a quiet gap. While holding
+   another note, hit **Ctrl+Shift+K** or click **KEEP OUT**. Continue playing.
+   The last published stereo frame when the command is handled is the end.
+   A young history keeps only the frames available, including silence.
+4. Read the page and tile in the title, then audition the highlighted Sample.
+   Drag it into Mosaic. Open the card and switch **EVENT LOOP** to **EVENT
+   ONCE** above the keyboard. Extend the card and listen for a single pass.
+
+The tap is CAP OUT before additional speaker feeds, including effects, output
+gain and audible monitoring. A disconnected or unmonitored return is absent.
+REC FILE and CAP keep their own settings. No notes, controls or project state
+are reconstructed. New project, project replacement and device resets clear
+history. Enable it again after changing the rate.
+
+One background save runs at a time. A second press while busy is refused.
+A successful save creates a unique KEEP timestamped stereo float32 WAV under
+`Captures/` or `TAPESISTER_CAPTURES`. The editable Sample uses separate
+storage. On a recording reservation, REC bank, active card edit, project save,
+session change or placement failure, look for **WAV ONLY** and the path in
+the main title and session log. Import that file when ready. Closing the
+app finishes an accepted write but cannot add a tile to the closed session.
+
+### Verification
+
+Run `ctest --test-dir build-pr -V -R 'history_tests|quick_capture_tests|counterweight_performance_tests'`.
+Set `TS_KEEP_TEST_TAKE=1` to retain the generated comparison take. With a
+scratch capture directory run `tapesister --diagnostic-performance 6 loop-keep`
+to save a sine loop through the running application. Compare its Audio Health
+report with the same run using `loop`. Repeat on each target audio driver,
+checking live monitoring and listening for dropouts while saving.
+
+The preallocated ring uses 310 seconds × 8 bytes × sample rate, about
+104.3 / 113.5 / 227.1 MiB at 44.1 / 48 / 96 kHz. Higher rates are refused.
+The extra ten seconds protect the worker while copying up to 300 seconds.
+An overrun rejects the copy instead of saving mixed time ranges. The worker
+uses at most one additional raw snapshot (up to 219.7 MiB), plus editable
+tile storage and temporary PCM cache space. A detached ring lives until its
+worker finishes. Kept Samples use normal project memory and disk space.
+
 ## Quick Capture to a new tile
 
 **CAP OUT** is available beside the Sample tiles and beside REC FILE in the

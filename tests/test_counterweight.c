@@ -953,6 +953,13 @@ static void callback_test(void)
     assert(!SDL_SetClipboardText("CS-02CD10FF-15"));press(SDLK_v,KMOD_CTRL);
     assert(cw.game.stage==15 && cw.game.board.form==CW_ZIGZAG && cw.game.board.labels[0]);
     int grid=cw.grid;press(SDLK_g,0);assert(cw.grid!=grid);cw_draw(now);
+    for(int id=CW_HINT;id<=CW_RESCUE;id++){
+        SDL_Rect r=cw_rect[id];
+        assert(r.y+r.h<54 && cw_hit(r.x+1,r.y+1)==id);
+        click_control(id);
+    }
+    press(SDLK_i,0);assert(strstr(cw.message,"HINT"));
+    press(SDLK_r,0);assert(cw.game.stage==15);
     press(SDLK_g,0);cw_draw(now);
     click_control(CW_HINT);assert(strstr(cw.message,"HINT") && !cw.game.history);
     press(SDLK_c,KMOD_CTRL);press(SDLK_y,KMOD_SHIFT);

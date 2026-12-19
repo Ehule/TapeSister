@@ -896,6 +896,7 @@ if(TAPESISTER_BUILD_SDL)
   add_test(NAME tapesister_mosaic_gallery_controller_tests COMMAND tapesister_mosaic_controller_tests --gallery)
   add_test(NAME tapesister_fm_directions_controller_tests COMMAND tapesister_mosaic_controller_tests --fm-directions)
   add_test(NAME tapesister_mosaic_live_controller_tests COMMAND tapesister_mosaic_controller_tests --live-loops)
+  add_test(NAME tapesister_history_tests COMMAND tapesister_mosaic_controller_tests --history)
   add_test(NAME tapesister_quick_capture_tests COMMAND tapesister_mosaic_controller_tests --quick-capture)
 endif()
 

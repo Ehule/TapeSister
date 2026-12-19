@@ -14,7 +14,7 @@ static const SDL_Rect cw_rect[CW_CONTROLS]={
     {176,672,108,34},{294,672,172,34},{476,672,92,34},{958,672,50,34},{1030,672,232,34},
     {18,672,148,34},{578,672,164,34},{752,672,196,34},{1104,66,150,27},
     {670,612,118,33},{750,72,205,56},{796,612,159,33},{550,612,112,33},
-    {381,612,161,33},{19,180,120,31},{146,180,138,31},
+    {381,612,161,33},{197,12,120,34},{328,12,138,34},
     {19,72,136,33},{163,72,121,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
     {420,187,371,37},{610,242,210,35},{150,242,210,35},{380,242,210,35},
     {371,458,199,35},{592,458,228,35}
@@ -30,6 +30,7 @@ static int cw_hit(int x,int y)
         if(y<149+40*rows)return CW_GRID;
     }
     for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++){
+        if((i==CW_HINT || i==CW_RESCUE) && (cw.panel || cw.help))continue;
         if(i==CW_CAMPAIGN && cw.until)continue;
         if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && !cw.game.match)continue;
         if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
@@ -645,7 +646,6 @@ static void cw_board(Uint32 now)
         int joined=0;
         for(unsigned bits=fit;bits;bits&=bits-1)joined++;
         cw_box(19,72,265,100,CW_INK);cw_box(19,72,3,100,CW_MINT);
-        cw_button(CW_HINT,"I HINT",0);cw_button(CW_RESCUE,"R RESCUE",cw.rescue_at!=0);
         if(a->form)snprintf(row,sizeof row,"LV %02d  %s",b->stage,ts_cw_form[a->form]);
         else if(a->chute)snprintf(row,sizeof row,"LV %02d  HINGE",b->stage);
         else if(a->goals)snprintf(row,sizeof row,"LV %02d  %s",b->stage,a->advanced?"DELIVERY":"WAREHOUSE");
@@ -911,7 +911,10 @@ static void cw_draw(Uint32 now)
     cw_color(CW_INK,255);SDL_RenderClear(cw.r);
     cw_box(4,4,1272,712,CW_EDGE);cw_box(7,7,1266,706,CW_INK);
     cw_button(CW_EXIT,"< TAPESISTER",0);
-    credits_text(cw.r,201,18,"COUNTERWEIGHT",232,222,246,3);
+    if(b->match && !cw.panel && !cw.help){
+        cw_button(CW_HINT,"I HINT",0);
+        cw_button(CW_RESCUE,"R RESCUE",cw.rescue_at!=0);
+    }else credits_text(cw.r,201,18,"COUNTERWEIGHT",232,222,246,3);
     cw_button(CW_AUTO,"AUTOPILOT",cw.pilot);cw_button(CW_SPEED,cw_speed[cw.pace],0);
     cw_button(CW_PLAY,cw.sound.playing?"STOP":"PLAY",cw.sound.playing);
     snprintf(line,sizeof line,"%02u:%02u",cw.seconds/60,cw.seconds%60);

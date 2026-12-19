@@ -123,6 +123,7 @@ static void wait_render(void);
 #include "test_mosaic_clipboard.inc"
 #include "test_mosaic_array.inc"
 #include "test_quick_capture.inc"
+#include "test_history.inc"
 #include "test_mosaic_record_bank.inc"
 #include "test_mosaic_record_preview.inc"
 #include "test_mosaic_glacial.inc"
@@ -440,6 +441,7 @@ int main(int argc,char **argv)
     assert(ts_instrument_generate(&instrument,TS_GENERATOR_METALLIC,777,error,sizeof(error)));
     test_window_scaling();
     if(argc>1 && !strcmp(argv[1],"--presentation"))goto done;
+    if(argc>1 && !strcmp(argv[1],"--history")) {test_history(window,device);goto done;}
     if(argc>1 && !strcmp(argv[1],"--quick-capture")) {test_quick_capture(window,device);goto done;}
     if(argc>1 && !strcmp(argv[1],"--fm-directions")) {
         test_fm_preview_updates();test_basic_create_controller();test_create_directions_controller();goto done;

@@ -216,7 +216,13 @@ static void performance_update(SDL_AudioDeviceID device,AudioState *audio)
     Uint32 accent=ts_theme_color(&performance_palette,TS_THEME_TRANSPORT,TS_COLOR_DATA4,0xff8addb4u);
     Uint32 edge=ts_theme_color(&performance_palette,TS_THEME_TRANSPORT,TS_COLOR_EDGE,0xff202b30u);
     perf_rect(0,0,PERF_W,PERF_H,ts_theme_color(&performance_palette,TS_THEME_TRANSPORT,TS_COLOR_PANEL,0xff151c20u));
-    perf_text(22,20,"TAPESISTER / CONTROL CENTER",accent,2);
+    perf_text(22,20,"TAPESISTER",accent,2);
+    char history[48];
+    int elapsed=keep_available(audio);
+    snprintf(history,sizeof history,"HISTORY %d:%02d",elapsed/60,elapsed%60);
+    perf_button(166,12,160,30,audio->history?history:"HISTORY OFF",128,audio->history!=NULL,0);
+    perf_button(334,12,78,30,keep_out.duration==0?"30 S":keep_out.duration==1?"60 S":"5 MIN",129,0,0);
+    perf_button(420,12,150,30,keep_out.thread?"SAVING":"KEEP OUT",130,keep_out.thread!=NULL,1);
     perf_rect(786,20,12,12,m.always_on_top?accent:dim);perf_small(808,20,"ON TOP",text);
     perf_button(580,12,184,30,"COUNTERWEIGHT",127,0,0);
     const char *commands[]={"PLAY GROUP","PAUSE GROUP","RESET GROUP"};

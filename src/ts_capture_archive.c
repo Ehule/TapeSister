@@ -1,3 +1,6 @@
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "tapesister/capture_archive.h"
 
 #include "tapesister/sample.h"
@@ -81,8 +84,7 @@ int ts_capture_archive_unique_path(const char *directory, const char *prefix,
     }
 #else
     {
-        struct tm *local = localtime(&now.tv_sec);
-        if (local != NULL) clock_value = *local;
+        struct tm *local = localtime_r(&now.tv_sec,&clock_value);
         if (local == NULL) {
             archive_error(error, error_size,
                           "Could not format capture timestamp");
@@ -151,10 +153,11 @@ int ts_capture_archive_write_channels(
 {
     char destination[1200];
     char temporary[1240];
-    const char *prefix = kind == TS_CAPTURE_ARCHIVE_INTERNAL ? "CAPTURE" :
+    const char *prefix = kind == TS_CAPTURE_ARCHIVE_KEEP ? "KEEP" :
+                         kind == TS_CAPTURE_ARCHIVE_INTERNAL ? "CAPTURE" :
                          kind == TS_CAPTURE_ARCHIVE_OUTPUT ? "OUTPUT" :
                          kind == TS_CAPTURE_ARCHIVE_SYNTH ? "SYNTH" : "INPUT";
-    TsSample sample;
+    TsSample sample = {0};
     if (written_path != NULL && written_path_size > 0u) written_path[0] = '\0';
     if (samples == NULL || frames == 0u || sample_rate == 0u ||
         !ts_sample_valid_channels(channels)) {
@@ -179,6 +182,18 @@ int ts_capture_archive_write_channels(
         remove(temporary);
         return 0;
     }
+#ifndef _WIN32
+    /* Publish without replacing an existing original. Windows rename
+       already refuses an occupied destination. */
+    if (kind == TS_CAPTURE_ARCHIVE_KEEP) {
+        int ok = link(temporary, destination) == 0;
+        remove(temporary);
+        if (!ok) {
+            archive_error(error, error_size, "Could not publish KEEP WAV");
+            return 0;
+        }
+    } else
+#endif
     if (!finish_capture_file(temporary, destination, error, error_size)) return 0;
     if (written_path != NULL && written_path_size > 0u)
         snprintf(written_path, written_path_size, "%s", destination);
