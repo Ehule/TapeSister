@@ -1073,6 +1073,7 @@ static void bank_test(void)
 
 static void score_test(void)
 {
+    assert(cw_score_path("room.CWSCORE") && !cw_score_path("recording.cwscore.wav") && !cw_score_path(NULL));
     /* Check layouts with goals, locks, stacks, missing floor, and forms. */
     TsCwBoard pose;ts_cw_init(&pose);
     for(int kind=0;kind<CW_CAMPAIGNS;kind++)for(int lv=1;lv<=10;lv+=3){

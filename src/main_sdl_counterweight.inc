@@ -875,13 +875,18 @@ static void cw_run(SDL_AudioDeviceID device,AudioState *a,int campaign,int mode)
     cw_note(line);
 }
 
+static int cw_score_path(const char *path)
+{
+    const char *ext=path?strrchr(path,'.'):NULL;
+    return ext && !SDL_strcasecmp(ext,".cwscore");
+}
+
 static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     AudioState *a,TsUiState *ui,const TsInstrument *bank)
 {
     if(!cw.window || event_window_id(e)!=cw.id)return 0;
     if(e->type==SDL_DROPFILE || e->type==SDL_DROPTEXT){
-        const char *suffix=strrchr(e->drop.file,'.');
-        if(e->type==SDL_DROPFILE && suffix && !SDL_strcasecmp(suffix,".cwscore")){
+        if(e->type==SDL_DROPFILE && cw_score_path(e->drop.file)){
             cw_score_load(e->drop.file);SDL_free(e->drop.file);return 1;
         }
         if(cw.score.home){SDL_free(e->drop.file);cw_note("STOP REPLAY TO CHANGE ROOMS");return 1;}

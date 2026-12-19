@@ -5,7 +5,7 @@ Press **F11** and choose **Counterweight** in the Control Center. Start at a com
 ## Record a performance score
 
 1. Open **F2 Score** from **L Sound** or press **F2** on a board. Choose **Record Moves**. Play by hand or use **P** for Autopilot.
-2. Choose **F2 → Finish + Save**. You can also stop the board. A dated `.cwscore` goes into **Captures**. Drop that file on any Counterweight window to recall it later.
+2. Choose **F2 → Finish + Save**. You can also stop the board. A dated `.cwscore` goes into **Captures**. Drop that file on a Counterweight window to recall it later. Dropping it on the main canvas opens the standalone board.
 3. Press **U** and try a new material bank, or wire another stereo source into an FX card in Filter or Hybrid mode. Choose **F2 → Replay**. Enable **Loop** to keep the performance running while you change sounds.
 4. Press **Rec** for the board WAV and **To Mosaic** to place the recorded audio. Start Rec first if you want to catch the opening attack. Stop returns you to your original puzzle and undo history. Changes to the bank and sound controls stay in place.
 
