@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+enum { CW_INSTRUMENT, CW_FILTER, CW_HYBRID, CW_ROUTES };
 enum { CW_NATIVE, CW_GENERATE, CW_LIBRARY, CW_SOURCES };
 enum { CW_SLOTS=12 };
 typedef struct {
@@ -17,6 +18,7 @@ typedef struct {
 typedef struct {
     TsCwBankRecipe bank;
     uint32_t puzzle_seed,stage;
+    unsigned char route,balance;
     unsigned char campaign,match,clock_mode,pace,root,scale,octave,fm_octave;
     unsigned char tone,floor,bpm,fade,pin,quiet,clean,level,resonance,blend;
 } TsCwPatch;

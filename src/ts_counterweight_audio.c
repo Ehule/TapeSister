@@ -597,3 +597,4 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
     if(fabsf(out.r)>s->peak[1])s->peak[1]=fabsf(out.r);
     return out;
 }
+#include "ts_counterweight_filter.inc"

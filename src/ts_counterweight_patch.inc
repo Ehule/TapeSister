@@ -4,7 +4,7 @@
 
 void ts_cw_patch_default(TsCwPatch *p)
 {
-    *p=(TsCwPatch){.puzzle_seed=0x2cd10ffu,.stage=1,.pace=1,.root=2,.octave=1,
+    *p=(TsCwPatch){.puzzle_seed=0x2cd10ffu,.stage=1,.pace=1,.balance=50,.root=2,.octave=1,
         .fm_octave=3,.bpm=60,.fade=6,.level=62,.resonance=64,.blend=72};
 }
 
@@ -16,7 +16,7 @@ int ts_cw_patch_valid(const TsCwPatch *p)
         if(p->bank.reference[i] && p->bank.parent[i])return 0;
         if(!p->bank.parent[i] && p->bank.variation[i])return 0;
     }
-    return p->stage>0 && p->stage<=99999999 && p->campaign<CW_CAMPAIGNS &&
+    return p->route<CW_ROUTES && p->balance<=100 && p->stage>0 && p->stage<=99999999 && p->campaign<CW_CAMPAIGNS &&
         p->match<=1 && p->clock_mode<CW_CLOCKS && p->pace<4 && p->root<12 &&
         p->scale<CW_SCALES && p->octave<=3 && p->fm_octave>=1 && p->fm_octave<=5 &&
         p->tone<CW_TONES && p->floor<CW_PLAYER && (!p->bpm || (p->bpm>=30 &&
@@ -27,8 +27,8 @@ int ts_cw_patch_valid(const TsCwPatch *p)
 int ts_cw_patch_write(FILE *f,const char *key,const TsCwPatch *p)
 {
     if(!ts_cw_patch_valid(p) ||
-        fprintf(f,"%s=2,%" PRIu32 ",%" PRIu32 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,",
-        key,p->puzzle_seed,p->stage,p->campaign,p->match,p->clock_mode,p->pace,p->root,p->scale,
+        fprintf(f,"%s=3,%d,%d,%" PRIu32 ",%" PRIu32 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,",
+        key,p->route,p->balance,p->puzzle_seed,p->stage,p->campaign,p->match,p->clock_mode,p->pace,p->root,p->scale,
         p->octave,p->fm_octave,p->tone,p->floor,p->bpm,p->fade,p->pin,p->quiet,p->clean,p->level,
         p->resonance,p->blend)<0)return 0;
     const TsCwBankRecipe *b=&p->bank;
@@ -50,10 +50,16 @@ static int cw_number(const char **text,uint32_t max,uint32_t *value,int comma)
 }
 int ts_cw_patch_read(TsCwPatch *out,const char *v)
 {
-    TsCwPatch p={0};
-    int bank=!strncmp(v,"2,",2);
+    TsCwPatch p={.balance=50};
+    int routing=!strncmp(v,"3,",2);
+    int bank=routing || !strncmp(v,"2,",2);
     if(!bank && strncmp(v,"1,",2))return 0;
     v+=2;
+    if(routing){
+        uint32_t route,balance;
+        if(!cw_number(&v,CW_ROUTES-1,&route,1) || !cw_number(&v,100,&balance,1))return 0;
+        p.route=route;p.balance=balance;
+    }
     if(!cw_number(&v,UINT32_MAX,&p.puzzle_seed,1) || !cw_number(&v,99999999,&p.stage,1))return 0;
     unsigned char *field[]={&p.campaign,&p.match,&p.clock_mode,&p.pace,&p.root,&p.scale,&p.octave,
         &p.fm_octave,&p.tone,&p.floor,&p.bpm,&p.fade,&p.pin,&p.quiet,&p.clean,&p.level,&p.resonance,&p.blend};

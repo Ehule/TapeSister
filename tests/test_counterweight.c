@@ -1071,6 +1071,44 @@ static void bank_test(void)
     cw_close(device,&sound,1);
 }
 
+static void filter_test(void)
+{
+    const unsigned rates[]={44100,48000,96000};
+    for(int r=0;r<3;r++){
+        TsCwBoard b;ts_cw_init(&b);
+        TsCwSynth s={0};TsCwFilter fx={.target=1};
+        ts_cw_prepare(&b,rates[r],&s.program);ts_cw_start(&s);
+        TsCwFilterPlan plan;
+        ts_cw_filter_prepare(&b,rates[r],&plan);ts_cw_filter_set(&fx,&plan);
+        TsStereoFrame take,in={0};
+        for(int k=0;k<2048;k++){
+            TsStereoFrame out=ts_cw_process(&s,&fx,in,.80f,&take);
+            assert(!out.l && !out.r);
+        }
+        assert(s.frames==2048 && !s.voice[CW_PLATE].y[0]); /* No wasted oscillator work. */
+        b.board.advanced=1;b.board.extra[1]=2;
+        b.board.upper[1][0]=CW_WIND+1;b.board.upper[1][1]=CW_FIRE+1;
+        b.tilt[0]=10;b.resonance=1;
+        ts_cw_filter_prepare(&b,rates[r],&plan);
+        assert((plan.active&(1u<<CW_FIRE)) && (plan.active&(1u<<CW_WIND)));
+        ts_cw_filter_set(&fx,&plan);
+        double energy=0,diff=0;
+        for(int k=0;k<12000;k++){
+            in.l=.3f*sinf(6.2831853f*440*k/rates[r]);
+            TsStereoFrame out=ts_cw_process(&s,&fx,in,.8f,&take);
+            assert(isfinite(out.l) && out.r==0 && fabsf(out.l)<2 && out.l==take.l);
+            energy+=fabs(out.l);diff+=fabs(out.l-in.l);
+        }
+        assert(energy>1 && diff>1);
+        fx.target=.5f;
+        for(int k=0;k<3000;k++)ts_cw_process(&s,&fx,in,.8f,&take);
+        assert(fx.amount==.5f && s.voice[CW_PLATE].y[0] && take.r!=0);
+        s.playing=0;
+        for(int k=0;k<3000;k++)ts_cw_process(&s,&fx,in,.8f,&take);
+        assert(ts_cw_process(&s,&fx,in,.8f,&take).l==in.l);
+    }
+}
+
 static void canvas_test(void)
 {
     static TsMatrixControls c,copy;
@@ -1098,6 +1136,10 @@ static void canvas_test(void)
     assert(render(10)>0 && two->sound.frames==2560 && one->sound.frames==5120);
     cw_focus=two;
     two->game.root=9;two->game.puzzle_seed=UINT32_MAX;two->game.octave=0;
+    two->panel=2;two->route=CW_FILTER;two->balance=35;
+    cw_publish(device,&sound,NULL);cw_draw(SDL_GetTicks());
+    assert(two->track.filter.target==1);
+    two->panel=0;
     two->recipe.locked=3;two->recipe.seed=7654;
     cw_store_patch(device,&sound,&view);
     cw_focus=&cw;
@@ -1110,6 +1152,7 @@ static void canvas_test(void)
     fclose(f);
     assert(ts_matrix_valid(&copy) && copy.effect[0].counterweight.root==2);
     TsCwPatch patch=ts_matrix_effect_at(&copy,16)->counterweight;
+    assert(patch.route==CW_FILTER && patch.balance==35);
     assert(patch.bank.locked==3 && patch.bank.seed==7654);
     assert(patch.root==9 && patch.puzzle_seed==UINT32_MAX && !patch.octave);
     assert(!ts_cw_patch_read(&patch,"1,0,243,99999999999999999999"));
@@ -1151,6 +1194,7 @@ int main(void)
     wanted.freq=48000;wanted.samples=256;wanted.channels=2;wanted.format=AUDIO_F32SYS;
     wanted.callback=audio_callback;wanted.userdata=&sound;
     device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
+    filter_test();
     level_test();
     callback_test();
     canvas_test();

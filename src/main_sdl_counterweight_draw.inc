@@ -7,7 +7,7 @@ enum {
     CW_CAMPAIGN,CW_HINT,CW_RESCUE,CW_ENTER_ENDLESS,CW_ENTER_SHAPES,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
     CW_BIND_MAT,CW_BIND,CW_STORE,CW_BANK_OPEN,
     CW_SOURCE,CW_ROLL,CW_FROM_LIBRARY,CW_EVOLVE,CW_PICK_MAT,CW_BANK_LOCK,CW_NEW_PARENT,CW_VARY,
-    CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_CONTROLS,CW_MATERIAL_CHOSEN
+    CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_ROUTE,CW_INPUT_BALANCE,CW_CONTROLS,CW_MATERIAL_CHOSEN
 };
 static const SDL_Rect cw_rect[CW_CONTROLS]={
     {18,12,161,34},{502,12,150,34},{659,12,80,34},{757,12,85,34},{947,12,87,34},
@@ -22,7 +22,7 @@ static const SDL_Rect cw_rect[CW_CONTROLS]={
     {371,458,199,35},{592,458,228,35},{631,535,189,33},{150,535,205,33},
     {150,138,154,34},{315,138,151,34},{477,138,162,34},{650,138,170,34},
     {150,311,215,34},{377,311,138,34},{526,311,154,34},{691,311,129,34},
-    {150,358,326,34},{489,358,331,34},{150,457,205,34},{366,457,205,34},{582,457,238,34}
+    {150,358,326,34},{489,358,331,34},{150,457,205,34},{366,457,205,34},{582,457,238,34},{150,535,211,33},{371,535,247,33}
 };
 enum { CW_INK=0x120f19,CW_WHITE=0xe8ddef,CW_MINT=0x85ded0,CW_SILVER=0xbfaccc,
        CW_AMBER=0xffb56d,CW_EDGE=0x584960,CW_RED=0xff7377 };
@@ -38,7 +38,7 @@ static int cw_hit(int x,int y)
         if(cw.panel && i<CW_DISMISS && i!=CW_EXIT && i!=CW_PLAY && i!=CW_REC && i!=CW_PANEL)continue;
         if(cw.panel==1 && i>=CW_SOURCE)continue;
         if(cw.panel==2 && i>=CW_FLOOR_OCT && i<CW_SOURCE && i!=CW_STORE)continue;
-        if(i==CW_STORE && !cw.track.id)continue;
+        if((i==CW_STORE || i==CW_ROUTE || i==CW_INPUT_BALANCE) && !cw.track.id)continue;
         if(i==CW_CAMPAIGN && cw.until)continue;
         if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && !cw.game.match)continue;
         if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
@@ -913,8 +913,12 @@ static void cw_bank_draw(void)
     cw_button(CW_KEEP,"KEEP TILE",0);cw_button(CW_KEEP_CARD,"KEEP CARD",0);
     cw_button(CW_POPULATE,"POPULATE TILES",0);
     cw_text(150,508,"* LOCKED    G GENERATED    T TILE    C MOSAIC CARD",CW_SILVER);
-    cw_text(150,545,"U OR ESC TO RETURN",CW_WHITE);
-    if(cw.track.id)cw_button(CW_STORE,"STORE SETUP",0);
+    if(cw.track.id){
+        cw_button(CW_ROUTE,cw.route==CW_FILTER?"FILTER":cw.route==CW_HYBRID?"HYBRID":"INSTRUMENT",cw.route!=0);
+        snprintf(line,sizeof line,"HYBRID IN  %d%%",cw.balance);
+        cw_button(CW_INPUT_BALANCE,line,cw.route==CW_HYBRID);
+        cw_button(CW_STORE,"STORE SETUP",0);
+    }else cw_text(150,545,"U OR ESC TO RETURN",CW_WHITE);
 }
 
 static void cw_help_draw(void)
@@ -1021,7 +1025,9 @@ static void cw_draw(Uint32 now)
     cw_button(CW_DROP,b->board.form?"PASTE":b->board.goals?"LOCK":stack?"STACK":"DROP",stack);
     cw_button(CW_HITS,b->quiet_robot?"B HITS OFF":"B HITS ON",!b->quiet_robot);
     const char *voices[]={"V AUTO PLATE","V PLATE","V SUB","V BELL"};
-    cw_button(CW_TONE,!b->tone && cw.sound.fm.data?"V AUTO FM":voices[b->tone],!b->tone && cw.sound.fm.data);
+    const char *source=cw.route==CW_FILTER?"U FILTER":cw.route==CW_HYBRID?"U HYBRID":
+        cw.sound.bank?"U MATERIALS":!b->tone && cw.sound.fm.data?"V AUTO FM":voices[b->tone];
+    cw_button(CW_TONE,source,cw.route || cw.sound.bank || (!b->tone && cw.sound.fm.data));
     cw_button(CW_HELP,"?",cw.help);
     cw_button(CW_MOSAIC,cw.reader?"LOADING...":"TO MOSAIC",cw.ready);
     if(cw.panel==2)cw_bank_draw();else if(cw.panel)cw_sound_draw();

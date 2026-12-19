@@ -10,6 +10,18 @@ Every card has its own board, clock, recorder and sound. The window title shows 
 
 Click **Sound → Store Setup** on a card, then save the project. Opening the card again restores the campaign, seed, level opening, Match, drop clock, pace, tuning, sound controls and floor. The card starts stopped. Imported XSB rooms, current pushes, undo history, live FM preview and Mosaic links stay in the session. A stopped or closed board passes its input through, as does offline export. Record to Mosaic to include a live performance in an offline render.
 
+### Filter an input
+
+Connect an input, tile bus, Mosaic or another effect to the card. On the board press **U**. Click **Instrument** at lower left to cycle the input mode. Right-click reverses the order.
+
+| Mode | At 100% FX Mix |
+| --- | --- |
+| Instrument | Hear the plate and its FM or material sources. No cable is needed on the input. |
+| Filter | Hear the stereo input shaped by the board. With no input there is only the short filter decay, then silence. |
+| Hybrid | Blend the filtered input with the instrument. **Hybrid In** adjusts the input share in five-point steps. |
+
+A stereo filter runs for each material present, including the floor. Duplicate cubes add weight to that material. Every layer of a stack counts. Height and tilt move the cutoff, position shifts the stereo weighting, and Resonance tightens the response. Try Concrete for a low, heavy sound, Glass for bright edges, or Fire for saturation. Filter skips the plate oscillator and sample bank. The inspector's **Mix** blends the result with the original input. **Store Setup** keeps the input mode and Hybrid balance with the card.
+
 ### Material banks
 
 Press **U** or choose **Sound → Materials**. The twelve slots belong to this board. All the cubes of a material share its sound, including the upper layers of stacks. The plate, pitch lock, impacts and metal rhythms stay live. The sound seed is separate from the room code.
