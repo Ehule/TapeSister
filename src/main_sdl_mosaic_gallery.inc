@@ -28,6 +28,11 @@ static void mosaic_gallery_snapshot(TsUiState *ui,const TsMosaicGallery *g)
     ui->gallery_sequence=g->sequence;ui->gallery_player=g->player;
     ui->gallery_step_progress=g->player.end>g->player.start?
         fmax(0,fmin(1,(ts_gallery_active(g)->time-g->player.start)/(g->player.end-g->player.start))):0;
+    sets->form_position=-1;
+    if(g->sequence.form.mode==TS_FORM_TAKE && g->player.running && g->player.step>=0){
+        TsGalleryTiming t=g->timing[g->player.step];
+        sets->form_position=fmin(1,t.at+t.stride*(g->player.visit-1)+t.span*ui->gallery_step_progress);
+    }
     if(ui->gallery_sequence_open)for(int i=0;i<g->sequence.length;++i) {
         int canvas=-1;double in=0,out=0;
         for(int j=0;j<g->count;++j)if(g->canvas[j].id==g->sequence.step[i].canvas_id)canvas=j;

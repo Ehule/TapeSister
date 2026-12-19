@@ -1,12 +1,15 @@
+#include "ts_gallery_form_ui.inc"
 static void gallery_sets_overlay(TsFramebuffer *fb,const TsUiState *ui,
     uint32_t panel,uint32_t ink,uint32_t dim,uint32_t teal,uint32_t plum,uint32_t gold)
 {
     const TsGallerySetsUi *s=&ui->gallery_sets;
+    if(s->open==2){gallery_form_overlay(fb,ui,panel,ink,dim,teal,plum,gold);return;}
     const TsGalleryShuffle *q=&s->shuffle;
     const TsGallerySequencePlayer *p=&ui->gallery_player;
     char label[120],time[32];
     gallery_full_button(fb,ui,16,16,82,"< STEPS",0);
     text(fb,114,21,"SETS + SHUFFLE",ink,2);
+    gallery_full_button(fb,ui,316,16,128,"FORM",ui->gallery_sequence.form.mode!=0);
     text(fb,462,25,p->running?(p->paused?"PAUSED":"PLAYING"):s->preview?"UNSAVED PREVIEW":"STOPPED",s->preview?gold:teal,1);
     rect(fb,316,48,1,168,dim);
     snprintf(label,sizeof(label),"SAVED SETS   %d / %d",s->page+1,(s->count+TS_SET_ROWS-1)/TS_SET_ROWS);

@@ -14608,6 +14608,7 @@ static int main_exit_requested(const SDL_Event *event,SDL_Window *window,const T
     return y>=4 && y<28 && x>=TS_UI_EXIT_X && x<TS_UI_EXIT_X+TS_UI_EXIT_W;
 }
 
+#include "main_sdl_gallery_form_audit.inc"
 int main(int argc, char **argv)
 {
     int offline_mode=offline_dispatch(argc,argv);
@@ -14680,7 +14681,8 @@ int main(int argc, char **argv)
     Uint32 audit_started = 0; int audit_measuring = 0;
     int audit_score=diagnostic_performance && !strcmp(audit_scenario,"score-pair");
     int audit_behavior=diagnostic_performance && !strcmp(audit_scenario,"behavior-keep");
-    int audit_keep=audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
+    int audit_form=!strcmp(audit_scenario,"gallery-form-a")?1:!strcmp(audit_scenario,"gallery-form-b")?32:0;
+    int audit_keep=audit_form || audit_behavior || (diagnostic_performance && !strcmp(audit_scenario,"loop-keep"));
     int diagnostic_failed = 0;
     int frame_snapshot_valid = 0;
     int window_minimized = 0;
@@ -15071,6 +15073,9 @@ int main(int argc, char **argv)
                      "PHYSICAL OUTPUT DISCONNECTED - INTERNAL STATE AVAILABLE");
     } else {
         (void)sync_live_link(device, &audio, ui.status, sizeof(ui.status));
+        if(audit_form && !gallery_form_audit(sample_pages.gallery,(unsigned)audit_form)){
+            running=0;diagnostic_failed=1;
+        }
         SDL_PauseAudioDevice(device, 0);
     }
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
@@ -15184,6 +15189,14 @@ int main(int argc, char **argv)
             if(!cw.score.paired || !cw.writer){running=0;diagnostic_failed=1;}
         }
         if(audit_keep)keep_action(0,device,&audio,&ui);
+        if(audit_form){
+            ui.mosaic_open=ui.mosaic_gallery_open=ui.gallery_sequence_open=1;
+            ui.gallery_sets.open=2;ui.gallery_sequence_selected=2;
+            if(!gallery_sequence_start(device,&audio,&ui,&instrument,&mosaic,0)){
+                fprintf(stderr,"Form audition failed: %s\n",ui.mosaic_gallery_status);
+                running=0;diagnostic_failed=1;
+            }
+        }
         if(audit_behavior){
             /* Three synthetic bursts with pauses, auditioned on the guide tone. */
             static float pulse[16000];
@@ -19592,6 +19605,12 @@ int main(int argc, char **argv)
             } else if(audit_measuring && audit_score==2 && elapsed>=audit_seconds*1000u-1000u){
                 cw_walk(device,&audio,-1,0,CW_STEP,SDL_GetTicks());audit_score=3;
             } else if(audit_measuring && audit_keep==1 && elapsed>=audit_seconds*500u){
+                if(audit_form){
+                    SDL_LockAudioDevice(device);
+                    int complete=!sample_pages.gallery->player.running && sample_pages.gallery->active==2;
+                    SDL_UnlockAudioDevice(device);
+                    if(!complete)diagnostic_failed=1;
+                }
                 keep_action(2,device,&audio,&ui);
                 audit_keep=2;
             } else if (audit_measuring && elapsed>=audit_seconds*1000u) {

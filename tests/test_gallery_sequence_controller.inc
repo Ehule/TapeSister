@@ -38,6 +38,39 @@ static void test_gallery_sequence_controls(SDL_Window *window,SDL_AudioDeviceID 
     gallery_pointer(window,device,a,input,u,c,210,84);assert(g->set_index==0 && g->sequence.step[0].in_marker==2);
     gallery_key(window,device,a,input,u,c,SDLK_ESCAPE,KMOD_NONE);assert(!u->gallery_sets.open && u->gallery_sequence_open);
     gallery_pointer(window,device,a,input,u,c,120,326);assert(g->sequence.length==2 && u->gallery_sequence_selected==1);
+    /* Edit a form in the fixed-size overlay. The source stays audible until
+       preview is requested. Close the form during playback and return. */
+#define FORM_CLICK(X,Y) gallery_pointer(window,device,a,input,u,c,X,Y)
+    FORM_CLICK(200,26);FORM_CLICK(370,24);assert(u->gallery_sets.open==2);
+    FORM_CLICK(30,250);FORM_CLICK(300,250);FORM_CLICK(540,250);
+    assert(g->sequence.step[0].role==(TS_FORM_MEMORY|TS_FORM_PIN));
+    FORM_CLICK(220,250);FORM_CLICK(416,250);
+    assert(g->sequence.step[1].role==TS_FORM_RETURN);
+    FORM_CLICK(75,72);assert(g->sequence.form.density[1]==100);
+    FORM_CLICK(470,110);assert(g->sequence.form.max_cards==5);
+    FORM_CLICK(100,281);assert(g->sequence.form.seed==2);
+    for(int j=0;j<TS_FORM_POINTS;j++)FORM_CLICK(26+j*48,160);
+    assert(g->sequence.form.recurrence[0]==100 && g->sequence.form.recurrence[8]==100);
+    if(shot){
+        char path[1200];snprintf(path,sizeof path,"%s-form.ppm",shot);
+        live_controller_screenshot_size(u,path,1280,800);
+    }
+    FORM_CLICK(206,312);assert(g->preview && g->sequence.step[1].returned==1);
+    FORM_CLICK(40,312);assert(g->player.running);
+    gallery_key(window,device,a,input,u,c,SDLK_ESCAPE,KMOD_NONE);
+    assert(u->gallery_sets.open==1 && g->player.running);
+    FORM_CLICK(370,24);FORM_CLICK(40,312);assert(!g->player.running);
+    FORM_CLICK(206,312);assert(!g->preview && g->sequence.step[1].out_marker==3);
+    FORM_CLICK(206,312);FORM_CLICK(355,312);
+    assert(u->gallery_sets.edit==TS_SET_KEEP && g->preview);
+    strcpy(entry.text.text,"Night");
+    gallery_sequence_event(&entry,device,a,u,&instrument,c,0,0,KMOD_NONE);
+    gallery_key(window,device,a,input,u,c,SDLK_RETURN,KMOD_NONE);
+    assert(!g->preview && g->set_count==3 && g->sequence.form.mode==TS_FORM_TAKE);
+    FORM_CLICK(175,85);assert(g->sequence.form.mode==TS_FORM_PLAN);
+    FORM_CLICK(52,26);assert(!u->gallery_sets.open);
+    FORM_CLICK(184,90);assert(u->gallery_sequence_selected==1);
+#undef FORM_CLICK
     gallery_pointer(window,device,a,input,u,c,170,58);assert(g->sequence.loop);
     /* Enter an exact timestamp through the actual text-edit handler. */
     SDL_Event e={0};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_RIGHT;
