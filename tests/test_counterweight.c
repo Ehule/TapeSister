@@ -660,7 +660,7 @@ static void music_test(void)
     assert(r.l==x.l && r.r==x.r && synth.fade_left==47999);
     for(int i=0;i<47999;i++){x=ts_cw_mix(&synth);assert(isfinite(x.l) && isfinite(x.r));}
     assert(!synth.fade_left && !synth.previous && synth.step==4);
-    TsCwBinding list[]={{5,CW_GOLD},{8,CW_COPPER}};
+    TsCwBinding list[]={{5,CW_GOLD,0},{8,CW_COPPER,0}};
     synth.bindings=list;synth.binding_count=2;synth.binding_epoch=9;
     float l=1,rgt=1;
     ts_cw_modulate(&synth,10,5,&l,&rgt);assert(l==1 && rgt==1);
@@ -1133,6 +1133,106 @@ static void bank_test(void)
     cw_close(device,&sound,1);
 }
 
+static void card_links_test(void)
+{
+    TsMosaic *original=view.mosaic,*m=ts_mosaic_create();assert(m);
+    view.mosaic=sound.mosaic=m;
+    uint64_t selected=view.mosaic_selected;
+    memset(view.mosaic_selection,0,sizeof view.mosaic_selection);
+    view.mosaic_selected=0;
+    cw_show(host,device,&sound,&view);
+    press(SDLK_l,KMOD_SHIFT);assert(cw.panel==4 && !cw.links.automatic);
+    click_control(CW_LINK_ROLL);assert(!cw.sound.bank && strstr(cw.message,"NO ELIGIBLE"));
+    cw.links.random=7531;
+    float data[4096]={0};
+    for(int i=1024;i<4096;i++)data[i]=.25f*sinf(.031f*i);
+    TsSample sample={.data=data,.frames=4096,.sample_rate=48000,.channels=1};
+    char error[80];
+    TsMosaicSource *source=ts_mosaic_source(m,&sample,error,sizeof error);assert(source);
+    const char *names[]={"Bow","Hiss","Felt","Wire","Reed","Cymbal","Grain","River","Tape","Air","Hum","Bell"};
+    for(int i=0;i<CW_SLOTS;i++){
+        TsMosaicEvent *e=ts_mosaic_add(m,source,i,0);assert(e);
+        snprintf(e->name,sizeof e->name,"%s",names[i]);e->first=1024+i;
+    }
+    TsMosaicEvent *silent=ts_mosaic_add(m,source,15,0);assert(silent);silent->last=1024;
+    snprintf(silent->name,sizeof silent->name,"Rest");
+    TsMosaicSource *video=ts_mosaic_video_source(m,"test.mp4",0);
+    assert(video && ts_mosaic_add(m,video,16,0));
+    uint64_t rev=m->revision;
+    uint32_t seed=cw.game.puzzle_seed;
+    click_control(CW_LINK_POOL);
+    click_control(CW_LINK_ROLL);assert(!cw.sound.bank);
+    view.mosaic_selected=silent->id;
+    click_control(CW_LINK_ROLL);assert(!cw.sound.bank && strstr(cw.message,"NO AUDIBLE"));
+    view.mosaic_selected=m->events[0].id;
+    click_control(CW_LINK_ROLL);
+    for(int i=0;i<CW_SLOTS;i++)assert(cw.recipe.reference[i]==view.mosaic_selected);
+    click_control(CW_LINK_MANAGE);assert(cw.panel==2);
+    cw.material=CW_STEEL;click_control(CW_BANK_LOCK);
+    float *locked=cw.materials.texture[CW_STEEL].data;
+    click_control(CW_BANK_LINKS);assert(cw.panel==4);
+    click_control(CW_LINK_POOL);click_control(CW_LINK_AUTO);
+    assert(cw.recipe.cards==(1u<<CW_SLOTS)-1 && cw.sound.bank && cw.recipe.source==CW_LIBRARY);
+    for(int i=1;i<CW_SLOTS;i++){
+        TsMosaicEvent *e=ts_mosaic_find(m,cw.recipe.reference[i]);
+        TsCwTexture t=cw.materials.texture[i];
+        assert(e && t.data!=data && t.frames==4096-e->first && t.data[600]==data[e->first+600]);
+        for(int k=0;k<i;k++)assert(cw.recipe.reference[k]!=e->id);
+    }
+    assert(cw.materials.texture[CW_STEEL].data==locked && cw.recipe.reference[CW_STEEL]==view.mosaic_selected);
+    press(SDLK_SPACE,0);assert(render(6)>0 && !m->playing);
+    assert(cw.sound.voice[1].last_sample!=0);
+    press(SDLK_ESCAPE,0);cw.game.board.selected=1;click_control(CW_LINK);
+    press(SDLK_l,0);click_control(CW_BIND);assert(cw.sound.binding_count==1);
+    click_control(CW_SOUND_LINKS);assert(cw.panel==4);
+    click_control(CW_LINK_PIECES);click_control(CW_LINK_AUTO);
+    assert(cw.links.pieces && !(cw.links.pieces&3u) && cw.sound.link[1].id==view.mosaic_selected);
+    for(int i=1;i<cw.game.board.count;i++)if(cw_linkable_cube(i)){
+        assert(cw.sound.link[i].id);
+        for(int j=0;j<i;j++)assert(cw.sound.link[i].id!=cw.sound.link[j].id);
+    }
+    int count=cw.game.board.count;
+    uint64_t stayed=cw.sound.link[2].id;
+    cw_drop_here(device,&sound,SDL_GetTicks());
+    assert(cw.game.board.count==count+1 && cw.sound.link[count].id && cw.sound.link[2].id==stayed);
+    press(SDLK_z,0);assert(!cw.sound.link[count].id && cw.sound.link[2].id==stayed);
+    cw_draw(SDL_GetTicks());
+    click_control(CW_LINK_GROUPS);click_control(CW_LINK_AUTO);
+    assert(cw.links.automatic==7 && cw.sound.binding_count==CW_SLOTS+1);
+    assert(!cw_binding(m,view.mosaic_selected)->shuffled);
+    for(int i=1;i<cw.sound.binding_count;i++){
+        const TsCwBinding *b=cw.sound.bindings+i;
+        assert(b[-1].id<b->id && b->shuffled && cw.sound.program.units[b->material]);
+    }
+    float l=1,r=1;
+    ts_cw_modulate(&cw.sound,m->epoch,cw.sound.link[2].id,&l,&r);
+    assert((cw.sound.card_seen&4) && l<1 && r<1);
+    cw_draw(SDL_GetTicks());
+    assert(m->time==0 && m->revision==rev && cw.game.puzzle_seed==seed);
+    click_control(CW_LINK_MANAGE);assert(cw.sound.binding_count==1 && cw.links.automatic==3);
+    click_control(CW_LINK_PIECES);click_control(CW_LINK_MANAGE);
+    assert(!cw.links.pieces && cw.sound.link[1].id==view.mosaic_selected && cw.links.automatic==1);
+    click_control(CW_LINK_AUTO);click_control(CW_LINK_GROUPS);click_control(CW_LINK_AUTO);
+    click_control(CW_LINK_SOUNDS);cw_draw(SDL_GetTicks());
+    TsCwBankRecipe before=cw.recipe;
+    press(SDLK_r,KMOD_SHIFT);
+    assert(!memcmp(&cw.recipe,&before,sizeof before));
+    press(SDLK_j,0);
+    assert(memcmp(&cw.recipe,&before,sizeof before) && cw.materials.texture[CW_STEEL].data==locked);
+    assert(cw.links.pieces && cw.sound.binding_count==CW_SLOTS+1);
+    click_control(CW_LINK_AUTO);before=cw.recipe;
+    press(SDLK_j,0);assert(!memcmp(&cw.recipe,&before,sizeof before));
+    assert(cw.links.pieces && m->revision==rev);
+    int i=1;while(i<CW_PIECES && !cw.sound.link[i].id)i++;
+    assert(i<CW_PIECES);
+    ts_mosaic_delete(m,cw.sound.link[i].id);cw_links_refresh(device);
+    assert(!cw.sound.link[i].id && cw.sound.binding_count==CW_SLOTS);
+    view.mosaic=sound.mosaic=original;view.mosaic_selected=selected;
+    cw_links_refresh(device);
+    assert(!cw.links.pieces && !cw.sound.binding_count && cw.sound.bank && render(2)>0);
+    cw_close(device,&sound,1);ts_mosaic_free(m);
+}
+
 static void score_test(void)
 {
     assert(cw_score_path("room.CWSCORE") && !cw_score_path("recording.cwscore.wav") && !cw_score_path(NULL));
@@ -1325,6 +1425,7 @@ int main(void)
     callback_test();
     canvas_test();
     bank_test();
+    card_links_test();
     score_test();
     ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
     ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);

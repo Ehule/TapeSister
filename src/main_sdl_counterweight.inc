@@ -47,6 +47,13 @@ typedef struct CwWindow {
     TsCwSynth sound,release;
     TsCwBinding bindings[2][TS_MOSAIC_EVENTS];
     int bank,binding_material,bound[CW_PLAYER],panel;
+    /* Session-only links. The actual sound recipe belongs to Store Setup. */
+    struct {
+        uint32_t random;
+        unsigned automatic,selected,pieces;
+        int tab,pending;
+        uint64_t epoch,revision;
+    } links;
     unsigned step,fade_pct;
     TsUiState *ui;
     SDL_Thread *reader;
@@ -220,6 +227,7 @@ static int cw_play(SDL_AudioDeviceID device,AudioState *a)
     return 1;
 }
 
+static void cw_links_room(SDL_AudioDeviceID device);
 #include "main_sdl_counterweight_score.inc"
 
 static void cw_record(SDL_AudioDeviceID device,AudioState *a)
@@ -368,9 +376,12 @@ static void cw_link(SDL_AudioDeviceID device,TsUiState *ui)
         }
         snprintf(cw.card_name[i],sizeof cw.card_name[i],"#%llu %.13s",(unsigned long long)id,e->name);
     }
+    cw.links.pieces&=~(1u<<i);
     if(device)SDL_LockAudioDevice(device);
     if(id)for(int j=0;j<CW_PIECES;j++)
-        if(cw.sound.link[j].id==id && cw.sound.link[j].epoch==m->epoch)cw.sound.link[j].id=0;
+        if(cw.sound.link[j].id==id && cw.sound.link[j].epoch==m->epoch){
+            cw.sound.link[j].id=0;cw.links.pieces&=~(1u<<j);
+        }
     cw.sound.link[i].id=id;cw.sound.link[i].epoch=id?m->epoch:0;
     cw.card_seen=cw.sound.card_seen=0;
     if(device)SDL_UnlockAudioDevice(device);
@@ -383,39 +394,48 @@ static int cw_compare_binding(const void *a,const void *b)
     return (i>j)-(i<j);
 }
 
-/* Keep one sorted id table for the current scene. IDs outlive selection
-   changes. A deleted card cannot turn into a link on a reused slot. */
+static const TsCwBinding *cw_binding(const TsMosaic *m,uint64_t id)
+{
+    if(!cw.sound.binding_count || cw.sound.binding_epoch!=m->epoch)return NULL;
+    TsCwBinding key={.id=id};
+    return bsearch(&key,cw.sound.bindings,cw.sound.binding_count,sizeof key,cw_compare_binding);
+}
+
+/* Build on the inactive side so the callback always sees one sorted table. */
+static void cw_publish_groups(SDL_AudioDeviceID device,uint64_t epoch,int n)
+{
+    TsCwBinding *list=cw.bindings[cw.bank^1];
+    memset(cw.bound,0,sizeof cw.bound);
+    for(int j=0;j<n;j++)cw.bound[list[j].material]++;
+    qsort(list,n,sizeof *list,cw_compare_binding);
+    if(device)SDL_LockAudioDevice(device);
+    cw.bank^=1;cw.sound.bindings=list;cw.sound.binding_count=n;cw.sound.binding_epoch=epoch;
+    if(device)SDL_UnlockAudioDevice(device);
+    cw.dirty=1;
+}
+
+#include "main_sdl_counterweight_links.inc"
+
 static void cw_bind_material(SDL_AudioDeviceID device,TsUiState *ui)
 {
     TsMosaic *m=ui->mosaic;int mat=cw.binding_material;
     if(!m)return;
     TsCwBinding *list=cw.bindings[cw.bank^1];
     int remove=cw.sound.binding_epoch==m->epoch && cw.bound[mat];
-    int n=0,k=0,added=0;
-    memset(cw.bound,0,sizeof cw.bound);
+    int n=0,added=0;
     for(int i=0;i<TS_MOSAIC_EVENTS;i++){
         TsMosaicEvent *e=&m->events[i];
         if(!e->id || !e->source || e->source->video_path[0])continue;
-        int use=-1;
-        if(!remove && mosaic_chosen(ui,i)){use=mat;added++;}
-        else if(cw.sound.binding_epoch==m->epoch && cw.sound.binding_count){
-            TsCwBinding key={e->id,0};
-            const TsCwBinding *entry=bsearch(&key,cw.sound.bindings,cw.sound.binding_count,
-                                             sizeof(*list),cw_compare_binding);
-            if(entry && entry->material!=mat)use=entry->material;
-        }
-        if(use>=0){list[n++]=(TsCwBinding){e->id,use};cw.bound[use]++;}
-        if(use==mat)k++;
+        const TsCwBinding *entry=cw_binding(m,e->id);
+        if(!remove && mosaic_chosen(ui,i)){list[n++]=(TsCwBinding){e->id,mat,0};added++;}
+        else if(entry && entry->material!=mat)list[n++]=*entry;
     }
-    qsort(list,n,sizeof *list,cw_compare_binding);
-    if(device)SDL_LockAudioDevice(device);
-    cw.bank^=1;cw.sound.bindings=list;cw.sound.binding_count=n;cw.sound.binding_epoch=m->epoch;
-    if(device)SDL_UnlockAudioDevice(device);
+    cw_publish_groups(device,m->epoch,n);
     if(remove)cw_note("MATERIAL LINK OFF / ORIGINAL MIX RESTORED");
     else if(!added)cw_note("SELECT ONE OR MORE AUDIO CARDS IN MOSAIC FIRST");
     else{
         char line[74];snprintf(line,sizeof line,"%d CARD%s FOLLOW %s / PLAY MOSAIC AND BOARD",
-            k,k==1?"":"S",ts_cw_material[mat]);
+            added,added==1?"":"S",ts_cw_material[mat]);
         cw_note(line);
     }
 }
@@ -529,6 +549,7 @@ static void cw_manual(void)
 static void cw_forget(SDL_AudioDeviceID device,unsigned mask)
 {
     float *data[CW_PIECES]={0};
+    cw.links.pieces&=~mask;
     if(device)SDL_LockAudioDevice(device);
     cw.card_seen&=~mask;cw.sound.card_seen&=~mask;
     for(int i=0;i<CW_PIECES;i++)if(mask&(1u<<i)){
@@ -564,10 +585,11 @@ static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,i
         cw.rescue_at=0;cw.check_moves=0;cw.held_x=cw.held_y=0;
         cw.action=action;cw.clock_at=now;
         cw.clearing=cw.over=cw.started=cw.fall=0;
-        if(action.reset==2)cw_forget(device,~1u);
+        if(action.reset==2){cw_forget(device,~1u);cw_links_fill(device);}
         cw_note(action.reset==2?"ROOM RESTARTED / SCORE KEPT":"LAST SOLVABLE POSITION / SCORE KEPT");
         cw_publish(device,a,NULL);return;
     }
+    if(fall && !action.stacked)cw_links_fill(device);
     if(action.ballast){
         if(action.ballast<0)cw_note("SAFETY BRAKE / SLIDE WOULD BLOCK THE ROUTE");
         cw_publish(device,a,NULL);return;
@@ -687,7 +709,7 @@ static void cw_undo(SDL_AudioDeviceID device,AudioState *a)
     cw_publish(device,a,NULL);
 }
 
-static void cw_reset(SDL_AudioDeviceID device,AudioState *a)
+static void cw_reset(SDL_AudioDeviceID device,AudioState *a,int new_room)
 {
     if(cw.flight)return;
     cw_manual();cw.fall=cw.started=cw.over=cw.clearing=cw.until=cw.rescue_at=0;
@@ -697,6 +719,7 @@ static void cw_reset(SDL_AudioDeviceID device,AudioState *a)
         cw.game.board=cw.game.custom;cw.game.board.remaining=0;cw.game.history=0;
         cw.game.slip_ms=cw.game.stress_ms=cw.game.under_load=0;
     }else ts_cw_stage(&cw.game,cw.game.stage,cw.game.stage_start);
+    if(new_room)cw_links_room(device);else cw_links_fill(device);
     cw.clock_at=SDL_GetTicks();cw_publish(device,a,NULL);
 }
 
@@ -778,7 +801,7 @@ static void cw_campaign(SDL_AudioDeviceID device,AudioState *a,int dir)
     if(cw.flight)return;
     cw.game.campaign=(cw.game.campaign+CW_CAMPAIGNS+dir)%CW_CAMPAIGNS;
     cw.game.match=1;cw.game.warehouse=0;
-    cw_reset(device,a);
+    cw_reset(device,a,1);
     cw_note(cw.game.campaign==CW_ENDLESS?"ENDLESS / I HINT / R RESCUE / CTRL+C COPIES ROOM":
         cw.game.campaign==CW_SHAPES?"SHAPES / COPY THE OUTLINE ANYWHERE / G FOR TOP VIEW":
         cw.game.campaign==CW_ADVANCED?(cw.game.board.goals?
@@ -888,7 +911,7 @@ static void cw_run(SDL_AudioDeviceID device,AudioState *a,int campaign,int mode)
     b->campaign=campaign;b->warehouse=0;b->match=1;b->puzzle_seed=seed;
     b->stage=stage;
     if(mode==CW_PASTE_CODE)b->stage_start=0;
-    cw_reset(device,a);
+    cw_reset(device,a,1);
     if(campaign==CW_SHAPES){
         cw_note(b->board.labels[0]?"MATCH THE MATERIALS AND ORIENTATION / G FOR TOP VIEW":
                 "BUILD THE SHAPE ANYWHERE AS SHOWN / G FOR TOP VIEW");
@@ -927,7 +950,7 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         if(!cw.flight && n && n<sizeof(text)-1 && ts_cw_read_room(&cw.game,text)){
             cw_manual();cw.fall=cw.started=cw.clearing=cw.over=0;
             cw.rescue_at=cw.check_moves=0;
-            cw_forget(device,~1u);cw_publish(device,a,NULL);
+            cw_forget(device,~1u);cw_links_room(device);cw_publish(device,a,NULL);
             cw_note("LOCAL ROOM / PUSH ALL CUBES TO THE PADS");
         }else cw_note("USE SOLVABLE PLAIN XSB UP TO 10X10 INCLUDING WALLS");
         return 1;
@@ -976,6 +999,9 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
             cw_run(device,a,b->campaign,k==SDLK_c?CW_COPY_CODE:CW_PASTE_CODE);return 1;
         }
         if(k==SDLK_u){cw.panel=cw.panel==2?0:2;cw.help=0;cw.dirty=1;return 1;}
+        if(k==SDLK_l && (mod&KMOD_SHIFT)){
+            cw.panel=cw.panel==4?0:4;cw.help=0;cw.dirty=1;return 1;
+        }
         if(k==SDLK_l || (k==SDLK_ESCAPE && cw.panel)){
             cw.panel=k==SDLK_l && cw.panel!=1?1:0;cw.help=0;cw.dirty=1;return 1;
         }
@@ -998,7 +1024,7 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         else if(k==SDLK_i)cw_hint();
         else if(k==SDLK_r && (mod&KMOD_SHIFT)){
             if((b->campaign==CW_ENDLESS || b->campaign==CW_SHAPES) && b->match)cw_rescue(device,a,now,1);
-            else cw_reset(device,a);
+            else cw_reset(device,a,0);
         }else if(k==SDLK_r)cw_rescue(device,a,now,0);
         else if(k==SDLK_m)cw_switch_mode(device,a,now);
         else if(k==SDLK_b)cw_player_hits(ui);
@@ -1032,13 +1058,17 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         return 1;
     }
     if(cw.help){cw.help=0;return 1;}
+    if(dir<0 && action==CW_LINK){cw.panel=4;return 1;}
     if(dir<0 && action!=CW_KEY && action!=CW_FLOOR && action!=CW_SCALE &&
        action!=CW_NEXT && action!=CW_SPEED && action!=CW_TONE && action<CW_CAMPAIGN)return 1;
     if(cw.panel && action<CW_PANEL && action!=CW_PLAY && action!=CW_REC && action!=CW_EXIT){
         cw.panel=0;return 1;
     }
     if(action==CW_SCORE_OPEN || (cw.score.home && action==CW_AUTO)){cw.panel=3;return 1;}
-    if(action>=CW_SCORE_RECORD && action<CW_CONTROLS){
+    if(action>=CW_SOUND_LINKS && action<CW_CONTROLS){
+        cw_links_action(action,device);return 1;
+    }
+    if(action>=CW_SCORE_RECORD && action<CW_SOUND_LINKS){
         cw_score_action(action,device,a);return 1;
     }
     if(cw.score.home && (action==CW_STORE || (action<CW_PANEL &&
@@ -1135,12 +1165,7 @@ static void cw_update_one(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     if(cw.retire && SDL_TICKS_PASSED(now,cw.retire))cw_release(device,a);
     if(!cw.window)return;
     if(cw.job)cw_bank_finish(device);
-    if(cw.sound.binding_count && (!cw.ui->mosaic || cw.ui->mosaic->epoch!=cw.sound.binding_epoch)){
-        if(device)SDL_LockAudioDevice(device);
-        cw.sound.binding_count=0;
-        if(device)SDL_UnlockAudioDevice(device);
-        memset(cw.bound,0,sizeof cw.bound);
-    }
+    cw_links_refresh(device);
     if(cw.reader && SDL_AtomicGet(&cw.loaded))cw_place_take(device,a,cw.ui);
     if((a->engine_stopped || !device || !ts_audio_output_is_available() || !cw.sound.playing) &&
        (cw.held_x || cw.held_y || cw.pilot || cw.writer || cw.sound.playing || cw.score.recording || cw.score.home))
@@ -1169,6 +1194,7 @@ static void cw_update_one(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
         ts_cw_transition(&cw.sound,&cw.release,cw.game.fade_seconds);
         if(device)SDL_UnlockAudioDevice(device);
         cw_forget(device,~1u);
+        cw_links_room(device);
         cw.game.board.piece[0].kg=player.kg;
         cw.started=cw.held_x=cw.held_y=cw.clearing=cw.over=0;cw.next=now+950;
         cw.flight=2;cw.flight_at=now;

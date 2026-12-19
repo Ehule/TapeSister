@@ -8,7 +8,9 @@ enum {
     CW_BIND_MAT,CW_BIND,CW_STORE,CW_BANK_OPEN,CW_SCORE_OPEN,
     CW_SOURCE,CW_ROLL,CW_FROM_LIBRARY,CW_EVOLVE,CW_PICK_MAT,CW_BANK_LOCK,CW_NEW_PARENT,CW_VARY,
     CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_ROUTE,CW_INPUT_BALANCE,
-    CW_SCORE_RECORD,CW_SCORE_REPLAY,CW_SCORE_LOOP,CW_SCORE_SAVE,CW_CONTROLS,
+    CW_SCORE_RECORD,CW_SCORE_REPLAY,CW_SCORE_LOOP,CW_SCORE_SAVE,
+    CW_SOUND_LINKS,CW_BANK_LINKS,CW_LINK_SOUNDS,CW_LINK_PIECES,CW_LINK_GROUPS,
+    CW_LINK_POOL,CW_LINK_ROLL,CW_LINK_AUTO,CW_LINK_MANAGE,CW_CONTROLS,
     CW_CANCEL_RESET=CW_CONTROLS,CW_CONFIRM_RESET,CW_BUTTONS,CW_MATERIAL_CHOSEN
 };
 static const SDL_Rect cw_rect[CW_BUTTONS]={
@@ -26,6 +28,9 @@ static const SDL_Rect cw_rect[CW_BUTTONS]={
     {150,311,215,34},{377,311,138,34},{526,311,154,34},{691,311,129,34},
     {150,358,326,34},{489,358,331,34},{150,457,205,34},{366,457,205,34},{582,457,238,34},{150,535,211,33},{371,535,247,33},
     {150,187,215,37},{378,187,216,37},{607,187,213,37},{150,535,205,33},
+    {150,458,205,35},{549,95,171,29},
+    {150,137,215,36},{378,137,215,36},{606,137,215,36},
+    {150,217,215,36},{378,217,215,36},{606,217,215,36},{605,535,216,33},
     {294,367,184,42},{498,367,184,42}
 };
 enum { CW_INK=0x120f19,CW_WHITE=0xe8ddef,CW_MINT=0x85ded0,CW_SILVER=0xbfaccc,
@@ -49,6 +54,12 @@ static int cw_hit(int x,int y)
         if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && (!cw.game.match || cw.score.home))continue;
         if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
         if(cw.panel && i<CW_DISMISS && i!=CW_EXIT && i!=CW_PLAY && i!=CW_REC && i!=CW_PANEL)continue;
+        if(i>=CW_SOUND_LINKS){
+            int panel=i==CW_SOUND_LINKS?1:i==CW_BANK_LINKS?2:4;
+            if(cw.panel==panel && SDL_PointInRect(&p,&cw_rect[i]))return i;
+            continue;
+        }
+        if(cw.panel==4 && i>CW_DISMISS)continue;
         if(cw.panel==1 && i>=CW_SOURCE)continue;
         if(cw.panel==2 && i>=CW_SCORE_RECORD)continue;
         if((i==CW_SCORE_SAVE && !cw.score.unsaved) || (i==CW_SCORE_RECORD && cw.score.home) ||
@@ -890,7 +901,7 @@ static void cw_sound_draw(void)
     }
     cw_box(149,449,674,2,CW_EDGE);
     int count=cw.bound[cw.binding_material];
-    cw_text(150,468,"MOSAIC GROUP",CW_MINT);
+    cw_button(CW_SOUND_LINKS,"CARD LINKS",cw.links.automatic!=0);
     cw_button(CW_BIND_MAT,ts_cw_material[cw.binding_material],0);
     snprintf(line,sizeof line,"UNLINK  %d",count);
     cw_button(CW_BIND,count?line:"LINK SELECTED",count>0);
@@ -944,9 +955,10 @@ static void cw_bank_draw(void)
     cw_box(122,77,728,506,CW_EDGE);cw_box(125,80,722,500,CW_INK);
     cw_box(125,80,722,3,CW_MINT);
     cw_text(150,101,"MATERIALS",CW_MINT);
-    if(cw.job)snprintf(line,sizeof line,"RENDERING  %d READY",SDL_AtomicGet(&cw.job->done));
-    else snprintf(line,sizeof line,"SOUND SEED  %08X",(unsigned)r->seed);
-    cw_text(375,101,line,CW_SILVER);cw_button(CW_DISMISS,"BACK",0);
+    if(cw.job)snprintf(line,sizeof line,"RENDERING %d/12",SDL_AtomicGet(&cw.job->done));
+    else snprintf(line,sizeof line,"SEED %08X",(unsigned)r->seed);
+    cw_text(333,101,line,CW_SILVER);cw_button(CW_DISMISS,"BACK",0);
+    cw_button(CW_BANK_LINKS,"CARD LINKS",cw.links.automatic!=0);
     cw_button(CW_SOURCE,r->source==CW_NATIVE?"FM / PLATE":"BANK ON",r->source!=CW_NATIVE);
     cw_button(CW_ROLL,"GENERATE",0);cw_button(CW_FROM_LIBRARY,"LIBRARY",0);
     cw_button(CW_EVOLVE,"EVOLVE",0);
@@ -1007,7 +1019,7 @@ static void cw_help_draw(void)
         "P AUTOPILOT   MOVE TO TAKE OVER   SPACE PLAY",
         "L SOUND   U MATERIALS   F2 PERFORMANCE SCORE",
         "V AUTO FM / PLATE / SUB / BELL    O FM OCTAVE",
-        "SELECT A TILE OR CARD THEN A PIECE AND LINK",
+        "SHIFT+L CARD LINKS    + TILE OR + CARD FOR ONE PIECE",
         "REC  WAV IN CAPTURES     TO MOSAIC  ADD TAKE",
         "SHIFT+BACKSPACE  DSP PANIC    H  CLOSE HELP"
     };
@@ -1031,6 +1043,7 @@ static int cw_begin_frame(void)
     if(SDL_SetRenderTarget(cw.r,cw.frame)<0){cw.frame_failed=1;return 0;}
     return 1;
 }
+static void cw_links_draw(void);
 static void cw_draw(Uint32 now)
 {
     static const char *const notes[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
@@ -1098,7 +1111,8 @@ static void cw_draw(Uint32 now)
     cw_button(CW_HELP,"?",cw.help);
     cw_button(CW_MOSAIC,cw.reader?"LOADING...":"TO MOSAIC",cw.ready);
     if(cw.score.recording){cw_box(468,15,32,27,CW_RED);cw_text(473,21,"F2",CW_INK);}
-    if(cw.panel==3)cw_score_draw();else if(cw.panel==2)cw_bank_draw();else if(cw.panel)cw_sound_draw();
+    if(cw.panel==4)cw_links_draw();
+    else if(cw.panel==3)cw_score_draw();else if(cw.panel==2)cw_bank_draw();else if(cw.panel)cw_sound_draw();
     if(cw.help)cw_help_draw();
     if(cw.rescue_at)cw_reset_prompt();
     if(scaled){

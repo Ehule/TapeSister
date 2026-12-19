@@ -90,6 +90,14 @@ Autopilot above the board. If the board asks "No more moves, reset?" press
 Enter to replay the same room with your score, Esc to keep the position, or Z
 to undo one edit. Audio and recording continue. See docs/COUNTERWEIGHT.md.
 
+Shift+L opens Card Links. Choose Sounds and Shuffle to play Mosaic card audio
+as materials. Use U to lock favorites. Play both the board and Mosaic for
+Pieces (pan and level) and Groups (level by layer count). Each tab has its
+own All Cards / Selected and Auto switches. Auto shuffles now and on new rooms.
+In FX Canvas, cable Input > Counterweight > OUT 1/2. Open the board and
+press U. Cycle Instrument to Filter for incoming audio alone, or Hybrid for
+filtered input plus material sounds. Press Space to start the board.
+
 VISUALIZER VIDEO
 ----------------
 F11 > EDIT VISUALIZER > VIDEO > ADD VIDEO FILE. Keep all FFmpeg DLLs beside

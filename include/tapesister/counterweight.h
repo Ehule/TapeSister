@@ -175,7 +175,7 @@ typedef struct {
     TsCwTexture texture[CW_SLOTS];
     float gain[CW_SLOTS];
 } TsCwBank;
-typedef struct { uint64_t id; int material; } TsCwBinding;
+typedef struct { uint64_t id; int material,shuffled; } TsCwBinding;
 typedef struct TsCwSynth {
     TsCwProgram program;
     const TsCwBinding *bindings;
