@@ -177,4 +177,10 @@ static void negative_routing(void)
     assert(ts_matrix_read(&copy,"Matrix.NegativeSpace0",value)==1 && !ts_matrix_valid(&copy));
     assert(ts_matrix_read(&copy,"Matrix.TessaShape0.1","00")==-1);
     assert(!ts_matrix_valid(&copy));
+    char meta[489];memset(meta,'0',488);meta[488]=0;
+    assert(ts_matrix_read(&copy,"Matrix.TessaShape0.0",meta)==1);
+    ts_tessa_read_reset(); /* EOF in the middle of an otherwise valid record */
+    assert(!ts_matrix_valid(&copy));
+    roundtrip();
+    assert(copy.effect[0].negative.tessa==id);
 }

@@ -268,7 +268,7 @@ static int parse_cdp_process(const char *key, const char *value,
     return 1;
 }
 
-int ts_config_load(TsConfig *config, const char *path,
+static int config_load_file(TsConfig *config, const char *path,
                    char *error, size_t error_size)
 {
     FILE *file;
@@ -614,6 +614,14 @@ int ts_config_load(TsConfig *config, const char *path,
     *config = loaded;
     set_error(error, error_size, "");
     return 1;
+}
+
+int ts_config_load(TsConfig *config, const char *path,
+                   char *error, size_t error_size)
+{
+    int ok=config_load_file(config,path,error,error_size);
+    ts_tessa_read_reset();
+    return ok;
 }
 
 int ts_config_save(const TsConfig *config, const char *path,

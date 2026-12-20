@@ -15,5 +15,7 @@ typedef struct {
 uint32_t ts_tessa_intern(const TsTessaShape *shape);
 const TsTessaShape *ts_tessa_get(uint32_t handle);
 int ts_tessa_write(FILE *f,const char *prefix,int slot,uint32_t handle);
+/* Discard a partial record at file boundaries, including early exits. */
+void ts_tessa_read_reset(void);
 int ts_tessa_read(uint32_t *handle,const char *row,const char *hex);
 #endif

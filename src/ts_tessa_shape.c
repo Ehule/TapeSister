@@ -75,19 +75,34 @@ int ts_tessa_write(FILE *f,const char *prefix,int slot,uint32_t handle)
     }
     return 1;
 }
-/* Load one contiguous record per reader. Do not expose a partially
-   decoded shape to DSP, even when a document ends on a row boundary. */
-int ts_tessa_read(uint32_t *handle,const char *row,const char *hex)
+/* JACK uses small fixed stacks. Only a pointer belongs in executable
+   thread-local storage. Allocate the frame buffer on the reader thread
+   when a shape actually occurs and never on the audio callback. */
+typedef struct {
+    TsTessaShape shape;
+    uint32_t *owner;
+    unsigned next;
+} Decoder;
+static _Thread_local Decoder *pending;
+void ts_tessa_read_reset(void)
 {
-    static _Thread_local TsTessaShape pending;
-    static _Thread_local unsigned next;
-    static _Thread_local uint32_t *owner;
+    free(pending);pending=NULL;
+}
+static int decode_row(uint32_t *handle,const char *row,const char *hex)
+{
     char *end;errno=0;
     unsigned long r=strtoul(row,&end,10);
     if(errno || end==row || *end || r>ROWS || *handle!=UINT32_MAX)return 0;
-    if(r && (r!=next || owner!=handle))return 0;
+    if(!r){
+        if(pending)return 0;
+        pending=calloc(1,sizeof *pending);
+        if(!pending)return 0;
+        pending->owner=handle;
+    }
+    if(!pending || r!=pending->next || pending->owner!=handle)return 0;
+    TsTessaShape *shape=&pending->shape;
     uint8_t meta[4+TS_TESSA_PROMPT];
-    uint8_t *bytes=r?pending.levels+(r-1)*CHUNK:meta;
+    uint8_t *bytes=r?shape->levels+(r-1)*CHUNK:meta;
     size_t n=r?CHUNK:sizeof meta;
     if(strlen(hex)!=2*n)return 0;
     for(size_t j=0;j<n;j++){
@@ -96,17 +111,20 @@ int ts_tessa_read(uint32_t *handle,const char *row,const char *hex)
         bytes[j]=(uint8_t)((a-digits)*16+(b-digits));
     }
     if(!r){
-        pending.seed=0;
-        for(int j=0;j<4;j++)pending.seed|=(uint32_t)meta[j]<<(8*j);
-        memcpy(pending.prompt,meta+4,TS_TESSA_PROMPT);
-        pending.prompt[TS_TESSA_PROMPT]=0;owner=handle;
+        for(int j=0;j<4;j++)shape->seed|=(uint32_t)meta[j]<<(8*j);
+        memcpy(shape->prompt,meta+4,TS_TESSA_PROMPT);
     }
-    next=(unsigned)r+1;
+    pending->next=(unsigned)r+1;
     if(r==ROWS){
-        owner=NULL;next=0;
-        uint32_t id=ts_tessa_intern(&pending);
+        uint32_t id=ts_tessa_intern(shape);
         if(!id)return 0;
         *handle=id;
     }
     return 1;
+}
+int ts_tessa_read(uint32_t *handle,const char *row,const char *hex)
+{
+    int ok=decode_row(handle,row,hex);
+    if(!ok || *handle!=UINT32_MAX)ts_tessa_read_reset();
+    return ok;
 }
