@@ -372,12 +372,13 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
     if(v->type==TS_MATRIX_FX_NEGATIVE_SPACE){
         const TsNegativeControls *p=&v->negative;
         /* Retain the original representation at full influence. */
-        int version=p->influence==100?1:2;
+        int version=p->tessa?3:p->influence==100?1:2;
         if(fprintf(f,"%sNegativeSpace%d=%d,%u,%u,%u,%u,%u,%u,%u,%u",prefix,i,version,
                    p->cycle_ds,p->root_hz,p->shape,p->medium,p->exposure,p->contrast,p->freeze,p->invert)<0)return 0;
         for(int j=0;j<TS_NS_POINTS;j++)if(fprintf(f,",%u",p->erosion[j])<0)return 0;
-        if(version==2 && fprintf(f,",%u",p->influence)<0)return 0;
+        if(version>=2 && fprintf(f,",%u",p->influence)<0)return 0;
         if(fputc('\n',f)==EOF)return 0;
+        if(p->tessa && !ts_tessa_write(f,prefix,i,p->tessa))return 0;
     }
     if(v->type==TS_MATRIX_FX_ATTRACTION){
         const TsAttractionControls *a=&v->attraction;
@@ -452,16 +453,26 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
             if(j<8+TS_NS_POINTS && *v++!=',')return -1;
         }
         int influence=100;
-        if(x[0]==2){
+        if(x[0]==2 || x[0]==3){
             if(*v!=',')return -1;
             ++v;
             if(!integer(&v,&influence) || influence<0 || influence>100)return -1;
         }else if(x[0]!=1)return -1;
         if(*v)return -1;
-        TsNegativeControls p={x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],{0},(uint16_t)influence};
+        TsNegativeControls p={x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],{0},(uint16_t)influence,0};
         for(int j=0;j<TS_NS_POINTS;j++)p.erosion[j]=x[9+j];
-        if(!ts_negative_valid(&p))return -1;
+        if(x[0]==3){
+            /* Remain invalid until all TessaShape rows have arrived. */
+            if(p.shape>TS_NS_TESSA)return -1;
+            TsNegativeControls check=p;check.shape=TS_NS_INPUT;
+            if(!ts_negative_valid(&check))return -1;
+            p.tessa=UINT32_MAX;
+        }else if(!ts_negative_valid(&p))return -1;
         effects[n].negative=p;
+    } else if(!strncmp(key,"TessaShape",10)){
+        if(sscanf(key,"TessaShape%d.%n",&n,&used)!=1 || !used || n<0 || n>=slots ||
+           effects[n].type!=TS_MATRIX_FX_NEGATIVE_SPACE ||
+           !ts_tessa_read(&effects[n].negative.tessa,key+used,v))return -1;
     } else if(sscanf(key,"Attraction%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
         if(effects[n].type!=TS_MATRIX_FX_ATTRACTION)return -1;
         int x[9];
@@ -531,6 +542,8 @@ int ts_matrix_read(TsMatrixControls *c,const char *key,const char *v)
     if(strncmp(key,"Matrix.",7))return 0;
     key+=7;
     if(!strncmp(key,"Rack",4))return rack_read(c,key+4,v);
+    if(!strncmp(key,"TessaShape",10))
+        return matrix_read_effect(c->effect,TS_MATRIX_EFFECT_CAPACITY,key,v);
     int n=-1,used=0;TsMatrixControls next=*c;
     int effect=matrix_read_effect(next.effect,TS_MATRIX_EFFECT_CAPACITY,key,v);
     if(effect){if(effect>0)*c=next;return effect;}

@@ -104,6 +104,29 @@ static void negative_audio(void)
         for(int j=0;j<=8192;j+=64)ts_matrix_effects_process_span(&fx,0,silence,silence,out,64,1);
         assert(!memcmp(reference,out,sizeof out));
     }
+    /* A stored shape admits 375 Hz, then 3000 Hz. It must not synthesize
+       either partial if the live material is missing. */
+    static TsTessaShape mask={.seed=22,.prompt="two narrow bands"};
+    for(int j=0;j<TS_TESSA_FRAMES;j++)
+        memset(mask.levels+j*TS_TESSA_BINS+(j<150?16:128)-2,255,5);
+    c->negative=ts_negative_default();c->negative.shape=TS_NS_TESSA;
+    assert(!ts_matrix_effect_valid(c));
+    c->negative.tessa=ts_tessa_intern(&mask);c->negative.medium=TS_NS_EXTERNAL;
+    c->negative.cycle_ds=10;c->negative.exposure=0;c->b=c->c=0;c->a=1;c->mix=1;
+    assert(ts_matrix_effect_valid(c));restore(&controls);
+    double low[2]={0},high[2]={0};
+    for(int i=0;i<48000;i++){
+        TsStereoFrame b={ns_test_tone(i,375).l,ns_test_tone(i,3000).l};
+        TsStereoFrame y=ts_matrix_effects_process(&fx,0,zero,b,1);
+        int half=i/24000;
+        if(i%24000>12000 && i%24000<22000){low[half]+=y.l*y.l;high[half]+=y.r*y.r;}
+    }
+    assert(low[0]>100 && high[0]<.01 && high[1]>100 && low[1]<.01);
+    restore(&controls);
+    for(int i=0;i<12000;i++){
+        TsStereoFrame y=ts_matrix_effects_process(&fx,0,ns_test_tone(i,375),zero,1);
+        assert(!y.l && !y.r);
+    }
     c->enabled=0;restore(&controls);
     TsStereoFrame y=ts_matrix_effects_process(&fx,0,(TsStereoFrame){.1f,.2f},zero,1);
     assert(y.l==.1f && y.r==.2f);
@@ -142,4 +165,16 @@ static void negative_routing(void)
     for(int i=0;i<16000;i++){TsStereoFrame y=frame(ns_test_tone(i,750).l,0);power+=y.l*y.l;}
     TsNegativeMeter met;
     assert(power>10 && ts_matrix_negative_meter(&fx,16,v.id,&met) && met.shape_present && met.medium_present);
+    static TsTessaShape shape={.seed=31,.prompt="paper & iron, - = \""};
+    for(size_t j=0;j<sizeof shape.levels;j++)shape.levels[j]=(uint8_t)(j*93);
+    uint32_t id=ts_tessa_intern(&shape);assert(id && ts_tessa_intern(&shape)==id);
+    v.negative.tessa=id;v.negative.shape=TS_NS_TESSA;
+    assert(ts_fx_set(&controls,16,&v));controls.effect[0].negative.tessa=id;
+    roundtrip();
+    assert(copy.effect[0].negative.tessa==id && ts_matrix_effect_at(&copy,16)->negative.tessa==id);
+    assert(!memcmp(ts_tessa_get(id),&shape,sizeof shape));
+    base[0]='3';snprintf(value,sizeof value,"%s,30",base);
+    assert(ts_matrix_read(&copy,"Matrix.NegativeSpace0",value)==1 && !ts_matrix_valid(&copy));
+    assert(ts_matrix_read(&copy,"Matrix.TessaShape0.1","00")==-1);
+    assert(!ts_matrix_valid(&copy));
 }

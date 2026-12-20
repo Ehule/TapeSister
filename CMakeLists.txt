@@ -42,7 +42,7 @@ add_library(tapesister_core src/ts_mandala.c src/ts_routing_matrix.c src/ts_matr
 target_include_directories(tapesister_core PUBLIC include PRIVATE ${miniaudio_SOURCE_DIR} ${CMAKE_BINARY_DIR})
 target_link_libraries(tapesister_core PRIVATE tapesister_sunvox)
 target_sources(tapesister_core PRIVATE src/ts_counterweight.c src/ts_counterweight_audio.c)
-target_sources(tapesister_core PRIVATE src/ts_spectral.c src/ts_recall_osc.c src/ts_master_clock.c src/ts_loop_capture.c src/ts_mosaic_gallery.c src/ts_pedalboard.c src/ts_sister_sunvox.c src/ts_modulation.c src/ts_matrix_modulation.c)
+target_sources(tapesister_core PRIVATE src/ts_tessa_shape.c src/ts_spectral.c src/ts_recall_osc.c src/ts_master_clock.c src/ts_loop_capture.c src/ts_mosaic_gallery.c src/ts_pedalboard.c src/ts_sister_sunvox.c src/ts_modulation.c src/ts_matrix_modulation.c)
 target_link_libraries(tapesister_core PUBLIC m)
 if(WIN32)
   target_link_libraries(tapesister_core PUBLIC ws2_32 mpr)

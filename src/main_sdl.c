@@ -15413,6 +15413,7 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
+            if(ns_text_event(&event))continue;
             if(keep_shortcut(&event,device,&audio,&ui))continue;
             if(main_exit_requested(&event,window,&ui)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();
@@ -19685,6 +19686,7 @@ int main(int argc, char **argv)
         ts_profile_lane_end(0);
         if (pending_file.active && !pending_file.presented)
             pending_file.presented = 1;
+        ns_finish(0);
         if(evo.job.thread && SDL_AtomicGet(&evo.job.done))evo_finish();
         if (diagnostic_performance) {
             Uint32 elapsed=SDL_GetTicks()-audit_started;
@@ -19869,6 +19871,7 @@ int main(int argc, char **argv)
     free(sister_window.board_ids);
     if (sister_window.window) SDL_DestroyWindow(sister_window.window);
     spatial_window_close();speakers_close();
+    ns_finish(1);
     if(evo.job.thread)evo_finish();
     collect_release_libraries();
     ts_sample_free(&personal.source);

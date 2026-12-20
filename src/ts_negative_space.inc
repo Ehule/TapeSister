@@ -5,6 +5,7 @@ enum { NS_N=TS_NS_WINDOW, NS_HALF=NS_N/2, NS_HOP=NS_N/4 };
 typedef struct {float re,im;} NsComplex;
 typedef struct {
     TsNegativeControls p;
+    const TsTessaShape *tessa;
     TsNegativeMeter meter;
     unsigned rate,write,seed;
     float resolution,depth,attack,release;
@@ -38,6 +39,9 @@ static NegativeSpace *negative_new(unsigned rate,uint32_t id)
 }
 static void negative_set(NegativeSpace *s,const TsMatrixEffectControls *c)
 {
+    if(s->p.tessa!=c->negative.tessa)s->tessa=ts_tessa_get(c->negative.tessa);
+    if(c->negative.shape==TS_NS_TESSA &&
+       (s->p.tessa!=c->negative.tessa || s->p.shape!=TS_NS_TESSA))s->phase=0;
     s->p=c->negative;s->resolution=c->a;s->depth=c->c;
     float dt=(float)NS_HOP/s->rate;
     s->attack=1-expf(-dt/ts_negative_attack(s->p.exposure));
@@ -125,6 +129,25 @@ static void ns_shape(NegativeSpace *s)
             for(int k=1;k<NS_HALF;k++){
                 float v=(s->mask[k]*scale-.001f)*1.001001f;
                 s->mask[k]=v>0?v:0;
+            }
+        }else memset(s->mask,0,sizeof s->mask);
+    }else if(s->p.shape==TS_NS_TESSA){
+        /* Interpolate time and physical frequency before applying the
+           ordinary exposure, decay, erosion and medium constraints. */
+        if(s->tessa){
+            double pos=s->phase*TS_TESSA_FRAMES;
+            int frame=(int)pos%TS_TESSA_FRAMES;
+            const uint8_t *a=s->tessa->levels+frame*TS_TESSA_BINS;
+            const uint8_t *b=s->tessa->levels+((frame+1)%TS_TESSA_FRAMES)*TS_TESSA_BINS;
+            float t=(float)(pos-floor(pos));
+            for(int k=1;k<NS_HALF;k++){
+                float bin=k*(s->rate/48000.f);int j=(int)bin;
+                float amp=0;
+                if(j<TS_TESSA_BINS-1){
+                    float x=a[j]+(b[j]-a[j])*t,y=a[j+1]+(b[j+1]-a[j+1])*t;
+                    amp=(x+(y-x)*(bin-j))*(1.f/255.f);amp*=amp;
+                }
+                s->mask[k]=amp;if(amp>peak)peak=amp;
             }
         }else memset(s->mask,0,sizeof s->mask);
     }else{
