@@ -1163,6 +1163,8 @@ static void callback_test(void)
     assert(cw.game.campaign==CW_ADVANCED && cw.game.board.goals);
     cw.game.tilt[0]=10;cw.game.tilt[1]=4;cw_pose_update();
     SDL_FPoint cap=cw_project(1,1,2*CW_CUBE);
+    /* A second card can render between showing this stack and picking it. */
+    cw.game.yaw=180;cw_pose_update();cw.game.yaw=0;
     cw.game.board.selected=0;cw_pick((int)cap.x,(int)cap.y);
     assert(cw.game.board.selected==1);
     cw_draw(now);press(SDLK_g,0);cw_draw(now);press(SDLK_g,0);

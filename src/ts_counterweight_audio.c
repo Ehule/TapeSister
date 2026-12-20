@@ -90,7 +90,7 @@ static void prepare_metals(const TsCwBoard *b,TsCwProgram *p,CwPan axis)
 
 /* Floor height selects a scale tone, horizontal position places it
    in stereo. The reply drops in register and resolves on home. */
-static void prepare_echo(const TsCwBoard *b,TsCwProgram *p)
+static void prepare_echo(const TsCwBoard *b,TsCwProgram *p,CwPan axis)
 {
     const TsCwEcho *e=&b->board.echo;
     if(!e->mode || e->count>CW_ECHO_BEATS)return;
@@ -104,7 +104,7 @@ static void prepare_echo(const TsCwBoard *b,TsCwProgram *p)
         double phase=6.28318530718*hz/p->rate;
         p->echo[i].a=(float)(loss*cos(phase));
         p->echo[i].b=(float)(loss*sin(phase));
-        p->echo[i].pan=i==7?0.f:(cell%8-3.5f)*.17f;
+        p->echo[i].pan=i==7?0.f:cw_side(axis,cell%8-3.5f,cell/8-3.5f)*.17f;
     }
 }
 
@@ -221,7 +221,7 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
     /* Keep all four taps distinct, even above 96 kHz. */
     CwPan axis=cw_pan_axes(b);
     prepare_metals(b,p,axis);
-    prepare_echo(b,p);
+    prepare_echo(b,p,axis);
     if((b->board.advanced || ts_cw_gravity_active(b)) && !b->clean)
         p->creak=p->strain*(1.f+.75f*b->slip_ms/CW_SLIP_MS);
     unsigned room=rate>80000?80000:rate;

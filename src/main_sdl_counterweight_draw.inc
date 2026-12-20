@@ -54,10 +54,11 @@ static int cw_hit(int x,int y)
         if(y<149+40*rows)return CW_GRID;
     }
     for(int i=0;i<(cw.panel?CW_CONTROLS:CW_DISMISS);i++){
-        if(i>=CW_TURN && i<=CW_GRAVITY && (cw.score.home || cw.help || cw.panel ||
+        if(i>=CW_TURN && i<=CW_GRAVITY && (cw.score.home || cw.help || cw.panel || cw.flight ||
            (i==CW_GRAVITY && !ts_cw_free_deck(&cw.game))))continue;
         if((i==CW_HINT || i==CW_RESCUE) && (cw.panel || cw.help))continue;
         if(i==CW_CAMPAIGN && cw.until)continue;
+        if(i==CW_TIMER && !cw.grid && ts_cw_open(&cw.game))continue;
         if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && (!cw.game.match || cw.score.home))continue;
         if(i==CW_ECHO && (cw.game.match || cw.score.home || cw.panel || cw.help ||
            ts_cw_fixed_loads(&cw.game.board) || cw.game.board.pending))continue;
@@ -165,6 +166,8 @@ static void cw_pick(int x,int y)
         else if(ts_cw_vacant(a,col,row)){cw.game.x=col;cw.game.y=row;}
         return;
     }
+    /* The last paint may have belonged to another FX card. */
+    cw_pose_update();
     int front=-1,found=-1;
     for(int i=0;i<a->count;i++){
         if(a->cleared&(1u<<i))continue;
@@ -417,8 +420,8 @@ static void cw_doors(int n,float opening)
     cw_face(n,.43f,0,opening>0?0x236262:0x392130);
     cw_face(n,r,0,0x070614);
     if(opening>0){
-        cw_face(n,.29f,0,0x133036);cw_face(n,.26f,0,0x070914);
-        cw_face(n,.15f,0,0x10464c);cw_face(n,.12f,0,0x040515);
+        cw_face(n,.29f,0,0x1a726e);cw_face(n,.26f,0,0x070914);
+        cw_face(n,.15f,0,0x47aba0);cw_face(n,.12f,0,0x040515);
     }
     float angle=opening*opening*(3-2*opening)*1.57079633f;
     for(int side=-1;side<=1;side+=2){
@@ -505,6 +508,7 @@ static void cw_grid(Uint32 now)
 {
     const TsCwBoard *b=&cw.game;
     const TsCwLayout *a=cw.fall && cw.action.peeled?&cw.landing:&b->board;
+    int open=!cw.fall && ts_cw_open(b);
 
     cw_center(CW_GX+4*CW_CELL,CW_GY-27,"W",CW_MINT);
     cw_center(CW_GX+4*CW_CELL,CW_GY+8*CW_CELL+14,"S",CW_MINT);
@@ -526,9 +530,9 @@ static void cw_grid(Uint32 now)
         SDL_Point p={l+CW_CELL/2,t+CW_CELL/2};
         if(a->echo.mode && i==CW_EMPTY)cw_echo_mark(&a->echo,n,p,1);
         if(goal){
-            cw_box(l+5,t+5,45,45,ts_cw_open(b)?CW_MINT:CW_EDGE);
+            cw_box(l+5,t+5,45,45,open?CW_MINT:CW_EDGE);
             cw_box(l+8,t+8,39,39,0x090613);
-            cw_center(p.x,p.y-7,ts_cw_open(b)?"OUT":"LOCK",ts_cw_open(b)?CW_MINT:a->form?CW_AMBER:CW_SILVER);
+            cw_center(p.x,p.y-7,open?"OUT":"LOCK",open?CW_MINT:CW_SILVER);
         }
         if(pad && !a->advanced && i<=0){cw_box(l+17,t+17,21,21,CW_AMBER);cw_box(l+21,t+21,13,13,CW_INK);}
         if(a->pending && a->load_cell==n)cw_center(p.x,p.y-7,"IN",CW_AMBER);
@@ -566,7 +570,7 @@ static void cw_grid(Uint32 now)
                 cw_label_pad(p.x,p.y+15,ts_cw_top(a,i));
             if(!i && goal){
                 cw_box(l+3,t+35,49,18,0x422532);
-                cw_center(p.x,t+37,ts_cw_open(b)?"OUT":"LOCK",ts_cw_open(b)?CW_MINT:CW_AMBER);
+                cw_center(p.x,t+37,open?"OUT":"LOCK",open?CW_MINT:CW_AMBER);
             }
             if(cw.sound.texture[i].data)cw_box(l+5,t+5,6,6,CW_MINT);
             if(cw.sound.link[i].id)cw_box(l+13,t+5,6,6,CW_AMBER);
@@ -665,7 +669,7 @@ static void cw_scene(Uint32 now)
             float x=px[i],y=py[i];
             cw_quad(cw_project(x-.34f,y-.41f,0),cw_project(x+.48f,y-.41f,0),
                     cw_project(x+.48f,y+.41f,0),cw_project(x-.34f,y+.41f,0),0x211729);
-        }else cw_disc(pos[i].x+5,pos[i].y+2,35,15,0x090618,130);
+        }else if(i || cw.flight!=1)cw_disc(pos[i].x+5,pos[i].y+2,35,15,0x090618,130);
         order[visible++]=i;
     }
     for(int j=1;j<visible;j++){
@@ -673,7 +677,7 @@ static void cw_scene(Uint32 now)
         while(k>0 && pos[order[k-1]].y>pos[i].y){order[k]=order[k-1];--k;}
         order[k]=i;
     }
-    cw_mark(sel.x,sel.y,CW_AMBER,0);
+    if(a->selected || !cw.flight)cw_mark(sel.x,sel.y,CW_AMBER,0);
     for(int j=0;j<visible;j++){
         int i=order[j];
         if(i>=CW_PIECES){cw_post(i-CW_PIECES,pos[i]);continue;}
@@ -713,8 +717,10 @@ static void cw_scene(Uint32 now)
         int cell=a->piece[i].y*8+a->piece[i].x;
         if(i && (a->goals&(UINT64_C(1)<<cell))){
             int wrong=a->advanced && !(a->filled&(UINT64_C(1)<<cell));
-            cw_mark(a->piece[i].x,a->piece[i].y,wrong?CW_RED:CW_MINT,1);
-            if(wrong)cw_sprite(a->pad[cell]-1,(SDL_Rect){pos[i].x-14,pos[i].y-5,28,28},0,0,0);
+            if(wrong){
+                cw_mark(a->piece[i].x,a->piece[i].y,CW_RED,1);
+                cw_sprite(a->pad[cell]-1,(SDL_Rect){pos[i].x-14,pos[i].y-5,28,28},0,0,0);
+            }
         }
         int slot=i;
         int tile=cw.sound.texture[slot].data!=NULL,card=cw.sound.link[slot].id!=0;
@@ -807,9 +813,9 @@ static void cw_board(Uint32 now)
         cw_box(19,72,490,33,CW_INK);cw_text(29,81,line,CW_MINT);
         return;
     }
-    if(!cw.panel && !cw.help){
+    if(!cw.panel && !cw.help && !cw.flight){
         cw_button(CW_TURN,"TURN 90",cw.turn_by!=0);
-        cw_button(CW_SPIN,cw.spin==CW_SYNC?"F4 SYNC":cw.spin==CW_PER_PUSH?"F4 PUSH":"F4 OFF",cw.spin);
+        cw_button(CW_SPIN,cw.spin==CW_SYNC?"F4 SYNC":cw.spin==CW_PER_PUSH?"F4 PUSH":"F4 SPIN",cw.spin);
         if(ts_cw_free_deck(b))cw_button(CW_GRAVITY,b->free_gravity?"F5 FALL ON":"F5 FALL OFF",b->free_gravity);
     }
     if(!b->match && !cw.panel && !cw.help){
@@ -875,7 +881,10 @@ static void cw_board(Uint32 now)
         TsCwPiece incoming;
         int timed=b->clock_mode!=CW_UNTIMED && ts_cw_incoming(b,&incoming);
         int color=timed && b->clock_ms<=5000?CW_RED:CW_AMBER;
-        cw_box(750,72,205,56,CW_INK);cw_box(952,72,3,56,color);
+        int show_timer=cw.grid || !ts_cw_open(b);
+        if(show_timer){
+            cw_box(750,72,205,56,CW_INK);cw_box(952,72,3,56,color);
+        }
         if(a->form)cw_form_card(a,fit);
         else if(a->goals && a->advanced && !ts_cw_open(b)){
             cw_box(750,72,205,132,CW_INK);
@@ -908,7 +917,7 @@ static void cw_board(Uint32 now)
                     SDL_RenderDrawRect(cw.r,&(SDL_Rect){CW_GX+CW_CELL*incoming.x+2,CW_GY+CW_CELL*incoming.y+2,51,51});
                 }else cw_mark(incoming.x,incoming.y,color,1);
             }
-        }else cw_center(852,94,ts_cw_open(b)?"HATCH OPEN":a->goals?"PUSH ONLY":b->clock_mode==CW_UNTIMED?"T DROPS OFF":"DROPS HELD",CW_MINT);
+        }else if(show_timer)cw_center(852,94,ts_cw_open(b)?"HATCH OPEN":a->goals?"PUSH ONLY":b->clock_mode==CW_UNTIMED?"T DROPS OFF":"DROPS HELD",CW_MINT);
     }
     if(cw.fade_pct && cw.sound.playing)cw_box(8,654,960*(100-cw.fade_pct)/100,3,CW_MINT);
     static const char *const names[]={"J MIXED","J WAREHOUSE","J MATCH","J ENDLESS","J SHAPES","J ADVANCED"};
@@ -958,7 +967,8 @@ static void cw_board(Uint32 now)
 }
 static void cw_balance_dial(void)
 {
-    const int x=1125,y=172,r=74;
+    int compass=!cw.grid && (cw.spin || fabsf(cw.game.yaw)>.01f);
+    const int x=1125,y=compass?175:172,r=compass?61:74;
     cw_text(997,74,"BALANCE",CW_MINT);
     float drive=ts_cw_strain(&cw.game);
     char caption[20]="X DRIVE OFF";
@@ -976,14 +986,14 @@ static void cw_balance_dial(void)
     cw_oval(x,y,8,8,CW_MINT,160);
     float angle=cw.game.yaw*.01745329252f,c=cosf(angle),sn=sinf(angle);
     float u=c*cw.game.tilt[0]-sn*cw.game.tilt[1],v=sn*cw.game.tilt[0]+c*cw.game.tilt[1],d=hypotf(u,v);
-    if(!cw.grid && (cw.spin || fabsf(cw.game.yaw)>.01f)){
+    if(compass){
         for(int i=0;i<4;i++){
             float a=angle+.6981317f+i*1.5707963f;
-            int dx=(int)lroundf(88*cosf(a)),dy=(int)lroundf(82*sinf(a));
+            int dx=(int)lroundf(74*cosf(a)),dy=(int)lroundf(72*sinf(a));
             cw_center(x+dx,y+dy-7,(const char *[]){"D","S","A","W"}[i],CW_AMBER);
         }
     }
-    float s=fminf(8,67/fmaxf(.01f,d));
+    float s=fminf(8,(r-7)/fmaxf(.01f,d));
     for(int i=4;i>=1;i--)cw_disc(x+(int)(u*s),y+(int)(v*s),4*i,4*i,d<.85f?CW_MINT:drive>.75f?CW_RED:CW_AMBER,i==1?255:34);
     char line[32];
     if(d<.85f)snprintf(line,sizeof line,"BALANCED");
