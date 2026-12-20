@@ -222,8 +222,8 @@ static void challenge_test(void)
 static void room_test(void)
 {
     TsCwBoard b;TsCwAction a;ts_cw_init(&b);ts_cw_match(&b);
-    b.campaign=1;
-    for(int level=1;level<=64;level++){
+    b.campaign=CW_WAREHOUSE;
+    for(int level=1;level<=CW_WAREHOUSES;level++){
         ts_cw_stage(&b,level,0);
         assert(b.board.goals && b.warehouse==level && b.board.hatch==-1);
         int pushes=b.board.remaining,done=0;
@@ -237,6 +237,19 @@ static void room_test(void)
         }
         assert(done && !pushes && b.board.groups==4 && b.board.points==1000);
     }
+    ts_cw_stage(&b,1,0);
+    TsCwLayout first=b.board;
+    ts_cw_stage(&b,65,4000);
+    assert(b.warehouse==65 && b.board.points==4000 && b.board.goals!=first.goals);
+    ts_cw_stage(&b,CW_WAREHOUSES+1,0);
+    assert(b.warehouse==1 && b.board.goals==first.goals && b.board.voids==first.voids);
+    b.campaign=CW_MIXED;
+    ts_cw_stage(&b,7+3*CW_CLASSIC_WAREHOUSES,0);
+    assert(b.warehouse==1 && b.board.goals==first.goals);
+    b.campaign=CW_ADVANCED;
+    ts_cw_stage(&b,1+2*CW_CLASSIC_WAREHOUSES,0);
+    assert(b.warehouse==1 && b.board.advanced);
+    b.campaign=CW_WAREHOUSE;
     assert(ts_cw_read_room(&b,"; a small room\r\n#####\r\n#@$.#\r\n#####\r\n"));
     assert(b.warehouse==-1 && b.board.remaining==1);
     TsCwLayout old=b.board;
