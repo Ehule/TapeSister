@@ -662,7 +662,7 @@ static TsStereoFrame cw_instrument(TsCwSynth *s)
     if(!s->playing){s->fade_left=0;s->previous=NULL;}
     if(s->fade_left && s->previous){
         TsCwSynth *old=s->previous;
-        old->bank=s->bank;old->fm=s->fm;old->fm_position=s->fm_position;
+        old->fm=s->fm;old->fm_position=s->fm_position;
         old->program.level=s->program.level;old->program.fm_step=s->program.fm_step;
         old->program.bpm=s->program.bpm;
         old->program.quiet_robot=s->program.quiet_robot;

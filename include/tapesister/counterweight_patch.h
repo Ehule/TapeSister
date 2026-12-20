@@ -5,6 +5,7 @@
 
 enum { CW_INSTRUMENT, CW_FILTER, CW_HYBRID, CW_ROUTES };
 enum { CW_NATIVE, CW_GENERATE, CW_LIBRARY, CW_SOURCES };
+enum { CW_LEVEL_OFF, CW_LEVEL_NEW, CW_LEVEL_VARY, CW_LEVEL_MODES };
 enum { CW_SLOTS=12, CW_DEFAULT_LEVEL=32 };
 /* Keep 0 and 1 compatible with the original quiet_robot toggle. */
 enum { CW_HITS_ON, CW_AVATAR_OFF, CW_ALL_HITS_OFF, CW_HIT_MODES };
@@ -23,7 +24,7 @@ typedef struct {
     uint32_t puzzle_seed,stage;
     unsigned char route,balance;
     unsigned char campaign,match,clock_mode,pace,root,scale,octave,fm_octave;
-    unsigned char tone,floor,bpm,fade,pin,quiet,clean,level,resonance,blend;
+    unsigned char tone,floor,bpm,fade,pin,quiet,clean,level,resonance,blend,per_level;
 } TsCwPatch;
 void ts_cw_patch_default(TsCwPatch *);
 int ts_cw_patch_valid(const TsCwPatch *);

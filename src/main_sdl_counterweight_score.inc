@@ -167,15 +167,13 @@ static void cw_score_tick(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
     for(unsigned n=0;n<64 && s->cursor<s->count;n++){
         const CwCue *cue=s->cue+s->cursor;
         if(cw_cue_time(cue)>time)return;
-        int stage=cw.game.stage;
+        int stage=cw.game.stage,campaign=cw.game.campaign;
         TsCwAction hit;
         if(!cw_unpack(cue,&cw.game,&hit)){
             cw_stop(device,a);cw_note("CANNOT REPLAY THIS SCORE");return;
         }
-        if(s->cursor && cw.game.stage!=stage){
-            SDL_LockAudioDevice(device);
-            ts_cw_transition(&cw.sound,&cw.release,cw.game.fade_seconds);
-            SDL_UnlockAudioDevice(device);
+        if(s->cursor && (cw.game.stage!=stage || cw.game.campaign!=campaign)){
+            cw_crossfade(device);
             cw_links_room(device);
         }
         if(hit.body>=0){

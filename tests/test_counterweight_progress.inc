@@ -71,6 +71,27 @@ static void progress_test(void)
     press(SDLK_ESCAPE,0);launch();assert(cw.game.stage==21 && cw.game.warehouse==21);
     press(SDLK_y,0);assert(cw.game.stage==15 && cw.game.puzzle_seed==0x02cd10ffu);
     cw_close(device,&sound,1);
+    /* Read a pre-expansion save directly, including its original floor, score and siblings. */
+    FILE *old=fopen(path,"wb");assert(old);
+    fputs("WH-24-4000-1\nMX-3-200-2\nAD-9-500-3\n",old);assert(!fclose(old));
+    launch();assert(cw.game.stage==24 && cw.game.warehouse==24 && cw.game.stage_start==4000);
+    assert(cw.game.floor==1 && cw.levels[CW_ADVANCED].stage==9);
+    press(SDLK_F6,0);assert(cw.game.stage==1 && cw.game.campaign==CW_ADVENTURE);
+    assert(!SDL_SetClipboardText("AV-6-2000-2"));press(SDLK_v,KMOD_CTRL);
+    press(SDLK_ESCAPE,0);launch();
+    assert(cw.game.stage==6 && cw.game.campaign==CW_ADVENTURE && cw.game.stage_start==2000);
+    assert(cw.levels[CW_WAREHOUSE].stage==24 && cw.levels[CW_WAREHOUSE].points==4000);
+    click_control(CW_NEXT);code=SDL_GetClipboardText();
+    assert(code && !strcmp(code,"AV-6-2000-2"));SDL_free(code);
+    assert(!SDL_SetClipboardText("WH-64-4000-1"));press(SDLK_v,KMOD_CTRL);
+    for(int step=0;!cw.flight && step<500;step++){
+        TsCwAction act;assert(ts_cw_pilot(&cw.game,&act));
+        cw_action(device,&sound,act,0,SDL_GetTicks());
+    }
+    assert(cw.flight==1);press(SDLK_ESCAPE,0);launch();
+    assert(cw.game.stage==65 && cw.game.warehouse==65 && cw.game.stage_start==5000);
+    assert(cw.levels[CW_MIXED].stage==3 && cw.levels[CW_ADVANCED].stage==9);
+    cw_close(device,&sound,1);
     assert(!remove(path));
     SDL_setenv("TAPESISTER_COUNTERWEIGHT_PROGRESS","off",1);
 }

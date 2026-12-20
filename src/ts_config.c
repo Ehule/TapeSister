@@ -399,6 +399,9 @@ static int config_load_file(TsConfig *config, const char *path,
         } else if (strcmp(key,"counterweight_quiet_robot")==0) {
             if(!parse_clamped_integer(value,0,CW_HIT_MODES-1,&loaded.counterweight_quiet_robot))
                 loaded.counterweight_quiet_robot=CW_HITS_ON;
+        } else if (strcmp(key,"counterweight_per_level")==0) {
+            if(!parse_clamped_integer(value,0,CW_LEVEL_MODES-1,&loaded.counterweight_per_level))
+                loaded.counterweight_per_level=CW_LEVEL_OFF;
         } else if (strcmp(key,"counterweight_actor")==0) {
             if(!parse_clamped_integer(value,0,CW_ACTORS-1,&loaded.counterweight_actor))
                 loaded.counterweight_actor=CW_ACTOR_CAT;
@@ -673,6 +676,7 @@ int ts_config_save(const TsConfig *config, const char *path,
                 "counterweight_tone=%d\n"
                 "counterweight_quiet_robot=%d\n"
                 "counterweight_actor=%d\n"
+                "counterweight_per_level=%d\n"
                 "; Per-voice note-on de-click ramp in milliseconds; 0 disables it, 20 is the maximum.\n"
                 "voice_attack_ms=%d\n"
                 "; Mouse-launched tile fade in/out; 0 disables it, 30000 is the maximum.\n"
@@ -802,7 +806,7 @@ int ts_config_save(const TsConfig *config, const char *path,
                 config->fm_output_percent,
                 config->create_directions, config->fm_bank_count,
                 config->counterweight_tone, config->counterweight_quiet_robot,
-                config->counterweight_actor,
+                config->counterweight_actor,config->counterweight_per_level,
                 config->voice_attack_ms,
                 config->tile_fade_ms,
                 config->record_input_device,
