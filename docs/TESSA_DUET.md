@@ -38,3 +38,18 @@ With a running loopback peer, pass a pairing path and number of seconds
 to feed a synthetic lead to the same worker and renderer. The test writes
 stems to the SDL preferences folder. An optional third argument requires
 a disconnect before the end.
+
+## Ensemble monitoring and stems
+
+Ctrl+Alt+1, 2, 3 or 4 toggles the local reply, drums, bass or guitar.
+The local keys silence queued and sounding notes without waiting for
+a network round trip. Use the Linux mute controls to also tell the other
+players someone has stepped out. Ctrl+Alt+M releases and disarms everyone.
+
+Record writes seven synchronized stereo float WAVs, including the four
+individual voices after shared gain limiting. Their sum is the Tessa bus.
+The Mix includes TapeSister and its direct path, if selected. External
+hardware monitoring cannot appear on that track. Allow about 8 GB per
+45 minutes at 48 kHz. Stop recording before closing. The callback test
+also varies lead lengths and runs past the 32-bit millisecond multiply
+boundary in the five-minute paired trial.
