@@ -13,6 +13,8 @@ Make a small playable instrument from the sound of a working Sample tile. Use a 
 
 ## Storage and checks
 
+With a [collected performance](COLLECT_PERFORMANCE.md) open, **Set Library** uses its own Instruments folder. Saved patches travel with their source audio. New or an ordinary project restores your usual library.
+
 Back up the Instruments folder in the TapeSister SDL preference directory. Each I-numbered folder pairs patch.txt with its own Source.wav. Missing or mismatched audio leaves the active instrument intact. These are independent of project files. Existing projects require no conversion. The source is at most 10.99 MiB per save, plus a small recipe. Changing instruments can temporarily hold two sources. The controller handles browsing, copying and file I/O. The audio callback reads one immutable loop and smooths six bounded parameters. Large files or slow disks can delay the controls while saving.
 
 Run CTest with -R tapesister_personal_tests. In a disposable profile run tapesister --diagnostic-performance 10 personal. It grows two Evolution generations from a synthetic three-burst phrase with a synthetic return, takes child 3, saves a named instrument, reloads it, plays it and keeps OUT. Reopen the same profile without the diagnostic to try keyboard recall. For an end-to-end check, keep the performance, sample its behavior onto an FX control, engage and release Attraction, record and replay a Counterweight score, compare two Gallery forms, then use an Evolution child as the next instrument source. Keep the final performance and compare the original source files.

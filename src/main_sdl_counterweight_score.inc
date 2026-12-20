@@ -52,12 +52,9 @@ static int cw_score_save(void)
     }else cw_note("SAVE FAILED / SCORE IN MEMORY / F2 TO RETRY");
     return ok;
 }
-static int cw_score_load(const char *path)
+/* A null destination validates a collected file without changing the live board. */
+static int cw_score_read(const char *path,CwScore *s)
 {
-    CwScore *s=&cw.score;
-    if(s->recording || s->home || s->unsaved){
-        cw_note("FINISH OR SAVE THIS SCORE FIRST");return 0;
-    }
     FILE *f=fopen(path,"rb");
     unsigned char header[16];
     CwCue *cue=NULL;
@@ -85,18 +82,28 @@ static int cw_score_load(const char *path)
                 ok=(!ms || i) && ms>=last && ms<=duration && cw_unpack(cue+i,NULL,NULL);
                 last=ms;
             }
-            if(ok){
+            if(ok && s){
                 free(s->cue);s->cue=cue;s->capacity=s->count=count;
                 s->has_bank=!legacy;s->bank=initial.bank;s->fork=0;s->wav[0]=0;
                 s->duration=duration;s->position=s->cursor=0;
                 SDL_strlcpy(s->path,path,sizeof s->path);
-                cw.panel=3;cw.help=0;
+                cue=NULL;
             }
         }
     }
 invalid:
     if(f)fclose(f);
-    if(!ok)free(cue);
+    free(cue);
+    return ok;
+}
+static int cw_score_load(const char *path)
+{
+    CwScore *s=&cw.score;
+    if(s->recording || s->home || s->unsaved){
+        cw_note("FINISH OR SAVE THIS SCORE FIRST");return 0;
+    }
+    int ok=cw_score_read(path,s);
+    if(ok){cw.panel=3;cw.help=0;}
     cw_note(ok?"SCORE LOADED / REPLAY WITH CURRENT SOUNDS":"INVALID OR INCOMPLETE COUNTERWEIGHT SCORE");
     return ok;
 }

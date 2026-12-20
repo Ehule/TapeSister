@@ -1113,6 +1113,8 @@ static int save_project_transaction(const TsSamplePages *pages,
                 project_name, pages->page_count, pages->active_page,
                 record_present, sister_state != NULL, sample_count, pages->mosaic != NULL) < 0)
         goto manifest_failed;
+    if (ts_save_io_control() && ts_save_io_control()->collected_performance &&
+        fputs("performance=1\n", file) < 0) goto manifest_failed;
     for (size_t page = 0u; page < pages->page_count; ++page) {
         snprintf(group, sizeof(group), "page-%03zu", page + 1u);
         if (!write_manifest_members(file,

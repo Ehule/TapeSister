@@ -45,6 +45,8 @@ another Memory phrase, click **New Memory**. **F3** ends the challenge.
 
 ## Record a performance score
 
+[Collect Performance](COLLECT_PERFORMANCE.md) can carry a saved score and its matching WAV with a Gallery set. Drop the copied score from `Performance/Captures` onto the board and choose **F2 → Replay**.
+
 1. On the board press **F2 → WAV + Score**. Push with **Shift+D**, leave the position sounding for five minutes, then step back with **A**. Leave a little time at the end.
 2. Choose **F2 → Finish + Save** or stop the board. Find the stereo board WAV and its matching `.cwscore` in **Captures**. A suffix protects any existing score. **To Mosaic** adds the audio. **Record Moves** still works by itself.
 3. Close the board. Drop the score onto the main canvas or another board. Press **U** to choose a different bank, then **F2 → Replay**. Listen for the same long hold before the step back. **Loop** repeats the take. Stop returns you to the puzzle and undo history you left. Your current sounds stay in place.

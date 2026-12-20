@@ -64,6 +64,9 @@ static int project_new(SDL_Window *window, SDL_AudioDeviceID device,
 {
     AudioState *audio = s->audio;
     TsUiState *ui = s->ui;
+    if(collect_library[0] && collect_library_busy()){
+        snprintf(ui->status,sizeof ui->status,"FINISH GROWING THE FAMILY BEFORE NEW");return 0;
+    }
     /* These structures are deliberately heap-owned: AudioState alone is
        close to the default Windows thread stack budget. */
     AudioState *next = calloc(1, sizeof(*next));
@@ -214,6 +217,7 @@ static int project_new(SDL_Window *window, SDL_AudioDeviceID device,
     *s->file = (PendingFileOperation){0};
     *s->pages = pages;
     *audio = *next;
+    collect_switch_library(0,audio,"");
     *ui = *view;
     free(next);
     free(view);
