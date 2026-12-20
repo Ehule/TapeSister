@@ -56,6 +56,9 @@ typedef struct {
     TsCwLayout board,custom,undo[CW_HISTORY];
     int history,floor,root,scale,drop,x,y,facing;
     float tilt[2],speed[2],resonance,level;
+    /* Live orientation in degrees. Physics, routes and grid use deck axes. */
+    float yaw;
+    int free_gravity;
     unsigned seed,visits[64],turn,rest,walking;
     int path[65],steps;
     int campaign,warehouse; /* Warehouse -1 is a local room. */
@@ -78,7 +81,7 @@ typedef struct {
     unsigned cleared;
     int over,escape,space,reused,unlocked,blast,patched,stacked;
     unsigned stack_bonus,penalty,peeled;
-    int slid,returned,delivered,jammed,arrival,reset,restored,ballast;
+    int slid,returned,delivered,jammed,arrival,reset,restored,ballast,pushed;
 } TsCwAction;
 static inline int ts_cw_hinged(const TsCwLayout *a){
     return a->chute && a->groups==3 && !(a->cleared&(1u<<a->chute));}
@@ -115,6 +118,14 @@ int ts_cw_read_room(TsCwBoard *,const char *text);
 const char *ts_cw_room(const TsCwBoard *);
 int ts_cw_can_stack(const TsCwLayout *,int,int);
 static inline int ts_cw_fixed_loads(const TsCwLayout *a){return a->goals || a->form;}
+static inline int ts_cw_free_deck(const TsCwBoard *b){
+    const TsCwLayout *a=&b->board;
+    return !b->match && !ts_cw_fixed_loads(a) && !a->pending && !a->echo.mode &&
+           !a->socket && !a->gate && !a->fuse && !a->chute;
+}
+static inline int ts_cw_gravity_active(const TsCwBoard *b){
+    return b->match ? b->board.advanced : b->free_gravity && ts_cw_free_deck(b);
+}
 static inline unsigned ts_cw_sets(const TsCwBoard *b){return b->board.form?1u:b->stage<4?3u:2u;}
 extern const char *const ts_cw_form[CW_FORMS];
 unsigned ts_cw_fit(const TsCwLayout *a);

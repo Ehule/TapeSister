@@ -15,9 +15,22 @@ static int locked(int scale,int note)
     return note;
 }
 
+/* Turn the stereo image with the plate, leaving pitch and puzzles in deck
+   coordinates. Preserve the existing mix exactly at the home angle. */
+typedef struct {float c,s;} CwPan;
+static CwPan cw_pan_axes(const TsCwBoard *b)
+{
+    float a=b->yaw*.01745329252f;
+    return (CwPan){cosf(a),sinf(a)};
+}
+static float cw_side(CwPan axis,float x,float z)
+{
+    return axis.c*x-axis.s*z;
+}
+
 /* One damped resonator bank per metal. Box count sets attacks in a bar,
    position sets pan. None of this coefficient work runs on the device. */
-static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
+static void prepare_metals(const TsCwBoard *b,TsCwProgram *p,CwPan axis)
 {
     static const struct {
         int material,offset,step;
@@ -39,7 +52,7 @@ static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
         for(int k=0;k<=a->extra[j];k++){
             int m=ts_cw_layer(a,j,k);
             p->units[m]++;
-            balance[m]+=(obj.x-obj.y)*.09f;
+            balance[m]+=cw_side(axis,obj.x-obj.y,obj.x+obj.y-7)*.09f;
             present|=1u<<m;
         }
         if((present&(1u<<CW_COPPER)) && (present&(1u<<CW_FIRE)))hot++;
@@ -206,9 +219,10 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         .slew=1.f/(.025f*rate),.fade=1.f/(.012f*rate),
         .impact_decay=expf(-1.f/(.014f*rate)),.rub_decay=expf(-1.f/(.11f*rate))};
     /* Keep all four taps distinct, even above 96 kHz. */
-    prepare_metals(b,p);
+    CwPan axis=cw_pan_axes(b);
+    prepare_metals(b,p,axis);
     prepare_echo(b,p);
-    if(b->board.advanced && !b->clean)
+    if((b->board.advanced || ts_cw_gravity_active(b)) && !b->clean)
         p->creak=p->strain*(1.f+.75f*b->slip_ms/CW_SLIP_MS);
     unsigned room=rate>80000?80000:rate;
     const unsigned lengths[]={291,337,411,503};
@@ -222,7 +236,9 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
             t->layers=ts_cw_units(&b->board,i);
             for(int k=0;k<t->layers;k++)t->material[k]=ts_cw_layer(&b->board,i,k);
         }
-        float pan=floor?b->tilt[0]*.034f:(obj.x-obj.y-b->board.center_x+b->board.center_y)*.105f;
+        float pan=floor?cw_side(axis,b->tilt[0],b->tilt[1])*.034f:
+            cw_side(axis,obj.x-obj.y-b->board.center_x+b->board.center_y,
+                    obj.x+obj.y-7-b->board.center_x-b->board.center_y)*.105f;
         float distance=floor?0:(fabsf(obj.x-3.5f-b->board.center_x)+fabsf(obj.y-3.5f-b->board.center_y))/7;
         float force=(fabsf(b->tilt[0])+fabsf(b->tilt[1]))*.06f;
         float amp=(floor?1.f:.57f+.002f*obj.kg+.06f*b->board.extra[i])*(1-.42f*distance);

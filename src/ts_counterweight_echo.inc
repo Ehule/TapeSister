@@ -47,7 +47,7 @@ int ts_cw_echo_start(TsCwBoard *b,int mode)
         }
         e.cell[i]=(unsigned char)available[best];available[best]=available[--count];
     }
-    a->echo=e;b->steps=0;
+    a->echo=e;b->steps=0;reset_stress(b);
     return 1;
 }
 

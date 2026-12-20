@@ -394,6 +394,41 @@ static void instability_test(void)
     assert(action.escape && a->filled==a->goals);
 }
 
+static void free_gravity_test(void)
+{
+    TsCwBoard b;TsCwAction a;ts_cw_init(&b);
+    b.board=(TsCwLayout){.count=3,.selected=1,.points=500,.combo=2,.hatch=-1};
+    b.board.piece[0]=(TsCwPiece){3,3,CW_PLAYER,35};
+    b.board.piece[1]=(TsCwPiece){6,4,CW_STEEL,80};
+    b.board.piece[2]=(TsCwPiece){7,5,CW_STEEL,80};
+    b.board.extra[1]=1;
+    b.tilt[0]=9;b.tilt[1]=8;
+    assert(!b.match && b.free_gravity && ts_cw_gravity_active(&b));
+    assert(!ts_cw_gravity(&b,4999,&a) && b.slip_ms==4999);
+    b.free_gravity=0;
+    assert(!ts_cw_gravity(&b,8000,&a) && !b.slip_ms && !b.stress_ms);
+    b.free_gravity=1;b.yaw=180;
+    assert(!ts_cw_gravity(&b,4999,&a));
+    assert(ts_cw_gravity(&b,1,&a) && a.slid && !a.over && b.board.piece[1].x==7);
+    assert(!a.cleared && !b.board.cleared && !b.board.groups && !a.pushed);
+    assert(ts_cw_gravity(&b,5000,&a) && a.slid && a.over && b.board.cleared==2);
+    assert(!a.penalty && b.board.points==500 && b.board.combo==2);
+    assert(ts_cw_undo(&b) && !b.board.cleared && b.board.piece[1].x==7 && b.board.extra[1]);
+    b.board.goals=1;assert(!ts_cw_gravity(&b,5000,&a));
+    b.board.goals=0;b.board.form=CW_LINE;assert(!ts_cw_gravity(&b,5000,&a));
+    b.board.form=0;b.board.echo.mode=CW_ECHO_GUIDED;assert(!ts_cw_gravity(&b,5000,&a));
+    b.board.echo.mode=0;b.board.socket=1;assert(!ts_cw_gravity(&b,5000,&a));
+    b.board.socket=0;b.match=1;assert(!ts_cw_gravity(&b,5000,&a));
+
+    TsCwProgram home,turned;
+    b.yaw=0;ts_cw_prepare(&b,48000,&home);
+    b.yaw=180;ts_cw_prepare(&b,48000,&turned);
+    assert(home.tone[1].right>home.tone[1].left);
+    assert(fabsf(home.tone[1].right-turned.tone[1].left)<1e-5f);
+    assert(fabsf(home.tone[1].left-turned.tone[1].right)<1e-5f);
+    assert(home.tone[1].sine[0]==turned.tone[1].sine[0]);
+}
+
 static void pressure_test(void)
 {
     TsCwBoard b;TsCwAction action;TsCwProgram p;
@@ -826,8 +861,71 @@ static void click_control(int id)
     assert(cw_event(&e,host,device,&sound,&view,&bank));
 }
 
-/* The Shape target diagram stays labeled, but labels must not obscure
-   the rendered cubes in perspective. The overhead grid still shows them. */
+static void temple_test(void)
+{
+    launch();
+    click_control(CW_GRAVITY);assert(!cw.game.free_gravity);
+    press(SDLK_F5,0);assert(cw.game.free_gravity);
+    click_control(CW_TURN);
+    cw_motion(device,&sound,cw.turn_at+CW_TURN_MS);
+    assert(cw.game.yaw==90 && !cw.turn_by);
+    press(SDLK_HOME,0);cw_motion(device,&sound,cw.turn_at+2*CW_TURN_MS);
+    assert(!cw.game.yaw && !cw.turn_by);
+    press(SDLK_SPACE,0);press(SDLK_F4,0);assert(cw.spin==CW_SYNC);
+    cw.game.bpm=60;
+    Uint32 now=cw.motion_at+100;
+    cw.sound.frames+=48000;
+    cw_motion(device,&sound,now);
+    assert(fabsf(cw.game.yaw-11.25f)<.001f);
+    cw_motion(device,&sound,now+50);
+    assert(fabsf(cw.game.yaw-11.25f)<.001f);
+    click_control(CW_SPIN);assert(cw.spin==CW_PER_PUSH);
+    press(SDLK_d,KMOD_CTRL);assert(!cw.turn_by);
+    press(SDLK_d,KMOD_SHIFT);assert(cw.turn_by==90);
+    cw_close(device,&sound,1);
+
+    launch();
+    TsCwPiece box={6,4,CW_GLASS,20};
+    for(int deg=0;deg<360;deg+=5){
+        cw.game.yaw=deg;cw_pose_update();
+        SDL_FPoint p=cw_project(box.x,box.y,CW_CUBE*.5f);
+        assert(cw_cube_hit(box,1,(SDL_Point){(int)p.x,(int)p.y}));
+        assert(!cw_cube_hit(box,1,(SDL_Point){0,0}));
+    }
+    cw.game.yaw=0;
+    /* Turn on Match while standing over the last opening. */
+    press(SDLK_d,KMOD_SHIFT);
+    TsCwLayout *board=&cw.game.board;
+    board->groups=2;board->hatch=board->piece[0].x+8*board->piece[0].y;
+    press(SDLK_m,0);
+    assert(cw.flight==1 && cw.jump && cw.hatch_at && ts_cw_open(&cw.game));
+    now=cw.flight_at;cw_scene(now+CW_DOOR_MS/2);
+    SDL_Rect pose={376,260,98,98};
+    float angle=cw_exit_pose(&pose,(SDL_Point){425,337},(CW_JUMP_MS+90)/2);
+    assert(fabsf(angle-180)<.01f && pose.y<200);
+    cw_update(device,&sound,now+CW_EXIT_MS);assert(cw.flight==1 && !cw.hatch_at);
+    cw_update(device,&sound,now+CW_EXIT_MS+CW_JUMP_MS);
+    assert(cw.flight==2 && !cw.jump && cw.game.stage==2);
+    cw_close(device,&sound,1);
+
+    launch();
+    assert(ts_cw_read_room(&cw.game,"#####\n#@$.#\n#####\n"));
+    press(SDLK_d,KMOD_SHIFT);
+    assert(cw.flight==1 && cw.jump);
+    cw_close(device,&sound,1);
+
+    launch();
+    assert(ts_cw_read_room(&cw.game,"######\n# @$.#\n######\n"));
+    press(SDLK_d,KMOD_SHIFT);
+    assert(ts_cw_open(&cw.game) && cw.hatch_at && !cw.flight);
+    press(SDLK_a,0);assert(!cw.flight);
+    press(SDLK_a,0);assert(cw.flight==1 && !cw.jump);
+    cw_update(device,&sound,cw.flight_at+CW_EXIT_MS);
+    assert(cw.flight==2);
+    cw_close(device,&sound,1);
+}
+
+/* Material codes belong in the reference grid only. */
 static void shape_piece_labels_test(Uint32 now)
 {
     assert(cw.game.board.form && cw.game.board.labels[0]);
@@ -1050,10 +1148,13 @@ static void callback_test(void)
     /* The last group can resolve during a drop. No gap before landing. */
     launch();press(SDLK_m,0);press(SDLK_SPACE,0);
     cw.game.board.groups=2;cw.game.x=4;cw.game.y=5;cw.game.drop=CW_STEEL;
+    cw.game.board.hatch=cw.game.board.piece[0].x+8*cw.game.board.piece[0].y;
     press(SDLK_RETURN,0);
+    assert(!cw.flight && !cw.hatch_at);
     assert(cw.fall && ts_cw_open(&cw.game) && !(cw.sound.program.cleared&2));
     assert(render(50)>0 && cw.sound.voice[1].left>.1f && !cw.sound.voice[1].release);
     cw_land(device,&sound);
+    assert(cw.jump && cw.flight==1 && cw.hatch_at);
     assert((cw.sound.program.cleared&2) && cw.sound.voice[1].release==1);
     assert(render(50)>0 && cw.sound.voice[1].release>.5f);
     cw_close(device,&sound,1);
@@ -1492,7 +1593,7 @@ int main(int argc,char **argv)
     int echo=argc==2 && !strcmp(argv[1],"--echo");
     if(echo){echo_route_test();echo_music_test();}
     else if(!branch){
-        mechanics();
+        mechanics();free_gravity_test();
         material_test();instability_test();pressure_test();advanced_test();endless_test();
         match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
         hatch_decay_test();
@@ -1524,6 +1625,7 @@ int main(int argc,char **argv)
         meter_test();
         filter_test();
         level_test();
+        temple_test();
         callback_test();
         canvas_test();
         bank_test();

@@ -2,6 +2,24 @@
 
 Press **F11** and choose **Counterweight** in the Control Center. Start at a comfortable level. The initial key is D1 with open fifths. No samples are required.
 
+## Inside the tape temple
+
+The reels stay still as the plate turns. Click **Turn 90** or press **]** to turn clockwise. Right-click or press **[** for the other direction. **Home** returns to the original view and stops automatic rotation.
+
+Press **F4** to cycle through three settings.
+
+| Mode | Motion |
+| --- | --- |
+| Sync | One turn every 32 beats. Set BPM in **L Sound**. Stopping playback or setting BPM to zero holds the angle. |
+| Push | Each successful push turns the plate 90°. Walking, pressing against a cube, pulling and automatic slides leave the angle alone. |
+| Off | Return to the original angle. Manual turns still work. |
+
+Stereo placement follows the turn. Movement, tilt and legal pushes stay relative to the deck. Follow WASD on the Balance dial or press **G** for a fixed overhead reference with material codes, stack counts and the exit. In 3D, look for the two doors folding into a mint-lit shaft. If Zoya or Sasna finishes directly over the opening, the character jumps and spins before dropping through. Walking onto an open shaft gives a quicker exit.
+
+**F5** toggles automatic falls independently of rotation. They start enabled on loose Free Play boards. With playback running, hold a lean of at least 11° for five continuous seconds to slide a load one square downhill. At the rim it can fall off. Bring the angle below 11° to cancel the countdown. Automatic Free Play falls keep your points and multiplier. Press **Z** to undo. Echo Trail, Shapes, Warehouse and rooms with required cargo keep their own rules.
+
+Rotation and Free Play gravity are live controls for this window. Recorded WAVs capture the stereo movement. Performance scores retain the moves and falls, with the viewing angle held during replay.
+
 ## Starting level
 
 Fresh boards start at **Level 32**. The native plate starts close to the
@@ -135,7 +153,7 @@ Press **J** to start the current level again in the next campaign. **Shift+J** r
 - **Warehouse** plays 64 warehouse rooms in sequence, then cycles. From a fresh board press J to go straight to the first one. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
 - **Match** keeps the matches, changing decks and locks without warehouse interludes.
 - **Endless** builds new matching and cargo puzzles from a room code. Press **N** to jump directly to it. The original **J** and **Shift+J** shortcuts from Mixed still reach Warehouse and Advanced.
-- **Shapes** gives you four cubes and a silhouette. Press **Y** to jump in. A labelled hatch marks your way out from the first move.
+- **Shapes** gives you four cubes and a silhouette. Press **Y** to jump in. The closed hatch marks your way out from the first move.
 - **Advanced** alternates material-specific delivery rooms with mixed-stack matches. Press **Shift+J** once from Mixed, then **P** to hear a complete run. The first 128 stages include all 64 delivery layouts. The warehouse sequence cycles after that and match puzzles continue to vary.
 
 The 64 classic warehouse rooms and their Advanced variants use generated [Boxoban](https://github.com/google-deepmind/boxoban-levels) puzzle data. The outer wall becomes an impassable edge. Inside it the walls, initial player, four crate positions and targets retain the original coordinates. The 64 selected puzzles range from five to 44 shortest pushes, excluding walking. See [data credits](../THIRD_PARTY_NOTICES.md) and [license](BOXOBAN-LICENSE.txt).
@@ -170,7 +188,7 @@ You can walk over **LOCK** while arranging cubes, but cannot park a cube there. 
 | --- | --- |
 | 1–5 | Line, square, L, T and zigzag, in that order. All four cubes share one material. |
 | 6–10 | Walls appear and the diagram can rotate between rooms. Follow the orientation you see. |
-| 11–20 | Each cube has its own material. Match the two-letter labels as well as the outline. |
+| 11–20 | Each cube has its own material. Match the icons and the outline. Use **G** to see two-letter labels. |
 | 21 onward | More walls, longer routes and more switching between cubes. The next increase comes at 51. |
 
 **Reading the labels.** ST Steel, GL Glass, WD Wood, CN Concrete, WA Water, BR Brass, CU Copper, FI Fire, WI Wind, SP Space, AU Gold and AG Silver.
@@ -208,7 +226,7 @@ Select a stack to see the bottom-to-top order at lower left. The base supplies t
 
 ### Balance and recovery
 
-In Advanced, leave Match and playback on to hear the suspension respond. The strip under **Balance** shows the warning, accumulated stress and time approaching a slip. **X** silences the tilt effects while leaving gravity active.
+In Advanced Match or with **F5 Fall On** in Free Play, leave playback on to hear the suspension respond. The strip under **Balance** shows the warning, accumulated stress and time approaching a slip. **X** silences the tilt effects while leaving gravity active.
 
 | Tilt | What to listen for | What to do |
 | --- | --- | --- |
@@ -217,7 +235,7 @@ In Advanced, leave Match and playback on to hear the suspension respond. The str
 | 9° to below 11° | The amber stress meter fills over five seconds. Holding the angle increases drive. | Reduce weight or complete a delivery. Filled pads steady the suspension. |
 | 11° and up | Faster creaks and a red **Slip** countdown. | Get below 11° to cancel. You always get five continuous seconds, even at full amber stress. |
 
-If time runs out, an exposed downhill load slides one square. Height increases its risk. Walls and occupied spaces block the slide. Sustained overload can send it over the rim with a crash and a low-pass sweep, costing 100 points per layer. In a delivery room the missing load returns after three seconds at the marked **IN** bay. If the original bay is occupied or the solver cannot find a route from there, the vacated square becomes the bay. In a matching room use **Z** or replace lost material with **E** and **Enter**.
+If time runs out, an exposed downhill load slides one square. Height increases its risk. Walls and occupied spaces block the slide. Sustained overload can send it over the rim with a crash and a low-pass sweep. This costs 100 points per layer in Advanced Match. In a delivery room the missing load returns after three seconds at the amber bay marked **IN** on the grid. If the original bay is occupied or the solver cannot find a route from there, the vacated square becomes the bay. In a matching room use **Z** or replace lost material with **E** and **Enter**.
 
 Autopilot uses the same pushes, drops and 5 kg adjustments as a player. It can lighten a load during sustained tilt even at slow walking speeds. After a detour it searches for a fresh delivery route. If it runs out of planned moves, it hands control back to you. Only a proven dead end brings up the reset question. Press **P** when you want Autopilot to take over again.
 

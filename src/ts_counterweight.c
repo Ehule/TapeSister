@@ -268,6 +268,7 @@ void ts_cw_stage(TsCwBoard *b,int stage,unsigned points)
 void ts_cw_init(TsCwBoard *b)
 {
     *b=(TsCwBoard){.root=2,.drop=CW_WOOD,.resonance=.64f,.level=.01f*CW_DEFAULT_LEVEL,.seed=1369,.puzzle_seed=0x2cd10ffu,.fm_octave=3,.octave=1,.fm_blend=.72f,.bpm=60,.fade_seconds=6};
+    b->free_gravity=1;
     ts_cw_stage(b,1,0);
 }
 
@@ -578,7 +579,7 @@ int ts_cw_move(TsCwBoard *b,int x,int y,int mode,TsCwAction *act)
     if(i>0){
         remember(b);
         TsCwPiece *p=&a->piece[i];
-        a->selected=i;act->body=i;
+        a->selected=i;act->body=i;act->pushed=mode==CW_PUSH;
         int expected=a->remaining && b->route[a->remaining-1].piece==i &&
             b->route[a->remaining-1].dir==b->facing && mode==CW_PUSH;
         a->remaining=expected?a->remaining-1:0;
@@ -801,7 +802,7 @@ static int gravity_step(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
 {
     TsCwLayout *a=&b->board;
     if(!elapsed)return 0;
-    if(!a->advanced || !b->match || ts_cw_open(b)){
+    if(!ts_cw_gravity_active(b) || ts_cw_open(b)){
         reset_stress(b);return 0;
     }
     if(a->pending){
@@ -859,8 +860,10 @@ static int gravity_step(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
     a->remaining=b->steps=0;b->forecast.material=-1;
     if(over){
         unsigned cost=100u*ts_cw_units(a,i);
-        act->penalty=a->points<cost?a->points:cost;
-        a->points-=act->penalty;a->combo=0;
+        if(b->match){
+            act->penalty=a->points<cost?a->points:cost;
+            a->points-=act->penalty;a->combo=0;
+        }
         clear_piece(a,1u<<i);
         if(a->goals){
             a->load_cell=reload_cell(b,i);
@@ -869,7 +872,7 @@ static int gravity_step(TsCwBoard *b,unsigned elapsed,TsCwAction *act)
     }else{
         p->x+=act->dx;p->y+=act->dy;a->selected=i;
         if(a->goals)deliver(b,act);
-        else{
+        else if(b->match){
             resolve_caps(b,act,0);
             if(!(a->cleared&(1u<<i)) && a->groups<ts_cw_sets(b)){
                 unsigned set=match_group(a,i,ts_cw_goal(b));
