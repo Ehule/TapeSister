@@ -3,6 +3,9 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #endif
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
 #include "tapesister/session_log.h"
 #include "tapesister/profile.h"
 #include "tapesister/fx_rack.h"
@@ -79,6 +82,7 @@ static int live_test_save_blocked(void);
 #include <unistd.h>
 #endif
 
+#include "main_sdl_duet.inc"
 #include "main_sdl_wheel.inc"
 
 enum { TS_SPLASH_MILLISECONDS = 5000 };
@@ -15413,6 +15417,7 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
+            if(du_event(window,&event))continue;
             if(ns_text_event(&event))continue;
             if(keep_shortcut(&event,device,&audio,&ui))continue;
             if(main_exit_requested(&event,window,&ui)) {
@@ -19802,6 +19807,7 @@ int main(int argc, char **argv)
     audio.live_link_buffer = NULL;
     browser_audition_stop(device,&audio,&ui,&browser_audition,1);
     if (device) SDL_CloseAudioDevice(device);
+    du_shutdown();
     keep_shutdown(&audio,&ui);
     portal_free(&portal);
     mosaic_controller_free(&mosaic);

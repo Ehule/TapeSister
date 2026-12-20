@@ -1,0 +1,40 @@
+# Stage 02 • Tessa Duet
+
+Use the Windows ASIO build, stereo outputs 1/2 and a physical input pair
+1/2, 3/4 or 5/6. Open the selected pair in the CFG input range. Route that
+pair to Main in F9, or enable dry monitoring on the same pair, so capture
+is running. Check the actual device in F12. Keep hardware loopback and the
+return mix out of the listening pair. Monitor the instrument once.
+
+1. Start the Linux live player on a trusted private wired network. Transfer
+   its current .tessaduet file privately. It contains a session key.
+2. Drop it onto the TapeSister main window. Ctrl+Alt+T opens the same
+   menu. Use Pair + to select the physical pair and Done to return.
+   Confirm input on the Linux meter. Leave Direct off if already monitoring.
+3. Ctrl+Alt+A arms after a handshake. Ctrl+Alt+L listens without playing.
+   Ctrl+Alt+M mutes Tessa and disarms. Shift+Backspace also disarms.
+   Cap cycles through three limits on the combined Tessa bus.
+4. Ctrl+Alt+R starts or stops three synchronized stereo float WAVs under
+   %APPDATA%/TapeSister/Duets. The dialog shows the actual folder. Recordings
+   contain the physical input, Tessa, and final ASIO output pair 1/2. Stop
+   recording before changing the device or pair. These are separate from
+   project recordings. Duet audio joins after the ordinary master processing.
+5. Loss of signed replies for half a second disarms and releases Tessa.
+   The local instrument continues. Re-arm explicitly when connected.
+   Restart TapeSister to import a different pairing file.
+
+The audio callback uses bounded single-producer rings. A worker analyzes
+20 ms blocks and exchanges HMAC-authenticated UDP messages with Tessa.
+Only features and note parameters cross the LAN. They are not encrypted.
+Keep the link on a trusted LAN. Do not expose the port on a router. Pairing
+data stays in memory and is never serialized into a project.
+
+The standalone test uses SDL2, a local C compiler and libcrypto 3 on Linux.
+
+    cc -std=c11 -O2 tests/test_duet.c $(sdl2-config --cflags --libs) -lm -o /tmp/duet
+    /tmp/duet
+
+With a running loopback peer, pass a pairing path and number of seconds
+to feed a synthetic lead to the same worker and renderer. The test writes
+stems to the SDL preferences folder. An optional third argument requires
+a disconnect before the end.

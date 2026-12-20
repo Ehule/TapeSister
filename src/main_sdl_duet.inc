@@ -1,0 +1,430 @@
+/* Stage 02. One producer and one consumer per ring. The callback only sees
+ * samples, counters and bounded voice commands. Pairing, analysis, sockets
+ * and recording are owned by the worker. No project state or remote audio. */
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#include <bcrypt.h>
+typedef SOCKET DuSocket;
+#define DU_INVALID INVALID_SOCKET
+#define du_close closesocket
+#else
+#include <sys/socket.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <fcntl.h>
+typedef int DuSocket;
+#define DU_INVALID (-1)
+#define du_close close
+#endif
+#include <stdatomic.h>
+#include <stdint.h>
+#include <string.h>
+
+enum {DU_RING=131072, DU_Q=128, DU_VOICES=12, DU_MAX_HOP=1920};
+typedef struct {
+    float left,right,tessa,mixl,mixr;
+    uint32_t frame,rate,generation,record,played,played_at;
+} DuSample;
+typedef struct {
+    uint32_t generation,id,role,shape,start,expire,duration,hz,peak,ratio,depth,rise;
+} DuNote;
+typedef struct {
+    DuNote note;
+    uint32_t age,noise,release;
+    double phase;
+    float lp,hp;
+} DuVoice;
+typedef struct {
+    _Atomic unsigned enabled,online,armed,muted,monitor,pair,cap,record,generation;
+    _Atomic unsigned produced,consumed,queued,read,overruns,missed,io_error,shutdown;
+    _Atomic unsigned rate,has_input,recorded;
+    DuSample samples[DU_RING];
+    DuNote notes[DU_Q];
+    /* audio thread */
+    unsigned tick,epoch,played,played_at,holdoff,level_frames,input_rate;
+    double level;
+    float dry,limit;
+    DuVoice voice[DU_VOICES];
+    /* main/worker only, immutable while running */
+    char host[32],dir[1024];
+    unsigned port;
+    unsigned char key[32];
+    SDL_Thread *worker;
+} Duet;
+static Duet duet;
+
+static void du_disarm(void) {
+    atomic_store(&duet.armed,0);
+    atomic_fetch_add(&duet.generation,1);
+}
+static void du_release(DuVoice *v,unsigned rate) {
+    if(v->note.id && !v->release)v->release=rate*18/1000;
+}
+static void du_play(Duet *d,DuNote e) {
+    for(unsigned i=0;i<DU_VOICES;i++)if(!d->voice[i].note.id){
+        d->voice[i]=(DuVoice){.note=e,.noise=e.id*2654435761u};
+        d->played=e.id;d->played_at=d->tick;return;
+    }
+    atomic_fetch_add(&d->missed,1);
+}
+static float du_voice(DuVoice *v,unsigned rate){
+    DuNote *n=&v->note;
+    if(!n->id)return 0;
+    double t=(double)v->age/rate,a=t*1000/n->rise;
+    double env=(a<1?a:1)*(1-(double)v->age/n->duration);
+    double hz=.01*n->hz, ph=v->phase,x=0;
+    if(n->shape==1||n->shape==3||n->shape==4){
+        uint32_t r=v->noise;r^=r<<13;r^=r>>17;r^=r<<5;v->noise=r;
+        float z=(float)(r/2147483648.0-1);
+        v->lp+=(z-v->lp)*.24f;v->hp+=(v->lp-v->hp)*.048f;
+        x=n->shape==1?(v->lp-v->hp)*1.8:n->shape==3?.72*z+.28*sin(ph):.65*(z-v->lp);
+    }else if(n->shape==2) {
+        hz+=115*exp(-43*t);x=sin(ph);
+    }else{
+        double fm=.01*n->depth*exp(-4*t)*sin(ph*.01*n->ratio);
+        x=.77*sin(ph+fm)+.17*sin(2.007*ph)+.06*sin(3*ph);
+    }
+    if(n->shape>=2)env*=exp(-(n->shape==2?14:n->shape==5?5:24)*t);
+    else env*=exp(-1.8*t);
+    v->phase+=6.283185307179586*hz/rate;
+    if(v->release){env*=(double)v->release/(rate*18/1000);if(!--v->release)n->id=0;}
+    if(++v->age>=n->duration)n->id=0;
+    return (float)(x*env*n->peak*.0001);
+}
+static float du_bound(float x){return !isfinite(x)?0:x<-.99f?-.99f:x>.99f?.99f:x;}
+static void du_audio(const float *in,unsigned channels,float *out,unsigned outputs,
+                     unsigned frames,unsigned rate,int stopped) {
+    Duet *d=&duet;
+    if(!atomic_load(&d->enabled))return;
+    unsigned pair=atomic_load(&d->pair)*2;
+    int valid=in&&channels>=pair+2&&outputs>=2&&rate>=16000&&rate<=96000&&rate%50==0&&!stopped;
+    atomic_store(&d->has_input,valid);
+    if(!valid||d->input_rate!=rate){
+        if(d->input_rate){du_disarm();atomic_store(&d->record,0);}
+        d->input_rate=valid?rate:0;
+        memset(d->voice,0,sizeof d->voice);
+        d->level=0;d->level_frames=d->holdoff=0;
+        if(!valid)return;
+    }
+    atomic_store(&d->rate,rate);
+    unsigned epoch=atomic_load(&d->generation);
+    int armed=atomic_load(&d->armed)&&atomic_load(&d->online)&&!atomic_load(&d->muted);
+    if(epoch!=d->epoch||!armed){
+        for(unsigned j=0;j<DU_VOICES;j++)du_release(d->voice+j,rate);
+        if(epoch!=d->epoch){d->played=d->played_at=d->holdoff=0;d->epoch=epoch;}
+    }
+    unsigned put=atomic_load(&d->produced),get=atomic_load(&d->consumed);
+    unsigned pos=atomic_load(&d->read),end=atomic_load(&d->queued);
+    unsigned record=atomic_load(&d->record);
+    float direct=atomic_load(&d->monitor)?.65f:0.f;
+    float cap=.001f*atomic_load(&d->cap);
+    for(unsigned i=0;i<frames;i++){
+        float l=in[i*channels+pair],r=in[i*channels+pair+1];
+        if(!isfinite(l))l=0;
+        if(!isfinite(r))r=0;
+        d->level+=.5*(l*l+r*r);
+        if(++d->level_frames>=rate/250){
+            if(d->level>d->level_frames*0.00000631){
+                d->holdoff=rate/16;
+                for(unsigned j=0;j<DU_VOICES;j++)if(!d->voice[j].note.role)
+                    du_release(d->voice+j,rate);
+            }
+            d->level=0;d->level_frames=0;
+        }
+        if(d->holdoff)d->holdoff--;
+        while(pos!=end){
+            DuNote note=d->notes[pos%DU_Q];
+            if(armed&&note.generation==epoch){
+                if((int32_t)(note.start-d->tick)>0)break;
+                if((int32_t)(d->tick-note.expire)<=0 && (note.role||!d->holdoff))
+                    du_play(d,note);
+                else atomic_fetch_add(&d->missed,1);
+            }
+            pos++;
+        }
+        float v=0;
+        for(unsigned j=0;j<DU_VOICES;j++)if(d->voice[j].note.id)v+=du_voice(d->voice+j,rate);
+        v=fmaxf(-cap,fminf(v,cap));
+        d->dry+=.002f*(direct-d->dry);
+        float *o=out+i*outputs;
+        if(v||d->dry>1e-6f){
+            o[0]=du_bound(o[0]+d->dry*l+v);o[1]=du_bound(o[1]+d->dry*r+v);
+        }
+        d->tick++;
+        if(put-get<DU_RING){
+            d->samples[put%DU_RING]=(DuSample){l,r,v,o[0],o[1],d->tick,rate,epoch,record,d->played,d->played_at};
+            put++;
+        }else{
+            atomic_fetch_add(&d->overruns,1);
+            if(record){atomic_store(&d->record,0);record=0;atomic_store(&d->io_error,1);}
+        }
+    }
+    atomic_store(&d->read,pos);atomic_store(&d->produced,put);
+}
+
+/* HMAC-SHA256 with platform libraries. The key never crosses the link. */
+static int du_mac(const void *src,size_t n,unsigned char out[32]){
+#ifdef _WIN32
+    BCRYPT_ALG_HANDLE a=NULL;BCRYPT_HASH_HANDLE h=NULL;
+    int ok=BCryptOpenAlgorithmProvider(&a,BCRYPT_SHA256_ALGORITHM,NULL,BCRYPT_ALG_HANDLE_HMAC_FLAG)==0 &&
+       BCryptCreateHash(a,&h,NULL,0,duet.key,32,0)==0 &&
+       BCryptHashData(h,(PUCHAR)src,(ULONG)n,0)==0 && BCryptFinishHash(h,out,32,0)==0;
+    if(h)BCryptDestroyHash(h);
+    if(a)BCryptCloseAlgorithmProvider(a,0);
+    return ok;
+#else
+    typedef unsigned char *(*Mac)(void *,const char *,const char *,const char *,const void *,const void *,size_t,const unsigned char *,size_t,unsigned char *,size_t,size_t *);
+    static Mac fn;static void *crypto;
+    if(!crypto){crypto=SDL_LoadObject("libcrypto.so.3");if(crypto)fn=(Mac)SDL_LoadFunction(crypto,"EVP_Q_mac");}
+    size_t written=0;
+    return fn && fn(NULL,"HMAC",NULL,"SHA256",NULL,duet.key,32,src,n,out,32,&written) && written==32;
+#endif
+}
+static int du_valid(char *s,int len){
+    unsigned char expected[32];unsigned bad=0;
+    if(len<=32||len>=1400||!du_mac(s,(size_t)(len-32),expected))return 0;
+    for(int j=0;j<32;j++)bad|=expected[j]^(unsigned char)s[len-32+j];
+    s[len-32]=0;return !bad;
+}
+typedef struct {SDL_RWops *f[3];unsigned id,frames,rate,n;float data[3][1024];} DuFiles;
+static int du_header(SDL_RWops *f,unsigned rate,unsigned frames){
+    uint32_t header[]={0x46464952,36+8*frames,0x45564157,0x20746d66,16,0x20003,rate,rate*8,0x200008,0x61746164,8*frames};
+    return SDL_RWseek(f,0,RW_SEEK_SET)==0&&SDL_RWwrite(f,header,1,44)==44;
+}
+static int du_flush(DuFiles *w){
+    unsigned n=w->n;w->n=0;
+    if(!n)return 1;
+    for(int i=0;i<3;i++)if(SDL_RWwrite(w->f[i],w->data[i],8,n)!=n)return 0;
+    w->frames+=n;
+    atomic_store(&duet.recorded,w->frames);
+    return 1;
+}
+static void du_finish(DuFiles *w){
+    if(!du_flush(w))atomic_store(&duet.io_error,1);
+    for(int i=0;i<3;i++)if(w->f[i]){
+        int ok=du_header(w->f[i],w->rate,w->frames);
+        if(SDL_RWclose(w->f[i])||!ok)atomic_store(&duet.io_error,1);
+        w->f[i]=NULL;
+    }
+    w->frames=w->id=0;
+}
+static void du_write(DuFiles *w,DuSample x){
+    if(w->id!=x.record)du_finish(w);
+    if(!x.record||atomic_load(&duet.io_error))return;
+    if(!w->id){
+        const char *names[]={"Terra","Tessa","Mix"};
+        w->id=x.record;w->rate=x.rate;
+        for(int i=0;i<3;i++){
+            char path[1280];
+            snprintf(path,sizeof path,"%sDuet-%u-%u-%s.wav",duet.dir,x.record,x.frame,names[i]);
+            SDL_RWops *check=SDL_RWFromFile(path,"rb");
+            if(check){SDL_RWclose(check);goto error;}
+            w->f[i]=SDL_RWFromFile(path,"wb");
+            if(!w->f[i]||!du_header(w->f[i],x.rate,0))goto error;
+        }
+    }
+    if(x.rate!=w->rate||w->frames>=536860000)goto error;
+    float a[]={x.left,x.right,x.tessa,x.tessa,x.mixl,x.mixr};
+    for(int i=0;i<3;i++)memcpy(w->data[i]+2*w->n,a+2*i,8);
+    if(++w->n==512&&!du_flush(w))goto error;
+    return;
+error:
+    atomic_store(&duet.io_error,1);atomic_store(&duet.record,0);du_finish(w);
+}
+
+#include "ts_duet_listener.inc"
+static int du_response(char *buf,unsigned session,unsigned epoch,unsigned sent,unsigned *last,
+                       unsigned frame,unsigned rate,unsigned *last_note){
+    unsigned peer,seq,ref;int off=0;
+    if(sscanf(buf,"S2 %u %u %u%n",&peer,&seq,&ref,&off)!=3||peer!=session||
+       seq<=*last||seq>sent||sent-seq>10||frame-ref>rate/4||epoch!=atomic_load(&duet.generation))return 0;
+    *last=seq;
+    char *p=buf+off;
+    while(*p==' '){
+        DuNote e={.generation=epoch};off=0;
+        if(sscanf(p," %u %u %u %u %u %u %u %u %u %u %u%n",
+            &e.id,&e.role,&e.shape,&e.start,&e.expire,&e.duration,&e.hz,&e.peak,
+            &e.ratio,&e.depth,&e.rise,&off)!=11||off<=0)break;
+        p+=off;
+        if(e.id<=*last_note || e.role>3 || e.shape>5 || e.start-ref>rate/2 ||
+           e.expire-e.start>rate/6 || !e.duration || e.duration>rate*5 ||
+           e.hz<2500 || e.hz>200000 || e.peak>1300 || !e.rise || e.rise>500 ||
+           e.ratio<20 || e.ratio>800 || e.depth>600)continue;
+        *last_note=e.id;
+        if(!atomic_load(&duet.armed)||atomic_load(&duet.muted))continue;
+        unsigned q=atomic_load(&duet.queued);
+        if(q-atomic_load(&duet.read)>=DU_Q){atomic_fetch_add(&duet.missed,1);continue;}
+        duet.notes[q%DU_Q]=e;atomic_store(&duet.queued,q+1);
+    }
+    return 1;
+}
+static int du_worker(void *unused){
+    (void)unused;
+#ifdef _WIN32
+    WSADATA ws;
+    if(WSAStartup(MAKEWORD(2,2),&ws))return -1;
+#endif
+    DuSocket sock=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    struct sockaddr_in addr={0};
+    addr.sin_family=AF_INET;addr.sin_port=htons((uint16_t)duet.port);addr.sin_addr.s_addr=inet_addr(duet.host);
+    if(sock==DU_INVALID||connect(sock,(struct sockaddr *)&addr,sizeof addr)!=0)goto broken;
+#ifdef _WIN32
+    u_long nb=1;if(ioctlsocket(sock,FIONBIO,&nb))goto broken;
+#else
+    if(fcntl(sock,F_SETFL,O_NONBLOCK)<0)goto broken;
+#endif
+    float input[DU_MAX_HOP*2];
+    unsigned n=0,session=(unsigned)SDL_GetPerformanceCounter(),epoch=0,seq=0,last=0,
+        last_note=0,rate=0,last_ack=0,frame=0;
+    DuFiles files={0};
+    DuListener *listener=NULL;
+    for(;;){
+        unsigned head=atomic_load(&duet.produced),tail=atomic_load(&duet.consumed);
+        int done=atomic_load(&duet.shutdown);
+        if(head==tail&&done)break;
+        if(head-tail>4096)head=tail+4096;
+        unsigned backlog=atomic_load(&duet.produced)-tail;
+        while(tail!=head){
+            DuSample x=duet.samples[tail++%DU_RING];
+            if(x.record||files.id)du_write(&files,x);
+            if(x.generation!=atomic_load(&duet.generation) || backlog-- > x.rate/8)continue;
+            if(rate!=x.rate||epoch!=x.generation||frame+1!=x.frame){
+                rate=x.rate;epoch=x.generation;n=0;session++;seq=last=last_note=0;
+                du_free(listener);listener=du_new((int)rate,2);
+            }
+            frame=x.frame;
+            if(!listener)continue;
+            input[n*2]=x.left;input[n*2+1]=x.right;
+            if(++n<rate/50)continue;
+            double m[8];
+            du_observe(listener,input,(int)n,m);n=0;
+            char b[384];
+            unsigned mode=atomic_load(&duet.muted)?2:atomic_load(&duet.armed);
+            int len=snprintf(b,sizeof b,"C2 %u %u %u %u %u %d %d %d %d %d %d %u %u %u %u %u",
+                session,++seq,rate,frame,mode,(int)lround(m[0]*100),(int)lround(m[1]*100),
+                (int)lround(m[3]*100),(int)lround(m[4]*1000),(int)m[6],(int)lround(m[2]*1000),
+                x.played,x.played_at,atomic_load(&duet.overruns),atomic_load(&duet.missed),x.record);
+            if(len>0 && len<340 && du_mac(b,(size_t)len,(unsigned char *)b+len))
+                (void)send(sock,b,len+32,0);
+        }
+        atomic_store(&duet.consumed,tail);
+        for(int k=0;k<32;k++){
+            char b[1400];int len=(int)recv(sock,b,sizeof b,0);
+            if(len<=0)break;
+            if(du_valid(b,len)&&du_response(b,session,epoch,seq,&last,frame,rate,&last_note)){
+                last_ack=SDL_GetTicks();atomic_store(&duet.online,1);
+            }
+        }
+        if(files.id && !atomic_load(&duet.record) && atomic_load(&duet.produced)==head)du_finish(&files);
+        if(atomic_load(&duet.online)&&SDL_GetTicks()-last_ack>=500){
+            atomic_store(&duet.online,0);du_disarm();
+        }
+        if(head==atomic_load(&duet.produced))SDL_Delay(2);
+    }
+    du_finish(&files);du_free(listener);du_close(sock);
+#ifdef _WIN32
+    WSACleanup();
+#endif
+    return 0;
+broken:
+    if(sock!=DU_INVALID)du_close(sock);
+#ifdef _WIN32
+    WSACleanup();
+#endif
+    atomic_store(&duet.online,0);atomic_store(&duet.io_error,1);return -1;
+}
+static void du_shutdown(void){
+    if(!duet.worker)return;
+    atomic_store(&duet.enabled,0);du_disarm();
+    atomic_store(&duet.shutdown,1);
+    SDL_WaitThread(duet.worker,NULL);duet.worker=NULL;
+}
+static int du_load(const char *file){
+    if(duet.worker)return 0;
+    char line[256],hex[65],host[32],extra;
+    SDL_RWops *f=SDL_RWFromFile(file,"rb");if(!f)return 0;
+    size_t len=SDL_RWread(f,line,1,255);SDL_RWclose(f);
+    line[len]=0;
+    unsigned a,b,c,d,port;
+    if(len>=255||sscanf(line,"DUET2 %31[0-9.] %u %64[0-9a-f] %c",host,&port,hex,&extra)!=3||
+       port<1024||port>65535||strlen(hex)!=64||sscanf(host,"%u.%u.%u.%u%c",&a,&b,&c,&d,&extra)!=4||
+       c>255||d>255||b>255||!(a==10||(a==172&&b>=16&&b<=31)||(a==192&&b==168)||a==127))return 0;
+    snprintf(duet.host,sizeof duet.host,"%u.%u.%u.%u",a,b,c,d);
+    if(strcmp(host,duet.host))return 0;
+    duet.port=port;
+    for(int i=0;i<32;i++){
+        unsigned value;if(sscanf(hex+i*2,"%2x",&value)!=1)return 0;
+        duet.key[i]=(unsigned char)value;
+    }
+    unsigned char check[32];
+    if(!du_mac("duet",4,check))return 0;
+    char *dir=SDL_GetPrefPath("TapeSister","Duets");
+    if(!dir)return 0;
+    int ok=SDL_strlcpy(duet.dir,dir,sizeof duet.dir)<sizeof duet.dir;SDL_free(dir);
+    if(!ok)return 0;
+    atomic_store(&duet.cap,85);atomic_store(&duet.generation,1);
+    duet.worker=SDL_CreateThread(du_worker,"TessaDuet",NULL);
+    if(!duet.worker)return 0;
+    atomic_store(&duet.enabled,1);return 1;
+}
+static void du_action(int id){
+    if(id==1){du_disarm();atomic_store(&duet.muted,0);
+        if(atomic_load(&duet.online)&&atomic_load(&duet.has_input))atomic_store(&duet.armed,1);}
+    if(id==2){du_disarm();atomic_store(&duet.muted,0);}
+    if(id==3){atomic_store(&duet.muted,1);du_disarm();}
+    if(id==4)atomic_store(&duet.monitor,!atomic_load(&duet.monitor));
+    if(id==5&&!atomic_load(&duet.record)){du_disarm();atomic_store(&duet.pair,(atomic_load(&duet.pair)+1)%3);}
+    if(id==6){unsigned c=atomic_load(&duet.cap);atomic_store(&duet.cap,c==85?130:c==130?40:85);}
+    if(id==7){
+        if(atomic_load(&duet.record))atomic_store(&duet.record,0);
+        else if(atomic_load(&duet.has_input)&&!atomic_load(&duet.io_error)){
+            static unsigned previous;
+            unsigned tag=(unsigned)time(NULL);if(tag<=previous)tag=previous+1;
+            previous=tag;atomic_store(&duet.recorded,0);atomic_store(&duet.record,tag);
+        }
+    }
+}
+static void du_menu(SDL_Window *win){
+    if(!duet.worker){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Tessa Duet",
+        "Start Tessa Live on Linux. Drop its .tessaduet file onto the main window.\nChoose MOTU ASIO, 48 kHz and outputs 1/2.",win);return;}
+    for(;;){
+        unsigned p=atomic_load(&duet.pair)*2+1;
+        char info[1700];
+        snprintf(info,sizeof info,
+          "%s     %s     ASIO %u/%u  ·  %u Hz\nDry monitor %s     Tessa cap %u%%     %s\n"
+          "Audio overruns %u     Missed %u     %s\n"
+          "Choose one dry monitoring path. Direct adds Terra to outputs 1/2.\n"
+          "Ctrl+Alt   A arm   L listen   M mute   R record/stop   T controls\n%s",
+          !atomic_load(&duet.has_input)?"No ASIO pair":atomic_load(&duet.online)?"Connected":"Waiting for Tessa",
+          atomic_load(&duet.muted)?"Muted":atomic_load(&duet.armed)?"Armed":"Listen only",
+          p,p+1,atomic_load(&duet.rate),atomic_load(&duet.monitor)?"ON":"OFF",atomic_load(&duet.cap)/10,
+          atomic_load(&duet.record)?"RECORDING":"Recorder idle",atomic_load(&duet.overruns),
+          atomic_load(&duet.missed),atomic_load(&duet.io_error)?"I/O error, restart and check folder":"",duet.dir);
+        SDL_MessageBoxButtonData btn[]={{0,1,"Arm"},{0,2,"Listen only"},{0,3,"Mute Tessa"},{0,4,"Direct"},
+            {0,5,"Pair +"},{0,6,"Cap +"},{0,7,atomic_load(&duet.record)?"Stop rec":"Record"},
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Done"}};
+        SDL_MessageBoxData box={SDL_MESSAGEBOX_INFORMATION,win,"Tessa Duet",info,8,btn,NULL};
+        int id=0;if(SDL_ShowMessageBox(&box,&id)!=0||id<1)break;
+        du_action(id);
+    }
+}
+static int du_event(SDL_Window *win,const SDL_Event *ev){
+    if(ev->type==SDL_DROPFILE&&ev->drop.file){
+        const char *ext=strrchr(ev->drop.file,'.');
+        if(ext&&!SDL_strcasecmp(ext,".tessaduet")){
+            if(du_load(ev->drop.file))du_menu(win);
+            else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Tessa Duet",
+                "Check pairing file. To change peers, restart TapeSister.",win);
+            SDL_free(ev->drop.file);return 1;
+        }
+    }
+    if(ev->type!=SDL_KEYDOWN||ev->key.repeat)return 0;
+    SDL_Keycode key=ev->key.keysym.sym;unsigned mod=ev->key.keysym.mod;
+    if((mod&KMOD_SHIFT)&&key==SDLK_BACKSPACE&&duet.worker)du_action(3);
+    if(!(mod&KMOD_CTRL)||!(mod&KMOD_ALT))return 0;
+    if(key==SDLK_t){du_menu(win);return 1;}
+    if(!duet.worker)return 0;
+    int id=key==SDLK_a?1:key==SDLK_l?2:key==SDLK_m?3:key==SDLK_r?7:0;
+    if(id)du_action(id);
+    return id!=0;
+}
