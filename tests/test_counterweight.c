@@ -825,6 +825,33 @@ static void click_control(int id)
     assert(cw_event(&e,host,device,&sound,&view,&bank));
 }
 
+/* The Shape target diagram stays labeled, but labels must not obscure
+   the rendered cubes in perspective. The overhead grid still shows them. */
+static void shape_piece_labels_test(Uint32 now)
+{
+    assert(cw.game.board.form && cw.game.board.labels[0]);
+    SDL_Texture *target=SDL_CreateTexture(cw.r,SDL_PIXELFORMAT_ARGB8888,
+                                        SDL_TEXTUREACCESS_TARGET,CW_W,CW_H);
+    assert(target);
+    size_t bytes=(size_t)CW_W*CW_H*4;
+    void *labeled=malloc(bytes),*plain=malloc(bytes);
+    assert(labeled && plain && SDL_SetRenderTarget(cw.r,target)==0);
+    int grid=cw.grid,material=cw.game.board.labels[0];
+    for(int overhead=0;overhead<=1;overhead++){
+        cw.grid=overhead;
+        cw_color(CW_INK,255);SDL_RenderClear(cw.r);cw_scene(now);
+        assert(!SDL_RenderReadPixels(cw.r,NULL,SDL_PIXELFORMAT_ARGB8888,labeled,CW_W*4));
+        cw.game.board.labels[0]=0;
+        cw_color(CW_INK,255);SDL_RenderClear(cw.r);cw_scene(now);
+        assert(!SDL_RenderReadPixels(cw.r,NULL,SDL_PIXELFORMAT_ARGB8888,plain,CW_W*4));
+        cw.game.board.labels[0]=material;
+        assert((memcmp(labeled,plain,bytes)!=0)==overhead);
+    }
+    cw.grid=grid;
+    assert(!SDL_SetRenderTarget(cw.r,NULL));
+    SDL_DestroyTexture(target);free(labeled);free(plain);
+}
+
 static void rescue_prompt_test(void)
 {
     /* Autopilot can lose its route while legal drops are still available. */
@@ -1057,6 +1084,7 @@ static void callback_test(void)
     assert(cw.game.campaign==CW_SHAPES && cw.game.match && cw.game.board.form==CW_LINE);
     assert(!SDL_SetClipboardText("CS-02CD10FF-15"));press(SDLK_v,KMOD_CTRL);
     assert(cw.game.stage==15 && cw.game.board.form==CW_ZIGZAG && cw.game.board.labels[0]);
+    shape_piece_labels_test(now);
     int grid=cw.grid;press(SDLK_g,0);assert(cw.grid!=grid);cw_draw(now);
     for(int id=CW_HINT;id<=CW_RESCUE;id++){
         SDL_Rect r=cw_rect[id];
