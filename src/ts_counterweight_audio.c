@@ -353,12 +353,19 @@ void ts_cw_modulate(void *state,uint64_t epoch,uint64_t id,float *left,float *ri
     }
 }
 
+/* All four smoothed controls have bounded, finite targets. Avoid a pair
+   of library calls on every sample, including on a settled board. */
+static inline float cw_slew_delta(float delta,float limit)
+{
+    return delta>limit?limit:delta< -limit?-limit:delta;
+}
+
 /* Smoothly bring in the current FM preview. Its own waveform, envelope
    and modulation are audible. The existing tonal plate stays underneath. */
 static float fm_layer(TsCwSynth *s)
 {
     float target=!s->bank && s->program.follow_fm && s->fm.frames?1:0;
-    s->fm_level+=fmaxf(-s->program.fade,fminf(s->program.fade,target-s->fm_level));
+    s->fm_level+=cw_slew_delta(target-s->fm_level,s->program.fade);
     if(!s->fm_level)return 0;
     float sample=0;
     if(s->fm.frames){
@@ -442,8 +449,8 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
     TsCwProgram *p=&s->program;
     if(!s->playing && s->gain<=0)return out;
     float target=s->playing?p->level:0;
-    s->gain+=fmaxf(-p->fade,fminf(p->fade,target-s->gain));
-    s->strain+=fmaxf(-p->slew,fminf(p->slew,p->strain-s->strain));
+    s->gain+=cw_slew_delta(target-s->gain,p->fade);
+    s->strain+=cw_slew_delta(p->strain-s->strain,p->slew);
     s->fm_mix+=p->slew*(p->fm_blend-s->fm_mix);
     float fm=fm_layer(s);
     float native=1.f-s->fm_mix*s->fm_level;
@@ -566,7 +573,7 @@ void ts_cw_transition(TsCwSynth *s,TsCwSynth *previous,unsigned seconds)
     memset(s->metal,0,sizeof s->metal);
 }
 
-TsStereoFrame ts_cw_mix(TsCwSynth *s)
+static TsStereoFrame cw_instrument(TsCwSynth *s)
 {
     TsStereoFrame out;
     if(!s->playing){s->fade_left=0;s->previous=NULL;}
@@ -587,14 +594,27 @@ TsStereoFrame ts_cw_mix(TsCwSynth *s)
        Linear through ordinary play. One linked soft knee keeps the stereo
        image intact on simultaneous drops and resonant stacks. */
     float gain=2.25f;
-    float peak=fmaxf(fabsf(out.l),fabsf(out.r))*gain;
+    float l=fabsf(out.l),r=fabsf(out.r);
+    float peak=(l>r?l:r)*gain;
     if(peak>.42f){
         float excess=peak-.42f;
         gain*=(.42f+.27f*excess/(.27f+excess))/peak;
     }
     out.l*=gain;out.r*=gain;
+    return out;
+}
+
+/* This is the board recorder tap, before the host program trim and card FX. */
+static void cw_meter_take(TsCwSynth *s,TsStereoFrame out)
+{
     if(fabsf(out.l)>s->peak[0])s->peak[0]=fabsf(out.l);
     if(fabsf(out.r)>s->peak[1])s->peak[1]=fabsf(out.r);
+}
+
+TsStereoFrame ts_cw_mix(TsCwSynth *s)
+{
+    TsStereoFrame out=cw_instrument(s);
+    cw_meter_take(s,out);
     return out;
 }
 #include "ts_counterweight_filter.inc"

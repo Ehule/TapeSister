@@ -5,7 +5,7 @@
 
 enum { CW_INSTRUMENT, CW_FILTER, CW_HYBRID, CW_ROUTES };
 enum { CW_NATIVE, CW_GENERATE, CW_LIBRARY, CW_SOURCES };
-enum { CW_SLOTS=12 };
+enum { CW_SLOTS=12, CW_DEFAULT_LEVEL=32 };
 typedef struct {
     uint32_t seed,parent[CW_SLOTS],variation[CW_SLOTS];
     uint64_t reference[CW_SLOTS]; /* Tile ID or, when marked, Mosaic event ID. */

@@ -61,7 +61,8 @@ static TsStereoFrame cw_filtered(TsCwFilter *fx,TsStereoFrame in,float slew)
     TsStereoFrame out={0};
     if(!isfinite(in.l))in.l=0;
     if(!isfinite(in.r))in.r=0;
-    in.l=fminf(16,fmaxf(-16,in.l));in.r=fminf(16,fmaxf(-16,in.r));
+    in.l=in.l>16?16:in.l< -16?-16:in.l;
+    in.r=in.r>16?16:in.r< -16?-16:in.r;
     for(int i=0;i<CW_SLOTS;i++)if(fx->plan.active&(1u<<i)){
         const TsCwBand *v=&fx->plan.band[i];
         TsCwBandState *z=&fx->state[i];
@@ -83,26 +84,24 @@ TsStereoFrame ts_cw_process(TsCwSynth *s,TsCwFilter *fx,TsStereoFrame in,float p
     if(!s->playing && !s->gain){*take=(TsStereoFrame){0};return in;}
     const TsCwProgram *p=&s->program;
     if(!s->frames)fx->amount=fx->target;
-    else if(fx->amount!=fx->target)fx->amount+=fminf(p->fade,fmaxf(-p->fade,fx->target-fx->amount));
+    else if(fx->amount!=fx->target)fx->amount+=cw_slew_delta(fx->target-fx->amount,p->fade);
     float amount=fx->amount;
     TsStereoFrame source={0},wet={0};
     if(amount<1){
-        source=ts_cw_mix(s);
+        source=cw_instrument(s);
         source.l*=1-amount;source.r*=1-amount;
     }else{
-        s->gain+=fminf(p->fade,fmaxf(-p->fade,(s->playing?p->level:0)-s->gain));
+        s->gain+=cw_slew_delta((s->playing?p->level:0)-s->gain,p->fade);
         s->previous=NULL;s->fade_left=0;
         ++s->frames;
     }
     if(amount>0){
         wet=cw_filtered(fx,in,p->slew*2);
+        /* Preserve the original transfer function for stored card levels. */
         float gain=amount*s->gain/.62f;
         wet.l*=gain;wet.r*=gain;
     }
     *take=(TsStereoFrame){source.l+wet.l,source.r+wet.r};
-    if(amount>0){
-        s->peak[0]=fmaxf(s->peak[0],fabsf(take->l));
-        s->peak[1]=fmaxf(s->peak[1],fabsf(take->r));
-    }
+    cw_meter_take(s,*take);
     return (TsStereoFrame){source.l*program+wet.l,source.r*program+wet.r};
 }

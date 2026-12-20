@@ -2,6 +2,16 @@
 
 Press **F11** and choose **Counterweight** in the Control Center. Start at a comfortable level. The initial key is D1 with open fifths. No samples are required.
 
+## Starting level
+
+Fresh boards start at **Level 32**. The native plate starts close to the
+welcome clip in the reference test. Stored setups keep their own Level.
+For the previous starting point use **62**. This also restores the previous
+starting gain for Filter. After changing materials, check the board meters
+for the dry board recording and **F12** for the stereo program and interface.
+In Hybrid the board meters follow the resulting blend. Card Output, Mix
+and downstream effects can change what you hear after the board recorder.
+
 ## Record a performance score
 
 1. On the board press **F2 → WAV + Score**. Push with **Shift+D**, leave the position sounding for five minutes, then step back with **A**. Leave a little time at the end.

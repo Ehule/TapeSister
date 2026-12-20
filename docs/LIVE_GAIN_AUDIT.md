@@ -58,6 +58,32 @@ separate equal-duration renders through the same callback. They describe
 the starting point before instrument calibration. RMS alone cannot predict
 perceived loudness.
 
+## Counterweight follow-up
+
+Setting a fresh instrument to 32 brought the native plate to −21.5 dBFS
+against the unchanged −21.3 dBFS welcome clip. Turning off the separate FM
+editor trim left the plate at −21.4 dBFS. An explicit saved level of 62
+round-tripped through the FX graph. Hybrid meters now measure the board take
+after blending. Tests compare held peaks with the recorded samples at 44.1,
+48, 96 and 192 kHz across mode changes, silence and extreme inputs.
+
+For a repeatable local comparison use **tapesister_counterweight_tests --cost**
+in a Release build. The fixture holds Level at 62 and renders 665,600 frames
+per path at 48 kHz. It prints timing and energy. Compare the same machine
+and toolchain, alternating builds. The following are medians of six Linux
+runs per build in an isolated harness with that workload, in ns/frame.
+
+| Board path | Before | After |
+| --- | ---: | ---: |
+| F11 | 122.3 | 106.5 |
+| Instrument | 136.0 | 113.5 |
+| Filter | 46.8 | 35.0 |
+| Hybrid | 157.1 | 141.0 |
+
+At that fixed level the generated stereo float buffers matched byte for
+byte on all four paths. These measurements cover the board DSP alone.
+The F12 callback includes every other source and the full FX graph.
+
 ## Rehearsal on the performance machine
 
 1. Save a copy. Record driver, sample rate, buffer, enabled channels, build

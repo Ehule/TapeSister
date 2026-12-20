@@ -5,7 +5,7 @@
 void ts_cw_patch_default(TsCwPatch *p)
 {
     *p=(TsCwPatch){.puzzle_seed=0x2cd10ffu,.stage=1,.pace=1,.balance=50,.root=2,.octave=1,
-        .fm_octave=3,.bpm=60,.fade=6,.level=62,.resonance=64,.blend=72};
+        .fm_octave=3,.bpm=60,.fade=6,.level=CW_DEFAULT_LEVEL,.resonance=64,.blend=72};
 }
 
 int ts_cw_patch_valid(const TsCwPatch *p)

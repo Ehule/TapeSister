@@ -787,7 +787,8 @@ static void level_test(void)
     double independent=output_power(blocks);
     printf("Welcome / plate / FM trim off, stereo RMS %.1f / %.1f / %.1f dBFS\n",
            10*log10(reference),10*log10(plate),10*log10(independent));
-    assert(plate>reference*.5 && plate<reference*6);
+    /* Keep the fresh board within 1.5 dB of the welcome reference. */
+    assert(fabs(10*log10(plate/reference))<1.5);
     assert(independent>plate*.65 && independent<plate*1.5);
     board.level=0;
     ts_cw_prepare(&board,48000,&synth.program);
@@ -1325,6 +1326,35 @@ static void score_test(void)
     cw_close(device,&sound,1);
 }
 
+static void meter_test(void)
+{
+    const unsigned rates[]={44100,48000,96000,192000};
+    for(unsigned i=0;i<sizeof(rates)/sizeof(*rates);i++){
+        TsCwBoard b;ts_cw_init(&b);
+        TsCwSynth s={0};TsCwFilter fx={.target=.95f};
+        ts_cw_prepare(&b,rates[i],&s.program);ts_cw_start(&s);
+        TsCwFilterPlan plan;
+        ts_cw_filter_prepare(&b,rates[i],&plan);ts_cw_filter_set(&fx,&plan);
+        for(int segment=0;segment<6;segment++){
+            float peak[2]={0};
+            s.peak[0]=s.peak[1]=0;
+            if(segment)fx.target=segment==1?1:segment==2?0:segment==3?.5f:segment==4?.05f:1;
+            for(int k=0;k<8192;k++){
+                TsStereoFrame in={0},take;
+                if(segment==3)in=(TsStereoFrame){.17f*sinf(.04f*k),-.23f*cosf(.18f*k)};
+                if(segment==4 && !k)in=(TsStereoFrame){NAN,INFINITY};
+                if(segment==5 && !k)in=(TsStereoFrame){-1e20f,1e20f};
+                TsStereoFrame out=ts_cw_process(&s,&fx,in,.38f,&take);
+                assert(isfinite(out.l) && isfinite(out.r) && isfinite(take.l) && isfinite(take.r));
+                peak[0]=fmaxf(peak[0],fabsf(take.l));
+                peak[1]=fmaxf(peak[1],fabsf(take.r));
+            }
+            assert(s.peak[0]==peak[0] && s.peak[1]==peak[1]);
+            if(!segment)assert(peak[0]>0 && peak[0]<.035f);
+        }
+    }
+}
+
 static void filter_test(void)
 {
     const unsigned rates[]={44100,48000,96000};
@@ -1389,6 +1419,8 @@ static void canvas_test(void)
     assert(cw_event(&e,host,device,&sound,&view,&bank));
     assert(render(10)>0 && two->sound.frames==2560 && one->sound.frames==5120);
     cw_focus=two;
+    assert(lroundf(100*two->game.level)==CW_DEFAULT_LEVEL);
+    two->game.level=.62f; /* Pre-calibration setup saved explicitly. */
     two->game.root=9;two->game.puzzle_seed=UINT32_MAX;two->game.octave=0;
     two->panel=2;two->route=CW_FILTER;two->balance=35;
     cw_publish(device,&sound,NULL);cw_draw(SDL_GetTicks());
@@ -1406,7 +1438,7 @@ static void canvas_test(void)
     fclose(f);
     assert(ts_matrix_valid(&copy) && copy.effect[0].counterweight.root==2);
     TsCwPatch patch=ts_matrix_effect_at(&copy,16)->counterweight;
-    assert(patch.route==CW_FILTER && patch.balance==35);
+    assert(patch.route==CW_FILTER && patch.balance==35 && patch.level==62);
     assert(patch.bank.locked==3 && patch.bank.seed==7654);
     assert(patch.root==9 && patch.puzzle_seed==UINT32_MAX && !patch.octave);
     assert(!ts_cw_patch_read(&patch,"1,0,243,99999999999999999999"));
@@ -1416,14 +1448,45 @@ static void canvas_test(void)
     cw_update(device,&sound,SDL_GetTicks()+200);
     assert(cw_cards==one && !one->next_card && sound.cw_tracks==&one->track);
     cw_open_card(host,device,&sound,&view,second);
-    assert(cw_cards->game.root==9 && !cw_cards->sound.playing);
+    assert(cw_cards->game.root==9 && !cw_cards->sound.playing && fabsf(cw_cards->game.level-.62f)<1.e-6f);
     cw_close_all(device,&sound);assert(!sound.cw_tracks && !cw_cards);
     assert(render(5)==0);
+}
+
+/* Compare DSP at a fixed saved level, independent of the fresh-board
+   preset. Timing is informational. A noisy runner must never fail on speed. */
+#include <time.h>
+static int board_cost(void)
+{
+    static const char *const paths[]={"F11","Instrument","Filter","Hybrid"};
+    for(int mode=0;mode<4;mode++){
+        TsCwBoard b;ts_cw_init(&b);b.level=.62f;
+        TsCwSynth s={0};TsCwFilter fx={.target=mode==2?1.f:mode==3?.5f:0.f};
+        ts_cw_prepare(&b,48000,&s.program);ts_cw_start(&s);
+        TsCwFilterPlan plan;ts_cw_filter_prepare(&b,48000,&plan);ts_cw_filter_set(&fx,&plan);
+        float sample[1024];
+        for(int j=0;j<1024;j++)sample[j]=.21f*sinf(2*3.14159265f*7*j/1024.f);
+        double power=0;
+        clock_t start=clock();
+        for(int i=0;i<650;i++){
+            if(i%64==0)ts_cw_strike(&s,(TsCwAction){.hit=.7f,.rub=.2f});
+            for(int j=0;j<1024;j++){
+                TsStereoFrame in={sample[j],sample[1023-j]},take;
+                TsStereoFrame out=mode?ts_cw_process(&s,&fx,in,.8f,&take):ts_cw_mix(&s);
+                power+=out.l*out.l+out.r*out.r;
+            }
+        }
+        assert(isfinite(power) && power>0);
+        printf("%s  %.2f ns/frame  energy %.9f\n",paths[mode],
+               1e9*(clock()-start)/650/1024/CLOCKS_PER_SEC,power);
+    }
+    return 0;
 }
 
 #include "test_counterweight_branch.inc"
 int main(int argc,char **argv)
 {
+    if(argc==2 && !strcmp(argv[1],"--cost"))return board_cost();
     int branch=argc==2 && !strcmp(argv[1],"--branch");
     if(!branch){
         mechanics();
@@ -1454,6 +1517,7 @@ int main(int argc,char **argv)
     device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
     if(branch)score_branch_test();
     else{
+        meter_test();
         filter_test();
         level_test();
         callback_test();

@@ -267,7 +267,7 @@ void ts_cw_stage(TsCwBoard *b,int stage,unsigned points)
 
 void ts_cw_init(TsCwBoard *b)
 {
-    *b=(TsCwBoard){.root=2,.drop=CW_WOOD,.resonance=.64f,.level=.62f,.seed=1369,.puzzle_seed=0x2cd10ffu,.fm_octave=3,.octave=1,.fm_blend=.72f,.bpm=60,.fade_seconds=6};
+    *b=(TsCwBoard){.root=2,.drop=CW_WOOD,.resonance=.64f,.level=.01f*CW_DEFAULT_LEVEL,.seed=1369,.puzzle_seed=0x2cd10ffu,.fm_octave=3,.octave=1,.fm_blend=.72f,.bpm=60,.fade_seconds=6};
     ts_cw_stage(b,1,0);
 }
 
