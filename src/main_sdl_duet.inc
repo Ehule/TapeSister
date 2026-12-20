@@ -1,6 +1,6 @@
 /* Stage 02. One producer and one consumer per ring. The callback only sees
  * samples, counters and bounded voice commands. Pairing, analysis, sockets
- * and recording are owned by the worker. No project state or remote audio. */
+ * and recording are owned by the worker. Stage 09 dry audio is opt-in. */
 #ifdef _WIN32
 #include <ws2tcpip.h>
 #include <bcrypt.h>
@@ -37,7 +37,7 @@ typedef struct {
 typedef struct {
     _Atomic unsigned enabled,online,armed,muted,monitor,pair,cap,record,generation;
     _Atomic unsigned produced,consumed,queued,read,overruns,missed,io_error,shutdown;
-    _Atomic unsigned rate,has_input,recorded,mutemask;
+    _Atomic unsigned rate,has_input,recorded,mutemask,hearing,audio_error;
     DuSample samples[DU_RING];
     DuNote notes[DU_Q];
     /* audio thread */
@@ -48,12 +48,14 @@ typedef struct {
     /* main/worker only, immutable while running */
     char host[32],dir[1024];
     unsigned port;
-    unsigned char key[32];
+    unsigned char key[32],audio_key[32];
+    int supports_audio;
     SDL_Thread *worker;
 } Duet;
 static Duet duet;
 
 static void du_disarm(void) {
+    atomic_store(&duet.hearing,0);
     atomic_store(&duet.armed,0);
     atomic_fetch_add(&duet.generation,1);
 }
@@ -247,6 +249,7 @@ error:
 }
 
 #include "ts_duet_listener.inc"
+#include "ts_duet_hearing.inc"
 static int du_response(char *buf,unsigned session,unsigned epoch,unsigned sent,unsigned *last,
                        unsigned frame,unsigned rate,unsigned *last_note){
     unsigned peer,seq,ref;int off=0;
@@ -291,6 +294,7 @@ static int du_worker(void *unused){
     unsigned n=0,session=(unsigned)SDL_GetPerformanceCounter(),epoch=0,seq=0,last=0,
         last_note=0,rate=0,last_ack=0,frame=0;
     DuFiles files={0};
+    DuConverter *converter=calloc(1,sizeof *converter);
     DuListener *listener=NULL;
     for(;;){
         unsigned head=atomic_load(&duet.produced),tail=atomic_load(&duet.consumed);
@@ -304,6 +308,7 @@ static int du_worker(void *unused){
             if(x.generation!=atomic_load(&duet.generation) || backlog-- > x.rate/8)continue;
             if(rate!=x.rate||epoch!=x.generation||frame+1!=x.frame){
                 rate=x.rate;epoch=x.generation;n=0;session++;seq=last=last_note=0;
+                if(converter)converter->rate=0;
                 du_free(listener);listener=du_new((int)rate,2);
             }
             frame=x.frame;
@@ -320,6 +325,15 @@ static int du_worker(void *unused){
                 x.played,x.played_at,atomic_load(&duet.overruns),atomic_load(&duet.missed),x.record);
             if(len>0 && len<340 && du_mac(b,(size_t)len,(unsigned char *)b+len))
                 (void)send(sock,b,len+32,0);
+            if(mode==1&&duet.supports_audio&&atomic_load(&duet.hearing)&&
+               atomic_load(&duet.online)&&SDL_GetTicks()-last_ack<500){
+                unsigned char packet[DU_WIRE];
+                if(!converter||!du_audio_packet(packet,converter,input,rate,session,seq,frame)){
+                    atomic_store(&duet.audio_error,1);
+                    atomic_store(&duet.hearing,0);
+                }else if(atomic_load(&duet.hearing)&&atomic_load(&duet.generation)==epoch)
+                    (void)send(sock,(const char *)packet,DU_WIRE,0);
+            }else if(converter)converter->rate=0;
         }
         atomic_store(&duet.consumed,tail);
         for(int k=0;k<32;k++){
@@ -335,7 +349,7 @@ static int du_worker(void *unused){
         }
         if(head==atomic_load(&duet.produced))SDL_Delay(2);
     }
-    du_finish(&files);du_free(listener);du_close(sock);
+    free(converter);du_finish(&files);du_free(listener);du_close(sock);
 #ifdef _WIN32
     WSACleanup();
 #endif
@@ -355,12 +369,16 @@ static void du_shutdown(void){
 }
 static int du_load(const char *file){
     if(duet.worker)return 0;
-    char line[256],hex[65],host[32],extra;
+    char line[256],hex[65],audio_hex[65]={0},host[32],extra;
     SDL_RWops *f=SDL_RWFromFile(file,"rb");if(!f)return 0;
     size_t len=SDL_RWread(f,line,1,255);SDL_RWclose(f);
     line[len]=0;
     unsigned a,b,c,d,port;
-    if(len>=255||sscanf(line,"DUET2 %31[0-9.] %u %64[0-9a-f] %c",host,&port,hex,&extra)!=3||
+    int hearing=!strncmp(line,"DUET3 ",6);
+    int valid=hearing?
+        sscanf(line,"DUET3 %31[0-9.] %u %64[0-9a-f] %64[0-9a-f] %c",host,&port,hex,audio_hex,&extra)==4 && strlen(audio_hex)==64:
+        sscanf(line,"DUET2 %31[0-9.] %u %64[0-9a-f] %c",host,&port,hex,&extra)==3;
+    if(len>=255||!valid||
        port<1024||port>65535||strlen(hex)!=64||sscanf(host,"%u.%u.%u.%u%c",&a,&b,&c,&d,&extra)!=4||
        c>255||d>255||b>255||!(a==10||(a==172&&b>=16&&b<=31)||(a==192&&b==168)||a==127))return 0;
     snprintf(duet.host,sizeof duet.host,"%u.%u.%u.%u",a,b,c,d);
@@ -369,7 +387,12 @@ static int du_load(const char *file){
     for(int i=0;i<32;i++){
         unsigned value;if(sscanf(hex+i*2,"%2x",&value)!=1)return 0;
         duet.key[i]=(unsigned char)value;
+        if(hearing){
+            if(sscanf(audio_hex+i*2,"%2x",&value)!=1)return 0;
+            duet.audio_key[i]=(unsigned char)value;
+        }
     }
+    duet.supports_audio=hearing;
     unsigned char check[32];
     if(!du_mac("duet",4,check))return 0;
     char *dir=SDL_GetPrefPath("TapeSister","Duets");
@@ -382,6 +405,10 @@ static int du_load(const char *file){
     atomic_store(&duet.enabled,1);return 1;
 }
 static void du_action(int id){
+    if(id==12&&duet.supports_audio&&atomic_load(&duet.armed)&&atomic_load(&duet.online)){
+        atomic_store(&duet.audio_error,0);
+        atomic_fetch_xor(&duet.hearing,1u);
+    }
     if(id>=8&&id<=11)atomic_fetch_xor(&duet.mutemask,1u<<(id-8));
     if(id==1){du_disarm();atomic_store(&duet.muted,0);
         if(atomic_load(&duet.online)&&atomic_load(&duet.has_input))atomic_store(&duet.armed,1);}
@@ -410,6 +437,7 @@ static void du_menu(SDL_Window *win){
           "%s     %s     ASIO %u/%u  ·  %u Hz\nDry monitor %s     Tessa cap %u%%     %s\n"
           "Audio overruns %u     Missed %u     %s\n"
           "Ctrl+Alt+1 Reply %s     2 Drums %s     3 Bass %s     4 Guitar %s\n"
+          "Ctrl+Alt+H   Dry audio to Tessa   %s\n"
           "Choose one dry monitoring path. Direct adds Terra to outputs 1/2.\n"
           "Ctrl+Alt   A arm   L listen   M mute   R record/stop   T controls\n%s",
           !atomic_load(&duet.has_input)?"No ASIO pair":atomic_load(&duet.online)?"Connected":"Waiting for Tessa",
@@ -417,7 +445,9 @@ static void du_menu(SDL_Window *win){
           p,p+1,atomic_load(&duet.rate),atomic_load(&duet.monitor)?"ON":"OFF",atomic_load(&duet.cap)/10,
           atomic_load(&duet.record)?"RECORDING":"Recorder idle",atomic_load(&duet.overruns),
           atomic_load(&duet.missed),atomic_load(&duet.io_error)?"I/O error, restart and check folder":"",
-          silent&1?"off":"on",silent&2?"off":"on",silent&4?"off":"on",silent&8?"off":"on",duet.dir);
+          silent&1?"off":"on",silent&2?"off":"on",silent&4?"off":"on",silent&8?"off":"on",
+          !duet.supports_audio?"Requires Stage 09 pairing":atomic_load(&duet.audio_error)?"Send error - OFF":
+          !atomic_load(&duet.armed)?"Arm first":atomic_load(&duet.hearing)?"ON (encrypted)":"OFF",duet.dir);
         SDL_MessageBoxButtonData btn[]={{0,1,"Arm"},{0,2,"Listen only"},{0,3,"Mute Tessa"},{0,4,"Direct"},
             {0,5,"Pair +"},{0,6,"Cap +"},{0,7,atomic_load(&duet.record)?"Stop rec":"Record"},
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Done"}};
@@ -443,6 +473,7 @@ static int du_event(SDL_Window *win,const SDL_Event *ev){
     if(key==SDLK_t){du_menu(win);return 1;}
     if(!duet.worker)return 0;
     int id=key==SDLK_a?1:key==SDLK_l?2:key==SDLK_m?3:key==SDLK_r?7:0;
+    if(key==SDLK_h&&duet.supports_audio)id=12;
     if(key>=SDLK_1&&key<=SDLK_4)id=8+(int)(key-SDLK_1);
     if(id)du_action(id);
     return id!=0;
