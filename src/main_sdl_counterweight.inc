@@ -34,7 +34,7 @@ typedef struct CwWindow {
     int material,route,balance;
     SDL_Window *window;
     SDL_Renderer *r;
-    SDL_Texture *stage,*atlas,*elements,*gates,*frame,*shaft,*scene;
+    SDL_Texture *stage,*atlas,*elements,*gates,*frame,*shaft,*scene,*zoya;
     int software,cached;
     Uint32 id,tick,painted,next,until,started,retire,held_at;
     int pilot,pace,drag,dirty,help,fall,ready,held_x,held_y,mode,frame_failed;
@@ -46,7 +46,7 @@ typedef struct CwWindow {
     unsigned seconds;
     char message[75];
     TsCwBoard game;
-    int sasna,grid,flight,over,edge_dx,edge_dy,falling_layers;
+    int actor,grid,flight,over,edge_dx,edge_dy,falling_layers;
     TsCwPiece falling;
     int falling_material[3];
     TsCwLayout landing;
@@ -202,13 +202,14 @@ static void cw_close(SDL_AudioDeviceID device,AudioState *a,int immediate)
     if(cw.frame)SDL_DestroyTexture(cw.frame);
     if(cw.scene)SDL_DestroyTexture(cw.scene);
     if(cw.atlas)SDL_DestroyTexture(cw.atlas);
+    if(cw.zoya)SDL_DestroyTexture(cw.zoya);
     if(cw.elements)SDL_DestroyTexture(cw.elements);
     if(cw.gates)SDL_DestroyTexture(cw.gates);
     if(cw.shaft)SDL_DestroyTexture(cw.shaft);
     if(cw.stage)SDL_DestroyTexture(cw.stage);
     if(cw.r)SDL_DestroyRenderer(cw.r);
     if(cw.window)SDL_DestroyWindow(cw.window);
-    cw.window=NULL;cw.r=NULL;cw.atlas=cw.elements=cw.gates=cw.stage=cw.frame=cw.shaft=cw.scene=NULL;cw.id=0;
+    cw.window=NULL;cw.r=NULL;cw.atlas=cw.elements=cw.gates=cw.stage=cw.frame=cw.shaft=cw.scene=cw.zoya=NULL;cw.id=0;
     if(immediate || !device)cw_release(device,a);
 }
 
@@ -588,7 +589,8 @@ static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUi
     cw.game.puzzle_seed=(uint32_t)fm_session_seed_root();
     cw.ui=ui;cw.binding_material=CW_COPPER;
     cw.game.tone=SDL_clamp(ui->config.counterweight_tone,0,CW_TONES-1);
-    cw.game.quiet_robot=ui->config.counterweight_quiet_robot;
+    cw.game.quiet_robot=SDL_clamp(ui->config.counterweight_quiet_robot,0,CW_HIT_MODES-1);
+    cw.actor=SDL_clamp(ui->config.counterweight_actor,0,CW_ACTORS-1);
     if(cw.track.id){
         const TsMatrixControls *c=&a->sister.matrix.controls;
         const TsMatrixEffectControls *v=ts_matrix_effect_at(c,ts_fx_find(c,cw.track.id));
@@ -631,6 +633,9 @@ static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUi
     cw.shaft=load_presentation_texture(cw.r,"assets/counterweight-shaft.png",&w,&h);
     if(cw.shaft)SDL_SetTextureScaleMode(cw.shaft,SDL_ScaleModeLinear);
     cw.atlas=load_presentation_texture(cw.r,"assets/counterweight-pieces.png",&w,&h);
+    cw.zoya=load_presentation_texture(cw.r,"assets/counterweight-zoya.png",&w,&h);
+    if(cw.zoya)SDL_SetTextureScaleMode(cw.zoya,SDL_ScaleModeLinear);
+    else if(cw.actor==CW_ACTOR_ZOYA)cw.actor=CW_ACTOR_CAT;
     cw.elements=load_presentation_texture(cw.r,"assets/counterweight-elements.png",&w,&h);
     cw.gates=load_presentation_texture(cw.r,"assets/counterweight-gates.png",&w,&h);
     if(cw.gates)SDL_SetTextureScaleMode(cw.gates,SDL_ScaleModeLinear);
@@ -931,11 +936,23 @@ static void cw_tone(SDL_AudioDeviceID device,TsUiState *ui,int dir)
     }else cw_note("FIXED VOICE / CHOOSE AUTO TO FOLLOW FM LOGIC");
 }
 
-static void cw_player_hits(TsUiState *ui)
+static void cw_cycle_actor(TsUiState *ui,int dir)
 {
-    cw.game.quiet_robot^=1;
+    int count=cw.zoya?CW_ACTORS:CW_ACTOR_ZOYA;
+    cw.actor=(cw.actor+count+dir)%count;
+    if(!cw.track.id)ui->config.counterweight_actor=cw.actor;
+}
+
+static void cw_cycle_hits(TsUiState *ui,int dir)
+{
+    static const char *const messages[CW_HIT_MODES]={
+        "HITS ON / AVATAR AND BOARD",
+        "AVATAR OFF / SCRAPES AND FALLS STILL SOUND",
+        "ALL HITS OFF / DRONES AND SEQUENCED METALS"
+    };
+    cw.game.quiet_robot=(cw.game.quiet_robot+CW_HIT_MODES+dir)%CW_HIT_MODES;
     if(!cw.track.id)ui->config.counterweight_quiet_robot=cw.game.quiet_robot;
-    cw_note(cw.game.quiet_robot?"STEPS AND KNOCKS OFF / DRAGS AND FALLING BLOCKS STILL SOUND":"STEPS AND KNOCKS ON");
+    cw_note(messages[cw.game.quiet_robot]);
 }
 
 static void cw_slider(SDL_AudioDeviceID device,AudioState *a,int x)
@@ -1192,8 +1209,8 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
             else cw_reset(device,a,0);
         }else if(k==SDLK_r)cw_rescue(device,a,now,0);
         else if(k==SDLK_m)cw_switch_mode(device,a,now);
-        else if(k==SDLK_b)cw_player_hits(ui);
-        else if(k==SDLK_c)cw.sasna^=1;
+        else if(k==SDLK_b)cw_cycle_hits(ui,mod&KMOD_SHIFT?-1:1);
+        else if(k==SDLK_c)cw_cycle_actor(ui,mod&KMOD_SHIFT?-1:1);
         else if(k==SDLK_t)cw_clock_mode();
         else if(k==SDLK_g)cw.grid^=1;
         else if(k==SDLK_j)cw_campaign(device,a,(mod&KMOD_SHIFT)?-1:1);
@@ -1228,7 +1245,8 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     if(cw.help){cw.help=0;return 1;}
     if(dir<0 && action==CW_LINK){cw.panel=4;return 1;}
     if(dir<0 && action!=CW_KEY && action!=CW_FLOOR && action!=CW_SCALE &&
-       action!=CW_NEXT && action!=CW_SPEED && action!=CW_TONE && action<CW_CAMPAIGN)return 1;
+       action!=CW_NEXT && action!=CW_SPEED && action!=CW_TONE &&
+       action!=CW_HITS && action!=CW_ACTOR && action<CW_CAMPAIGN)return 1;
     if(cw.panel && action<CW_PANEL && action!=CW_PLAY && action!=CW_REC && action!=CW_EXIT){
         cw.panel=0;return 1;
     }
@@ -1292,10 +1310,10 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     case CW_PLAY:if(cw.sound.playing)cw_stop(device,a);else cw_play(device,a);break;
     case CW_REC:cw_record(device,a);break;
     case CW_MATCH:cw_switch_mode(device,a,now);break;
-    case CW_HITS:cw_player_hits(ui);break;
+    case CW_HITS:cw_cycle_hits(ui,dir);break;
     case CW_TONE:if(cw.route || cw.sound.bank)cw.panel=2;else cw_tone(device,ui,dir);break;
     case CW_DRIVE:b->clean^=1;break;
-    case CW_ACTOR:cw.sasna^=1;break;
+    case CW_ACTOR:cw_cycle_actor(ui,dir);break;
     case CW_TIMER:cw_clock_mode();break;
     case CW_GRID:cw.grid^=1;break;
     case CW_LOCK:cw_push_only();break;

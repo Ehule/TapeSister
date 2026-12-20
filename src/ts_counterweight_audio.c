@@ -125,8 +125,10 @@ static unsigned echo_attack(TsCwSynth *s,int tick)
     /* Touch responds immediately, including with the rhythm clock off.
        Subsequent repetitions share the metal clock, with rests for gaps. */
     unsigned beat=CW_ECHO_BEATS;
-    if(p->echo_count>s->echo_seen)beat=p->echo_count-1;
-    else if(tick && !(s->step&1) && s->step/2<p->echo_count)beat=s->step/2;
+    if(p->quiet_robot!=CW_ALL_HITS_OFF){
+        if(p->echo_count>s->echo_seen)beat=p->echo_count-1;
+        else if(tick && !(s->step&1) && s->step/2<p->echo_count)beat=s->step/2;
+    }
     s->echo_seen=p->echo_count;
     if(beat<CW_ECHO_BEATS){
         s->echo_pulse=1;
@@ -345,6 +347,14 @@ void ts_cw_start(TsCwSynth *s)
 void ts_cw_strike(TsCwSynth *s,TsCwAction a)
 {
     if((unsigned)a.body>=s->program.count)return;
+    /* Even with all contacts muted, the final chord needs its release.
+       The clocked metal voices have their own attack path in metals(). */
+    if(a.cleared && s->playing){
+        for(unsigned i=1;i<s->program.count;i++)
+            if((a.cleared&(1u<<i)) && s->program.tone[i].release_decay)
+                s->voice[i].release=1;
+    }
+    if(s->program.quiet_robot==CW_ALL_HITS_OFF)return;
     TsCwVoice *floor=&s->voice[CW_PLATE];
     if(a.restored){
         /* Let the clean plate ring into the room once, without an impact. */
@@ -362,16 +372,9 @@ void ts_cw_strike(TsCwSynth *s,TsCwAction a)
     if(a.space || a.escape || a.patched)s->burst=1;
     if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
     if(a.unlocked || a.delivered || a.peeled)s->burst=fmaxf(.54f,s->burst);
-    /* Only the actual clear starts a release. Walking, meter updates and
-       pitch changes republish the program and must not revive old sets. */
-    if(a.cleared && s->playing){
-        for(unsigned i=1;i<s->program.count;i++)
-            if((a.cleared&(1u<<i)) && s->program.tone[i].release_decay)
-                s->voice[i].release=1;
-    }
     /* A full-strength drop belongs to the falling load. Turning off the
        player's footsteps and knocks leaves that impact and deliberate scrapes. */
-    if(s->program.quiet_robot && a.hit<1){
+    if(s->program.quiet_robot==CW_AVATAR_OFF && a.hit<1){
         if(!a.body)return;
         a.hit=0;
     }
@@ -565,7 +568,7 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
             c=c*(1-.5f*bend*bend)-(float)v->x[2]*bend;
         }
         float contact=0,drive=t->drive;
-        if(j==CW_PLATE && p->creak){
+        if(j==CW_PLATE && p->creak && p->quiet_robot!=CW_ALL_HITS_OFF){
             s->creak+=(.52f+p->creak*.86f+.2f*sway)/p->rate;
             if(s->creak>=1)s->creak-=1;
             float pulse=fmaxf(0,1-7*s->creak);
@@ -662,6 +665,7 @@ static TsStereoFrame cw_instrument(TsCwSynth *s)
         old->bank=s->bank;old->fm=s->fm;old->fm_position=s->fm_position;
         old->program.level=s->program.level;old->program.fm_step=s->program.fm_step;
         old->program.bpm=s->program.bpm;
+        old->program.quiet_robot=s->program.quiet_robot;
         TsStereoFrame a=mix_deck(old);
         old->fm=(TsCwTexture){0};
         TsStereoFrame b=mix_deck(s);

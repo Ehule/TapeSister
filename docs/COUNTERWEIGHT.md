@@ -14,7 +14,9 @@ Press **F4** to cycle through three settings.
 | Push | Each successful push turns the plate 90°. Walking, pressing against a cube, pulling and automatic slides leave the angle alone. |
 | Off | Return to the original angle. Manual turns still work. |
 
-Stereo placement follows the turn. Movement, tilt and legal pushes stay relative to the deck. Follow WASD on the Balance dial or press **G** for a fixed overhead reference with material codes, stack counts and the exit. In 3D, look for the two doors folding into a mint-lit shaft. If Zoya or Sasna finishes directly over the opening, the character jumps and spins before dropping through. Walking onto an open shaft gives a quicker exit.
+Stereo placement follows the turn. Movement, tilt and legal pushes stay relative to the deck. Follow WASD on the Balance dial or press **G** for a fixed overhead reference with material codes, stack counts and the exit. In 3D, look for the two doors folding into a mint-lit shaft. Finish directly over the opening for a jump and spin before dropping through. Walking onto an open shaft gives a quicker exit.
+
+Press **C** or click the character button to cycle through **Cat** (Zoya the cat), **Sasna** and **Zoya** (the human TapeSister from the title screen). **Shift+C** or a right-click cycles backward. All three share your position, mass, sound, links and undo history. The standalone board remembers your choice. In Warehouse the smaller status card stays at the upper left. The turn controls sit at the upper right and the push restriction appears on the lower button.
 
 **F5** toggles automatic falls independently of rotation. They start enabled on loose Free Play boards. With playback running, hold a lean of at least 11° for five continuous seconds to slide a load one square downhill. At the rim it can fall off. Bring the angle below 11° to cancel the countdown. Automatic Free Play falls keep your points and multiplier. Press **Z** to undo. Echo Trail, Shapes, Warehouse and rooms with required cargo keep their own rules.
 
@@ -279,6 +281,18 @@ Press **L** or click **Sound**. You can keep playing while the panel is open. Le
 - **BPM** controls a local 16-step bar from 30 to 160 BPM in steps of five. Cycle below 30 for Off. There is one resonator per metal. Each Copper, Silver, Gold, Brass or Steel layer adds one evenly spaced strike per bar up to 16. Each metal enters on its own step. A moving white mark follows the clock. Metal positions influence pan. Wind deepens a low-pass sweep, Fire adds noise and touching Space adds reverb.
 - For a **manual group**, select one or more audio cards in Mosaic, choose the material beside **Card Links** in Sound, then click **Link Selected**. While both are playing, the cards retain 40% level with no cubes and gain 10 percentage points per layer up to unity at six. Click **Unlink** for that material to restore the mix. A card follows one material at a time. A separate piece link multiplies this trim. Material bindings are scoped to the active scene and survive deck changes.
 
+### Playing a smooth drone
+
+Press **B** or click the hits button to cycle through three settings. **Shift+B** or a right-click moves backward. From Hits On, **Shift+B** goes straight to All Hits Off.
+
+| Setting | What you hear |
+| --- | --- |
+| Hits On | Steps, knocks, scrapes, falling loads and board effects. |
+| Avatar Off | The original quiet setting. Steps and knocks are muted. Scrapes, falling loads and board effects remain. |
+| All Hits Off | Sustained material voices and the 16-step metal sequence. New game contacts, drops, jams, blasts, creaks and Echo Trail attacks are silent. Existing tails and the final chord fade naturally. |
+
+Movement still changes the drone, stereo position and rhythm. To remove the sequenced metal strikes too, set **BPM** to **Off**. FM, linked samples and external inputs keep their own sound. The standalone board remembers the hits setting. On an FX card use **Store Setup** and save the project. You can change the setting during performance score replay.
+
 ### Listening to layers
 
 A mixed stack shares one three-mode voice. The base retains its fundamental. The materials above it tune the upper modes and change decay, brightness and contact texture. Metal rhythms and Mosaic group links count the actual layers of each material.
@@ -308,14 +322,14 @@ The cube faces, stacked layers, walls and floor share a single perspective. Clic
 | N / Y | Enter Endless or Shapes. Hold Shift to roll a new run at the current level. |
 | Ctrl+C / Ctrl+V | Copy or open a level code in any campaign. |
 | G | Toggle the overhead grid. The same keys and click targets work in either view. |
-| C | Switch between Zoya and Sasna. Both keep the same position, mass, sound and links. |
+| C / Shift+C | Cycle the player forward or backward through Cat, Sasna and human Zoya. |
 | K | Toggle push-only play. Pulling is allowed initially. |
 | T | Change the drop clock. The active timer panel is also clickable. |
 | Click an empty square or eligible cube | Set the landing target. E chooses the next material and Enter drops or stacks it. |
 | I / R | Hint / rescue during puzzle play. |
 | Z | Undo a push, pull, drop or weight edit, including the player position at that point. |
 | Q or F | Cycle the floor through the twelve materials. |
-| B | Toggle the player's movement and contact knocks. Scraping, falling loads and the player's mass remain. |
+| B / Shift+B | Cycle forward or backward through Hits On, Avatar Off and All Hits Off. |
 | X | Toggle tilt distortion. Drive rises from zero at 7 degrees to full at 11 degrees and recedes as the deck settles. It affects only Counterweight. |
 | V | Choose Auto, Plate, Sub or Bell. The voice choice and player mute are saved with TapeSister preferences. |
 | P | Toggle Autopilot. The pace beside it sets seconds per decision. A manual movement takes control. Turning off Autopilot holds the resulting sound. |
@@ -340,7 +354,7 @@ In Free Play, Autopilot balances the deck, adds loads and moves the existing pie
 - **Rec** streams Counterweight, including its internal reverb, drive and falling filter, to a unique stereo WAV in Captures. A one-hour take at 48 kHz needs about 1.38 GB. Switching modes, retrying a deck and taking the hatch keep the recording running. It excludes downstream effects and the rest of Mosaic. Press Rec again to finish. Use TapeSister's program recorder to include other players and effects.
 - **To Mosaic** finishes the current take or uses the last completed one. It adds a single EVENT ONCE card at the current playhead of the active scene, with normal Mosaic undo. Switch the event to Loop before extending it for repetition. FM Logic can stay open during transfer. A conflicting edit, recording, Gallery sequence or full scene leaves the WAV available for retry. Above 262,144 frames the WAV loads in the background at the playhead position where you requested it. Above 16,777,216 frames (about 5 min 50 s at 48 kHz), check the memory estimate and click **To Mosaic** again within ten seconds to confirm. Keep Counterweight open until the import finishes. A scene change prevents placement in the wrong project. You can always drag the archived WAV from Captures to the Mosaic timeline.
 
-Closing Counterweight or replacing the project clears the live layout, score, links and snapshots. A cleared piece stops controlling its card. Undo can restore the link until its slot is reused or the deck changes. Player links travel with Zoya or Sasna between decks. Record a performance to keep it. Project files and offline rendering use the resulting audio cards.
+Closing Counterweight or replacing the project clears the live layout, score, links and snapshots. A cleared piece stops controlling its card. Undo can restore the link until its slot is reused or the deck changes. Player links travel with the selected character between decks. Record a performance to keep it. Project files and offline rendering use the resulting audio cards.
 
 ## Performance checks
 

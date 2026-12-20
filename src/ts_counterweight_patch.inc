@@ -20,7 +20,7 @@ int ts_cw_patch_valid(const TsCwPatch *p)
         p->match<=1 && p->clock_mode<CW_CLOCKS && p->pace<4 && p->root<12 &&
         p->scale<CW_SCALES && p->octave<=3 && p->fm_octave>=1 && p->fm_octave<=5 &&
         p->tone<CW_TONES && p->floor<CW_PLAYER && (!p->bpm || (p->bpm>=30 &&
-        p->bpm<=160 && !(p->bpm%5))) && p->fade<=12 && p->pin<=1 && p->quiet<=1 &&
+        p->bpm<=160 && !(p->bpm%5))) && p->fade<=12 && p->pin<=1 && p->quiet<CW_HIT_MODES &&
         p->clean<=1 && p->level<=100 && p->resonance<=100 && p->blend<=100;
 }
 

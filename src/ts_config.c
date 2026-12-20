@@ -1,4 +1,5 @@
 #include "tapesister/config.h"
+#include "tapesister/counterweight_patch.h"
 #include "tapesister/sister_post_fx.h"
 #include "tapesister/performance.h"
 #include "tapesister/sister_limiter.h"
@@ -396,7 +397,11 @@ int ts_config_load(TsConfig *config, const char *path,
         } else if (strcmp(key,"counterweight_tone")==0) {
             if(!parse_clamped_integer(value,0,3,&loaded.counterweight_tone))loaded.counterweight_tone=0;
         } else if (strcmp(key,"counterweight_quiet_robot")==0) {
-            if(!parse_clamped_integer(value,0,1,&loaded.counterweight_quiet_robot))loaded.counterweight_quiet_robot=0;
+            if(!parse_clamped_integer(value,0,CW_HIT_MODES-1,&loaded.counterweight_quiet_robot))
+                loaded.counterweight_quiet_robot=CW_HITS_ON;
+        } else if (strcmp(key,"counterweight_actor")==0) {
+            if(!parse_clamped_integer(value,0,CW_ACTORS-1,&loaded.counterweight_actor))
+                loaded.counterweight_actor=CW_ACTOR_CAT;
         } else if (strcmp(key, "fm_bank_count") == 0) {
             if (!parse_clamped_integer(value, 1, 16, &loaded.fm_bank_count)) { snprintf(error, error_size, "Invalid FM bank count on line %d", line_number); fclose(file); return 0; }
         } else if (strcmp(key, "fm_output_percent") == 0) {
@@ -659,6 +664,7 @@ int ts_config_save(const TsConfig *config, const char *path,
                 "fm_bank_count=%d\n"
                 "counterweight_tone=%d\n"
                 "counterweight_quiet_robot=%d\n"
+                "counterweight_actor=%d\n"
                 "; Per-voice note-on de-click ramp in milliseconds; 0 disables it, 20 is the maximum.\n"
                 "voice_attack_ms=%d\n"
                 "; Mouse-launched tile fade in/out; 0 disables it, 30000 is the maximum.\n"
@@ -788,6 +794,7 @@ int ts_config_save(const TsConfig *config, const char *path,
                 config->fm_output_percent,
                 config->create_directions, config->fm_bank_count,
                 config->counterweight_tone, config->counterweight_quiet_robot,
+                config->counterweight_actor,
                 config->voice_attack_ms,
                 config->tile_fade_ms,
                 config->record_input_device,
