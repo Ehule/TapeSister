@@ -28,14 +28,47 @@ static void negative_audio(void)
         TsStereoFrame y=ts_matrix_effects_process(&fx,0,a,(TsStereoFrame){a.l,b.l},1);
         if(i>12000){l+=y.l*y.l;r+=y.r*y.r;}
     }
-    assert(l>150 && r<l*1e-7);
+    assert(l>150 && r<l*1e-7 && c->negative.influence==100);
+    /* A rejected frequency in B should reopen in linear amplitude, with
+       no dry A contribution and the same analysis latency. */
+    for(int amount=0;amount<=100;amount+=25){
+        c->negative.influence=(uint16_t)amount;commit();
+        double signal=0,residual=0;
+        for(int i=0;i<16384;i++){
+            TsStereoFrame b=ns_test_tone(i,3000);
+            TsStereoFrame y=ts_matrix_effects_process(&fx,0,ns_test_tone(i,375),b,1);
+            if(i<8192)continue;
+            float ref=ns_test_tone(i-TS_NS_WINDOW,3000).l,expected=(1-.01f*amount)*ref;
+            signal+=ref*ref;
+            residual+=(y.l-expected)*(y.l-expected)+(y.r+expected)*(y.r+expected);
+        }
+        assert(signal>1 && residual<1e-7*signal);
+    }
     c->negative.freeze=1;commit();
     for(int i=0;i<24000;i++){
         TsStereoFrame a=ns_test_tone(i,375);
         ts_matrix_effects_process(&fx,0,i?zero:a,a,1);
     }
     assert(ts_matrix_negative_meter(&fx,0,c->id,&met) && met.held);
-    c->negative.freeze=0;commit();
+    /* Keep the frozen shape across an empty external window. Let the
+       overlap tail finish. No stale medium or output may be displayed. */
+    for(int i=0;i<8192;i++){
+        TsStereoFrame y=ts_matrix_effects_process(&fx,0,zero,zero,1);
+        if(i>2*TS_NS_WINDOW)assert(y.l==0 && y.r==0);
+    }
+    assert(ts_matrix_negative_meter(&fx,0,c->id,&met) && met.held && !met.medium_present);
+    int seen=0;
+    for(int i=0;i<TS_NS_BANDS;i++){
+        if(met.mask[i]>0)seen=1;
+        assert(!met.material[i] && !met.result[i]);
+    }
+    assert(seen);
+    c->negative.influence=0;c->negative.invert=1;commit();
+    for(int i=0;i<8192;i++){
+        TsStereoFrame y=ts_matrix_effects_process(&fx,0,zero,ns_test_tone(i,375),1);
+        if(i>2*TS_NS_WINDOW)assert(fabsf(y.l-ns_test_tone(i-TS_NS_WINDOW,375).l)<1e-4f);
+    }
+    c->negative.freeze=0;c->negative.invert=0;c->negative.influence=100;commit();
     for(int i=0;i<24000;i++){
         TsStereoFrame y=ts_matrix_effects_process(&fx,0,zero,ns_test_tone(i,375),1);
         if(i>20000)assert(fabsf(y.l)+fabsf(y.r)<.00001f);
@@ -83,6 +116,7 @@ static void negative_routing(void)
     controls.effect[0].negative.erosion[13]=34;
     TsMatrixEffectControls v=*ts_matrix_effect_at(&controls,16);
     v.negative.medium=TS_NS_EXTERNAL;v.negative.erosion[8]=42;v.negative.root_hz=73;
+    v.negative.influence=37;
     v.negative.cycle_ds=777;v.negative.exposure=1;v.negative.contrast=75;v.c=.45f;
     assert(ts_fx_set(&controls,16,&v));
     int port=ts_fx_port(16);
@@ -91,6 +125,17 @@ static void negative_routing(void)
     assert(ts_fx_connect(&controls,port,TS_MATRIX_MAIN,1000)==1);
     roundtrip();
     assert(!memcmp(&copy.effect[0].negative,&controls.effect[0].negative,sizeof v.negative));
+    /* V1 remains the on-disk default. V2 requires one bounded influence. */
+    char base[240]="2,180,110,0,0,12,50,0,0";
+    for(int j=0;j<TS_NS_POINTS;j++)strcat(base,",0");
+    char value[256];
+    const char *bad[]={"",",101",",-1",",75,25",",3x"};
+    for(int j=0;j<5;j++){
+        snprintf(value,sizeof value,"%s%s",base,bad[j]);
+        assert(ts_matrix_read(&copy,"Matrix.NegativeSpace0",value)==-1);
+    }
+    assert(copy.effect[0].negative.influence==100);
+    v.negative.influence=101;assert(!ts_matrix_effect_valid(&v));v.negative.influence=37;
     assert(!memcmp(&ts_matrix_effect_at(&copy,16)->negative,&v.negative,sizeof v.negative));
     restore(&copy);
     double power=0;

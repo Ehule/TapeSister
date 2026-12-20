@@ -34,7 +34,10 @@ static void fx_negative_poll(SDL_AudioDeviceID device,AudioState *audio)
     matrix_window.dirty=1;
 }
 static TsUiRect fx_negative_bar(int i)
-{return (TsUiRect){48+410*(i%3),512+74*(i/3),362,58};}
+{
+    if(i==9)return (TsUiRect){48,755,362,58};
+    return (TsUiRect){48+410*(i%3),512+74*(i/3),362,58};
+}
 static float fx_negative_value(const TsMatrixEffectControls *c,int i)
 {
     const TsNegativeControls *p=&c->negative;
@@ -42,7 +45,8 @@ static float fx_negative_value(const TsMatrixEffectControls *c,int i)
     case 0:return c->a;case 1:return c->b;case 2:return c->c;
     case 3:return p->exposure*.01f;case 4:return p->contrast*.01f;
     case 5:return sqrtf((p->cycle_ds-5)/1195.f);
-    case 6:return (p->root_hz-40)/400.f;case 7:return c->mix;default:return (c->gain_db+12)/24;
+    case 6:return (p->root_hz-40)/400.f;case 7:return c->mix;
+    case 9:return .01f*p->influence;default:return (c->gain_db+12)/24;
     }
 }
 static void fx_negative_set(TsMatrixEffectControls *c,int i,float x)
@@ -55,6 +59,7 @@ static void fx_negative_set(TsMatrixEffectControls *c,int i,float x)
     case 5:p->cycle_ds=(uint16_t)lrintf(5+1195*v*v);break;
     case 6:p->root_hz=(uint16_t)lrintf(40+400*v);break;
     case 7:c->mix=v;break;case 8:c->gain_db=v*24-12;break;
+    case 9:p->influence=(uint16_t)lrintf(100*v);break;
     }
 }
 static void fx_negative_graph(const TsMatrixEffectControls *c)
@@ -76,8 +81,9 @@ static void fx_negative_graph(const TsMatrixEffectControls *c)
     snprintf(label,sizeof label,"RESOLUTION  %.0f%%     /     %.0f HZ",100*m->resolution,m->band_hz);
     mx_text(236,416,label,FX_TEXT,1);
     const char *status=!c->enabled?"BYPASSED":m->held?"SHAPE HELD":c->negative.freeze?"FREEZE ARMED":
-        !m->shape_present && !c->negative.invert?"WAITING FOR SHAPE ON THE UPPER SOCKET":
         c->negative.medium==TS_NS_EXTERNAL && !m->medium_present?"WAITING FOR MEDIUM ON THE LOWER SOCKET":
+        !c->negative.influence?"MEDIUM OPEN   /   RAISE INFLUENCE TO CARVE":
+        !m->shape_present && !c->negative.invert && c->negative.influence==100?"WAITING FOR SHAPE ON THE UPPER SOCKET":
         c->negative.shape==TS_NS_STORM?"STORM   /   MOVING RESONANCES":
         c->negative.shape==TS_NS_OPEN?"OPEN   /   AUDITION MEDIUM":"FOLLOWING INPUT";
     mx_text(56,446,status,FX_CABLE,1);
@@ -110,10 +116,10 @@ static int fx_negative_paint(void)
         fx_button(r.x,r.y,r.w,names[i],active);
     }
     fx_negative_graph(c);
-    const char *fields[]={"RESOLUTION","DECAY","EROSION","EXPOSURE","CONTRAST","CYCLE","STORM ROOT","MIX","OUTPUT"};
-    for(int i=0;i<9;i++){
+    const char *fields[]={"RESOLUTION","DECAY","EROSION","EXPOSURE","CONTRAST","CYCLE","STORM ROOT","MIX","OUTPUT","INFLUENCE"};
+    for(int i=0;i<10;i++){
         TsUiRect r=fx_negative_bar(i);float v=fx_negative_value(c,i);
-        uint32_t ink=i==6 && p->shape!=TS_NS_STORM?FX_DIM:i%3==2?FX_FOCUS:FX_CABLE;
+        uint32_t ink=i==6 && p->shape!=TS_NS_STORM?FX_DIM:i%3==2 || i==9?FX_FOCUS:FX_CABLE;
         switch(i){
         case 1:snprintf(label,sizeof label,"%.3f S",ts_negative_decay(c->b));break;
         case 3:snprintf(label,sizeof label,"%.0f MS",1000*ts_negative_attack(p->exposure));break;
@@ -128,9 +134,11 @@ static int fx_negative_paint(void)
         mx_rect(r.x+w,r.y+30,4,14,ink);
     }
     mx_rect(32,741,1216,1,FX_EDGE);
-    mx_text(32,760,"A  UPPER SOCKET    /    B  LOWER SOCKET    /    DRAG OR WHEEL    /    SHIFT FOR FINE    /    RIGHT CLICK TO RESET",FX_DIM,1);
-    mx_text(32,795,c->mix<1?"MIX BELOW 100% ADDS THE DRY UPPER INPUT.":p->medium==TS_NS_EXTERNAL?
-        "EXTERNAL USES ONLY THE LOWER INPUT. MISSING BANDS STAY EMPTY.":"PATCH TO OUT. USE STORM TO GENERATE SOUND OR INPUT TO FOLLOW A LIVE SIGNAL.",FX_CABLE,1);
+    mx_text(458,752,"0%   OPEN MEDIUM       /       100%   FULL SHAPE",FX_FOCUS,1);
+    mx_text(458,777,c->mix<1?"MIX BELOW 100% ADDS THE DRY UPPER INPUT.":p->medium==TS_NS_EXTERNAL?
+        "EXTERNAL USES ONLY THE LOWER INPUT. MISSING BANDS STAY EMPTY.":
+        "LOWERING INFLUENCE CAN REVEAL NOISE EVEN WITH A SILENT INPUT.",FX_CABLE,1);
+    mx_text(458,802,"A UPPER   /   B LOWER   /   DRAG OR WHEEL   /   SHIFT FINE   /   RIGHT CLICK RESET",FX_DIM,1);
     return 1;
 }
 static int fx_negative_inside(TsUiRect r,int x,int y)
@@ -173,7 +181,7 @@ static int fx_negative_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
         for(int k=from;k!=j;k+=step)p->erosion[k]=(uint8_t)(start+(v-start)*(k-from)/(j-from));
         p->erosion[j]=(uint8_t)v;ns_last_point=j;
     }
-    for(int i=0;i<9;i++){
+    for(int i=0;i<10;i++){
         TsUiRect bar=fx_negative_bar(i);
         if(drag?w->drag!=NS_DRAG+i:!fx_negative_inside(bar,x,y))continue;
         if(wheel){

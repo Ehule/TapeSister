@@ -371,9 +371,12 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
     if(v->type==TS_MATRIX_FX_COUNTERWEIGHT){snprintf(key,sizeof(key),"%sCounterweight%d",prefix,i);if(!ts_cw_patch_write(f,key,&v->counterweight))return 0;}
     if(v->type==TS_MATRIX_FX_NEGATIVE_SPACE){
         const TsNegativeControls *p=&v->negative;
-        if(fprintf(f,"%sNegativeSpace%d=1,%u,%u,%u,%u,%u,%u,%u,%u",prefix,i,
+        /* Retain the original representation at full influence. */
+        int version=p->influence==100?1:2;
+        if(fprintf(f,"%sNegativeSpace%d=%d,%u,%u,%u,%u,%u,%u,%u,%u",prefix,i,version,
                    p->cycle_ds,p->root_hz,p->shape,p->medium,p->exposure,p->contrast,p->freeze,p->invert)<0)return 0;
         for(int j=0;j<TS_NS_POINTS;j++)if(fprintf(f,",%u",p->erosion[j])<0)return 0;
+        if(version==2 && fprintf(f,",%u",p->influence)<0)return 0;
         if(fputc('\n',f)==EOF)return 0;
     }
     if(v->type==TS_MATRIX_FX_ATTRACTION){
@@ -448,8 +451,14 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
             if(!integer(&v,&x[j]) || x[j]<0 || x[j]>(j==1 || j==2?1200:100))return -1;
             if(j<8+TS_NS_POINTS && *v++!=',')return -1;
         }
-        if(*v || x[0]!=1)return -1;
-        TsNegativeControls p={x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],{0}};
+        int influence=100;
+        if(x[0]==2){
+            if(*v!=',')return -1;
+            ++v;
+            if(!integer(&v,&influence) || influence<0 || influence>100)return -1;
+        }else if(x[0]!=1)return -1;
+        if(*v)return -1;
+        TsNegativeControls p={x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],{0},(uint16_t)influence};
         for(int j=0;j<TS_NS_POINTS;j++)p.erosion[j]=x[9+j];
         if(!ts_negative_valid(&p))return -1;
         effects[n].negative=p;

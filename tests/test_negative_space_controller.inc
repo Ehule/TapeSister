@@ -28,11 +28,24 @@ static void negative_editor(const char *image)
     for(int i=1;i<32;i++)assert(c->negative.erosion[i]<c->negative.erosion[i-1]);
     negative_button(NS_RESET_BUTTON);assert(c->negative.erosion[16]==100 && !c->negative.erosion[0]);
     e.type=SDL_MOUSEWHEEL;
-    for(int i=0;i<9;i++){
+    for(int i=0;i<10;i++){
         TsUiRect r=fx_negative_bar(i);float v=fx_negative_value(c,i);
         assert(fx_negative_event(&e,r.x+4,r.y+4,v>=1?-1:1,0,&audio,&ui));
         assert(fx_negative_value(c,i)!=v && ts_matrix_effect_valid(c));
     }
+    TsUiRect bar=fx_negative_bar(9);
+    assert(c->negative.influence==95);
+    e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_RIGHT;
+    assert(fx_negative_event(&e,bar.x+4,bar.y+4,0,0,&audio,&ui));
+    assert(c->negative.influence==100);
+    e.button.button=SDL_BUTTON_LEFT;
+    assert(fx_negative_event(&e,bar.x+(bar.w-4)/2,bar.y+30,0,0,&audio,&ui));
+    assert(c->negative.influence==50 && w->drag==NS_DRAG+9);
+    e.type=SDL_MOUSEMOTION;
+    assert(fx_negative_event(&e,bar.x+260,bar.y,0,0,&audio,&ui));
+    assert(c->negative.influence==73);
+    e.type=SDL_MOUSEBUTTONUP;assert(fx_negative_event(&e,0,0,0,0,&audio,&ui));
+    assert(!w->drag && !c->negative.freeze);
     TsStereoFrame zero={0};
     for(int i=0;i<152000;i++)ts_matrix_effects_process(&audio.sister.matrix_effects,slot,zero,zero,1);
     fx_negative_poll(0,&audio);
