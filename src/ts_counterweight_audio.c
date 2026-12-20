@@ -75,17 +75,80 @@ static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
     }
 }
 
+/* Floor height selects a scale tone, horizontal position places it
+   in stereo. The reply drops in register and resolves on home. */
+static void prepare_echo(const TsCwBoard *b,TsCwProgram *p)
+{
+    const TsCwEcho *e=&b->board.echo;
+    if(!e->mode || e->count>CW_ECHO_BEATS)return;
+    p->echo_count=e->count;
+    double loss=exp(-1./((.16+.43*b->resonance)*p->rate));
+    for(unsigned i=0;i<p->echo_count;i++){
+        int cell=ts_cw_echo_cell(e,i);
+        int offset=i==7?12:locked(b->scale,12+2*(7-cell/8)+(i<4?7:0));
+        double hz=32.7031956626*exp2((b->root+offset+12*b->octave)/12.);
+        while(hz>.4*p->rate)hz*=.5;
+        double phase=6.28318530718*hz/p->rate;
+        p->echo[i].a=(float)(loss*cos(phase));
+        p->echo[i].b=(float)(loss*sin(phase));
+        p->echo[i].pan=i==7?0.f:(cell%8-3.5f)*.17f;
+    }
+}
+
+static int cw_rhythm_tick(TsCwSynth *s)
+{
+    const TsCwProgram *p=&s->program;
+    if(!p->bpm)return 0;
+    s->phase+=4*p->bpm;
+    if(s->phase>=60*p->rate){
+        s->phase-=60*p->rate;s->step=(s->step+1)&15;return 1;
+    }
+    return !s->frames;
+}
+
+static unsigned echo_attack(TsCwSynth *s,int tick)
+{
+    const TsCwProgram *p=&s->program;
+    /* Touch responds immediately, including with the rhythm clock off.
+       Subsequent repetitions share the metal clock, with rests for gaps. */
+    unsigned beat=CW_ECHO_BEATS;
+    if(p->echo_count>s->echo_seen)beat=p->echo_count-1;
+    else if(tick && !(s->step&1) && s->step/2<p->echo_count)beat=s->step/2;
+    s->echo_seen=p->echo_count;
+    if(beat<CW_ECHO_BEATS){
+        s->echo_pulse=1;
+        s->echo_pan=p->echo[beat].pan;
+    }else if(s->echo_pulse>0){
+        s->echo_pulse-=s->program.slew*.14f;
+        if(s->echo_pulse<0)s->echo_pulse=0;
+    }
+    return beat;
+}
+
+static void play_echo(TsCwSynth *s,TsStereoFrame *out,int tick)
+{
+    const TsCwProgram *p=&s->program;
+    unsigned beat=echo_attack(s,tick);
+    if(beat<CW_ECHO_BEATS){
+        s->echo[beat].a=p->echo[beat].a;s->echo[beat].b=p->echo[beat].b;
+        s->echo[beat].pan=p->echo[beat].pan;
+        s->echo[beat].x=beat<4?.069f:.055f;
+        s->echo_active|=1u<<beat;
+    }
+    for(unsigned i=0;i<CW_ECHO_BEATS;i++)if(s->echo_active&(1u<<i)){
+        float x=s->echo[i].x,y=s->echo[i].y,a=s->echo[i].a,b=s->echo[i].b;
+        s->echo[i].x=x*a-y*b;
+        float sample=s->echo[i].y=x*b+y*a,pan=s->echo[i].pan;
+        out->l+=sample*(1-pan);out->r+=sample*(1+pan);
+        if(x*x+y*y<1e-12f)s->echo_active&=~(1u<<i);
+    }
+}
+
 static void metals(TsCwSynth *s,TsStereoFrame *out)
 {
     const TsCwProgram *p=&s->program;
-    int hit=0;
-    if(p->bpm){
-        if(!s->frames)hit=1;
-        s->phase+=4*p->bpm;
-        if(s->phase>=60*p->rate){
-            s->phase-=60*p->rate;s->step=(s->step+1)&15;hit=1;
-        }
-    }
+    int hit=cw_rhythm_tick(s);
+    if(p->echo_count || s->echo_seen || s->echo_active || s->echo_pulse)play_echo(s,out,hit);
     for(int m=0;m<CW_METALS;m++){
         const TsCwMetal *v=p->rhythm+m;
         float *x=s->metal[m].x,*y=s->metal[m].y;
@@ -144,6 +207,7 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         .impact_decay=expf(-1.f/(.014f*rate)),.rub_decay=expf(-1.f/(.11f*rate))};
     /* Keep all four taps distinct, even above 96 kHz. */
     prepare_metals(b,p);
+    prepare_echo(b,p);
     if(b->board.advanced && !b->clean)
         p->creak=p->strain*(1.f+.75f*b->slip_ms/CW_SLIP_MS);
     unsigned room=rate>80000?80000:rate;

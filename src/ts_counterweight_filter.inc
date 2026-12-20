@@ -93,6 +93,10 @@ TsStereoFrame ts_cw_process(TsCwSynth *s,TsCwFilter *fx,TsStereoFrame in,float p
     }else{
         s->gain+=cw_slew_delta((s->playing?p->level:0)-s->gain,p->fade);
         s->previous=NULL;s->fade_left=0;
+        if(p->echo_count || s->echo_seen || s->echo_pulse)echo_attack(s,cw_rhythm_tick(s));
+        if(s->echo_active){
+            s->echo_active=0;memset(s->echo,0,sizeof s->echo);
+        }
         ++s->frames;
     }
     if(amount>0){
@@ -100,6 +104,14 @@ TsStereoFrame ts_cw_process(TsCwSynth *s,TsCwFilter *fx,TsStereoFrame in,float p
         /* Preserve the original transfer function for stored card levels. */
         float gain=amount*s->gain/.62f;
         wet.l*=gain;wet.r*=gain;
+        /* The same beats carve short stereo dips out of external sound.
+           Keep Filter silent without input, with no oscillator work. */
+        if(s->echo_pulse || fx->echo_dip){
+            fx->echo_dip+=p->slew*4*(s->echo_pulse-fx->echo_dip);
+            if(fx->echo_dip<1e-6f)fx->echo_dip=0;
+            wet.l*=1-.52f*fx->echo_dip*(1-s->echo_pan);
+            wet.r*=1-.52f*fx->echo_dip*(1+s->echo_pan);
+        }
     }
     *take=(TsStereoFrame){source.l+wet.l,source.r+wet.r};
     cw_meter_take(s,*take);

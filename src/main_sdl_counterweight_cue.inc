@@ -68,6 +68,15 @@ static void cw_pack(CwCue *cue,unsigned time,const TsCwBoard *b,unsigned cleared
     p[292]=b->drop;p[293]=b->clock_mode;p[294]=b->push_only;
     p[295]=b->initial_count;p[296]=a->chute;p[297]=b->warehouse<0;p[298]=b->shape;
     p[299]=a->pending;p[300]=a->load_cell;cw_put(p+301,a->reload_ms,2);
+    /* Free Play echoes and Shapes are mutually exclusive. Reuse the
+       otherwise idle footprint fields, within the original V2 bounds.
+       Older readers play the board moves without the optional phrase. */
+    if(a->echo.mode){
+        memcpy(p+256,a->echo.cell,4);
+        p[260]=a->echo.home%8;p[261]=a->echo.home/8;
+        p[262]=p[263]=0;
+        p[303]=0xc0 | ((a->echo.mode-1)<<4) | a->echo.count;
+    }
 }
 /* Validate the complete cue before touching a live board. Only replace
    performance data. Key, octave, timbre, mix and the bank stay editable. */
@@ -106,7 +115,16 @@ static int cw_unpack(const CwCue *cue,TsCwBoard *b,TsCwAction *hit)
            p[299]>=count || p[300]>=64 || cw_get(p+301,2)>CW_RELOAD_MS)return 0;
         a.pending=p[299];a.load_cell=p[300];a.reload_ms=(unsigned)cw_get(p+301,2);
         for(int i=0;i<4;i++)if(p[256+i]>=64 || p[260+i]>CW_PLAYER)return 0;
-        memcpy(a.footprint,p+256,4);memcpy(a.labels,p+260,4);
+        if(p[303]){
+            if(p[70] || (p[303]&0xe0)!=0xc0 || p[260]>=8 || p[261]>=8 || p[262] || p[263])return 0;
+            a.echo.mode=1+((p[303]>>4)&1);
+            a.echo.count=p[303]&15;
+            a.echo.home=p[260]+8*p[261];
+            memcpy(a.echo.cell,p+256,4);
+            if(!ts_cw_echo_valid(&a))return 0;
+        }else{
+            memcpy(a.footprint,p+256,4);memcpy(a.labels,p+260,4);
+        }
         a.earned=(unsigned)cw_get(p+280,4);a.credited=(unsigned)cw_get(p+284,4);
         a.combo=(unsigned)cw_get(p+288,4);a.chute=p[296];
     }

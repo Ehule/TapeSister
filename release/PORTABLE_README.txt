@@ -33,6 +33,11 @@ Routing in the inspector for I/O names and routing settings. See docs/DYNAMIC_FX
 F12 shows stereo OUT, physical output and the device guard's largest cut.
 Reset before a loud passage, then Copy Report to check both paths.
 
+Counterweight starts at Level 32. Saved setups keep their level. In Free Play,
+F3 starts Echo Trail. Visit four stars, return to stars 3, 2, 1 and walk home.
+Shift+F3 hides the return markers. I gives a hint and P demonstrates.
+See docs/COUNTERWEIGHT.md for replay, live input and score branching.
+
 Save/copy the whole named project folder to keep routing, hardware names,
 TrackSister notes/recorded velocities and all audio. Older projects may have an
 adjacent .tsr.samples folder; keep that with the TSR.

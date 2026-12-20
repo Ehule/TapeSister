@@ -4,7 +4,7 @@ enum {
     CW_EXIT,CW_AUTO,CW_SPEED,CW_PLAY,CW_REC,CW_LESS,CW_MORE,CW_RES,CW_LEVEL,
     CW_FLOOR,CW_KEY,CW_SCALE,CW_TILE,CW_LINK,CW_UNDO,CW_NEXT,CW_DROP,CW_HELP,
     CW_MOSAIC,CW_MATCH,CW_HITS,CW_TONE,CW_DRIVE,CW_ACTOR,CW_TIMER,CW_LOCK,CW_GRID,
-    CW_CAMPAIGN,CW_HINT,CW_RESCUE,CW_ENTER_ENDLESS,CW_ENTER_SHAPES,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
+    CW_CAMPAIGN,CW_HINT,CW_RESCUE,CW_ENTER_ENDLESS,CW_ENTER_SHAPES,CW_ECHO,CW_PANEL,CW_DISMISS,CW_FLOOR_OCT,CW_FM_OCT,CW_BLEND,CW_BPM,CW_FADE,CW_PIN,
     CW_BIND_MAT,CW_BIND,CW_STORE,CW_BANK_OPEN,CW_SCORE_OPEN,
     CW_SOURCE,CW_ROLL,CW_FROM_LIBRARY,CW_EVOLVE,CW_PICK_MAT,CW_BANK_LOCK,CW_NEW_PARENT,CW_VARY,
     CW_REPLACE_TILE,CW_REPLACE_CARD,CW_KEEP,CW_KEEP_CARD,CW_POPULATE,CW_ROUTE,CW_INPUT_BALANCE,
@@ -22,7 +22,7 @@ static const SDL_Rect cw_rect[CW_BUTTONS]={
     {18,672,148,34},{578,672,164,34},{752,672,196,34},{1104,66,150,27},
     {670,612,118,33},{750,72,205,56},{796,612,159,33},{550,612,112,33},
     {381,612,161,33},{197,12,120,34},{328,12,138,34},
-    {19,72,136,33},{163,72,121,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
+    {19,72,136,33},{163,72,121,33},{292,72,166,33},{998,388,118,32},{733,95,88,29},{150,137,309,36},{488,137,332,36},
     {420,187,371,37},{610,242,210,35},{150,242,210,35},{380,242,210,35},
     {371,458,199,35},{592,458,228,35},{631,535,189,33},{150,535,205,33},{371,535,247,33},
     {150,138,154,34},{315,138,151,34},{477,138,162,34},{650,138,170,34},
@@ -54,6 +54,8 @@ static int cw_hit(int x,int y)
         if((i==CW_HINT || i==CW_RESCUE) && (cw.panel || cw.help))continue;
         if(i==CW_CAMPAIGN && cw.until)continue;
         if((i==CW_TIMER || i==CW_HINT || i==CW_RESCUE) && (!cw.game.match || cw.score.home))continue;
+        if(i==CW_ECHO && (cw.game.match || cw.score.home || cw.panel || cw.help ||
+           ts_cw_fixed_loads(&cw.game.board) || cw.game.board.pending))continue;
         if((i==CW_ENTER_ENDLESS || i==CW_ENTER_SHAPES) && (cw.game.match || cw.panel))continue;
         if(cw.panel && i<CW_DISMISS && i!=CW_EXIT && i!=CW_PLAY && i!=CW_REC && i!=CW_PANEL)continue;
         if(i>=CW_SOUND_LINKS){
@@ -425,6 +427,27 @@ static void cw_hatch(const TsCwBoard *b)
     }
 }
 
+/* A four-point glint is visible in both projections without printing
+   labels over pieces. In Memory the return order is left to the player. */
+static void cw_echo_mark(const TsCwEcho *e,int cell,SDL_Point p,int grid)
+{
+    if(!e->mode || e->count>=CW_ECHO_BEATS)return;
+    int color=0;
+    if(e->count<4){
+        if(cell==e->home)color=CW_AMBER;
+        for(int i=e->count;i<4;i++)if(e->cell[i]==cell)color=CW_MINT;
+    }else if(e->mode==CW_ECHO_GUIDED && cell==ts_cw_echo_cell(e,e->count))color=CW_AMBER;
+    if(!color)return;
+    if(grid){
+        cw_color(color,255);SDL_Rect r={p.x-23,p.y-23,46,46};SDL_RenderDrawRect(cw.r,&r);
+    }else cw_mark(cell%8,cell/8,color,1);
+    for(int i=-10;i<=10;i++){
+        int w=1+(10-abs(i))*(10-abs(i))/10;
+        cw_box(p.x-w-2,p.y+i,2*w+5,1,CW_INK);
+        cw_box(p.x-w,p.y+i,2*w+1,1,color);
+    }
+}
+
 static void cw_grid(Uint32 now)
 {
     const TsCwBoard *b=&cw.game;
@@ -439,7 +462,7 @@ static void cw_grid(Uint32 now)
         if(a->voids&(UINT64_C(1)<<n))continue;
         int i=ts_cw_at(a,x,y);
         int selected=i==a->selected,goal=n==a->hatch;
-        int target=!ts_cw_fixed_loads(a) && !goal && i==CW_EMPTY && b->x==x && b->y==y && !ts_cw_full(a);
+        int target=!a->echo.mode && !ts_cw_fixed_loads(a) && !goal && i==CW_EMPTY && b->x==x && b->y==y && !ts_cw_full(a);
         int pad=!!(a->goals&(UINT64_C(1)<<n));
         int done=!!(a->filled&(UINT64_C(1)<<n));
         int color=pad && a->advanced?(done?CW_MINT:cw_tint[a->pad[n]-1]):
@@ -448,6 +471,7 @@ static void cw_grid(Uint32 now)
         int rim=target || selected || pad?3:1;
         cw_box(l+rim,t+rim,CW_CELL-1-rim*2,CW_CELL-1-rim*2,(x+y)%2?0x292235:0x35283f);
         SDL_Point p={l+CW_CELL/2,t+CW_CELL/2};
+        if(a->echo.mode && i==CW_EMPTY)cw_echo_mark(&a->echo,n,p,1);
         if(goal){
             cw_box(l+5,t+5,45,45,ts_cw_open(b)?CW_MINT:CW_EDGE);
             cw_box(l+8,t+8,39,39,0x090613);
@@ -519,10 +543,15 @@ static void cw_scene(Uint32 now)
             if(!(a->voids&(UINT64_C(1)<<(j*8+i))))cw_mark(i,j,CW_EDGE,1);
     if(!a->voids)cw_pivot();
     cw_hatch(b);
-    if(!ts_cw_fixed_loads(a) && ts_cw_vacant(a,b->x,b->y) && !ts_cw_full(a))cw_mark(b->x,b->y,CW_MINT,1);
+    if(a->echo.mode){
+        for(int i=0;i<5;i++){
+            int n=i==4?a->echo.home:a->echo.cell[i];
+            if(ts_cw_at(a,n%8,n/8)==CW_EMPTY)cw_echo_mark(&a->echo,n,cw_site(n%8,n/8),0);
+        }
+    }else if(!ts_cw_fixed_loads(a) && ts_cw_vacant(a,b->x,b->y) && !ts_cw_full(a))cw_mark(b->x,b->y,CW_MINT,1);
     TsCwPiece player=a->piece[0],sel=a->piece[a->selected];
     int dx=sel.x-player.x,dy=sel.y-player.y;
-    if(abs(dx)+abs(dy)==1 && ts_cw_vacant(a,sel.x+dx,sel.y+dy)){
+    if(!a->echo.mode && abs(dx)+abs(dy)==1 && ts_cw_vacant(a,sel.x+dx,sel.y+dy)){
         SDL_Point p=cw_site(sel.x+dx,sel.y+dy);
         cw_disc(p.x,p.y,18,13,CW_AMBER,35);
         int sx=dx-dy,sy=dx+dy;
@@ -702,6 +731,21 @@ static void cw_board(Uint32 now)
     if(!b->match && !cw.panel && !cw.help){
         cw_button(CW_ENTER_ENDLESS,"N ENDLESS",0);
         cw_button(CW_ENTER_SHAPES,"Y SHAPES",0);
+        if(!ts_cw_fixed_loads(a) && !a->pending){
+            const TsCwEcho *e=&a->echo;
+            cw_button(CW_ECHO,e->mode?"F3 END ECHO":"F3 ECHO",e->mode);
+            if(e->mode){
+                int color=e->count<4?CW_MINT:CW_AMBER;
+                cw_box(19,113,231,97,CW_INK);cw_box(19,113,3,97,color);
+                cw_text(32,122,e->mode==CW_ECHO_MEMORY?"ECHO / MEMORY":"ECHO / GUIDED",color);
+                for(int k=0;k<8;k++)cw_box(33+k*26,146,21,8,k>=e->count?CW_EDGE:k<4?CW_MINT:CW_AMBER);
+                if(cw.sound.playing && b->bpm)cw_box(33+26*(cw.step/2),156,21,3,CW_WHITE);
+                const char *next=e->count<4?"PICK ANY STAR":e->count<7?"RETRACE 3  2  1":
+                    e->count==7?"RETURN HOME":b->bpm?"PHRASE LOOPING":"DONE / BPM OFF";
+                cw_text(32,163,next,CW_WHITE);
+                cw_text(32,185,e->count==8?"F2 WAV + SCORE":"I HINT   P AUTO",CW_SILVER);
+            }
+        }
     }
     if(b->match && !cw.panel && !cw.help){
         char row[48];
@@ -782,7 +826,7 @@ static void cw_board(Uint32 now)
     cw_button(CW_ACTOR,cw.sasna?"C SASNA":"C ZOYA",1);
     int slot=a->selected;
     int locked=(ts_cw_fixed_loads(a) && b->match) || ts_cw_stack_locked(b,slot);
-    cw_button(CW_LOCK,b->match && ts_cw_jammed(a,slot)?"JAMMED":locked?"PUSH ONLY":b->push_only?"K PUSH ONLY":"K PULL OK",b->push_only || locked);
+    cw_button(CW_LOCK,a->echo.mode?"WALK ONLY":b->match && ts_cw_jammed(a,slot)?"JAMMED":locked?"PUSH ONLY":b->push_only?"K PUSH ONLY":"K PULL OK",b->push_only || locked);
     int tile=cw.sound.texture[slot].data!=NULL,card=cw.sound.link[slot].id!=0;
     if(!cw.until){
         cw_box(19,592,352,54,CW_INK);cw_box(19,592,3,54,tile || card?CW_MINT:CW_EDGE);
@@ -791,12 +835,13 @@ static void cw_board(Uint32 now)
             snprintf(line,sizeof line,"ENV  %.22s",cw.tile_name[slot]);
             cw_text(33,601,line,CW_MINT);
             cw_box(33,617,(int)SDL_clamp(cw.excitation*640.f,1.f,320.f),2,CW_MINT);
-        }else cw_text(33,601,"WASD MOVE    SHIFT PUSH",CW_WHITE);
+        }else cw_text(33,601,a->echo.mode?"WASD MOVE    CTRL PRESS":"WASD MOVE    SHIFT PUSH",CW_WHITE);
         if(card){
             int active=cw.card_seen&(1u<<a->selected);
             snprintf(line,sizeof line,"%s %.18s",active?"LIVE PAN":"WAIT FOR",cw.card_name[slot]);
             cw_text(33,624,line,active?CW_MINT:CW_AMBER);
-        }else if(ts_cw_mixed(a,slot)){
+        }else if(a->echo.mode)cw_text(33,624,"SHIFT+F3 NEW MEMORY TRAIL",CW_SILVER);
+        else if(ts_cw_mixed(a,slot)){
             char layers[40];
             snprintf(layers,sizeof layers,"%s > %s%s%s",ts_cw_material[a->piece[slot].material],
                 ts_cw_material[ts_cw_layer(a,slot,1)],a->extra[slot]==2?" > ":"",
@@ -1023,6 +1068,7 @@ static void cw_bank_draw(void)
 static void cw_help_draw(void)
 {
     static const char *const lines[]={
+        "F3 ECHO TRAIL   SHIFT+F3 MEMORY   IN FREE PLAY",
         "M MATCH    J CAMPAIGN   SHIFT+J REVERSE",
         "N ENDLESS    Y SHAPES     SHIFT + N OR Y REROLL",
         "SHAPES   BUILD AS SHOWN   G TOP VIEW   CTRL+C/V CODE",
@@ -1048,7 +1094,7 @@ static void cw_help_draw(void)
     };
     cw_box(106,80,760,536,CW_EDGE);cw_box(109,83,754,530,CW_INK);
     for(unsigned i=0;i<sizeof lines/sizeof *lines;i++)
-        cw_text(143,94+i*23,lines[i],i?CW_WHITE:CW_MINT);
+        cw_text(143,94+i*22,lines[i],i?CW_WHITE:CW_MINT);
 }
 /* Fractional SDL scaling rounds individual strokes and mesh edges. Draw at
    native resolution first so those edges meet, then scale the finished image.
@@ -1122,10 +1168,10 @@ static void cw_draw(Uint32 now)
     cw_button(CW_LINK,card?"- CARD":"+ CARD",card);
     cw_button(CW_MATCH,"M MATCH",b->match);
     cw_button(CW_UNDO,"Z UNDO",0);
-    snprintf(line,sizeof line,"E %s",ts_cw_material[b->drop]);cw_button(CW_NEXT,b->board.form?"COPY CODE":line,0);
+    snprintf(line,sizeof line,"E %s",ts_cw_material[b->drop]);cw_button(CW_NEXT,b->board.echo.mode?"NEW MEMORY":b->board.form?"COPY CODE":line,0);
     int on=ts_cw_at(&b->board,b->x,b->y);
     int stack=ts_cw_can_stack(&b->board,on,b->drop);
-    cw_button(CW_DROP,b->board.form?"PASTE":b->board.goals?"LOCK":stack?"STACK":"DROP",stack);
+    cw_button(CW_DROP,b->board.echo.mode?"HINT":b->board.form?"PASTE":b->board.goals?"LOCK":stack?"STACK":"DROP",!b->board.echo.mode && stack);
     cw_button(CW_HITS,b->quiet_robot?"B HITS OFF":"B HITS ON",!b->quiet_robot);
     const char *voices[]={"V AUTO PLATE","V PLATE","V SUB","V BELL"};
     const char *source=cw.route==CW_FILTER?"U FILTER":cw.route==CW_HYBRID?"U HYBRID":

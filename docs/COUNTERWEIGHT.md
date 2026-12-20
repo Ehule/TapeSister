@@ -12,6 +12,37 @@ for the dry board recording and **F12** for the stereo program and interface.
 In Hybrid the board meters follow the resulting blend. Card Output, Mix
 and downstream effects can change what you hear after the board recorder.
 
+## Echo Trail
+
+Press **F3** on a fresh Free Play board. Walk onto the four mint stars
+in any order. Each one adds a note. After the fourth, retrace the third,
+second and first stars, then return to your starting square. In Guided
+mode, amber shows the next stop. Crossing the wrong square costs nothing.
+The eight lights show how much of the phrase you have written.
+
+Press **Shift+F3** or right-click **F3 Echo** for a new Memory trail.
+The return markers disappear after the fourth star. The route still works
+and **I** gives one walking direction. **P** demonstrates a route and
+leaves the finished phrase playing. An arrow or WASD takes control.
+**Z** takes back one step. **G** switches to the overhead grid. To make
+another Memory phrase, click **New Memory**. **F3** ends the challenge.
+
+- Higher rows sound higher in the board scale. Columns pan the notes.
+  The answer drops in register and the final beat lands on the root.
+  Each touch sounds at once. Earned notes repeat in eighths against the
+  metal rhythm. Turn BPM off for touches alone.
+- In Filter, the same beats dip the incoming stereo sound on the side
+  you visited. No input means silence. Hybrid mixes this with the notes.
+- The four squares are reachable without pushing. Cubes stay in place
+  for the trail. You can still strike one or adjust its weight. Free Play
+  must have four reachable empty squares and no Warehouse or Shapes target.
+  **M** ends the trail and returns to ordinary Match. Campaign points stay
+  unchanged during the walk.
+- Use **F2 → WAV + Score** before walking to keep the performance. V2
+  scores remember the route and progress, including when you branch.
+  Replaying uses your current sounds, key and BPM. Earlier builds can
+  play the movements but omit the Echo notes.
+
 ## Record a performance score
 
 1. On the board press **F2 → WAV + Score**. Push with **Shift+D**, leave the position sounding for five minutes, then step back with **A**. Leave a little time at the end.

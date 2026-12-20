@@ -1484,11 +1484,14 @@ static int board_cost(void)
 }
 
 #include "test_counterweight_branch.inc"
+#include "test_counterweight_echo.inc"
 int main(int argc,char **argv)
 {
     if(argc==2 && !strcmp(argv[1],"--cost"))return board_cost();
     int branch=argc==2 && !strcmp(argv[1],"--branch");
-    if(!branch){
+    int echo=argc==2 && !strcmp(argv[1],"--echo");
+    if(echo){echo_route_test();echo_music_test();}
+    else if(!branch){
         mechanics();
         material_test();instability_test();pressure_test();advanced_test();endless_test();
         match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
@@ -1515,7 +1518,8 @@ int main(int argc,char **argv)
     wanted.freq=48000;wanted.samples=256;wanted.channels=2;wanted.format=AUDIO_F32SYS;
     wanted.callback=audio_callback;wanted.userdata=&sound;
     device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
-    if(branch)score_branch_test();
+    if(echo)echo_controls_test();
+    else if(branch)score_branch_test();
     else{
         meter_test();
         filter_test();

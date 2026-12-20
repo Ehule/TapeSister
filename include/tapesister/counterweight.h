@@ -17,6 +17,15 @@ enum { CW_STRESS_MS=5000, CW_SLIP_MS=5000, CW_RELOAD_MS=3000 };
 enum { CW_STEP, CW_PUSH, CW_PULL, CW_PRESS };
 enum { CW_AUTO_TONE, CW_PLATE_TONE, CW_SUB_TONE, CW_BELL_TONE, CW_TONES };
 typedef struct { int x,y,material,kg; } TsCwPiece;
+enum { CW_ECHO_OFF, CW_ECHO_GUIDED, CW_ECHO_MEMORY, CW_ECHO_BEATS=8 };
+typedef struct {
+    unsigned char cell[4],home,count,mode;
+} TsCwEcho;
+/* A B C D / C B A home. The player chooses A through D. */
+static inline int ts_cw_echo_cell(const TsCwEcho *e,unsigned beat)
+{
+    return beat<4?e->cell[beat]:beat<7?e->cell[6-beat]:e->home;
+}
 typedef struct {
     TsCwPiece piece[CW_PIECES];
     int count,selected;
@@ -40,6 +49,7 @@ typedef struct {
     int form;
     unsigned char footprint[4],labels[4];
     int gate,fuse; /* zero or cell index plus one */
+    TsCwEcho echo;
 } TsCwLayout;
 typedef struct { int piece,dir; } TsCwPush;
 typedef struct {
@@ -131,6 +141,9 @@ int ts_cw_undo(TsCwBoard *);
 void ts_cw_mass(TsCwBoard *,int delta);
 /* No planned step returns zero. Only a player request may recover a room. */
 int ts_cw_pilot(TsCwBoard *,TsCwAction *);
+int ts_cw_echo_start(TsCwBoard *,int mode);
+int ts_cw_echo_valid(const TsCwLayout *);
+int ts_cw_echo_direction(const TsCwLayout *);
 enum { CW_UNCERTAIN, CW_SOLVABLE, CW_BLOCKED };
 /* One-shot controller queries. A search budget is never proof of a loss. */
 int ts_cw_check(const TsCwBoard *);
@@ -154,6 +167,8 @@ typedef struct {
 } TsCwMetal;
 typedef struct {
     TsCwTone tone[CW_PIECES+1];
+    struct {float a,b,pan;} echo[CW_ECHO_BEATS];
+    unsigned echo_count;
     unsigned count,rate;
     float slew,fade,impact_decay,rub_decay,level;
     unsigned cleared;
@@ -183,6 +198,10 @@ typedef struct TsCwSynth {
     uint64_t binding_epoch;
     uint32_t phase;
     unsigned step;
+    /* One damped voice per eighth note. Retuning affects future attacks. */
+    struct {float x,y,a,b,pan;} echo[CW_ECHO_BEATS];
+    unsigned echo_seen,echo_active;
+    float echo_pulse,echo_pan;
     float fm_mix,wind,air_lp[2],drift,creak;
     struct {float x[CW_PARTIALS],y[CW_PARTIALS],peak;} metal[CW_METALS];
     struct TsCwSynth *previous; /* optional caller-owned release bank */
@@ -210,7 +229,7 @@ typedef struct {TsCwBand band[CW_SLOTS];unsigned active;} TsCwFilterPlan;
 typedef struct {
     TsCwFilterPlan plan;
     TsCwBandState state[CW_SLOTS];
-    float target,amount;
+    float target,amount,echo_dip;
 } TsCwFilter;
 void ts_cw_filter_prepare(const TsCwBoard *,unsigned rate,TsCwFilterPlan *);
 void ts_cw_filter_set(TsCwFilter *,const TsCwFilterPlan *);
