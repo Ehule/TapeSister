@@ -518,8 +518,8 @@ static void cw_grid(Uint32 now)
         int x=n%8,y=n/8,l=CW_GX+CW_CELL*x,t=CW_GY+CW_CELL*y;
         if(a->voids&(UINT64_C(1)<<n))continue;
         int i=ts_cw_at(a,x,y);
-        int selected=i==a->selected,goal=n==a->hatch;
-        int target=!a->echo.mode && !ts_cw_fixed_loads(a) && !goal && i==CW_EMPTY && b->x==x && b->y==y && !ts_cw_full(a);
+        int selected=!cw.hint.kind && i==a->selected,goal=n==a->hatch;
+        int target=!cw.hint.kind && !a->echo.mode && !ts_cw_fixed_loads(a) && !goal && i==CW_EMPTY && b->x==x && b->y==y && !ts_cw_full(a);
         int pad=!!(a->goals&(UINT64_C(1)<<n));
         int done=!!(a->filled&(UINT64_C(1)<<n));
         int color=pad && a->advanced?(done?CW_MINT:cw_tint[a->pad[n]-1]):
@@ -582,6 +582,8 @@ static void cw_grid(Uint32 now)
     }
 }
 
+#include "main_sdl_counterweight_hint.inc"
+
 /* A little wind-up, a full somersault at the top of the jump, then feet
    first through the open doors. Keep room above the back edge of the deck. */
 static float cw_exit_pose(SDL_Rect *dst,SDL_Point foot,Uint32 elapsed)
@@ -623,7 +625,7 @@ static void cw_scene(Uint32 now)
     cw_pose_update();
     if(cw.shaft)SDL_RenderCopy(cw.r,cw.shaft,NULL,&viewport);
     if(cw.grid){
-        cw_grid(now);SDL_RenderSetClipRect(cw.r,NULL);return;
+        cw_grid(now);cw_hint_draw();SDL_RenderSetClipRect(cw.r,NULL);return;
     }
     if(!cw.stage || !cw_plate(shade[b->floor]))
         for(int i=0;i<8;i++)for(int j=0;j<8;j++)
@@ -635,10 +637,10 @@ static void cw_scene(Uint32 now)
             int n=i==4?a->echo.home:a->echo.cell[i];
             if(ts_cw_at(a,n%8,n/8)==CW_EMPTY)cw_echo_mark(&a->echo,n,cw_site(n%8,n/8),0);
         }
-    }else if(!ts_cw_fixed_loads(a) && ts_cw_vacant(a,b->x,b->y) && !ts_cw_full(a))cw_mark(b->x,b->y,CW_MINT,1);
+    }else if(!cw.hint.kind && !ts_cw_fixed_loads(a) && ts_cw_vacant(a,b->x,b->y) && !ts_cw_full(a))cw_mark(b->x,b->y,CW_MINT,1);
     TsCwPiece player=a->piece[0],sel=a->piece[a->selected];
     int dx=sel.x-player.x,dy=sel.y-player.y;
-    if(!a->echo.mode && abs(dx)+abs(dy)==1 && ts_cw_vacant(a,sel.x+dx,sel.y+dy)){
+    if(!cw.hint.kind && !a->echo.mode && abs(dx)+abs(dy)==1 && ts_cw_vacant(a,sel.x+dx,sel.y+dy)){
         SDL_Point p=cw_site(sel.x+dx,sel.y+dy);
         cw_disc(p.x,p.y,18,13,CW_AMBER,35);
         SDL_Point origin=cw_site(sel.x,sel.y);
@@ -677,7 +679,7 @@ static void cw_scene(Uint32 now)
         while(k>0 && pos[order[k-1]].y>pos[i].y){order[k]=order[k-1];--k;}
         order[k]=i;
     }
-    if(a->selected || !cw.flight)cw_mark(sel.x,sel.y,CW_AMBER,0);
+    if(!cw.hint.kind && (a->selected || !cw.flight))cw_mark(sel.x,sel.y,CW_AMBER,0);
     for(int j=0;j<visible;j++){
         int i=order[j];
         if(i>=CW_PIECES){cw_post(i-CW_PIECES,pos[i]);continue;}
@@ -754,6 +756,7 @@ static void cw_scene(Uint32 now)
     if(a->socket && !cw.flight){
         int n=a->socket-1;cw_mark(n%8,n/8,a->delivery?CW_MINT:CW_AMBER,1);
     }
+    cw_hint_draw();
     SDL_RenderSetClipRect(cw.r,NULL);
 }
 
@@ -870,7 +873,8 @@ static void cw_board(Uint32 now)
         else if(cw.clearing)snprintf(row,sizeof row,"MATCH   X%u",a->combo);
         else snprintf(row,sizeof row,"NEXT SCORE  X%u",a->combo+1);
         cw_text(33,126,row,a->gate?0xff86cd:CW_AMBER);
-        if(b->warehouse>0)snprintf(row,sizeof row,"BOXOBAN   %02d / 64",b->warehouse);
+        if(b->warehouse>0 && b->campaign==CW_WAREHOUSE)snprintf(row,sizeof row,"BOXOBAN   WH-%d",b->stage);
+        else if(b->warehouse>0)snprintf(row,sizeof row,"BOXOBAN   %02d / 64",b->warehouse);
         else if(b->warehouse<0)snprintf(row,sizeof row,"LOCAL ROOM");
         else if(a->form)snprintf(row,sizeof row,"SHAPES    %08X",(unsigned)b->puzzle_seed);
         else if(b->campaign==CW_ENDLESS)snprintf(row,sizeof row,"ENDLESS   %08X",(unsigned)b->puzzle_seed);
@@ -1182,8 +1186,8 @@ static void cw_help_draw(void)
         "BRACKETS TURN 90   HOME RESET   F5 FREE PLAY FALL",
         "M MATCH    J CAMPAIGN   SHIFT+J REVERSE",
         "N ENDLESS    Y SHAPES     SHIFT + N OR Y REROLL",
-        "SHAPES   BUILD AS SHOWN   G TOP VIEW   CTRL+C/V CODE",
-        "I ONE HINT    R RESCUE WITH SCORE    Z UNDO",
+        "CTRL+C/V LEVEL CODE   WH-20   AUTO RESUME ON OPEN",
+        "I LIGHT NEXT STEP OR PUSH   R RESCUE   Z UNDO",
         "ADVANCED  BASE TO MATCHING PAD THEN PUSH TOP ON",
         "PAIR CAPS FROM SIDE OR ABOVE   11 DEG SLIPS IN 5S",
         "WAREHOUSE   PUSH ONE CUBE ONTO EACH AMBER PAD",
@@ -1236,7 +1240,7 @@ static void cw_draw(Uint32 now)
     cw_box(4,4,1272,712,CW_EDGE);cw_box(7,7,1266,706,CW_INK);
     cw_button(CW_EXIT,"< TAPESISTER",0);
     if(b->match && !cw.panel && !cw.help){
-        cw_button(CW_HINT,"I HINT",0);
+        cw_button(CW_HINT,"I HINT",cw.hint.kind);
         cw_button(CW_RESCUE,"R RESCUE",cw.rescue_at!=0);
     }else credits_text(cw.r,201,18,"COUNTERWEIGHT",232,222,246,3);
     cw_button(CW_AUTO,"AUTOPILOT",cw.pilot);cw_button(CW_SPEED,cw_speed[cw.pace],0);
@@ -1256,7 +1260,7 @@ static void cw_draw(Uint32 now)
     snprintf(line,sizeof line,"%s%s",!i?(cw.sasna?"SASNA":"ZOYA"):ts_cw_material[obj.material],
              b->board.extra[i]?" STACK":"");
     cw_text(1085,301,line,CW_WHITE);
-    cw_button(CW_LESS,"-",0);cw_button(CW_MORE,"+",0);
+    cw_button(CW_LESS,"-",0);cw_button(CW_MORE,"+",cw.hint.kind==CW_CUE_WEIGHT);
     snprintf(line,sizeof line,"%d KG",ts_cw_load(&b->board,i));cw_center(1168,336,line,CW_WHITE);
     cw_box(991,381,267,2,CW_EDGE);
     cw_button(CW_PANEL,"L SOUND",cw.panel);
@@ -1279,10 +1283,11 @@ static void cw_draw(Uint32 now)
     cw_button(CW_LINK,card?"- CARD":"+ CARD",card);
     cw_button(CW_MATCH,"M MATCH",b->match);
     cw_button(CW_UNDO,"Z UNDO",0);
-    snprintf(line,sizeof line,"E %s",ts_cw_material[b->drop]);cw_button(CW_NEXT,b->board.echo.mode?"NEW MEMORY":b->board.form?"COPY CODE":line,0);
+    int codes=ts_cw_fixed_loads(&b->board) && b->warehouse>=0;
+    snprintf(line,sizeof line,"E %s",ts_cw_material[b->drop]);cw_button(CW_NEXT,b->board.echo.mode?"NEW MEMORY":codes?"COPY CODE":line,0);
     int on=ts_cw_at(&b->board,b->x,b->y);
     int stack=ts_cw_can_stack(&b->board,on,b->drop);
-    cw_button(CW_DROP,b->board.echo.mode?"HINT":b->board.form?"PASTE":b->board.goals?"LOCK":stack?"STACK":"DROP",!b->board.echo.mode && stack);
+    cw_button(CW_DROP,b->board.echo.mode?"HINT":codes?"PASTE":b->board.goals?"LOCK":stack?"STACK":"DROP",!b->board.echo.mode && stack);
     cw_button(CW_HITS,b->quiet_robot?"B HITS OFF":"B HITS ON",!b->quiet_robot);
     const char *voices[]={"V AUTO PLATE","V PLATE","V SUB","V BELL"};
     const char *source=cw.route==CW_FILTER?"U FILTER":cw.route==CW_HYBRID?"U HYBRID":

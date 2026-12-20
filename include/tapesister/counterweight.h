@@ -68,7 +68,7 @@ typedef struct {
     int shape,initial_count,octave,fm_octave,bpm,fade_seconds,pin_floor;
     float fm_blend;
     TsCwPiece forecast;
-    int stage,match,tone,quiet_robot,clean,push_only;
+    int stage,opening_floor,match,tone,quiet_robot,clean,push_only;
     unsigned stage_start,clock_ms,clock_mode,arrivals;
     /* A verified sequence of pushes, stored in reverse order. */
     TsCwPush route[120],opening_route[120];

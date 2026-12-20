@@ -1586,6 +1586,7 @@ static int board_cost(void)
     return 0;
 }
 
+#include "test_counterweight_progress.inc"
 #include "test_counterweight_branch.inc"
 #include "test_counterweight_echo.inc"
 int main(int argc,char **argv)
@@ -1602,6 +1603,7 @@ int main(int argc,char **argv)
         shapes_test();
     }
     SDL_SetMainReady();
+    SDL_setenv("TAPESISTER_COUNTERWEIGHT_PROGRESS","off",1);
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);SDL_setenv("SDL_VIDEODRIVER","dummy",1);
     SDL_setenv("SDL_RENDER_DRIVER","software",1);
     SDL_setenv("TAPESISTER_CAPTURES","cw-test-takes",1);
@@ -1628,6 +1630,7 @@ int main(int argc,char **argv)
         filter_test();
         level_test();
         temple_test();
+        progress_test();
         callback_test();
         canvas_test();
         bank_test();

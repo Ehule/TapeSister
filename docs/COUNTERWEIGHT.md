@@ -147,7 +147,9 @@ A repair or delivery consumes the load, opens a walkable square and scores 300 p
 
 ### Six campaigns
 
-Press **J** to start the current level again in the next campaign. **Shift+J** reverses the order. Changing campaign enables Match and restores the level's opening score. The recorder continues.
+**Counterweight remembers your last campaign.** Press **Esc** to close the board. Reopen it from **F11** to start that room again with the points you had on entry. The next level is saved as soon as you enter the hatch, even during a spin. Moves inside a room and undo history stay in the current session. Sound and Autopilot wait for you to start them again.
+
+Press **J** for the next campaign or **Shift+J** for the previous one. Each remembers its own room and opening score. The first visit to a new campaign uses your current level. Changing campaign enables Match and leaves the recorder running.
 
 - **Mixed** alternates matching rooms and the warehouse sequence starting on level 7, then 10, 13 and so on.
 - **Warehouse** plays 64 warehouse rooms in sequence, then cycles. From a fresh board press J to go straight to the first one. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
@@ -160,16 +162,33 @@ The 64 classic warehouse rooms and their Advanced variants use generated [Boxoba
 
 **Custom rooms.** Drop a plain XSB text file onto Counterweight. The first room must fit within 10 columns and 10 rows including enclosing walls. Use standard symbols for walls (#), floor (space, hyphen or underscore), boxes ($), targets (.), player (@), box on target (*) and player on target (+). The file must be under 4 KB. A single connected room needs one player and equal counts of boxes and targets. Parsing and a bounded solver run before replacing the current board. An unsolved or overly complex map stays out of play. **Shift+R** retries the imported room. Taking the exit resumes your campaign. No network access is needed.
 
+### Level codes and hints
+
+Copy `WH-20` and press **Ctrl+V** in Counterweight to play Warehouse level 20. **Ctrl+C** copies the current campaign, room, opening points and original floor. In fixed cargo and Shapes rooms, the **Copy Code** and **Paste** buttons do the same thing. Use a short code for a fresh score. Practicing an earlier level preserves the later checkpoint until you advance past it.
+
+| Campaign | Example with a fresh score |
+| --- | --- |
+| Mixed | `MX-20` |
+| Warehouse | `WH-20` |
+| Match | `MA-20` |
+| Endless | `CW-02CD10FF-20` |
+| Shapes | `CS-02CD10FF-20` |
+| Advanced | `AD-20` |
+
+The eight hex digits in Endless and Shapes identify the run. The last two fields of a full code are points and floor, so `WH-20-1234-1` starts Warehouse 20 with 1,234 points on floor 1. Existing short codes still work. The standalone window keeps one checkpoint per campaign in the local Counterweight preferences folder. FX cards use their own stored setup. Keep imported XSB files to replay custom rooms.
+
+Press **I** or **Hint** to light up one step of a verified path. A mint dot shows where to walk. An amber outline and arrow show which crate to push and the mint square shows where it lands. The cue follows the plate and also appears in the fixed **G** grid. Move or press **I** again to dismiss it. A drop hint selects its material and target. A weight hint marks the load and the **+** button.
+
 ### Endless
 
-From a fresh board press **N** for Endless, then **P** for Autopilot or **I** for a single hint. You can also enter Endless at the current level from another campaign. The run seed is the eight-digit code at upper left. It is independent of the sound settings. The level number selects a room within that run.
+From a fresh board press **N** for Endless, then **P** for Autopilot or **I** for a single hint. On your first visit from another campaign, Endless opens at your current level. The run seed is the eight-digit code at upper left. It is independent of the sound settings. The level number selects a room within that run.
 
 | Control | Action |
 | --- | --- |
 | N | Enter Endless, or show the current room code. |
 | Shift+N | Roll a new puzzle sequence at the current level with the level's starting score. |
-| Ctrl+C | Copy the current Endless room code. |
-| Ctrl+V | Start a practice run from a copied room code with a fresh score. This restores the opening puzzle and leaves your sound settings alone. |
+| Ctrl+C | Copy the current Endless room code with the opening score. |
+| Ctrl+V | Restore a room from its code. Short codes start with zero points. |
 | I or Hint | Show one step along a verified route. For excavation it selects the target and material. Press Enter to make that drop. |
 | R or Rescue | Restore a verified position or restart the same room with the score kept. |
 | Shift+R | Retry the room from its opening. During an Endless puzzle this also protects the score. |
@@ -193,7 +212,7 @@ You can walk over **LOCK** while arranging cubes, but cannot park a cube there. 
 
 **Reading the labels.** ST Steel, GL Glass, WD Wood, CN Concrete, WA Water, BR Brass, CU Copper, FI Fire, WI Wind, SP Space, AU Gold and AG Silver.
 
-**Try a room.** Paste `CS-02CD10FF-1` with **Ctrl+V** for a one-push line or `CS-02CD10FF-15` for a labelled zigzag. Pasting starts a fresh score. **Ctrl+C** copies your room, **Shift+Y** rolls a different run at the current level with its opening score and **Shift+R** retries the same room with your points protected. Use **I** for one hint, **P** for Autopilot, **Z** for Undo or **R** for Rescue.
+**Try a room.** Paste `CS-02CD10FF-1` with **Ctrl+V** for a one-push line or `CS-02CD10FF-15` for a labelled zigzag. Both examples start with zero points. **Ctrl+C** copies your room, **Shift+Y** rolls a different run at the current level with its opening score and **Shift+R** retries the same room with your points protected. Use **I** for one hint, **P** for Autopilot, **Z** for Undo or **R** for Rescue.
 
 The generator starts with a finished arrangement, pulls it apart, then checks real pushes and the walk to the marked exit. After the first five rooms it favors candidates that require switching between cubes. The search counts pushes first and breaks ties by the fewest switches. A difficult search can stop without proving a dead end. In that case you can still play or use Rescue.
 
@@ -287,7 +306,7 @@ The cube faces, stacked layers, walls and floor share a single perspective. Clic
 | M | Toggle Match on the live board. |
 | J / Shift+J | Cycle campaigns forward or backward. |
 | N / Y | Enter Endless or Shapes. Hold Shift to roll a new run at the current level. |
-| Ctrl+C / Ctrl+V | Copy an Endless or Shapes room code or start a fresh practice run from one. |
+| Ctrl+C / Ctrl+V | Copy or open a level code in any campaign. |
 | G | Toggle the overhead grid. The same keys and click targets work in either view. |
 | C | Switch between Zoya and Sasna. Both keep the same position, mass, sound and links. |
 | K | Toggle push-only play. Pulling is allowed initially. |
@@ -304,7 +323,7 @@ The cube faces, stacked layers, walls and floor share a single perspective. Clic
 | Backspace | Stop this instrument. Shift+Backspace is TapeSister's DSP panic. |
 | Shift+R | Retry this deck and clear object links. Keep the sound settings and player links. |
 | H or ? button | Show the key guide. |
-| Escape or back button | Close the board and finish any take. To leave it running, focus another window or minimize instead. |
+| Escape or back button | Close the board and finish any take. Your campaign reopens at the start of the saved level. |
 
 Left-click a key, scale, speed or material to cycle forward and right-click to reverse. Pitches follow the selected root and scale. Impacts, rubbing and the motor add unpitched texture. Floor material changes the plate's spectrum, decay, friction and color. The amber curve illustrates resonance. The level bars show the dry instrument.
 

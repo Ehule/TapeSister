@@ -23,6 +23,7 @@ static void award(TsCwLayout *a,unsigned amount)
 
 static void save_opening(TsCwBoard *b)
 {
+    b->opening_floor=b->floor;
     b->custom=b->board;
     b->opening_reserved=b->reserved;
     memcpy(b->opening_route,b->route,sizeof b->route);
