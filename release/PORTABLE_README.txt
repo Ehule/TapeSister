@@ -27,12 +27,11 @@ then SAVE CONFIG. Backend/device/buffer changes apply without closing the app;
 finish or cancel recording first. F12 shows the actual rate, buffer and channels.
 See docs/ASIO_AUDIO.md for MOTU/VB-Audio Matrix setup and driver-sharing limits.
 
-F9 opens the unified routing matrix. Default audio goes through Main, EQ and the
-limiter to OUT 1/2. External hardware uses explicit output/input connections.
-Activity indicators, Level/Row Pan wheel edits and right-click resets are covered
-in docs/ROUTING_MATRIX.md, along with Clear All, Reset to Default and I/O naming.
-MATRIX LIVE means active routing, not a patch-state sequencer. Existing projects
-retain their old engine until explicitly converted.
+F9 and Shift+F9 open FX Canvas. The default path goes through Main, EQ and
+the limiter to OUT 1/2. Drag cables between ports. Select a card and choose
+Routing in the inspector for I/O names and routing settings. See docs/DYNAMIC_FX.md.
+F12 shows stereo OUT, physical output and the device guard's largest cut.
+Reset before a loud passage, then Copy Report to check both paths.
 
 Save/copy the whole named project folder to keep routing, hardware names,
 TrackSister notes/recorded velocities and all audio. Older projects may have an

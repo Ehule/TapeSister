@@ -1268,7 +1268,14 @@ static void cw_bus_trim(void *context,uint64_t epoch,uint64_t id,float *l,float 
         if(t->slot>=0 && t->sound->playing)ts_cw_modulate(t->sound,epoch,id,l,r);
 }
 static void cw_preview(SDL_AudioDeviceID,const TsSample *);
-static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,unsigned channels)
+static inline void audio_program_level(TsStereoFrame v,float *peak,unsigned *over)
+{
+    float sample=fabsf(v.l)>fabsf(v.r)?fabsf(v.l):fabsf(v.r);
+    if(sample>*peak)*peak=sample;
+    *over+=sample>1.f;
+}
+static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,unsigned channels,
+                                       float *peak,unsigned *over)
 {
     unsigned ramp=(unsigned)fmax(1,a->output_rate*.005);
     if(!a->engine_was_stopped)a->engine_ramp=ramp;
@@ -1278,6 +1285,7 @@ static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,
         float gain=a->engine_ramp?(float)--a->engine_ramp/ramp:0;
         for(unsigned ch=0;ch<channels && ch<TS_AUDIO_CHANNEL_CAPACITY;++ch)out[i*channels+ch]=a->engine_last[ch]*gain;
         TsStereoFrame v={a->engine_last_stereo.l*gain,a->engine_last_stereo.r*gain};
+        audio_program_level(v,peak,over);
         if(!a->offline_stereo)history_push(a->history,a->output_rate,v);
         if(a->offline_stereo){a->offline_stereo[2*i]=v.l;a->offline_stereo[2*i+1]=v.r;}
         if(a->record_bank_recorder && a->record_source && atomic_load(a->record_source)!=TS_RECORD_SOURCE_EXT)
@@ -1308,8 +1316,18 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         if(!ts_audio_range_contains(audio->output_range,(unsigned)enabled_speakers.output[sp],device_channels))
             enabled_speakers.output[sp]=-1;
     int speaker_channels[TS_SOURCE_SPEAKERS];
-    for(int sp=0;sp<TS_SOURCE_SPEAKERS;++sp)
+    /* Resolve the actual physical destinations once per buffer. Stereo
+       defaults still store sixteen speakers. Retain detached meters while
+       they decay, without mixing or metering empty routes every frame. */
+    int routed[TS_SOURCE_SPEAKERS],routed_count=0;
+    int metered[TS_SOURCE_SPEAKERS],metered_count=0;
+    for(int sp=0;sp<TS_SOURCE_SPEAKERS;++sp) {
         speaker_channels[sp]=ts_speakers_channel(&enabled_speakers,sp,device_channels);
+        if(speaker_channels[sp]>=0)routed[routed_count++]=sp;
+        if(speaker_channels[sp]>=0 || audio->speaker_peak[sp]!=0)metered[metered_count++]=sp;
+    }
+    float limiter_in_peak=0,program_peak=0,guard_in_peak=0;
+    unsigned guard_frames=0,program_over_frames=0;
     const float fm_slew=audio->output_rate>0?1.f/(.005f*audio->output_rate):1.f;
     const float performance_slew=audio->output_rate>0?2.f/(.005f*audio->output_rate):2.f;
     int values=frames*2;
@@ -1365,7 +1383,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 ts_input_monitor_discard(&audio->sister.insert.matrix_input[p]);
         }
         if(audio->input_monitor)ts_input_monitor_discard(audio->input_monitor);
-        audio_engine_stopped_block(audio,out,(unsigned)frames,device_channels);
+        audio_engine_stopped_block(audio,out,(unsigned)frames,device_channels,&program_peak,&program_over_frames);
         goto audio_block_finish;
     }
     if(audio->engine_was_stopped){audio->engine_was_stopped=0;audio->engine_ramp=(unsigned)fmax(1,audio->output_rate*.005);}
@@ -1783,6 +1801,10 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
             if(peak>.98f){output.l*=.98f/peak;output.r*=.98f/peak;}
         }
         output.l*=engine_gain;output.r*=engine_gain;
+        /* Compare the exact stereo recording tap with the independently
+           routed device feed. Never feed meter values back into the mix. */
+        audio_program_level(output,&program_peak,&program_over_frames);
+        if(audio->sister.limiter_input_peak>limiter_in_peak)limiter_in_peak=audio->sister.limiter_input_peak;
         /* Mosaic OUTPUT records the stereo program before added Matrix speaker
            feeds and spatial decode, including
            keyboard/sample voices, Prism, Sister/FX, Master EQ, limiter and OUT gain. */
@@ -1821,9 +1843,9 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 if(ch<2)value=ch?main_output.r:main_output.l;
                 hardware[ch]=isfinite(value)?value:0;
             }
-            for(int sp=0;sp<audio->speakers.count && sp<16;++sp) {
-                int ch=speaker_channels[sp];
-                if(ch>=0)hardware[ch]+=(count>1?audio->span.matrix.result[at].speaker_output[sp]:audio->sister.matrix.speaker_output[sp])*gain;
+            for(int q=0;q<routed_count;++q) {
+                int sp=routed[q],ch=speaker_channels[sp];
+                hardware[ch]+=(count>1?audio->span.matrix.result[at].speaker_output[sp]:audio->sister.matrix.speaker_output[sp])*gain;
             }
             TsStereoFrame spatial_input=count>1?audio->span.matrix.result[at].spatial_input:audio->sister.matrix.spatial_input;
             spatial_input.l*=gain;spatial_input.r*=gain;
@@ -1841,7 +1863,12 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
             }
             ts_audio_range_mask(audio->output_range,hardware,1,device_channels);
             float peak=0;
-            for(unsigned ch=0;ch<device_channels;++ch)peak=fmaxf(peak,fabsf(hardware[ch]));
+            for(unsigned ch=0;ch<device_channels;++ch) {
+                float v=fabsf(hardware[ch]);
+                if(v>peak)peak=v;
+            }
+            if(peak>guard_in_peak)guard_in_peak=peak;
+            guard_frames+=peak>.98f;
             float target=peak>.98f?.98f/peak:1;
             if(!audio->clean_output.limit)audio->clean_output.limit=1;
             if(target<audio->clean_output.limit)audio->clean_output.limit=target;
@@ -1851,10 +1878,11 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 if(ch<TS_MATRIX_OUTPUTS*2u && fabsf(hardware[ch])>audio->sister.matrix.hardware_peak[ch/2])
                     audio->sister.matrix.hardware_peak[ch/2]=fabsf(hardware[ch]);
             }
-            for(int sp=0;sp<16;++sp) {
-                int ch=speaker_channels[sp];
+            for(int q=0;q<metered_count;++q) {
+                int sp=metered[q],ch=speaker_channels[sp];
                 float v=ch>=0?fabsf(hardware[ch]):0;
-                audio->speaker_peak[sp]=fmaxf(v,audio->speaker_peak[sp]*.9999f);
+                float decay=audio->speaker_peak[sp]*.9999f;
+                audio->speaker_peak[sp]=v>decay?v:decay;
             }
             if(count==1 && audio->sister.insert.duplex)++audio->sister.insert.duplex_position;
         } else {
@@ -1906,6 +1934,15 @@ audio_block_finish:
             TS_RECORD_SOURCE_EXT)
         ts_input_monitor_publish_level(audio->input_monitor, synth_block_peak);
     if (audio->realtime_diagnostics_enabled) {
+        /* Read the final interleaved samples once, after range masking and
+           stop/resume ramps, including auxiliary pairs and legacy outputs. */
+        float device_peak=0;
+        for(int j=0;j<frames*(int)device_channels;++j) {
+            float v=fabsf(out[j]);
+            if(v>device_peak)device_peak=v;
+        }
+        ts_realtime_diagnostics_levels(&audio->realtime_diagnostics,limiter_in_peak,
+            program_peak,device_peak,guard_in_peak,guard_frames,program_over_frames);
         uint32_t configuration = 0u;
         const TsSisterParameters *p = &audio->sister.parameters;
         uint8_t sources = ts_sister_runtime_sources(&audio->sister);

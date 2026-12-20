@@ -5,6 +5,29 @@ monitor. It stays on top while you adjust controls in the instrument, so the
 readings remain visible. F12, Escape or the window close button hides it;
 playback continues. Counters continue while it is hidden.
 
+### Reading the gain meters
+
+Choose **Reset** before playing a loud passage. The bottom line holds the
+highest sample peaks in dBFS since reset. Silence reads **-INF**.
+
+- **OUT** is the stereo program that feeds KEEP and REC FILE OUT. Red warns
+  if a sample exceeds full scale. A lower monitor setting downstream cannot
+  repair an overloaded recording.
+- **HW** is the peak across all active device channels after routing, spatial
+  processing, guard and channel masks. A separate send can be louder than OUT.
+- **CUT** is the largest reduction requested by the FX Canvas device guard,
+  in dB. Amber means the 0.98 guard threshold was crossed. Its release can
+  continue after the peak. This excludes the musical master limiter.
+
+**Copy Report** adds the limiter input peak and counts of stereo frames above
+full scale and device frames over the guard threshold. Each frame counts once
+even when several channels peak together. Maxima may occur at different times.
+The session timeline records the held readings in **gain_peaks** with linear
+magnitudes and cut in dB. These are sample peaks. Use a separate loudness or
+true-peak meter for mastering. See the [gain audit and rehearsal](LIVE_GAIN_AUDIT.md).
+
+### CPU and session logs
+
 The **CPU** readout in the main/Mosaic footer and the FX Canvas footer shows
 recent audio callback processing as a percentage of the available buffer time.
 It refreshes four times per second using the existing timing counters, including

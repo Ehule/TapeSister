@@ -26,6 +26,10 @@ enum {
 };
 
 typedef struct {
+    /* Positive linear peaks, since reset. A single audio writer publishes
+       once per block. dB conversion belongs to the reader. */
+    _Atomic(float) limiter_in_peak, program_peak, device_peak, guard_in_peak;
+    atomic_uint_least64_t guard_frames, program_over_frames;
     atomic_uint_least64_t callback_count;
     atomic_uint_least64_t frame_count;
     atomic_uint_least64_t elapsed_ticks;
@@ -54,6 +58,8 @@ typedef struct {
 } TsRealtimeDiagnostics;
 
 typedef struct {
+    float limiter_in_peak, program_peak, device_peak, guard_in_peak;
+    uint64_t guard_frames, program_over_frames;
     uint64_t callback_count;
     uint64_t frame_count;
     uint64_t elapsed_ticks;
@@ -77,6 +83,9 @@ typedef struct {
     uint64_t recent_callback_count;
 } TsRealtimeDiagnosticsSnapshot;
 
+void ts_realtime_diagnostics_levels(TsRealtimeDiagnostics *diagnostics,
+    float limiter_in, float program, float device, float guard_in,
+    unsigned guard_frames, unsigned program_over_frames);
 void ts_realtime_diagnostics_init(TsRealtimeDiagnostics *diagnostics);
 /* UI reset: caller must exclude both audio and control writers. */
 void ts_realtime_diagnostics_reset(TsRealtimeDiagnostics *diagnostics);

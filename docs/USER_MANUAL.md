@@ -1,10 +1,9 @@
 # TapeSister User Manual
 
-**F9**, tile right-click, and TrackSister track-header right-click open the
-[routing matrix](ROUTING_MATRIX.md). Read from a source row to its checked
-destination columns. New tracks own their routes; **Use Tile** explicitly enables
-inheritance. Middle-click a tile to rename it; middle-click an IN row or OUT
-column in the matrix to name hardware.
+**F9** and **Shift+F9** open [FX Canvas](FX_CANVAS.md). Right-click a tile
+or TrackSister track header to find its source. Drag from an output port to
+an input port. Select a card and choose **Routing** in the inspector for
+[routing controls and hardware names](DYNAMIC_FX.md).
 
 TapeSister is a standalone sound-making, sample-sculpting, and performance instrument.
 It can generate material, reshape imported recordings, build related sound families,
@@ -71,7 +70,7 @@ pause; leaving a window retains the existing quiet-period protection.
 - [Recording and capture](#recording-and-capture)
 - [TrackSister](#tracksister-pattern-and-song-playback)
 - [Sister Machine](#sister-machine)
-- [Routing matrix](#global-router)
+- [FX Canvas routing](#global-router)
 - [External hardware](#external-insert)
 - [The four-slot FX pedalboard](#the-four-slot-fx-pedalboard)
 - [Fallout](#fallout)
@@ -1065,7 +1064,7 @@ button stays highlighted during background playback. Stopping an editor audition
 can report **AUDITION STOPPED - MOSAIC CONTINUES**. Double-click STOP returns
 the Mosaic playhead to the start without suspending shared DSP. Shift+Backspace
 suspends the whole audio engine and returns the Mosaic playhead to the start in
-Mosaic, FX Canvas and the routing matrix, except during text or modal editing.
+Mosaic and FX Canvas, except during text or modal editing.
 The engine ramps the output down over 5 ms and waits for Mosaic Play or Control Center Play. The device remains open, and running output
 recorders receive silence. Effect histories remain in memory for resumption.
 

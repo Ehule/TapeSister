@@ -11,7 +11,8 @@
     X(recent_revision) X(start_gap_ticks) X(delayed_starts) \
     X(control_count) X(control_ticks) X(control_worst_ticks) \
     X(control_wait_worst_ticks) X(control_long_holds) X(control_worst_site) \
-    X(stream_generation)
+    X(limiter_in_peak) X(program_peak) X(device_peak) X(guard_in_peak) \
+    X(guard_frames) X(program_over_frames) X(stream_generation)
 
 static void reset_window(TsRealtimeDiagnostics *d)
 {
@@ -63,6 +64,26 @@ static void maximum(atomic_uint_least64_t *value, uint64_t sample)
 {
     if (sample > atomic_load_explicit(value, memory_order_relaxed))
         atomic_store_explicit(value, sample, memory_order_relaxed);
+}
+
+static void peak_hold(_Atomic(float) *value, float sample)
+{
+    if (sample > atomic_load_explicit(value, memory_order_relaxed))
+        atomic_store_explicit(value, sample, memory_order_relaxed);
+}
+
+void ts_realtime_diagnostics_levels(TsRealtimeDiagnostics *d,
+    float limiter_in, float program, float device, float guard_in,
+    unsigned guard_frames, unsigned program_over_frames)
+{
+    peak_hold(&d->limiter_in_peak, limiter_in);
+    peak_hold(&d->program_peak, program);
+    peak_hold(&d->device_peak, device);
+    peak_hold(&d->guard_in_peak, guard_in);
+    if (guard_frames)
+        atomic_fetch_add_explicit(&d->guard_frames, guard_frames, memory_order_relaxed);
+    if (program_over_frames)
+        atomic_fetch_add_explicit(&d->program_over_frames, program_over_frames, memory_order_relaxed);
 }
 
 void ts_realtime_diagnostics_record(TsRealtimeDiagnostics *d,
@@ -159,6 +180,8 @@ int ts_realtime_diagnostics_get(const TsRealtimeDiagnostics *d,
 {
     if (!d || !s) return 0;
 #define READ(field) s->field = atomic_load_explicit(&d->field, memory_order_relaxed)
+    READ(limiter_in_peak); READ(program_peak); READ(device_peak); READ(guard_in_peak);
+    READ(guard_frames); READ(program_over_frames);
     READ(callback_count); READ(frame_count); READ(elapsed_ticks); READ(worst_ticks);
     READ(deadline_overruns); READ(near_overruns); READ(counter_frequency); READ(completed_ticks);
     READ(sample_rate); READ(device_buffer_frames); READ(active_configuration);

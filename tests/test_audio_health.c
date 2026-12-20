@@ -408,7 +408,12 @@ int main(int argc, char **argv)
         ts_realtime_diagnostics_record_timed(&a->realtime_diagnostics, i * 10000u,
             2500, 1000000, 48000, 480, 0);
     ts_audio_health_update(a, ui);
+    ts_realtime_diagnostics_levels(&a->realtime_diagnostics,1.6f,1.2f,.98f,1.2f,25,20);
+    ts_realtime_diagnostics_levels(&a->realtime_diagnostics,.5f,.3f,.3f,.3f,0,0);
     char report[32768]; ts_audio_health_report(a, report, sizeof(report));
+    assert(strstr(report,"stereo OUT +1.6 / device -0.2"));
+    assert(strstr(report,"Stereo OUT frames above 0 dBFS: 20"));
+    assert(strstr(report,"max cut 1.76 dB / 25 frames"));
     assert(strstr(report, "48000 Hz, 256 frames, 2 channels"));
     assert(strstr(report, "Build: " TAPESISTER_BUILD_MARKER));
     assert(strstr(report, "Longest hold call site: named_edit_for_health"));
@@ -592,6 +597,9 @@ int main(int argc, char **argv)
     saved_path=SDL_GetClipboardText();assert(!strcmp(saved_path,session.export_path));SDL_free(saved_path);
     ts_audio_health_report(a,report,sizeof(report));assert(strstr(report,"Session export: SAVED"));
     ts_audio_health_reset(a);
+    assert(!ts_health.snapshot.program_peak && !ts_health.snapshot.device_peak &&
+        !ts_health.snapshot.limiter_in_peak && !ts_health.snapshot.guard_in_peak &&
+        !ts_health.snapshot.guard_frames && !ts_health.snapshot.program_over_frames);
     ts_realtime_diagnostics_get(&a->realtime_diagnostics, &s);
     assert(!s.callback_count && !s.control_count && !s.recent_callback_count);
     e.type = SDL_WINDOWEVENT; e.window.windowID = ts_health.window_id; e.window.event = SDL_WINDOWEVENT_CLOSE;
