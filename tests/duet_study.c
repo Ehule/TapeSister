@@ -13,13 +13,19 @@ static unsigned seq,last,most;
 static double peaks[7];
 static unsigned errors;
 static float raw[2*960];
+static int supplied;
+/* Caller provides one 20 ms dry block at a time, never the rest of a take. */
+int study_input(const void *pcm,unsigned bytes){
+    if(!mic||!pcm||supplied||bytes!=sizeof raw)return 0;
+    memcpy(raw,pcm,sizeof raw);supplied=1;return 1;
+}
 
 int study_begin(const char *dir){
     if(mic)return 0;
     memset(&duet,0,sizeof duet);
     memset(&stems,0,sizeof stems);
     memset(peaks,0,sizeof peaks);
-    seq=last=most=errors=0;
+    supplied=0;seq=last=most=errors=0;
     if(SDL_strlcpy(duet.dir,dir,sizeof duet.dir)>=sizeof duet.dir)return 0;
     mic=du_new(48000,2);
     duet.enabled=duet.monitor=duet.armed=duet.online=1;
@@ -40,7 +46,7 @@ int study_hop(double hz,double level,int noisy,int inject,unsigned rec,char *obs
                      .ratio=200,.depth=54,.rise=3};
         du_play(&duet,note);
     }
-    for(unsigned i=0;i<960;i++){
+    for(unsigned i=0;!supplied&&i<960;i++){
         double t=(f+i)/48000.,ph=6.283185307179586*hz*t;
         double a=level*(.76*sin(ph+.43*sin(2.01*ph))+.21*sin(ph*2.008));
         if(noisy){
@@ -50,6 +56,7 @@ int study_hop(double hz,double level,int noisy,int inject,unsigned rec,char *obs
         raw[2*i]=raw[2*i+1]=(float)a;
         if(inject)output[2*i]=output[2*i+1]=(float)(.5*sin(330*6.283185307179586*t));
     }
+    supplied=0;
     /* A 256-frame device callback, split at the observation boundary. */
     for(int i=0;i<960;i+=256)
         du_audio(raw+2*i,2,output+2*i,2,960-i<256?960-i:256,48000,0);
