@@ -1322,6 +1322,10 @@ static void bank_test(void)
     assert(e && !e->looping && e->source->sample.data!=cw.materials.texture[CW_STEEL].data);
     view.mosaic_selected=id;cw.material=CW_BRASS;
     click_control(CW_REPLACE_CARD);assert(cw.recipe.reference[CW_BRASS]==id);
+    click_control(CW_LEVEL_BANK);bank_wait();
+    assert(cw.recipe.reference[CW_BRASS]==id && (cw.recipe.cards&(1u<<CW_BRASS)));
+    assert(cw.recipe.parent[CW_STEEL]==keep && cw.recipe.source==CW_LIBRARY);
+    click_control(CW_LEVEL_BANK);click_control(CW_LEVEL_BANK);bank_wait();
     click_control(CW_FROM_LIBRARY);assert(cw.recipe.source==CW_LIBRARY);
     assert(cw.recipe.reference[CW_BRASS] && cw.recipe.parent[CW_STEEL]==keep);
     assert(cw.sound.bank && render(4)>0);
@@ -1599,7 +1603,7 @@ static void canvas_test(void)
     cw_publish(device,&sound,NULL);cw_draw(SDL_GetTicks());
     assert(two->track.filter.target==1);
     two->panel=0;
-    two->recipe.locked=3;two->recipe.seed=7654;
+    two->recipe.locked=3;two->recipe.seed=7654;two->per_level=CW_LEVEL_VARY;
     cw_store_patch(device,&sound,&view);
     cw_focus=&cw;
     FILE *f=tmpfile();assert(f && ts_matrix_write(f,&sound.sister.matrix.controls));rewind(f);
@@ -1611,7 +1615,8 @@ static void canvas_test(void)
     fclose(f);
     assert(ts_matrix_valid(&copy) && copy.effect[0].counterweight.root==2);
     TsCwPatch patch=ts_matrix_effect_at(&copy,16)->counterweight;
-    assert(patch.quiet==CW_ALL_HITS_OFF);
+    assert(patch.quiet==CW_ALL_HITS_OFF && patch.per_level==CW_LEVEL_VARY);
+    assert(!ts_cw_patch_read(&patch,"4,3,0,50,"));
     assert(patch.route==CW_FILTER && patch.balance==35 && patch.level==62);
     assert(patch.bank.locked==3 && patch.bank.seed==7654);
     assert(patch.root==9 && patch.puzzle_seed==UINT32_MAX && !patch.octave);
@@ -1624,7 +1629,7 @@ static void canvas_test(void)
     assert(cw_cards==one && !one->next_card && sound.cw_tracks==&one->track);
     cw_open_card(host,device,&sound,&view,second);
     assert(cw_cards->game.root==9 && !cw_cards->sound.playing && fabsf(cw_cards->game.level-.62f)<1.e-6f);
-    assert(cw_cards->game.quiet_robot==CW_ALL_HITS_OFF);
+    assert(cw_cards->game.quiet_robot==CW_ALL_HITS_OFF && cw_cards->per_level==CW_LEVEL_VARY);
     cw_close_all(device,&sound);assert(!sound.cw_tracks && !cw_cards);
     assert(render(5)==0);
 }
@@ -1660,6 +1665,7 @@ static int board_cost(void)
 }
 
 #include "test_counterweight_progress.inc"
+#include "test_counterweight_adventure.inc"
 #include "test_counterweight_branch.inc"
 #include "test_counterweight_echo.inc"
 int main(int argc,char **argv)
@@ -1673,7 +1679,7 @@ int main(int argc,char **argv)
         material_test();instability_test();pressure_test();advanced_test();endless_test();
         match_test();match_entry_test();stack_test();challenge_test();timbre_test();room_test();music_test();
         all_hits_off_test();hatch_decay_test();
-        shapes_test();
+        shapes_test();adventure_test();
     }
     SDL_SetMainReady();
     SDL_setenv("TAPESISTER_COUNTERWEIGHT_PROGRESS","off",1);
@@ -1703,7 +1709,7 @@ int main(int argc,char **argv)
         filter_test();
         level_test();
         temple_test();
-        progress_test();
+        progress_test();movement_test();
         callback_test();
         canvas_test();
         bank_test();

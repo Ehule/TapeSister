@@ -11,7 +11,7 @@ enum { CW_STEEL, CW_GLASS, CW_WOOD, CW_STONE, CW_WATER, CW_BRASS,
 enum { CW_CLASSIC_WAREHOUSES=64, CW_WAREHOUSES=1022 };
 enum { CW_SIDE=8, CW_PIECES=17, CW_PLATE=CW_PIECES, CW_HISTORY=32, CW_SCALES=6 };
 enum { CW_EMPTY=-1, CW_RIM=-2, CW_POST=-3, CW_SOCKET=-4 };
-enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ENDLESS, CW_SHAPES, CW_ADVANCED, CW_CAMPAIGNS };
+enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ENDLESS, CW_SHAPES, CW_ADVANCED, CW_ADVENTURE, CW_CAMPAIGNS };
 enum { CW_NO_FORM, CW_LINE, CW_SQUARE, CW_ELBOW, CW_TEE, CW_ZIGZAG, CW_FORMS };
 enum { CW_CLOCK, CW_SLOW, CW_RUSH, CW_UNTIMED, CW_CLOCKS };
 enum { CW_STRESS_MS=5000, CW_SLIP_MS=5000, CW_RELOAD_MS=3000 };
@@ -117,6 +117,12 @@ static inline int ts_cw_stack_locked(const TsCwBoard *b,int i){
     return b->match && i>0 && i<b->board.count && b->board.extra[i];}
 int ts_cw_read_room(TsCwBoard *,const char *text);
 const char *ts_cw_room(const TsCwBoard *);
+enum { CW_CHAMBERS=8 };
+typedef struct {
+    const char *name;
+    uint64_t key[2],span[2];
+} TsCwPassage;
+TsCwPassage ts_cw_passage(const TsCwBoard *);
 int ts_cw_can_stack(const TsCwLayout *,int,int);
 static inline int ts_cw_fixed_loads(const TsCwLayout *a){return a->goals || a->form;}
 static inline int ts_cw_free_deck(const TsCwBoard *b){

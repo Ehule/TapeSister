@@ -34,6 +34,8 @@ counterweight_tone=0
 counterweight_quiet_robot=0
 ; 0 Zoya the cat, 1 Sasna, 2 human Zoya from the TapeSister splash.
 counterweight_actor=0
+# FM material sounds per level (0 keep, 1 new, 2 vary)
+counterweight_per_level=0
 
 [Waveform]
 ; Snap clicked playheads to the nearest zero crossing. Set to 0 for exact clicks.

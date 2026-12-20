@@ -29,6 +29,7 @@ static void save_opening(TsCwBoard *b)
     memcpy(b->opening_route,b->route,sizeof b->route);
 }
 #include "ts_counterweight_warehouse.inc"
+#include "ts_counterweight_adventure.inc"
 static void clear_piece(TsCwLayout *a,unsigned mask);
 #include "ts_counterweight_delivery.inc"
 _Static_assert(sizeof warehouses/sizeof *warehouses==CW_WAREHOUSES,"Warehouse count");
@@ -191,6 +192,7 @@ static void setup_stage(TsCwBoard *b,int stage,unsigned points)
     b->forecast.material=-1;
     memset(b->visits,0,sizeof b->visits);
     b->board.form=0;b->board.echo=(TsCwEcho){0};
+    if(b->campaign==CW_ADVENTURE){adventure_stage(b);return;}
     if(b->campaign==CW_SHAPES){shapes_stage(b);return;}
     if(b->campaign==CW_ENDLESS){endless_stage(b);return;}
     if(b->campaign==CW_ADVANCED && stage%2){

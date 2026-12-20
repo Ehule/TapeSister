@@ -1,6 +1,6 @@
 /* Checkpoints and clipboard codes share one format. Regenerate the room
    from its opening parameters, never from a partially played position. */
-static const char *const cw_prefix[CW_CAMPAIGNS]={"MX","WH","MA","CW","CS","AD"};
+static const char *const cw_prefix[CW_CAMPAIGNS]={"MX","WH","MA","CW","CS","AD","AV"};
 
 static CwLevel cw_current_level(void)
 {
@@ -74,6 +74,8 @@ static void cw_enter_level(CwLevel level)
 static CwLevel cw_campaign_level(int campaign)
 {
     if(cw.levels[campaign].stage)return cw.levels[campaign];
+    /* The opening chamber teaches the switch before the double crossings. */
+    if(campaign==CW_ADVENTURE)return (CwLevel){CW_ADVENTURE,1,cw.game.floor,0,cw.game.puzzle_seed};
     /* Keep the existing cross-campaign jump for an unplayed campaign. */
     CwLevel level=cw_current_level();
     level.campaign=campaign;level.floor=cw.game.floor;

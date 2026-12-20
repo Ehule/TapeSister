@@ -109,6 +109,20 @@ Press **U** or choose **Sound → Materials**. The twelve slots belong to this b
 - **Keep Tile** and **Keep Card** copy the selected sound into a free Sample tile or a new EVENT ONCE at the Mosaic playhead. **Populate Tiles** copies every populated slot. The board leaves the active editor and existing tiles alone. Finish an open Mosaic edit before keeping sounds.
 - On an FX card, **Store Setup** saves generated seeds, locks and source IDs with the starting room. Reopening rebuilds the bank from those recipes and the original tiles or active scene’s cards. Use Keep Tile on any sound you want as independent audio. Temporary sounds on the F11 board are discarded on close.
 
+### One movement per level
+
+Press **U** and click **Per Level** at the bottom of Materials. Try locking a low, sustained voice, setting **B** to **All Hits Off** and letting **P** play several rooms. The metal sequencer still supplies the strikes.
+
+| Per Level | What you hear |
+| --- | --- |
+| Off (default) | Keep the current bank as you travel. |
+| New | Generate fresh FM sounds for each eligible material. |
+| Vary | Give each generated voice a new variation of its parent. Empty slots get a parent on the first pass. |
+
+Choosing **New** or **Vary** starts a render straight away and again on each new level. Retry, Undo and Rescue keep the current sounds. The outgoing deck keeps its own voices through the fade. Lock a material to carry it across movements. Tile and card sources stay assigned even when unlocked. If **Card Links → Auto Sounds** is active, that shuffle takes priority.
+
+The F11 window remembers the setting. On an FX card use **Store Setup** and save the project. **Keep Tile** or **Keep Card** preserves a favorite sound. Record a WAV to keep the exact performance. A score stores the opening bank and moves, without a separate bank for every subsequent room.
+
 ### Shuffle Mosaic cards
 
 Press **Shift+L** on the board, choose **Card Links** in Sound or Materials, or right-click **+ Card**. Start on **Sounds** and click **Shuffle**, then press **Space**. You can leave Mosaic stopped. Use **Instrument** to hear the board or **Hybrid** to include filtered input. **Filter** alone leaves the material voices out.
@@ -147,22 +161,31 @@ Connect like materials along their edges. Bent groups count. Diagonals do not. E
 
 A repair or delivery consumes the load, opens a walkable square and scores 300 points plus any stack bonus. The material is shown at the upper left. The patch remembers the floor at the start of the room even if you change its sound later. Striped wall blocks are solid. Empty space outside the cut edge is a drop. A fresh push over a rim costs 100 points per cube down to zero, resets the multiplier and sweeps a one-second low-pass filter over the instrument. Spheres stay on the plate. **G** shows the same board from above when stacks overlap.
 
-### Six campaigns
+### Seven campaigns
 
 **Counterweight remembers your last campaign.** Press **Esc** to close the board. Reopen it from **F11** to start that room again with the points you had on entry. The next level is saved as soon as you enter the hatch, even during a spin. Moves inside a room and undo history stay in the current session. Sound and Autopilot wait for you to start them again.
 
-Press **J** for the next campaign or **Shift+J** for the previous one. Each remembers its own room and opening score. The first visit to a new campaign uses your current level. Changing campaign enables Match and leaves the recorder running.
+Press **J** for the next campaign or **Shift+J** for the previous one. Each remembers its own room and opening score. Your first visit to Adventure always starts at AV-1. Other campaigns start at your current level on the first visit. Changing campaign enables Match and leaves the recorder running.
 
 - **Mixed** alternates matching rooms and the original 64 warehouses starting on level 7, then 10, 13 and so on.
-- **Warehouse** plays 1,022 rooms before cycling. WH-1 through WH-64 keep their original layouts. WH-65 starts a new set of 958 rooms ordered by minimum pushes (5 to 36). From a fresh board press J to go straight to the first one. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
+- **Warehouse** plays 1,022 rooms before cycling. WH-1 through WH-64 keep their original layouts. WH-65 starts a new set of 958 rooms ordered by minimum pushes (5 to 36). Press **J** from Mixed to enter Warehouse. To try the expansion right away, paste `WH-65`. Pasting a later level moves your checkpoint forward. Push one cube onto each amber pad. Any material fits. Placed cubes can still move. Once every pad is mint a square exit opens on a reachable tile. Warehouse puzzles pause extra drops, rim disposal and matching. They are push-only in Match. Switch to Free Play if you want to pull.
 - **Match** keeps the matches, changing decks and locks without warehouse interludes.
 - **Endless** builds new matching and cargo puzzles from a room code. Press **N** to jump directly to it. The original **J** and **Shift+J** shortcuts from Mixed still reach Warehouse and Advanced.
 - **Shapes** gives you four cubes and a silhouette. Press **Y** to jump in. The closed hatch marks your way out from the first move.
+- **Adventure** opens the Tape Temple. Press **F6** to go straight to your last chamber. Each of the first eight rooms combines cargo puzzles with reel switches and retractable bridges.
 - **Advanced** alternates material-specific delivery rooms with mixed-stack matches. Press **Shift+J** once from Mixed, then **P** to hear a complete run. The first 128 stages include all 64 delivery layouts. The warehouse sequence cycles after that and match puzzles continue to vary.
 
 The 1,022 Warehouse rooms and the original 64 Advanced variants use generated [Boxoban](https://github.com/google-deepmind/boxoban-levels) puzzle data. The outer wall becomes an impassable edge. Inside it the walls, initial player, four crate positions and targets retain the original coordinates. The original 64 puzzles range from five to 44 shortest pushes, excluding walking. See [data credits](../THIRD_PARTY_NOTICES.md) and [license](BOXOBAN-LICENSE.txt).
 
 **Custom rooms.** Drop a plain XSB text file onto Counterweight. The first room must fit within 10 columns and 10 rows including enclosing walls. Use standard symbols for walls (#), floor (space, hyphen or underscore), boxes ($), targets (.), player (@), box on target (*) and player on target (+). The file must be under 4 KB. A single connected room needs one player and equal counts of boxes and targets. Parsing and a bounded solver run before replacing the current board. An unsolved or overly complex map stays out of play. **Shift+R** retries the imported room. Taking the exit resumes your campaign. No network access is needed.
+
+### Tape Temple Adventure
+
+Press **F6**. In *Thread the Reel*, hold **Shift** and push the copper cube along the deck onto the cyan reel. A bridge rises across the gap. It stays up when the cube moves off, so you can push the cube across to the amber pad. Walk through the hatch to continue.
+
+The first four chambers have one reel. *Crossfeed* introduces a second, rose-colored reel. Each bridge matches its reel's color and markings. Moving the player alone across a reel leaves it idle. Press **G** for an overhead view, **I** for the next move or **P** to hear Autopilot play through. Undoing a switch push with **Z** lowers its bridge.
+
+Adventure saves its own level and entry points. Your Warehouse checkpoint stays in place. After *Inner Sanctum* (AV-8), AV-9 returns to the first layout with your accumulated score. The level numbers keep increasing.
 
 ### Level codes and hints
 
@@ -175,6 +198,7 @@ Copy `WH-20` and press **Ctrl+V** in Counterweight to play Warehouse level 20. *
 | Match | `MA-20` |
 | Endless | `CW-02CD10FF-20` |
 | Shapes | `CS-02CD10FF-20` |
+| Adventure | `AV-6` |
 | Advanced | `AD-20` |
 
 The eight hex digits in Endless and Shapes identify the run. The last two fields of a full code are points and floor, so `WH-20-1234-1` starts Warehouse 20 with 1,234 points on floor 1. Existing short codes still work. The standalone window keeps one checkpoint per campaign in the local Counterweight preferences folder. FX cards use their own stored setup. Keep imported XSB files to replay custom rooms.
@@ -222,7 +246,7 @@ Each shape has its own final chord. The line stacks octaves and the square pairs
 
 ### When you feel stuck
 
-- In Warehouse, Shapes and delivery rooms, direct pushes over the edge are blocked. You can sometimes keep walking after a crate is stranded. When Counterweight proves the room is blocked, it asks **“No more moves, reset?”** The board waits for your answer. Audio and recording continue.
+- In Warehouse, Adventure, Shapes and delivery rooms, direct pushes over the edge are blocked. You can sometimes keep walking after a crate is stranded. When Counterweight proves the room is blocked, it asks **“No more moves, reset?”** The board waits for your answer. Audio and recording continue.
 - **Reset** or **Enter** restarts the same room with your score and penalties intact. **Cancel** or **Esc** keeps your position and undo history. You can also press **Z** at the question to undo the last edit.
 - In matching rooms you can push ordinary pieces over the rim for a penalty. Check for a useful pull, a matching drop or a side match. If an alternative is still possible, the game leaves the choice to you. A stopped search alone never declares a loss. If a hint cannot verify the current path, use **R** to return to a known solution.
 - Rescue looks through recent positions, then falls back to the same opening, including an imported local room. It keeps your current score and penalties. Replaying points already credited within that room does not pay them again. A rescue starts a new undo history. Gameplay and the recorder stay live.
@@ -319,6 +343,8 @@ The cube faces, stacked layers, walls and floor share a single perspective. Clic
 | Click a body or Tab | Select a piece, including Zoya. Adjust its mass with the on-screen minus and plus controls. |
 | M | Toggle Match on the live board. |
 | J / Shift+J | Cycle campaigns forward or backward. |
+| F6 | Enter or resume Tape Temple Adventure. |
+| U | Open Materials. Click Per Level to change how the next room sounds. |
 | N / Y | Enter Endless or Shapes. Hold Shift to roll a new run at the current level. |
 | Ctrl+C / Ctrl+V | Copy or open a level code in any campaign. |
 | G | Toggle the overhead grid. The same keys and click targets work in either view. |
