@@ -754,3 +754,18 @@ knobs set the response. **KEEP ALL** converts the rolling history (up to 15 s)
 of all live band lanes on this card to editable curves and retriggers playback.
 Undo restores the lane settings. The rolling audio analysis is temporary.
 Save the project after keeping a phrase to preserve it without its source.
+
+### Play and record a gesture
+
+Choose **GESTURE** in a Modulator. Drag the XY field. The selected lane
+follows X and the next lane follows Y, so assign them first to hear the move.
+Shift-drag for one lane on the vertical axis. Release to loop up to 15 seconds.
+Escape during a stroke cancels it. **OVERDUB** blends the prior shape at
+equal weight over the new duration. **REVERSE** flips the selected curve.
+Change Seconds or Beats afterwards to stretch playback.
+
+For a knob, select **LEARN + RECORD**, move an unassigned control in a
+different FX Canvas editor and press **KEEP KNOB**. The first supported
+change selects the destination. Pedal identities survive reordering.
+A recorded gesture and its new assignment undo together. Edits to the
+original knob itself keep their usual history.

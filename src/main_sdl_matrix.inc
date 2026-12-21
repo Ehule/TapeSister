@@ -455,6 +455,7 @@ static void mx_destination(char *name,size_t size,int d,int full)
     }
 }
 #include "main_sdl_compressor.inc"
+static void mod_watch_edit(const TsMatrixControls *previous);
 static void mx_commit_controls(SDL_AudioDeviceID,AudioState *,TsUiState *);
 /* Each dedicated editor gets its own mutable working copy. The project,
    history, and running engine only see an edit after successful validation. */
@@ -638,6 +639,7 @@ static void mx_commit_controls(SDL_AudioDeviceID device,AudioState *audio,TsUiSt
     ts_session_log_text("matrix_edit","commit controls request");
     TsMatrixEffectPlan plan;
     if(!mx_stage_effects(device,audio,&matrix_window.controls,&plan)){matrix_window.controls=audio->sister.matrix.controls;return;}
+    mod_watch_edit(&ui->config.matrix);
     if(device)SDL_LockAudioDevice(device);
     ts_matrix_effects_commit(&audio->sister.matrix_effects,&matrix_window.controls,(unsigned)audio->output_rate,&plan);
     ts_matrix_set_live(&audio->sister.matrix,&matrix_window.controls,(unsigned)audio->output_rate);
