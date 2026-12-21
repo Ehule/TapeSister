@@ -45,8 +45,8 @@ static void gesture_finish(TsModControls *c)
             v[i]=.5f*(v[i]+ts_mod_value(&gesture.prior[j],i/(double)(n-1)));
         ts_mod_capture(l,v,n,fmaxf(.05f,n/150.f));
         l->mode=TS_MOD_LOOP;
+        ++c->take[gesture.lane+j];
     }
-    ++c->retrigger;
 }
 static void gesture_reverse(TsModLane *l)
 {

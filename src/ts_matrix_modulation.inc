@@ -52,7 +52,9 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
                             mod->cue!=f->cue_serial,mod->home!=f->transport_serial};
         mod->key_edge=0;mod->hit=f->hit_serial;mod->cue=f->cue_serial;mod->home=f->transport_serial;
         if(mod->authored.enabled)for(unsigned lane=0;lane<c->count;lane++)
-            if(restart[c->lane[lane].restart])mod->state.phase[lane]=0;
+            if(restart[c->lane[lane].restart] || mod->state.take[lane]!=c->take[lane]){
+                mod->state.phase[lane]=0;mod->state.take[lane]=c->take[lane];
+            }
         if(source->bands && source->bands->active)bands_tick(source->bands,mod_suspended(f,i));
         if(!source->mod->authored.enabled || !source->mod->active)continue;
         float values[TS_MOD_LANES];unsigned evaluated=0;

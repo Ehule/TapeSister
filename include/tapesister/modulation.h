@@ -34,13 +34,21 @@ typedef struct {
     uint64_t patch; /* SunVox identity. Zero for host controls. */
     float initial;  /* Normalized factory baseline, captured off the audio thread. */
 } TsModMap;
+/* Four named snapshots of lanes 1..4. Excluded lanes keep their drivers. */
+typedef struct {
+    char title[4][16];
+    float corner[4][4],x,y;
+    uint8_t stored,excluded;
+} TsModSurface;
 typedef struct {
     unsigned initialized,count,map_count;float audio_amount;
     uint32_t retrigger; /* Live command serial; deliberately not serialized. */
     TsModLane lane[TS_MOD_LANES];
     TsModMap map[TS_MOD_MAPS];
+    TsModSurface surface;
+    uint32_t take[TS_MOD_LANES]; /* Transient restart for just the recorded lanes. */
 } TsModControls;
-typedef struct { double phase[TS_MOD_LANES]; uint32_t retrigger; } TsModState;
+typedef struct { double phase[TS_MOD_LANES]; uint32_t retrigger,take[TS_MOD_LANES]; } TsModState;
 enum { TS_BANDS=4, TS_BAND_HISTORY=2250 };
 typedef struct {
     float data[TS_MOD_LANES][TS_BAND_HISTORY];
@@ -48,6 +56,8 @@ typedef struct {
     unsigned cursor, count;
     float interval;
 } TsBandHistory;
+float ts_mod_corner(const TsModSurface *s,unsigned corner,unsigned lane);
+float ts_mod_blend(const TsModSurface *s,float x,float y,unsigned lane);
 int ts_mod_capture(TsModLane *lane,const float *values,unsigned count,float seconds);
 int ts_mod_keep_bands(TsModControls *controls,const TsBandHistory *history);
 enum { TS_DRIVER_LANE, TS_DRIVER_FADER, TS_DRIVER_LIGHT, TS_DRIVER_CONTRAST, TS_DRIVER_CHANGE };
