@@ -12,6 +12,8 @@
 #include "ts_band_follower.inc"
 typedef struct TsMatrixModulation {
     TsMatrixEffectControls authored,modulated;
+    uint32_t hit,cue,home;
+    unsigned key_trigger,key_high,key_edge;
     TsModState state; double step[TS_MOD_LANES];
     unsigned running,owned,elapsed,active,previous;float envelope,attack,release;
 } TsMatrixModulation;
@@ -122,6 +124,12 @@ static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int c
     }
     if(n->type==TS_MATRIX_FX_MODULATOR){
         unsigned active=0;
+        if(n->mod){
+            n->mod->key_trigger=0;
+            for(unsigned i=0;i<c->modulation.count;i++)
+                n->mod->key_trigger|=c->modulation.lane[i].restart==TS_RESTART_KEY;
+            if(!n->mod->key_trigger || !c->enabled)n->mod->key_edge=n->mod->key_high=0;
+        }
         for(unsigned i=0;i<c->modulation.count;i++)active|=c->modulation.lane[i].band;
         if(n->bands){
             if(!active || !c->enabled){
@@ -411,7 +419,7 @@ static void recall_track(TsMatrixEffects *f,const TsSourceRoute *route,float pea
     }
 }
 void ts_matrix_recall_note(TsMatrixEffects *f,const TsSourceRoute *route)
-{recall_track(f,route,0,1);}
+{if(f)++f->hit_serial;recall_track(f,route,0,1);}
 void ts_matrix_recall_tracker_level(TsMatrixEffects *f,const TsSourceRoute *route,float peak)
 {recall_track(f,route,peak,0);}
 TsRecallReading ts_matrix_recall_take(TsMatrixEffects *f,int i)
@@ -462,6 +470,12 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
     }
     node_transport(f,n);
     if(n->type==TS_MATRIX_FX_MODULATOR){TsMatrixModulation *m=n->mod;
+        if(m && m->key_trigger && m->authored.enabled){
+            float p=fmaxf(fabsf(key.l),fabsf(key.r));
+            if(!m->key_high && p>.12f)m->key_edge=1;
+            if(p>.12f)m->key_high=n->rate/25;
+            else if(m->key_high)--m->key_high;
+        }
         if(m && n->bands && n->bands->active)bands_frame(n->bands,key,m->attack,m->release);
         if(m && m->authored.modulation.audio_amount>0){float peak=fminf(1,fmaxf(fabsf(key.l),fabsf(key.r)));if(!isfinite(peak))peak=0;
             m->envelope+=(peak-m->envelope)*(peak>m->envelope?m->attack:m->release);if(m->envelope<1e-20f)m->envelope=0;}

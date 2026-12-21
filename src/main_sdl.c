@@ -1414,7 +1414,8 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     double master_source_quarter=0;
     double master_arp_interval=master_controls->enabled?60.0/master_controls->bpm/(1u<<master_controls->arp_division):0;
     int matrix=audio->sister.matrix.controls.enabled;
-    audio->tracker.recall=matrix && (audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
+    audio->sister.matrix_effects.cue_serial=audio->mosaic?audio->mosaic->cue_serial:0;
+    audio->tracker.recall=matrix && (audio->sister.matrix_effects.mod_count || audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
     const int matrix_tile_audition=matrix && audio->audition_route_tile;
     int matrix_was=atomic_exchange_explicit(&audio->sister.insert.matrix_active,matrix,memory_order_acq_rel);
     if(matrix!=matrix_was && audio->sister.insert.matrix_input)

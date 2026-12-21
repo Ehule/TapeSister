@@ -343,7 +343,7 @@ TsMosaicRange ts_mosaic_marker_range(const TsMosaic *m,int index)
 int ts_mosaic_trigger_marker(TsMosaic *m,int index)
 {
     if(!m || index<0 || index>=TS_MOSAIC_MARKERS || !m->markers[index].stored)return 0;
-    ts_mosaic_seek(m,m->markers[index].time);m->marker_active=index+1;return 1;
+    ts_mosaic_seek(m,m->markers[index].time);m->marker_active=index+1;++m->cue_serial;return 1;
 }
 void ts_mosaic_set_marker_loop(TsMosaic *m,int enabled)
 {
