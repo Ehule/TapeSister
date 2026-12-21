@@ -8,9 +8,10 @@
    Neither the board nor its history contains a project or audio pointer. */
 enum { CW_STEEL, CW_GLASS, CW_WOOD, CW_STONE, CW_WATER, CW_BRASS,
        CW_COPPER, CW_FIRE, CW_WIND, CW_SPACE, CW_GOLD, CW_ARGENT, CW_PLAYER, CW_ORB, CW_MATERIALS };
+enum { CW_CLASSIC_WAREHOUSES=64, CW_WAREHOUSES=1022 };
 enum { CW_SIDE=8, CW_PIECES=17, CW_PLATE=CW_PIECES, CW_HISTORY=32, CW_SCALES=6 };
 enum { CW_EMPTY=-1, CW_RIM=-2, CW_POST=-3, CW_SOCKET=-4 };
-enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ENDLESS, CW_SHAPES, CW_ADVANCED, CW_CAMPAIGNS };
+enum { CW_MIXED, CW_WAREHOUSE, CW_MATCH_ROOMS, CW_ENDLESS, CW_SHAPES, CW_ADVANCED, CW_ADVENTURE, CW_CAMPAIGNS };
 enum { CW_NO_FORM, CW_LINE, CW_SQUARE, CW_ELBOW, CW_TEE, CW_ZIGZAG, CW_FORMS };
 enum { CW_CLOCK, CW_SLOW, CW_RUSH, CW_UNTIMED, CW_CLOCKS };
 enum { CW_STRESS_MS=5000, CW_SLIP_MS=5000, CW_RELOAD_MS=3000 };
@@ -56,6 +57,9 @@ typedef struct {
     TsCwLayout board,custom,undo[CW_HISTORY];
     int history,floor,root,scale,drop,x,y,facing;
     float tilt[2],speed[2],resonance,level;
+    /* Live orientation in degrees. Physics, routes and grid use deck axes. */
+    float yaw;
+    int free_gravity;
     unsigned seed,visits[64],turn,rest,walking;
     int path[65],steps;
     int campaign,warehouse; /* Warehouse -1 is a local room. */
@@ -65,7 +69,7 @@ typedef struct {
     int shape,initial_count,octave,fm_octave,bpm,fade_seconds,pin_floor;
     float fm_blend;
     TsCwPiece forecast;
-    int stage,match,tone,quiet_robot,clean,push_only;
+    int stage,opening_floor,match,tone,quiet_robot,clean,push_only;
     unsigned stage_start,clock_ms,clock_mode,arrivals;
     /* A verified sequence of pushes, stored in reverse order. */
     TsCwPush route[120],opening_route[120];
@@ -78,7 +82,7 @@ typedef struct {
     unsigned cleared;
     int over,escape,space,reused,unlocked,blast,patched,stacked;
     unsigned stack_bonus,penalty,peeled;
-    int slid,returned,delivered,jammed,arrival,reset,restored,ballast;
+    int slid,returned,delivered,jammed,arrival,reset,restored,ballast,pushed;
 } TsCwAction;
 static inline int ts_cw_hinged(const TsCwLayout *a){
     return a->chute && a->groups==3 && !(a->cleared&(1u<<a->chute));}
@@ -113,8 +117,22 @@ static inline int ts_cw_stack_locked(const TsCwBoard *b,int i){
     return b->match && i>0 && i<b->board.count && b->board.extra[i];}
 int ts_cw_read_room(TsCwBoard *,const char *text);
 const char *ts_cw_room(const TsCwBoard *);
+enum { CW_CHAMBERS=8 };
+typedef struct {
+    const char *name;
+    uint64_t key[2],span[2];
+} TsCwPassage;
+TsCwPassage ts_cw_passage(const TsCwBoard *);
 int ts_cw_can_stack(const TsCwLayout *,int,int);
 static inline int ts_cw_fixed_loads(const TsCwLayout *a){return a->goals || a->form;}
+static inline int ts_cw_free_deck(const TsCwBoard *b){
+    const TsCwLayout *a=&b->board;
+    return !b->match && !ts_cw_fixed_loads(a) && !a->pending && !a->echo.mode &&
+           !a->socket && !a->gate && !a->fuse && !a->chute;
+}
+static inline int ts_cw_gravity_active(const TsCwBoard *b){
+    return b->match ? b->board.advanced : b->free_gravity && ts_cw_free_deck(b);
+}
 static inline unsigned ts_cw_sets(const TsCwBoard *b){return b->board.form?1u:b->stage<4?3u:2u;}
 extern const char *const ts_cw_form[CW_FORMS];
 unsigned ts_cw_fit(const TsCwLayout *a);

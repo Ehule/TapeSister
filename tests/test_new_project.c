@@ -152,6 +152,7 @@ static void assert_empty(void)
 #include "test_project_reopen_ui.inc"
 #include "test_project_save_worker.inc"
 #include "test_album_workflow.inc"
+#include "test_collect_performance.inc"
 
 int main(int argc,char **argv)
 {
@@ -186,6 +187,7 @@ int main(int argc,char **argv)
     assert(ts_tapehead_sync(&pages,&bank,48000,error,sizeof(error)));
     assert(ts_tapehead_export(&pages.tracker,error,sizeof(error)));
     /* Optional user-project reproduction through the actual Open path. */
+    if(argc==2 && !strcmp(argv[1],"--collect-set")){test_collect_performance();goto cleanup;}
     if(argc==2 && !strcmp(argv[1],"--album-workflow")){test_album_workflow(window);goto cleanup;}
     if(argc==2 && !strcmp(argv[1],"--save-worker")){test_project_save_worker(window);goto cleanup;}
     if(argc==3 && !strcmp(argv[1],"--profile-library")){profile_project_library(argv[2]);goto cleanup;}

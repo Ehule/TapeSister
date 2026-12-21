@@ -16,19 +16,23 @@ int ts_cw_patch_valid(const TsCwPatch *p)
         if(p->bank.reference[i] && p->bank.parent[i])return 0;
         if(!p->bank.parent[i] && p->bank.variation[i])return 0;
     }
-    return p->route<CW_ROUTES && p->balance<=100 && p->stage>0 && p->stage<=99999999 && p->campaign<CW_CAMPAIGNS &&
+    return p->per_level<CW_LEVEL_MODES && p->route<CW_ROUTES && p->balance<=100 && p->stage>0 && p->stage<=99999999 && p->campaign<CW_CAMPAIGNS &&
         p->match<=1 && p->clock_mode<CW_CLOCKS && p->pace<4 && p->root<12 &&
         p->scale<CW_SCALES && p->octave<=3 && p->fm_octave>=1 && p->fm_octave<=5 &&
         p->tone<CW_TONES && p->floor<CW_PLAYER && (!p->bpm || (p->bpm>=30 &&
-        p->bpm<=160 && !(p->bpm%5))) && p->fade<=12 && p->pin<=1 && p->quiet<=1 &&
+        p->bpm<=160 && !(p->bpm%5))) && p->fade<=12 && p->pin<=1 && p->quiet<CW_HIT_MODES &&
         p->clean<=1 && p->level<=100 && p->resonance<=100 && p->blend<=100;
 }
 
 int ts_cw_patch_write(FILE *f,const char *key,const TsCwPatch *p)
 {
-    if(!ts_cw_patch_valid(p) ||
-        fprintf(f,"%s=3,%d,%d,%" PRIu32 ",%" PRIu32 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,",
-        key,p->route,p->balance,p->puzzle_seed,p->stage,p->campaign,p->match,p->clock_mode,p->pace,p->root,p->scale,
+    if(!ts_cw_patch_valid(p))return 0;
+    /* Keep writing the v3 layout for existing fixed-bank setups. */
+    if(p->per_level){
+        if(fprintf(f,"%s=4,%u,",key,(unsigned)p->per_level)<0)return 0;
+    }else if(fprintf(f,"%s=3,",key)<0)return 0;
+    if(fprintf(f,"%d,%d,%" PRIu32 ",%" PRIu32 ",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,",
+        p->route,p->balance,p->puzzle_seed,p->stage,p->campaign,p->match,p->clock_mode,p->pace,p->root,p->scale,
         p->octave,p->fm_octave,p->tone,p->floor,p->bpm,p->fade,p->pin,p->quiet,p->clean,p->level,
         p->resonance,p->blend)<0)return 0;
     const TsCwBankRecipe *b=&p->bank;
@@ -51,10 +55,16 @@ static int cw_number(const char **text,uint32_t max,uint32_t *value,int comma)
 int ts_cw_patch_read(TsCwPatch *out,const char *v)
 {
     TsCwPatch p={.balance=50};
-    int routing=!strncmp(v,"3,",2);
+    int level_bank=!strncmp(v,"4,",2);
+    int routing=level_bank || !strncmp(v,"3,",2);
     int bank=routing || !strncmp(v,"2,",2);
     if(!bank && strncmp(v,"1,",2))return 0;
     v+=2;
+    if(level_bank){
+        uint32_t mode;
+        if(!cw_number(&v,CW_LEVEL_MODES-1,&mode,1))return 0;
+        p.per_level=mode;
+    }
     if(routing){
         uint32_t route,balance;
         if(!cw_number(&v,CW_ROUTES-1,&route,1) || !cw_number(&v,100,&balance,1))return 0;

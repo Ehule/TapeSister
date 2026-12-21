@@ -110,6 +110,14 @@ In FX Canvas, cable Input > Counterweight > OUT 1/2. Open the board and
 press U. Cycle Instrument to Filter for incoming audio alone, or Hybrid for
 filtered input plus material sounds. Press Space to start the board.
 
+NEGATIVE SPACE
+--------------
+F9 > + EFFECT > NEGATIVE SPACE. Open the card and start with the output low.
+At Mix 100%, Influence moves between the full medium at 0% and the carved
+sound at 100%. Lowering Mix adds the dry upper input. Lowering Influence
+can reveal noise when the upper input goes quiet. See docs/FX_CANVAS.md.
+Keep a separate project copy for older builds when saving below 100%.
+
 VISUALIZER VIDEO
 ----------------
 F11 > EDIT VISUALIZER > VIDEO > ADD VIDEO FILE. Keep all FFmpeg DLLs beside
