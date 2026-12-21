@@ -2,22 +2,10 @@
    exactly that patch once, outside audio exclusion. */
 enum { FX_POPUP_W=274, FX_POPUP_PAIR=548, FX_POPUP_ROWS=9, FX_POPUP_SUNVOX_H=424 };
 static int svfx_contains(const char *,const char *);
-static struct {
-    char query[32];
-    unsigned char pin[512];
-    int only_pins,recent[6],count;
-} fx_shelf;
-static void fx_shelf_remember(int id)
-{
-    int i=0;
-    while(i<fx_shelf.count && fx_shelf.recent[i]!=id)++i;
-    if(i==fx_shelf.count && fx_shelf.count<6)fx_shelf.count++;
-    if(i==6)i=5;
-    memmove(fx_shelf.recent+1,fx_shelf.recent,i*sizeof(int));
-    fx_shelf.recent[0]=id;
-}
+#include "main_sdl_sunvox_shelf.inc"
 static int fx_popup_catalog(int matches[512],const char *categories[32],int *category_count)
 {
+    fx_shelf_ensure();
     int nc=1,n=0;categories[0]="ALL CATEGORIES";
     for(int i=0;i<ts_sunvox_factory_count();++i) {
         const char *category=ts_sunvox_factory_category(i);int j=1;
@@ -129,7 +117,7 @@ static void fx_popup_paint(void)
     fx_panel_text(col+18,y+43,232,22,*fx_shelf.query?fx_shelf.query:"Name or category",*fx_shelf.query?FX_FOCUS:FX_DIM,2,1);
     fx_panel_text(col+14,y+82,116,24,fx_shelf.only_pins?"ALL":"PINNED",FX_CABLE,2,1);
     fx_panel_text(col+142,y+82,110,24,n && fx_shelf.pin[list[fx_canvas.popup_selected]]?"UNPIN":"PIN",FX_FOCUS,2,1);
-    fx_panel_text(col+14,y+120,230,22,"RECENT IN THIS SESSION",FX_DIM,1,1);
+    fx_panel_text(col+14,y+120,230,22,fx_shelf.save_failed?"RECENT / SESSION ONLY":"RECENT",FX_DIM,1,1);
     for(int r=0;r<fx_shelf.count;r++){
         int id=fx_shelf.recent[r],sy=y+144+36*r;
         mx_rect(col+12,sy,246,33,FX_BG);
@@ -186,7 +174,7 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
         SDL_Keycode key=e->key.keysym.sym;
         if(fx_canvas.popup==2){
             size_t used=strlen(fx_shelf.query);
-            if(key==SDLK_TAB && n){fx_shelf.pin[list[fx_canvas.popup_selected]]^=1;return 1;}
+            if(key==SDLK_TAB && n){fx_shelf_toggle(list[fx_canvas.popup_selected]);return 1;}
             if(key==SDLK_BACKSPACE && used){
                 fx_shelf.query[used-1]=0;
                 fx_canvas.popup_scroll=fx_canvas.popup_selected=0;return 1;
@@ -221,7 +209,7 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
         if(y>=py+72 && y<py+112){
             if(x<px+FX_POPUP_W+132){
                 fx_shelf.only_pins^=1;fx_canvas.popup_scroll=fx_canvas.popup_selected=fx_canvas.popup_category=0;fx_shelf.query[0]=0;
-            }else if(n)fx_shelf.pin[list[fx_canvas.popup_selected]]^=1;
+            }else if(n)fx_shelf_toggle(list[fx_canvas.popup_selected]);
         }else if(y>=py+144 && y<py+144+fx_shelf.count*36){
             fx_popup_add(TS_MATRIX_FX_SUNVOX,fx_shelf.recent[(y-py-144)/36],device,audio,ui,pages,bank);
         }else if(y>=py+34 && y<py+70)fx_shelf.query[0]=0;
