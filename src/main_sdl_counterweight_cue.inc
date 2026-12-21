@@ -130,6 +130,7 @@ static int cw_unpack(const CwCue *cue,TsCwBoard *b,TsCwAction *hit)
     }
     if(!b)return 1;
     b->board=a;b->stage=(int)stage;b->puzzle_seed=(uint32_t)cw_get(p+4,4);
+    b->warehouse=p[297]?-1:0;
     b->floor=p[65];b->campaign=p[66];b->facing=p[67];b->match=p[70];
     b->x=p[254]%8;b->y=p[254]/8;
     for(int i=0;i<2;i++)b->tilt[i]=(int)cw_get(p+56+2*i,2)*.001f-16;

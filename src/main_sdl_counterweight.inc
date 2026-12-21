@@ -3,11 +3,20 @@
    voice bank and optional SPSC recording sink under device exclusion. */
 #include "main_sdl_counterweight_cue.inc"
 enum { CW_W=1280, CW_H=720 };
+enum { CW_STILL, CW_SYNC, CW_PER_PUSH, CW_SPINS };
+enum { CW_DOOR_MS=460, CW_JUMP_MS=620, CW_EXIT_MS=700, CW_TURN_MS=620 };
+enum { CW_CUE_NONE, CW_CUE_WALK, CW_CUE_PUSH, CW_CUE_DROP, CW_CUE_WEIGHT };
+typedef struct {int kind,body,x,y;} CwHint;
+typedef struct {
+    int campaign,stage,floor;
+    unsigned points;
+    uint32_t seed;
+} CwLevel;
 typedef struct {
     TsCwBankRecipe recipe;
     TsCwBank bank;
     unsigned rate,make,replace;
-    int restore;
+    int restore,automatic;
     SDL_Thread *thread;
     SDL_atomic_t cancel,finished,done;
 } CwBankJob;
@@ -21,11 +30,15 @@ typedef struct CwWindow {
     CwScore score;
     TsCwBankRecipe recipe;
     TsCwBank materials;
+    /* The fading view borrows any unchanged samples. Only retired owns
+       replaced buffers, and only until the next transition or close. */
+    TsCwBank fading,retired;
+    int per_level,level_pending;
     CwBankJob *job;
     int material,route,balance;
     SDL_Window *window;
     SDL_Renderer *r;
-    SDL_Texture *stage,*atlas,*elements,*gates,*frame,*shaft,*scene;
+    SDL_Texture *stage,*atlas,*elements,*gates,*frame,*shaft,*scene,*zoya;
     int software,cached;
     Uint32 id,tick,painted,next,until,started,retire,held_at;
     int pilot,pace,drag,dirty,help,fall,ready,held_x,held_y,mode,frame_failed;
@@ -37,12 +50,21 @@ typedef struct CwWindow {
     unsigned seconds;
     char message[75];
     TsCwBoard game;
-    int sasna,grid,flight,over,edge_dx,edge_dy,falling_layers;
+    int actor,grid,flight,over,edge_dx,edge_dy,falling_layers;
     TsCwPiece falling;
     int falling_material[3];
     TsCwLayout landing;
     int burst_cell,blast;
     Uint32 edge_at,flight_at,clock_at;
+    int hatch_cell,jump,spin;
+    Uint32 hatch_at,turn_at,motion_at,lift_at;
+    uint64_t lifting;
+    float turn_from,turn_by;
+    uint64_t spin_frame;
+    CwHint hint;
+    CwLevel levels[CW_CAMPAIGNS];
+    char levels_path[TS_BROWSER_PATH_MAX];
+    int last_campaign,practice,from_score;
     TsCwAction action;
     TsCwSynth sound,release;
     TsCwBinding bindings[2][TS_MOSAIC_EVENTS];
@@ -74,6 +96,7 @@ static CwWindow *cw_cards,*cw_focus=&cw;
 static const unsigned cw_pace[]={500,1500,4000,10000};
 static const char *const cw_speed[]={"0.5 S","1.5 S","4 S","10 S"};
 
+enum { CW_DEAL_SOUNDS, CW_DEAL_PIECES, CW_DEAL_GROUPS, CW_DEALS };
 #include "main_sdl_counterweight_draw.inc"
 
 static void cw_note(const char *s)
@@ -82,6 +105,14 @@ static void cw_note(const char *s)
     cw.dirty=1;cw.until=SDL_GetTicks()+2800;
 }
 
+static void cw_clear_hint(void)
+{
+    if(!cw.hint.kind)return;
+    cw.hint=(CwHint){0};cw.dirty=1;
+    if(!strncmp(cw.message,"HINT / ",7) || !strncmp(cw.message,"ECHO / STEP",11))cw.until=0;
+}
+
+#include "main_sdl_counterweight_progress.inc"
 #include "main_sdl_counterweight_bank.inc"
 
 /* Retain a bounded copy of the published FM render. Jobs and the editor
@@ -156,7 +187,7 @@ static void cw_release(SDL_AudioDeviceID device,AudioState *a)
     if(!cw.window){
         for(int i=0;i<CW_PIECES;i++)free(cw.sound.texture[i].data);
         free(cw.sound.fm.data);
-        cw_bank_discard();cw_bank_free(&cw.materials);
+        cw_bank_discard();cw_bank_free(&cw.materials);cw_bank_free(&cw.retired);
         free(cw.score.cue);free(cw.score.home);
         ts_performance_recorder_free(&cw.capture);
         CwWindow *next=cw.next_card;
@@ -169,6 +200,7 @@ static void cw_close(SDL_AudioDeviceID device,AudioState *a,int immediate)
 {
     if(!cw.window && !cw.retire)return;
     cw_stop(device,a);
+    if(cw.window)cw_checkpoint();
     if(cw.reader){
         SDL_WaitThread(cw.reader,NULL);cw.reader=NULL;
         ts_mosaic_source_free(cw.take);cw.take=NULL;
@@ -176,18 +208,21 @@ static void cw_close(SDL_AudioDeviceID device,AudioState *a,int immediate)
     if(cw.frame)SDL_DestroyTexture(cw.frame);
     if(cw.scene)SDL_DestroyTexture(cw.scene);
     if(cw.atlas)SDL_DestroyTexture(cw.atlas);
+    if(cw.zoya)SDL_DestroyTexture(cw.zoya);
     if(cw.elements)SDL_DestroyTexture(cw.elements);
     if(cw.gates)SDL_DestroyTexture(cw.gates);
     if(cw.shaft)SDL_DestroyTexture(cw.shaft);
     if(cw.stage)SDL_DestroyTexture(cw.stage);
     if(cw.r)SDL_DestroyRenderer(cw.r);
     if(cw.window)SDL_DestroyWindow(cw.window);
-    cw.window=NULL;cw.r=NULL;cw.atlas=cw.elements=cw.gates=cw.stage=cw.frame=cw.shaft=cw.scene=NULL;cw.id=0;
+    cw.window=NULL;cw.r=NULL;cw.atlas=cw.elements=cw.gates=cw.stage=cw.frame=cw.shaft=cw.scene=cw.zoya=NULL;cw.id=0;
     if(immediate || !device)cw_release(device,a);
 }
 
 static void cw_publish(SDL_AudioDeviceID device,AudioState *a,TsCwAction *action)
 {
+    if(cw.score.home)cw_clear_hint();
+    if(!ts_cw_open(&cw.game))cw.hatch_cell=cw.hatch_at=0;
     TsCwProgram prepared;
     ts_cw_prepare(&cw.game,a->output_rate,&prepared);
     TsCwFilterPlan filter;
@@ -227,7 +262,7 @@ static int cw_play(SDL_AudioDeviceID device,AudioState *a)
             cw.track.filter.amount=cw.track.filter.target;
             memset(cw.track.filter.state,0,sizeof cw.track.filter.state);
         }
-        ts_cw_start(&cw.sound);cw.clock_at=SDL_GetTicks();
+        ts_cw_start(&cw.sound);cw.clock_at=SDL_GetTicks();cw.spin_frame=cw.sound.frames;
         SDL_UnlockAudioDevice(device);
         cw.retire=0;
     }
@@ -237,6 +272,55 @@ static int cw_play(SDL_AudioDeviceID device,AudioState *a)
 static void cw_links_room(SDL_AudioDeviceID device);
 static void cw_record_from(SDL_AudioDeviceID,AudioState *,const TsCwBoard *);
 #include "main_sdl_counterweight_score.inc"
+
+/* Keep a turn in deck coordinates. Rapid pushes extend the current turn
+   from the visible angle, without snapping the board to a new quadrant. */
+static void cw_turn(int dir,Uint32 now)
+{
+    float left=cw.turn_by?cw.turn_from+cw.turn_by-cw.game.yaw:0;
+    cw.turn_from=cw.game.yaw;
+    cw.turn_by=dir?fmodf(left+90*dir,360.f):remainderf(-cw.game.yaw,360.f);
+    cw.turn_at=now;cw.dirty=1;
+}
+
+static void cw_spin_mode(SDL_AudioDeviceID device,int dir,Uint32 now)
+{
+    cw.spin=dir?(cw.spin+dir+CW_SPINS)%CW_SPINS:CW_STILL;
+    cw.spin_frame=cw_frame_count(device);
+    if(cw.spin==CW_STILL)cw_turn(0,now);
+    cw_note(cw.spin==CW_SYNC?(cw.game.bpm?"ONE TURN EVERY 32 BEATS / L FOR TEMPO":"SET BPM IN L SOUND TO TURN"):
+        cw.spin==CW_PER_PUSH?"QUARTER TURN PER PUSH / G FOR FIXED GRID":"SPIN OFF / RETURN TO HOME");
+}
+
+static void cw_gravity_toggle(void)
+{
+    TsCwBoard *b=&cw.game;
+    if(!ts_cw_free_deck(b)){cw_note("FALL IS FOR FREE PLAY WITH LOOSE CUBES");return;}
+    b->free_gravity^=1;
+    b->slip_ms=b->stress_ms=b->under_load=0;
+    cw_note(b->free_gravity?"FALL ON / 11 DEGREES FOR 5 SECONDS":"FALL OFF / MANUAL PUSHES ONLY");
+}
+
+/* One revolution per eight 4/4 bars. Read the instrument's clock so a
+   stopped device or late redraw cannot advance the music independently. */
+static void cw_motion(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
+{
+    if(now-cw.motion_at<30 || (!cw.turn_by && cw.spin!=CW_SYNC))return;
+    cw.motion_at=now;
+    uint64_t frame=cw_frame_count(device);
+    uint64_t delta=frame>=cw.spin_frame?frame-cw.spin_frame:0;
+    cw.spin_frame=frame;
+    if(cw.score.home)return;
+    float angle=cw.game.yaw;
+    if(cw.turn_by){
+        float t=fminf(1,(now-cw.turn_at)/(float)CW_TURN_MS);
+        angle=cw.turn_from+cw.turn_by*t*t*(3-2*t);
+        if(t>=1){cw.turn_by=0;angle=remainderf(angle,360);}
+    }else if(cw.sound.playing && cw.game.bpm && a->output_rate>0){
+        angle=remainderf(angle+delta*(double)cw.game.bpm*360/(60.*32*a->output_rate),360);
+    }
+    if(angle!=cw.game.yaw){cw.game.yaw=angle;cw_publish(device,a,NULL);}
+}
 
 static void cw_record_from(SDL_AudioDeviceID device,AudioState *a,const TsCwBoard *pose)
 {
@@ -263,6 +347,7 @@ static void cw_record_from(SDL_AudioDeviceID device,AudioState *a,const TsCwBoar
     /* Keep the original position until the new WAV is open. Publish the
        branch before attaching its sink, so no earlier pose is recorded. */
     if(pose){
+        cw.from_score=1;cw_clear_hint();
         cw.game=*pose;cw.pilot=cw.held_x=cw.held_y=cw.started=cw.clearing=cw.over=0;
         cw.check_moves=cw.game.match;cw.clock_at=cw.tick=SDL_GetTicks();
         cw_publish(device,a,NULL);
@@ -464,7 +549,7 @@ static void cw_load_patch(const TsCwPatch *p)
 {
     if(!ts_cw_patch_valid(p))return;
     TsCwBoard *b=&cw.game;
-    cw.recipe=p->bank;cw.route=p->route;cw.balance=p->balance;
+    cw.recipe=p->bank;cw.route=p->route;cw.balance=p->balance;cw.per_level=p->per_level;
     b->puzzle_seed=p->puzzle_seed;b->campaign=p->campaign;b->match=p->match;
     b->clock_mode=p->clock_mode;cw.pace=p->pace;
     b->root=p->root;b->scale=p->scale;b->octave=p->octave;b->fm_octave=p->fm_octave;
@@ -485,7 +570,7 @@ static void cw_store_patch(SDL_AudioDeviceID device,AudioState *a,TsUiState *ui)
     const TsMatrixEffectControls *old=ts_matrix_effect_at(c,slot);
     if(!old || old->type!=TS_MATRIX_FX_COUNTERWEIGHT){cw_note("CARD NO LONGER EXISTS");return;}
     TsMatrixEffectControls v=*old;
-    v.counterweight=(TsCwPatch){.route=cw.route,.balance=cw.balance,.bank=cw.recipe,.puzzle_seed=b->puzzle_seed,.stage=b->stage,.campaign=b->campaign,
+    v.counterweight=(TsCwPatch){.per_level=cw.per_level,.route=cw.route,.balance=cw.balance,.bank=cw.recipe,.puzzle_seed=b->puzzle_seed,.stage=b->stage,.campaign=b->campaign,
         .match=b->match,.clock_mode=b->clock_mode,.pace=cw.pace,.root=b->root,.scale=b->scale,
         .octave=b->octave,.fm_octave=b->fm_octave,.tone=b->tone,.floor=b->floor,.bpm=b->bpm,
         .fade=b->fade_seconds,.pin=b->pin_floor,.quiet=b->quiet_robot,.clean=b->clean,
@@ -510,7 +595,9 @@ static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUi
     cw.game.puzzle_seed=(uint32_t)fm_session_seed_root();
     cw.ui=ui;cw.binding_material=CW_COPPER;
     cw.game.tone=SDL_clamp(ui->config.counterweight_tone,0,CW_TONES-1);
-    cw.game.quiet_robot=ui->config.counterweight_quiet_robot;
+    cw.game.quiet_robot=SDL_clamp(ui->config.counterweight_quiet_robot,0,CW_HIT_MODES-1);
+    cw.actor=SDL_clamp(ui->config.counterweight_actor,0,CW_ACTORS-1);
+    if(!cw.track.id)cw.per_level=SDL_clamp(ui->config.counterweight_per_level,0,CW_LEVEL_MODES-1);
     if(cw.track.id){
         const TsMatrixControls *c=&a->sister.matrix.controls;
         const TsMatrixEffectControls *v=ts_matrix_effect_at(c,ts_fx_find(c,cw.track.id));
@@ -544,11 +631,18 @@ static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUi
         char title[96];snprintf(title,sizeof title,"TapeSister - Counterweight / FX #%u",(unsigned)cw.track.id);
         SDL_SetWindowTitle(cw.window,title);
         cw_note("FX CANVAS / CONNECT THIS CARD TO AN EFFECT OR OUT AND PRESS PLAY");
-    }else cw.pace=1;
+    }else{
+        cw.pace=1;
+        cw_resume();
+    }
     int w,h;
     cw.stage=load_presentation_texture(cw.r,"assets/counterweight-stage.png",&w,&h);
     cw.shaft=load_presentation_texture(cw.r,"assets/counterweight-shaft.png",&w,&h);
+    if(cw.shaft)SDL_SetTextureScaleMode(cw.shaft,SDL_ScaleModeLinear);
     cw.atlas=load_presentation_texture(cw.r,"assets/counterweight-pieces.png",&w,&h);
+    cw.zoya=load_presentation_texture(cw.r,"assets/counterweight-zoya.png",&w,&h);
+    if(cw.zoya)SDL_SetTextureScaleMode(cw.zoya,SDL_ScaleModeLinear);
+    else if(cw.actor==CW_ACTOR_ZOYA)cw.actor=CW_ACTOR_CAT;
     cw.elements=load_presentation_texture(cw.r,"assets/counterweight-elements.png",&w,&h);
     cw.gates=load_presentation_texture(cw.r,"assets/counterweight-gates.png",&w,&h);
     if(cw.gates)SDL_SetTextureScaleMode(cw.gates,SDL_ScaleModeLinear);
@@ -559,11 +653,12 @@ static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUi
     cw_publish(device,a,NULL);
     if(ui->fm_preview_sample)cw_preview_one(device,ui->fm_preview_sample);
     if(cw.recipe.seed)cw_bank_request(device,cw.recipe,~0u,cw_library,1);
+    else if(cw.per_level && cw.game.match)cw_bank_level(device);
     cw_draw(cw.tick);SDL_RaiseWindow(cw.window);
 }
 
 static void cw_manual(void)
-{cw.pilot=0;cw.game.steps=0;cw.held_x=cw.held_y=0;cw.dirty=1;}
+{cw_clear_hint();cw.pilot=0;cw.game.steps=0;cw.held_x=cw.held_y=0;cw.dirty=1;}
 
 /* Release only retired identities. A mode change never touches a link. */
 static void cw_forget(SDL_AudioDeviceID device,unsigned mask)
@@ -598,8 +693,27 @@ static void cw_show_clear(const TsCwAction *action,Uint32 now)
     }
 }
 
+/* Opening under the actor is a distinct finish from walking into a shaft
+   that was open already. A dropped cube only counts once it lands. */
+static void cw_check_hatch(Uint32 now)
+{
+    const TsCwLayout *a=&cw.game.board;
+    if(cw.fall || cw.flight || !ts_cw_open(&cw.game) || a->hatch<0)return;
+    int opened=cw.hatch_cell!=a->hatch+1;
+    if(opened){
+        cw.hatch_cell=a->hatch+1;cw.hatch_at=now?now:1;cw.dirty=1;
+    }
+    if(a->piece[0].x+8*a->piece[0].y==a->hatch){
+        cw_clear_hint();
+        cw.jump=opened;cw.flight=1;cw.flight_at=now;
+        cw.held_x=cw.held_y=0;cw.until=cw.rescue_at=0;
+        cw_checkpoint();
+    }
+}
+
 static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,int fall,Uint32 now)
 {
+    cw_clear_hint();
     if(cw.game.board.echo.mode && cw.game.board.echo.count==CW_ECHO_BEATS && cw.pilot)
         cw_manual();
     if(action.reused)cw_forget(device,1u<<action.body);
@@ -632,6 +746,15 @@ static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,i
         }
     }
     cw.action=action;cw.started=now;cw.fall=fall;
+    if(action.unlocked && cw.game.campaign==CW_ADVENTURE && cw.game.history){
+        uint64_t raised=cw.game.undo[cw.game.history-1].voids&~cw.game.board.voids;
+        if(raised){
+            cw.lifting=raised;cw.lift_at=now;
+            cw_note("BRIDGE UP / YOU CAN MOVE THE CUBE OFF THE REEL");
+        }
+    }
+    if(cw.spin==CW_PER_PUSH && action.pushed)cw_turn(1,now);
+    cw_check_hatch(now);
     if(action.over){
         cw.over=1;cw.falling=cw.game.board.piece[action.body];cw.edge_at=now;
         cw.falling_layers=ts_cw_units(&cw.game.board,action.body);
@@ -640,10 +763,9 @@ static void cw_action(SDL_AudioDeviceID device,AudioState *a,TsCwAction action,i
         cw.held_x=cw.held_y=0;
         char line[64];
         snprintf(line,sizeof line,"OVERBOARD / -%u PTS / LOW PASS",action.penalty);
-        cw_note(action.penalty?line:"OVERBOARD / SCORE AT ZERO / LOW PASS");
-    }else if(action.escape){
-        cw.flight=1;cw.flight_at=now;cw.held_x=cw.held_y=0;cw.until=0;
-    }else if(action.body && (action.dx || action.dy) && !fall){
+        cw_note(!cw.game.match && action.slid?"OVERBOARD / Z UNDO":
+                action.penalty?line:"OVERBOARD / SCORE AT ZERO / LOW PASS");
+    }else if(!cw.flight && action.body && (action.dx || action.dy) && !fall){
         TsCwPiece piece=cw.game.board.piece[action.body];
         if(ts_cw_at(&cw.game.board,piece.x+action.dx,piece.y+action.dy)==CW_RIM)
             cw.held_x=cw.held_y=0; /* Require a fresh push over the edge. */
@@ -676,6 +798,7 @@ static void cw_land(SDL_AudioDeviceID device,AudioState *a)
     obj.kg=ts_cw_load(cw.action.peeled?&cw.landing:&cw.game.board,cw.action.body);
     cw.game.speed[0]+=.02f*obj.kg*(obj.x-obj.y);
     cw.game.speed[1]+=.02f*obj.kg*(obj.x+obj.y-7);
+    cw_check_hatch(SDL_GetTicks());
     cw_publish(device,a,&cw.action);
 }
 
@@ -698,7 +821,7 @@ static void cw_walk(SDL_AudioDeviceID device,AudioState *a,int dx,int dy,int mod
     }
     TsCwAction act;
     cw_land(device,a);
-    if(ts_cw_move(&cw.game,dx,dy,mode,&act))cw_action(device,a,act,0,now);
+    if(!cw.flight && ts_cw_move(&cw.game,dx,dy,mode,&act))cw_action(device,a,act,0,now);
 }
 
 static void cw_echo_toggle(SDL_AudioDeviceID device,AudioState *a,int memory)
@@ -771,11 +894,16 @@ static void cw_reset(SDL_AudioDeviceID device,AudioState *a,int new_room)
 static void cw_switch_mode(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
 {
     if(cw.flight)return;
+    cw_clear_hint();
     /* A free-play drop already occupies its destination. Finish the fall
        first so the landing cannot overwrite the combined clear animation. */
     if(!cw.game.match)cw_land(device,a);
     unsigned before=cw.game.board.points;
     TsCwAction act=ts_cw_match(&cw.game);
+    if(cw.game.match){
+        cw_checkpoint();
+        if(!cw.recipe.seed && !cw.job)cw_bank_level(device);
+    }
     cw.rescue_at=0;cw.check_moves=cw.game.match;
     cw.clock_at=now;
     if(act.cleared || act.peeled){
@@ -826,11 +954,23 @@ static void cw_tone(SDL_AudioDeviceID device,TsUiState *ui,int dir)
     }else cw_note("FIXED VOICE / CHOOSE AUTO TO FOLLOW FM LOGIC");
 }
 
-static void cw_player_hits(TsUiState *ui)
+static void cw_cycle_actor(TsUiState *ui,int dir)
 {
-    cw.game.quiet_robot^=1;
+    int count=cw.zoya?CW_ACTORS:CW_ACTOR_ZOYA;
+    cw.actor=(cw.actor+count+dir)%count;
+    if(!cw.track.id)ui->config.counterweight_actor=cw.actor;
+}
+
+static void cw_cycle_hits(TsUiState *ui,int dir)
+{
+    static const char *const messages[CW_HIT_MODES]={
+        "HITS ON / AVATAR AND BOARD",
+        "AVATAR OFF / SCRAPES AND FALLS STILL SOUND",
+        "ALL HITS OFF / DRONES AND SEQUENCED METALS"
+    };
+    cw.game.quiet_robot=(cw.game.quiet_robot+CW_HIT_MODES+dir)%CW_HIT_MODES;
     if(!cw.track.id)ui->config.counterweight_quiet_robot=cw.game.quiet_robot;
-    cw_note(cw.game.quiet_robot?"STEPS AND KNOCKS OFF / DRAGS AND FALLING BLOCKS STILL SOUND":"STEPS AND KNOCKS ON");
+    cw_note(messages[cw.game.quiet_robot]);
 }
 
 static void cw_slider(SDL_AudioDeviceID device,AudioState *a,int x)
@@ -845,15 +985,22 @@ static void cw_slider(SDL_AudioDeviceID device,AudioState *a,int x)
 static void cw_campaign(SDL_AudioDeviceID device,AudioState *a,int dir)
 {
     if(cw.flight)return;
-    cw.game.campaign=(cw.game.campaign+CW_CAMPAIGNS+dir)%CW_CAMPAIGNS;
-    cw.game.match=1;cw.game.warehouse=0;
+    /* Persistent IDs never change. Preserve both Mixed shortcuts. */
+    static const int order[]={CW_MIXED,CW_WAREHOUSE,CW_MATCH_ROOMS,CW_ENDLESS,
+                              CW_SHAPES,CW_ADVENTURE,CW_ADVANCED};
+    int pos=0;
+    while(pos<CW_CAMPAIGNS && order[pos]!=cw.game.campaign)pos++;
+    int campaign=order[(pos+CW_CAMPAIGNS+dir)%CW_CAMPAIGNS];
+    cw_enter_level(cw_campaign_level(campaign));
     cw_reset(device,a,1);
-    cw_note(cw.game.campaign==CW_ENDLESS?"ENDLESS / I HINT / R RESCUE / CTRL+C COPIES ROOM":
+    cw_note(cw.game.campaign==CW_ADVENTURE?"ADVENTURE / PUSH ONTO A REEL TO RAISE ITS BRIDGE":
+        cw.game.campaign==CW_ENDLESS?"ENDLESS / I HINT / R RESCUE / CTRL+C COPIES ROOM":
         cw.game.campaign==CW_SHAPES?"SHAPES / COPY THE OUTLINE ANYWHERE / G FOR TOP VIEW":
         cw.game.campaign==CW_ADVANCED?(cw.game.board.goals?
         "ADVANCED / DELIVER THE BOTTOM MATERIAL FIRST":"ADVANCED / MATCH THE EXPOSED TOP TO FREE THE BASE"):
         cw.game.campaign==CW_WAREHOUSE?"WAREHOUSE / PUSH ALL CUBES ONTO THE PADS":
         cw.game.campaign?"MATCH ROOMS / NO WAREHOUSE INTERLUDES":"MIXED / MATCH AND WAREHOUSE ROOMS");
+    cw_checkpoint();
 }
 
 static void cw_rescue(SDL_AudioDeviceID device,AudioState *a,Uint32 now,int restart)
@@ -893,37 +1040,39 @@ static void cw_reset_choice(SDL_AudioDeviceID device,AudioState *a,int choice,Ui
 static void cw_hint(void)
 {
     if(cw.flight || cw.fall)return;
+    if(cw.hint.kind){cw_clear_hint();return;}
+    const TsCwLayout *board=&cw.game.board;
     if(cw.game.board.echo.mode){
-        static const char *const step[]={"ECHO / RIGHT","ECHO / DOWN","ECHO / LEFT","ECHO / UP"};
+        static const int dx[]={1,0,-1,0},dy[]={0,1,0,-1};
         cw_manual();
-        int d=ts_cw_echo_direction(&cw.game.board);
-        cw_note(d<0?"PHRASE COMPLETE / F3 ENDS ECHO":step[d]);return;
+        int d=ts_cw_echo_direction(board);
+        if(d<0){cw_note("PHRASE COMPLETE / F3 ENDS ECHO");return;}
+        cw.hint=(CwHint){CW_CUE_WALK,0,board->piece[0].x+dx[d],board->piece[0].y+dy[d]};
+        cw_note("ECHO / STEP INTO THE LIGHT");return;
     }
     if(!cw.game.match){cw_note("M ENABLES PUZZLE HINTS");return;}
     if(cw.game.board.pending){cw_note("WAIT FOR THE LOADING BAY");return;}
     if(cw.pilot)cw_manual();
-    TsCwAction act;TsCwPiece drop;char line[75];
+    TsCwAction act;TsCwPiece drop;
     if(!ts_cw_hint(&cw.game,&act,&drop)){
         cw_note(ts_cw_fixed_loads(&cw.game.board)?"NO VERIFIED PATH / Z UNDO OR R RESCUE":
             "TRY A DROP OR RIM PUSH / R RETURNS TO A SOLVABLE POSITION");
         return;
     }
     if(act.ballast){
-        cw.game.board.selected=cw.game.board.chute;
-        cw_note("USE + ON THE LAST LOAD / HOLD 11 DEG FOR 5 SECONDS");return;
+        int i=board->chute;
+        cw.game.board.selected=i;
+        cw.hint=(CwHint){CW_CUE_WEIGHT,i,board->piece[i].x,board->piece[i].y};
+        cw_note("HINT / ADD WEIGHT TO THE OUTLINED LOAD");return;
     }
     if(act.arrival){
         cw.game.x=drop.x;cw.game.y=drop.y;cw.game.drop=drop.material;
-        snprintf(line,sizeof line,"HINT / ENTER TO DROP %s AT COLUMN %d ROW %d",
-                 ts_cw_material[drop.material],drop.x+1,drop.y+1);
-    }else if(!act.dx && !act.dy)snprintf(line,sizeof line,"HINT / EXIT UNDERFOOT / P TO DESCEND");
-    else{
-        char key=act.dx>0?'D':act.dx<0?'A':act.dy>0?'S':'W';
-        if(act.body)snprintf(line,sizeof line,"HINT / SHIFT + %c TO PUSH %s",key,
-                             ts_cw_material[cw.game.board.piece[act.body].material]);
-        else snprintf(line,sizeof line,"HINT / WALK ONE STEP WITH %c",key);
+        cw.hint=(CwHint){CW_CUE_DROP,0,drop.x,drop.y};
+        cw_note("HINT / DROP ON THE LIT SQUARE");return;
     }
-    cw_note(line);
+    TsCwPiece source=board->piece[act.body];
+    cw.hint=(CwHint){act.body?CW_CUE_PUSH:CW_CUE_WALK,act.body,source.x+act.dx,source.y+act.dy};
+    cw_note(act.body?"HINT / PUSH ALONG THE ARROW":"HINT / STEP INTO THE LIGHT");
 }
 
 enum { CW_ENTER_RUN, CW_REROLL, CW_COPY_CODE, CW_PASTE_CODE };
@@ -931,46 +1080,49 @@ static void cw_run(SDL_AudioDeviceID device,AudioState *a,int campaign,int mode)
 {
     if(cw.flight)return;
     TsCwBoard *b=&cw.game;
-    int stage=b->stage;
-    uint32_t seed=b->puzzle_seed;
+    CwLevel level=cw_current_level();
     char line[72];
     if(mode==CW_COPY_CODE){
-        if((b->campaign!=CW_ENDLESS && b->campaign!=CW_SHAPES) || b->warehouse<0){
-            cw_note("N ENDLESS / Y SHAPES");return;
-        }
-        snprintf(line,sizeof line,"%s-%08X-%d",b->campaign==CW_SHAPES?"CS":"CW",(unsigned)seed,stage);
-        cw_note(SDL_SetClipboardText(line)?"CANNOT COPY ROOM CODE":"ROOM CODE COPIED / CTRL+V TO REPLAY");
+        if(b->warehouse<0){cw_note("LOCAL ROOM / KEEP THE ORIGINAL ROOM FILE");return;}
+        char code[48];cw_level_code(level,code,sizeof code);
+        snprintf(line,sizeof line,"COPIED %s / CTRL+V TO PLAY",code);
+        cw_note(SDL_SetClipboardText(code)?"CANNOT COPY ROOM CODE":line);
         return;
     }
     if(mode==CW_PASTE_CODE){
         char *code=SDL_GetClipboardText();
-        int valid=code && (!strncmp(code,"CW-",3) || !strncmp(code,"CS-",3)) &&
-            strspn(code+3,"0123456789abcdefABCDEF")==8 && code[11]=='-' &&
-            strspn(code+12,"0123456789")>0 && strspn(code+12,"0123456789")<=8 &&
-            code[12+strspn(code+12,"0123456789")]==0;
-        if(valid){
-            campaign=code[1]=='S'?CW_SHAPES:CW_ENDLESS;
-            seed=(uint32_t)strtoul(code+3,NULL,16);stage=atoi(code+12);
-        }
+        int valid=cw_level_parse(code,0,&level);
         SDL_free(code);
-        if(!valid || !stage){cw_note("USE A ROOM CODE / CS-1234ABCD-1 OR CW-1234ABCD-1");return;}
-    }else if(mode==CW_REROLL)seed=(uint32_t)fm_session_seed_root();
-    else if(b->campaign==campaign && b->warehouse>=0 && b->match){
+        if(!valid){cw_note("USE A LEVEL CODE / WH-20 OR CS-1234ABCD-1");return;}
+        campaign=level.campaign;
+    }else if(mode==CW_REROLL){
+        level.campaign=campaign;level.seed=(uint32_t)fm_session_seed_root();level.floor=b->floor;
+    }else if(b->campaign==campaign && b->warehouse>=0 && b->match){
+        if(campaign==CW_ADVENTURE){cw_note("ADVENTURE / LIGHT THE REELS THEN COVER THE PADS");return;}
         snprintf(line,sizeof line,"%s-%08X-%d / CTRL+C TO COPY / SHIFT+%c REROLL",
-            campaign==CW_SHAPES?"CS":"CW",(unsigned)seed,stage,campaign==CW_SHAPES?'Y':'N');
+            cw_prefix[campaign],(unsigned)level.seed,level.stage,campaign==CW_SHAPES?'Y':'N');
         cw_note(line);return;
-    }
-    b->campaign=campaign;b->warehouse=0;b->match=1;b->puzzle_seed=seed;
-    b->stage=stage;
-    if(mode==CW_PASTE_CODE)b->stage_start=0;
+    }else level=cw_campaign_level(campaign);
+    cw_enter_level(level);
+    CwLevel prior=cw.levels[campaign];
+    cw.practice=prior.stage>level.stage || (mode==CW_PASTE_CODE &&
+        prior.stage==level.stage && prior.points>level.points);
     cw_reset(device,a,1);
-    if(campaign==CW_SHAPES){
+    if(cw.practice){cw_note("PRACTICE / YOUR LATER CHECKPOINT IS SAFE");return;}
+    if(mode==CW_PASTE_CODE){
+        snprintf(line,sizeof line,"LOADED %s-%d / %u POINTS / I HINT",cw_prefix[campaign],b->stage,b->stage_start);
+        cw_note(line);cw_checkpoint();return;
+    }
+    if(campaign==CW_ADVENTURE){
+        cw_note("PUSH ONTO A REEL / THE BRIDGE STAYS UP");
+    }else if(campaign==CW_SHAPES){
         cw_note(b->board.labels[0]?"MATCH THE MATERIALS AND ORIENTATION / G FOR TOP VIEW":
                 "BUILD THE SHAPE ANYWHERE AS SHOWN / G FOR TOP VIEW");
-        return;
+    }else{
+        snprintf(line,sizeof line,"ENDLESS / CW-%08X-%d / I HINT / R RESCUE",(unsigned)b->puzzle_seed,b->stage);
+        cw_note(line);
     }
-    snprintf(line,sizeof line,"ENDLESS / CW-%08X-%d / I HINT / R RESCUE",(unsigned)seed,stage);
-    cw_note(line);
+    cw_checkpoint();
 }
 
 static int cw_score_path(const char *path)
@@ -1070,6 +1222,11 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
             cw.mode=(mod&KMOD_CTRL)?CW_PRESS:(mod&KMOD_ALT)?CW_PULL:(mod&KMOD_SHIFT)?CW_PUSH:CW_STEP;
             cw_walk(device,a,x,y,cw.mode,now);
         }else if(k==SDLK_F3)cw_echo_toggle(device,a,mod&KMOD_SHIFT);
+        else if(k==SDLK_F4 && !(mod&KMOD_ALT))cw_spin_mode(device,mod&KMOD_SHIFT?-1:1,now);
+        else if(k==SDLK_HOME)cw_spin_mode(device,0,now);
+        else if(k==SDLK_LEFTBRACKET || k==SDLK_RIGHTBRACKET)cw_turn(k==SDLK_LEFTBRACKET?-1:1,now);
+        else if(k==SDLK_F5)cw_gravity_toggle();
+        else if(k==SDLK_F6)cw_run(device,a,CW_ADVENTURE,CW_ENTER_RUN);
         else if(k==SDLK_p)cw_auto(device,a);
         else if(k==SDLK_z)cw_undo(device,a);
         else if(k==SDLK_n || k==SDLK_y)
@@ -1080,8 +1237,8 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
             else cw_reset(device,a,0);
         }else if(k==SDLK_r)cw_rescue(device,a,now,0);
         else if(k==SDLK_m)cw_switch_mode(device,a,now);
-        else if(k==SDLK_b)cw_player_hits(ui);
-        else if(k==SDLK_c)cw.sasna^=1;
+        else if(k==SDLK_b)cw_cycle_hits(ui,mod&KMOD_SHIFT?-1:1);
+        else if(k==SDLK_c)cw_cycle_actor(ui,mod&KMOD_SHIFT?-1:1);
         else if(k==SDLK_t)cw_clock_mode();
         else if(k==SDLK_g)cw.grid^=1;
         else if(k==SDLK_j)cw_campaign(device,a,(mod&KMOD_SHIFT)?-1:1);
@@ -1089,7 +1246,10 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         else if(k==SDLK_k)cw_push_only();
         else if(k==SDLK_v)cw_tone(device,ui,1);
         else if(k==SDLK_x)b->clean^=1;
-        else if(k==SDLK_e && !b->board.form && !b->board.echo.mode)b->drop=(b->drop+1)%CW_PLAYER;
+        else if(k==SDLK_e && !b->board.form && !b->board.echo.mode){
+            if(cw.hint.kind==CW_CUE_DROP)cw_clear_hint();
+            b->drop=(b->drop+1)%CW_PLAYER;
+        }
         else if(k==SDLK_RETURN || k==SDLK_KP_ENTER)cw_drop_here(device,a,now);
         else if(k==SDLK_TAB){
             do b->board.selected=(b->board.selected+1)%b->board.count;
@@ -1113,7 +1273,8 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     if(cw.help){cw.help=0;return 1;}
     if(dir<0 && action==CW_LINK){cw.panel=4;return 1;}
     if(dir<0 && action!=CW_KEY && action!=CW_FLOOR && action!=CW_SCALE &&
-       action!=CW_NEXT && action!=CW_SPEED && action!=CW_TONE && action<CW_CAMPAIGN)return 1;
+       action!=CW_NEXT && action!=CW_SPEED && action!=CW_TONE &&
+       action!=CW_HITS && action!=CW_ACTOR && action<CW_CAMPAIGN)return 1;
     if(cw.panel && action<CW_PANEL && action!=CW_PLAY && action!=CW_REC && action!=CW_EXIT){
         cw.panel=0;return 1;
     }
@@ -1147,6 +1308,10 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     switch(action){
     case CW_BANK_OPEN:cw.panel=2;break;
     case CW_ECHO:cw_echo_toggle(device,a,dir<0);return 1;
+    case CW_TURN:cw_turn(dir,now);break;
+    case CW_SPIN:cw_spin_mode(device,dir,now);break;
+    case CW_GRAVITY:cw_gravity_toggle();break;
+    case CW_ENTER_ADVENTURE:cw_run(device,a,CW_ADVENTURE,CW_ENTER_RUN);break;
     case CW_ENTER_SHAPES:cw_run(device,a,CW_SHAPES,CW_ENTER_RUN);break;
     case CW_ENTER_ENDLESS:cw_run(device,a,CW_ENDLESS,CW_ENTER_RUN);break;
     case CW_HINT:cw_hint();break;
@@ -1174,10 +1339,10 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     case CW_PLAY:if(cw.sound.playing)cw_stop(device,a);else cw_play(device,a);break;
     case CW_REC:cw_record(device,a);break;
     case CW_MATCH:cw_switch_mode(device,a,now);break;
-    case CW_HITS:cw_player_hits(ui);break;
+    case CW_HITS:cw_cycle_hits(ui,dir);break;
     case CW_TONE:if(cw.route || cw.sound.bank)cw.panel=2;else cw_tone(device,ui,dir);break;
     case CW_DRIVE:b->clean^=1;break;
-    case CW_ACTOR:cw.sasna^=1;break;
+    case CW_ACTOR:cw_cycle_actor(ui,dir);break;
     case CW_TIMER:cw_clock_mode();break;
     case CW_GRID:cw.grid^=1;break;
     case CW_LOCK:cw_push_only();break;
@@ -1190,13 +1355,14 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     case CW_LINK:cw_link(device,ui);break;
     case CW_UNDO:cw_undo(device,a);break;
     case CW_NEXT:
+        if(cw.hint.kind==CW_CUE_DROP)cw_clear_hint();
         if(b->board.echo.mode){cw_echo_toggle(device,a,1);return 1;}
-        if(b->board.form)cw_run(device,a,b->campaign,CW_COPY_CODE);
+        if(ts_cw_fixed_loads(&b->board) && b->warehouse>=0)cw_run(device,a,b->campaign,CW_COPY_CODE);
         else b->drop=(b->drop+CW_PLAYER+dir)%CW_PLAYER;
         break;
     case CW_DROP:
         if(b->board.echo.mode){cw_hint();return 1;}
-        if(b->board.form)cw_run(device,a,b->campaign,CW_PASTE_CODE);
+        if(ts_cw_fixed_loads(&b->board) && b->warehouse>=0)cw_run(device,a,b->campaign,CW_PASTE_CODE);
         else cw_drop_here(device,a,now);
         break;
     case CW_HELP:cw.help=1;break;
@@ -1210,6 +1376,7 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
 static unsigned cw_interval(void)
 {
     if(!window_drawable(cw.window))return 100;
+    if(cw.lifting || cw.turn_by || cw.hatch_at || (cw.spin==CW_SYNC && cw.game.bpm && cw.sound.playing && !cw.score.home))return cw.software?50:33;
     if((cw.score.home && cw.dirty) || cw.started || cw.clearing || cw.over || cw.flight || cw.held_x || cw.held_y || cw.drag)return cw.software?50:33;
     if(fabsf(cw.game.speed[0])+fabsf(cw.game.speed[1])>.025f)return cw.software?66:50;
     if(cw.sound.playing)return 100;
@@ -1240,20 +1407,24 @@ static void cw_update_one(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
         cw_score_tick(device,a,now);
         goto paint_board;
     }
-    if(cw.flight==1 && now-cw.flight_at>=700){
+    cw_check_hatch(now);
+    if(cw.hatch_at){
+        if(now-cw.hatch_at>=CW_DOOR_MS)cw.hatch_at=0;
+        cw.dirty=1;
+    }
+    if(cw.flight==1 && now-cw.flight_at>=CW_EXIT_MS+(cw.jump?CW_JUMP_MS-150:0)){
         TsCwPiece player=cw.game.board.piece[0];
-        if(!cw.game.pin_floor)cw.game.floor=(cw.game.floor+7)%CW_PLAYER;
+        CwLevel next=cw_next_level();
         cw.check_moves=cw.rescue_at=0;
-        if(cw.game.stage>=99999999){cw.game.stage=0;cw.game.puzzle_seed++;}
-        ts_cw_stage(&cw.game,cw.game.stage+1,cw.game.board.points);
-        if(device)SDL_LockAudioDevice(device);
-        ts_cw_transition(&cw.sound,&cw.release,cw.game.fade_seconds);
-        if(device)SDL_UnlockAudioDevice(device);
+        cw.game.floor=next.floor;cw.game.puzzle_seed=next.seed;
+        ts_cw_stage(&cw.game,next.stage,next.points);
+        cw_crossfade(device);
         cw_forget(device,~1u);
         cw_links_room(device);
         cw.game.board.piece[0].kg=player.kg;
         cw.started=cw.held_x=cw.held_y=cw.clearing=cw.over=0;cw.next=now+950;
-        cw.flight=2;cw.flight_at=now;
+        cw.flight=2;cw.flight_at=now;cw.jump=0;
+        cw_checkpoint();
         cw_publish(device,a,NULL);
     }else if(cw.flight==2 && now-cw.flight_at>=420){
         cw.flight=0;cw_publish(device,a,&(TsCwAction){.hit=.68f});
@@ -1309,6 +1480,11 @@ static void cw_update_one(SDL_AudioDeviceID device,AudioState *a,Uint32 now)
         cw.tick=now;
     }
 paint_board:
+    if(cw.lifting){
+        if(now-cw.lift_at>=390)cw.lifting=0;
+        cw.dirty=1;
+    }
+    cw_motion(device,a,now);
     if(!window_drawable(cw.window) || (cw.painted && now-cw.painted<cw_interval()) ||
        (!cw.dirty && !cw.started && !cw.over && !cw.flight && !cw.sound.playing))return;
     if(cw.sound.playing){

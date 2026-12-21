@@ -12,6 +12,7 @@ void ts_cw_filter_prepare(const TsCwBoard *b,unsigned rate,TsCwFilterPlan *p)
     *p=(TsCwFilterPlan){0};
     float mass[CW_SLOTS]={0},pan[CW_SLOTS]={0},height[CW_SLOTS]={0};
     float sum=.65f;
+    CwPan axis=cw_pan_axes(b);
     mass[b->floor]=sum;
     const TsCwLayout *a=&b->board;
     for(int j=1;j<a->count;j++)if(!(a->cleared&(1u<<j))){
@@ -20,7 +21,8 @@ void ts_cw_filter_prepare(const TsCwBoard *b,unsigned rate,TsCwFilterPlan *p)
             unsigned m=ts_cw_layer(a,j,k);
             if(m>=CW_SLOTS)continue;
             float w=(.52f+.006f*obj.kg)*(1+.25f*k);
-            sum+=w;mass[m]+=w;pan[m]+=w*(obj.x-obj.y)*.078f; height[m]+=w*(3.5f-obj.y+k);
+            sum+=w;mass[m]+=w;pan[m]+=w*cw_side(axis,obj.x-obj.y,obj.x+obj.y-7)*.078f;
+            height[m]+=w*(3.5f-obj.y+k);
         }
     }
     for(int i=0;i<CW_SLOTS;i++)if(mass[i]){
@@ -31,7 +33,7 @@ void ts_cw_filter_prepare(const TsCwBoard *b,unsigned rate,TsCwFilterPlan *p)
         v->k=1.55f-1.23f*b->resonance;
         v->a=1.f/(1+g*(g+v->k));v->b=g*v->a;v->c=g*v->b;
         v->lp=color[i].low;v->bp=color[i].band*v->k;v->hp=color[i].high;
-        float balance=fmaxf(-.8f,fminf(.8f,pan[i]/mass[i]+.022f*b->tilt[0]));
+        float balance=fmaxf(-.8f,fminf(.8f,pan[i]/mass[i]+.022f*cw_side(axis,b->tilt[0],b->tilt[1])));
         v->l=(1-balance)*mass[i]/sum;v->r=(1+balance)*mass[i]/sum;
         p->active|=1u<<i;
     }

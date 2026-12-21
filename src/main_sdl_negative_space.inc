@@ -1,19 +1,21 @@
 /* One set of coordinates for drawing and editing, in FX Canvas units. */
 enum { NS_LIVE_BUTTON,NS_STORM_BUTTON,NS_OPEN_BUTTON,NS_HOLD_BUTTON,NS_INVERT_BUTTON,
        NS_FIRST_COLOR,NS_EXTERNAL_BUTTON=NS_FIRST_COLOR+TS_NS_EXTERNAL,
-       NS_RESET_BUTTON,NS_BYPASS_BUTTON,NS_BACK_BUTTON,NS_DRAG=191,NS_DRAW=201 };
+       NS_RESET_BUTTON,NS_BYPASS_BUTTON,NS_BACK_BUTTON,NS_LINK_BUTTON,NS_DRAG=191,NS_DRAW=201 };
 static const TsUiRect ns_buttons[]={
     {224,82,142,28},{374,82,142,28},{524,82,142,28},{768,82,188,28},{964,82,150,28},
     {224,125,142,28},{374,125,142,28},{524,125,142,28},{674,125,142,28},
     {824,125,142,28},{974,125,274,28},
-    {1106,191,120,28},{888,24,156,28},{1056,24,192,28}
+    {1106,191,120,28},{888,24,156,28},{1056,24,192,28},{656,24,220,28}
 };
 static const TsUiRect ns_curve={810,248,416,156};
+static int fx_negative_inside(TsUiRect r,int x,int y);
+#include "main_sdl_tessa_panel.inc"
 static TsNegativeMeter ns_meter;
 static int ns_last_point;
 static void fx_negative_open(uint32_t id)
 {
-    fx_cancel_gesture();fx_canvas.negative=id;matrix_window.dirty=1;
+    ns_close();fx_cancel_gesture();fx_canvas.negative=id;matrix_window.dirty=1;
     memset(&ns_meter,0,sizeof ns_meter);
 }
 static const TsMatrixEffectControls *fx_negative_card(void)
@@ -83,6 +85,7 @@ static void fx_negative_graph(const TsMatrixEffectControls *c)
     const char *status=!c->enabled?"BYPASSED":m->held?"SHAPE HELD":c->negative.freeze?"FREEZE ARMED":
         c->negative.medium==TS_NS_EXTERNAL && !m->medium_present?"WAITING FOR MEDIUM ON THE LOWER SOCKET":
         !c->negative.influence?"MEDIUM OPEN   /   RAISE INFLUENCE TO CARVE":
+        c->negative.shape==TS_NS_TESSA?"TESSA   /   SAVED MOVING SHAPE":
         !m->shape_present && !c->negative.invert && c->negative.influence==100?"WAITING FOR SHAPE ON THE UPPER SOCKET":
         c->negative.shape==TS_NS_STORM?"STORM   /   MOVING RESONANCES":
         c->negative.shape==TS_NS_OPEN?"OPEN   /   AUDITION MEDIUM":"FOLLOWING INPUT";
@@ -108,14 +111,14 @@ static int fx_negative_paint(void)
     mx_text(32,27,label,FX_CABLE,2);mx_rect(32,65,1216,1,FX_EDGE);
     mx_text(32,89,"A   SHAPE",FX_FOCUS,2);mx_text(32,132,"B   MEDIUM",FX_CABLE,2);
     const char *names[]={"INPUT","STORM","OPEN",p->freeze?"RELEASE":"FREEZE","INVERT","WHITE",
-        "PINK","BROWN","BLUE","VIOLET","EXTERNAL  /  B","RESET",c->enabled?"BYPASS":"BYPASSED","BACK TO FX"};
+        "PINK","BROWN","BLUE","VIOLET","EXTERNAL  /  B","RESET",c->enabled?"BYPASS":"BYPASSED","BACK TO FX",ns_link.panel?"SHOW GRAPH":ns_link.job?"TESSA BUSY":ns_link.ready && ns_link.ready!=p->tessa?"TESSA READY":"TESSA LINK"};
     for(int i=0;i<(int)SDL_arraysize(ns_buttons);i++){
         TsUiRect r=ns_buttons[i];
-        int active=i==p->shape || i==NS_FIRST_COLOR+p->medium || (i==NS_HOLD_BUTTON && p->freeze) ||
+        int active=(i<=NS_OPEN_BUTTON && i==p->shape) || (i==NS_LINK_BUTTON && (ns_link.panel || p->shape==TS_NS_TESSA)) || i==NS_FIRST_COLOR+p->medium || (i==NS_HOLD_BUTTON && p->freeze) ||
             (i==NS_INVERT_BUTTON && p->invert) || (i==NS_BYPASS_BUTTON && !c->enabled);
         fx_button(r.x,r.y,r.w,names[i],active);
     }
-    fx_negative_graph(c);
+    if(ns_link.panel)ns_panel_paint(p);else fx_negative_graph(c);
     const char *fields[]={"RESOLUTION","DECAY","EROSION","EXPOSURE","CONTRAST","CYCLE","STORM ROOT","MIX","OUTPUT","INFLUENCE"};
     for(int i=0;i<10;i++){
         TsUiRect r=fx_negative_bar(i);float v=fx_negative_value(c,i);
@@ -148,7 +151,7 @@ static int fx_negative_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
     MatrixWindow *w=&matrix_window;
     const TsMatrixEffectControls *c=fx_negative_card();if(!c)return 1;
     if(e->type==SDL_KEYDOWN || e->type==SDL_KEYUP){
-        if(e->key.keysym.sym==SDLK_ESCAPE){if(e->type==SDL_KEYDOWN)fx_negative_open(0);return 1;}
+        if(e->key.keysym.sym==SDLK_ESCAPE){if(e->type==SDL_KEYDOWN){if(ns_link.panel)ns_close();else fx_negative_open(0);}return 1;}
         return !(mosaic_transport_shortcut(e) || e->key.keysym.sym==SDLK_F10 ||
                  (e->key.keysym.sym==SDLK_s && (e->key.keysym.mod&KMOD_CTRL)));
     }
@@ -158,8 +161,26 @@ static int fx_negative_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
     int drag=e->type==SDL_MOUSEMOTION && w->drag>=NS_DRAG && w->drag<=NS_DRAW;
     if(!wheel && !down && !drag)return 1;
     TsMatrixEffectControls next=*c;TsNegativeControls *p=&next.negative;
+    if(down && ns_link.panel)ns_focus(0);
+    if(ns_link.panel && y>=174 && y<474 && !drag){
+        if(left)ns_panel_click(x,y,&next);
+        w->dirty=1;
+        goto commit;
+    }
     if(left)for(int i=0;i<(int)SDL_arraysize(ns_buttons);i++){
         if(!fx_negative_inside(ns_buttons[i],x,y))continue;
+        if(i==NS_LINK_BUTTON){
+            if(ns_link.panel)ns_close();
+            else{
+                ns_link.panel=1;
+                if(!ns_link.job)ns_peer_load(&ns_link.peer,NULL);
+                if(!ns_link.prompt[0] && !ns_link.ready){
+                    const TsTessaShape *saved=ts_tessa_get(p->tessa);
+                    if(saved){strcpy(ns_link.prompt,saved->prompt);ns_link.seed=saved->seed;}
+                }
+            }
+            w->dirty=1;return 1;
+        }
         if(i==NS_BACK_BUTTON){fx_negative_open(0);return 1;}
         if(i<=NS_OPEN_BUTTON){if(p->shape!=i)p->freeze=0;p->shape=(uint8_t)i;}
         else if(i==NS_HOLD_BUTTON)p->freeze=!p->freeze;
@@ -198,6 +219,7 @@ static int fx_negative_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
         }
         break;
     }
+commit:
     if(memcmp(&next,c,sizeof next) && mx_editable()){
         int slot=ts_fx_find(&w->controls,fx_canvas.negative);
         if(ts_fx_set(&w->controls,slot,&next)){mx_commit_controls(device,audio,ui);ui->project_modified=1;}
