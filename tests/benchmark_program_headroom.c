@@ -23,7 +23,11 @@ static TsSample tone(float level,int hz)
 static Fixture make_fixture(const Case *c)
 {
     Fixture f={0};char error[256];f.a=calloc(1,sizeof(*f.a));f.bank=calloc(1,sizeof(*f.bank));f.sample=calloc(3,sizeof(*f.sample));assert(f.a&&f.bank&&f.sample);
-    AudioState *a=f.a;ts_note_bank_init(&a->notes);ts_performance_init(&a->performance);ts_performance_init(&a->tile_launchers);
+    AudioState *a=f.a;
+    ts_realtime_diagnostics_init(&a->realtime_diagnostics);
+    a->realtime_diagnostics_enabled=1;
+    a->realtime_counter_frequency=SDL_GetPerformanceFrequency();
+    ts_note_bank_init(&a->notes);ts_performance_init(&a->performance);ts_performance_init(&a->tile_launchers);
     ts_capture_init(&a->capture);ts_keyboard_sequence_init(&a->keyboard_sequence);ts_tracker_playback_init(&a->tracker);
     ts_sister_runtime_init(&a->sister);ts_audio_mixer_init(&a->mixer);tapeLinkReaderInit(&a->live_link);
     ts_instrument_init(f.bank);a->output_rate=RATE;a->output_device_channels=2;a->output_range=(TsAudioChannelRange){1,0};
@@ -94,11 +98,49 @@ static void dispose(Fixture *f)
 }
 #include "test_callback_spans.inc"
 
+static void auxiliary_and_stop_levels(void)
+{
+    const Case c={"aux",MATRIX,.2f,.25f,0,0,0,0};
+    Fixture f=make_fixture(&c);
+    AudioState *a=f.a;
+    float out[BLOCK*8];
+    a->output_device_channels=8;
+    a->output_range=(TsAudioChannelRange){3,8};
+    for(int i=0;i<24;++i)audio_callback(a,(Uint8*)out,sizeof(out));
+    a->speaker_peak[0]=.5f;
+    a->speaker_test_channel=7;
+    a->speaker_test_gain=.0631f;
+    a->speaker_test_remaining=BLOCK;
+    ts_realtime_diagnostics_reset(&a->realtime_diagnostics);
+    audio_callback(a,(Uint8*)out,sizeof(out));
+    float peak=0;
+    for(int i=0;i<BLOCK;++i) {
+        for(int ch=0;ch<7;++ch)assert(!out[i*8+ch]);
+        peak=fmaxf(peak,fabsf(out[i*8+7]));
+    }
+    TsRealtimeDiagnosticsSnapshot m;
+    assert(ts_realtime_diagnostics_get(&a->realtime_diagnostics,&m));
+    assert(peak>.063f && m.device_peak==peak && m.guard_in_peak==peak);
+    assert(fabsf(m.program_peak-.12f)<1e-5f && !m.guard_frames && !m.program_over_frames);
+    assert(a->speaker_peak[0]>.48f && a->speaker_peak[0]<.49f && a->speaker_peak[7]>.062f);
+    /* Capture continues through the stop ramp, even with OUT 1/2 masked. */
+    a->mosaic->playing=0; /* Live playback would resume the engine. */
+    a->engine_stopped=1;
+    a->engine_last_stereo=(TsStereoFrame){0,-1.2f};
+    ts_realtime_diagnostics_reset(&a->realtime_diagnostics);
+    audio_callback(a,(Uint8*)out,sizeof(out));
+    assert(ts_realtime_diagnostics_get(&a->realtime_diagnostics,&m));
+    assert(m.program_peak>1.19f && m.program_peak<1.2f && m.program_over_frames>0);
+    assert(m.device_peak<.064f && !m.guard_frames && !out[BLOCK*8-1]);
+    dispose(&f);
+}
+
 int main(int argc,char **argv)
 {
     SDL_SetMainReady();SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);
     assert(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER));
     callback_span_parity();
+    auxiliary_and_stop_levels();
     const Case cases[]={
         {"quiet_legacy",LEGACY,.2f,.25f,0,0,0,0},{"quiet_matrix",MATRIX,.2f,.25f,0,0,0,0},
         {"hot_legacy",LEGACY,.5f,.25f,0,0,0,0},{"hot_matrix",MATRIX,.5f,.25f,0,0,0,0},
@@ -116,6 +158,7 @@ int main(int argc,char **argv)
         for(int at=0;at<WARM;at+=BLOCK){int n=SDL_min(BLOCK,WARM-at);audio_callback(f.a,(Uint8*)warm,n*2*sizeof(float));}
         assert(f.a->playing && f.a->mosaic->playing && ts_note_bank_count(&f.a->notes)==1 && f.a->audition_route.ready);
         assert(f.a->audition_route.activity_source>c->level*.99f);
+        ts_realtime_diagnostics_reset(&f.a->realtime_diagnostics);
         for(int at=0;at<MEASURE;at+=BLOCK){int n=SDL_min(BLOCK,MEASURE-at);audio_callback(f.a,(Uint8*)(out+2*at),n*2*sizeof(float));}
         float peak[2]={0};for(int i=0;i<MEASURE*2;++i){assert(isfinite(out[i])&&fabsf(out[i])<=1.00001f);peak[i%2]=fmaxf(peak[i%2],fabsf(out[i]));}
         if(c->level==.2f)assert(fabsf(peak[0]-.12f)<1e-6f);
@@ -124,7 +167,18 @@ int main(int argc,char **argv)
             assert(residual[0]>-30 && residual[0]<-10);assert(residual[1]<-95);
         } else if(!c->limiter && c->out_gain<1)assert(residual[0]<-95 && residual[1]<-95);
         if(c->limiter)assert(peak[0]<=powf(10,-1.f/20)+1e-6f);
-        if(!strcmp(c->name,"hot_matrix_guard"))assert(fabsf(peak[0]-.98f)<1e-6f);
+        TsRealtimeDiagnosticsSnapshot m;
+        assert(ts_realtime_diagnostics_get(&f.a->realtime_diagnostics,&m));
+        assert(m.device_peak==fmaxf(peak[0],peak[1]));
+        if(!strcmp(c->name,"hot_matrix_guard")){
+            assert(fabsf(peak[0]-.98f)<1e-6f);
+            assert(fabsf(m.program_peak-1.2f)<1e-5f && m.guard_in_peak==m.program_peak);
+            assert(m.guard_frames>=m.program_over_frames && m.program_over_frames>0);
+            assert(fabs(health_guard_db(&m)-1.759)<.01);
+        }else {
+            assert(!m.guard_frames && !m.program_over_frames);
+            if(c->limiter)assert(m.limiter_in_peak>1 && m.program_peak<.9f);
+        }
         int flat=0;for(int i=0;i<MEASURE;++i)flat+=fabsf(fabsf(out[2*i])-peak[0])<1e-6f;
         printf("%s,%.6f,%.6f,%d,%d,%d,%.9g,%.9g,%.6f,%.6f,%.6f,%.9g,%.9g,%.9g,%.9g,%.9g,%llu\n",c->name,c->level,c->out_gain,c->trim?-12:0,c->tones,c->limiter,peak[0],peak[1],residual[0],residual[1],100.0*flat/MEASURE,
             f.a->sister.matrix.input_peak[TS_MATRIX_MAIN],f.a->sister.matrix.output_peak[TS_MATRIX_MAIN],f.a->sister.router.input_peak[TS_ROUTER_PRISM],f.a->sister.limiter_input_peak,f.a->clean_output.limit,(unsigned long long)f.a->sister.machine.overload_count);

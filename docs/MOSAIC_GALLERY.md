@@ -255,6 +255,14 @@ on open. Use Save As to retain a copy for earlier builds.
 sequence. Offline Render remains a selected-canvas render and does not launch the
 sequence automatically.
 
+### Collect a set for the stage
+
+Stop the sequence, keep or discard any preview, then select a named set under
+**Sets + Shuffle**. Choose [Collect Performance](COLLECT_PERFORMANCE.md) to
+copy that set, its canvases, project audio, visual media and routing to a new
+folder. Choose optional KEEP originals, Counterweight scores, Evolution
+families and personal instruments. Open the copied TSR to check the transfer.
+
 ## Reordering canvases
 
 Select a canvas and click **MOVE EARLIER** / **MOVE LATER**, or use **Alt+Up** /

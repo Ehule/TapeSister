@@ -3,6 +3,9 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #endif
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
 #include "tapesister/session_log.h"
 #include "tapesister/profile.h"
 #include "tapesister/fx_rack.h"
@@ -79,6 +82,7 @@ static int live_test_save_blocked(void);
 #include <unistd.h>
 #endif
 
+#include "main_sdl_duet.inc"
 #include "main_sdl_wheel.inc"
 
 enum { TS_SPLASH_MILLISECONDS = 5000 };
@@ -1268,7 +1272,14 @@ static void cw_bus_trim(void *context,uint64_t epoch,uint64_t id,float *l,float 
         if(t->slot>=0 && t->sound->playing)ts_cw_modulate(t->sound,epoch,id,l,r);
 }
 static void cw_preview(SDL_AudioDeviceID,const TsSample *);
-static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,unsigned channels)
+static inline void audio_program_level(TsStereoFrame v,float *peak,unsigned *over)
+{
+    float sample=fabsf(v.l)>fabsf(v.r)?fabsf(v.l):fabsf(v.r);
+    if(sample>*peak)*peak=sample;
+    *over+=sample>1.f;
+}
+static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,unsigned channels,
+                                       float *peak,unsigned *over)
 {
     unsigned ramp=(unsigned)fmax(1,a->output_rate*.005);
     if(!a->engine_was_stopped)a->engine_ramp=ramp;
@@ -1278,6 +1289,7 @@ static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,
         float gain=a->engine_ramp?(float)--a->engine_ramp/ramp:0;
         for(unsigned ch=0;ch<channels && ch<TS_AUDIO_CHANNEL_CAPACITY;++ch)out[i*channels+ch]=a->engine_last[ch]*gain;
         TsStereoFrame v={a->engine_last_stereo.l*gain,a->engine_last_stereo.r*gain};
+        audio_program_level(v,peak,over);
         if(!a->offline_stereo)history_push(a->history,a->output_rate,v);
         if(a->offline_stereo){a->offline_stereo[2*i]=v.l;a->offline_stereo[2*i+1]=v.r;}
         if(a->record_bank_recorder && a->record_source && atomic_load(a->record_source)!=TS_RECORD_SOURCE_EXT)
@@ -1308,8 +1320,18 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         if(!ts_audio_range_contains(audio->output_range,(unsigned)enabled_speakers.output[sp],device_channels))
             enabled_speakers.output[sp]=-1;
     int speaker_channels[TS_SOURCE_SPEAKERS];
-    for(int sp=0;sp<TS_SOURCE_SPEAKERS;++sp)
+    /* Resolve the actual physical destinations once per buffer. Stereo
+       defaults still store sixteen speakers. Retain detached meters while
+       they decay, without mixing or metering empty routes every frame. */
+    int routed[TS_SOURCE_SPEAKERS],routed_count=0;
+    int metered[TS_SOURCE_SPEAKERS],metered_count=0;
+    for(int sp=0;sp<TS_SOURCE_SPEAKERS;++sp) {
         speaker_channels[sp]=ts_speakers_channel(&enabled_speakers,sp,device_channels);
+        if(speaker_channels[sp]>=0)routed[routed_count++]=sp;
+        if(speaker_channels[sp]>=0 || audio->speaker_peak[sp]!=0)metered[metered_count++]=sp;
+    }
+    float limiter_in_peak=0,program_peak=0,guard_in_peak=0;
+    unsigned guard_frames=0,program_over_frames=0;
     const float fm_slew=audio->output_rate>0?1.f/(.005f*audio->output_rate):1.f;
     const float performance_slew=audio->output_rate>0?2.f/(.005f*audio->output_rate):2.f;
     int values=frames*2;
@@ -1365,7 +1387,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 ts_input_monitor_discard(&audio->sister.insert.matrix_input[p]);
         }
         if(audio->input_monitor)ts_input_monitor_discard(audio->input_monitor);
-        audio_engine_stopped_block(audio,out,(unsigned)frames,device_channels);
+        audio_engine_stopped_block(audio,out,(unsigned)frames,device_channels,&program_peak,&program_over_frames);
         goto audio_block_finish;
     }
     if(audio->engine_was_stopped){audio->engine_was_stopped=0;audio->engine_ramp=(unsigned)fmax(1,audio->output_rate*.005);}
@@ -1783,6 +1805,10 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
             if(peak>.98f){output.l*=.98f/peak;output.r*=.98f/peak;}
         }
         output.l*=engine_gain;output.r*=engine_gain;
+        /* Compare the exact stereo recording tap with the independently
+           routed device feed. Never feed meter values back into the mix. */
+        audio_program_level(output,&program_peak,&program_over_frames);
+        if(audio->sister.limiter_input_peak>limiter_in_peak)limiter_in_peak=audio->sister.limiter_input_peak;
         /* Mosaic OUTPUT records the stereo program before added Matrix speaker
            feeds and spatial decode, including
            keyboard/sample voices, Prism, Sister/FX, Master EQ, limiter and OUT gain. */
@@ -1821,9 +1847,9 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 if(ch<2)value=ch?main_output.r:main_output.l;
                 hardware[ch]=isfinite(value)?value:0;
             }
-            for(int sp=0;sp<audio->speakers.count && sp<16;++sp) {
-                int ch=speaker_channels[sp];
-                if(ch>=0)hardware[ch]+=(count>1?audio->span.matrix.result[at].speaker_output[sp]:audio->sister.matrix.speaker_output[sp])*gain;
+            for(int q=0;q<routed_count;++q) {
+                int sp=routed[q],ch=speaker_channels[sp];
+                hardware[ch]+=(count>1?audio->span.matrix.result[at].speaker_output[sp]:audio->sister.matrix.speaker_output[sp])*gain;
             }
             TsStereoFrame spatial_input=count>1?audio->span.matrix.result[at].spatial_input:audio->sister.matrix.spatial_input;
             spatial_input.l*=gain;spatial_input.r*=gain;
@@ -1841,7 +1867,12 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
             }
             ts_audio_range_mask(audio->output_range,hardware,1,device_channels);
             float peak=0;
-            for(unsigned ch=0;ch<device_channels;++ch)peak=fmaxf(peak,fabsf(hardware[ch]));
+            for(unsigned ch=0;ch<device_channels;++ch) {
+                float v=fabsf(hardware[ch]);
+                if(v>peak)peak=v;
+            }
+            if(peak>guard_in_peak)guard_in_peak=peak;
+            guard_frames+=peak>.98f;
             float target=peak>.98f?.98f/peak:1;
             if(!audio->clean_output.limit)audio->clean_output.limit=1;
             if(target<audio->clean_output.limit)audio->clean_output.limit=target;
@@ -1851,10 +1882,11 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 if(ch<TS_MATRIX_OUTPUTS*2u && fabsf(hardware[ch])>audio->sister.matrix.hardware_peak[ch/2])
                     audio->sister.matrix.hardware_peak[ch/2]=fabsf(hardware[ch]);
             }
-            for(int sp=0;sp<16;++sp) {
-                int ch=speaker_channels[sp];
+            for(int q=0;q<metered_count;++q) {
+                int sp=metered[q],ch=speaker_channels[sp];
                 float v=ch>=0?fabsf(hardware[ch]):0;
-                audio->speaker_peak[sp]=fmaxf(v,audio->speaker_peak[sp]*.9999f);
+                float decay=audio->speaker_peak[sp]*.9999f;
+                audio->speaker_peak[sp]=v>decay?v:decay;
             }
             if(count==1 && audio->sister.insert.duplex)++audio->sister.insert.duplex_position;
         } else {
@@ -1906,6 +1938,15 @@ audio_block_finish:
             TS_RECORD_SOURCE_EXT)
         ts_input_monitor_publish_level(audio->input_monitor, synth_block_peak);
     if (audio->realtime_diagnostics_enabled) {
+        /* Read the final interleaved samples once, after range masking and
+           stop/resume ramps, including auxiliary pairs and legacy outputs. */
+        float device_peak=0;
+        for(int j=0;j<frames*(int)device_channels;++j) {
+            float v=fabsf(out[j]);
+            if(v>device_peak)device_peak=v;
+        }
+        ts_realtime_diagnostics_levels(&audio->realtime_diagnostics,limiter_in_peak,
+            program_peak,device_peak,guard_in_peak,guard_frames,program_over_frames);
         uint32_t configuration = 0u;
         const TsSisterParameters *p = &audio->sister.parameters;
         uint8_t sources = ts_sister_runtime_sources(&audio->sister);
@@ -4675,6 +4716,11 @@ static void keyboard_sequence_ui(AudioState *audio, TsUiState *ui);
 
 static void matrix_history_clear(void);
 #include "main_sdl_project_view.inc"
+static int collect_preflight(const char *,char *,size_t,char *,size_t);
+static int collect_resolve_visuals(const TsSamplePages *,const char *,char *,size_t);
+static void collect_switch_library(SDL_AudioDeviceID,AudioState *,const char *);
+static int collect_library_busy(void);
+static char collect_library[900];
 static int load_instrument(SDL_AudioDeviceID device, AudioState *audio, TsUiState *ui,
                            TsInstrument *instrument,
                            TsSamplePages *sample_pages,
@@ -4689,6 +4735,7 @@ static int load_instrument(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
     TsSampleProjectLoad *prepared_project = NULL;
     TsKeyboardSequenceSource *previous_sequence_source = NULL;
     int sister_state_present = 0;
+    char stage_root[sizeof collect_library]={0};
     int recipe = path_is_tsr(path);
     int preset = path_is_tsp(path);
     int ok;
@@ -4742,6 +4789,9 @@ static int load_instrument(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
                  "PRESS 1 TO RETURN TO SAMPLE BANK BEFORE OPENING A PROJECT");
         return 0;
     }
+    if(recipe && !collect_preflight(path,stage_root,sizeof stage_root,error,sizeof error)){
+        snprintf(ui->status,sizeof ui->status,"CHECK SET / %.143s",error);return 0;
+    }
     if (recipe) {
         sister_state = malloc(sizeof(*sister_state));
         if (!sister_state) {
@@ -4769,6 +4819,9 @@ static int load_instrument(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
         prepared_project = ts_sample_pages_prepare_project(path, sample_pages->mosaic != NULL,
                                                            error, sizeof(error));
         const TsSamplePages *prepared = ts_sample_pages_prepared_pages(prepared_project);
+        if(prepared && stage_root[0] && !collect_resolve_visuals(prepared,stage_root,error,sizeof error)){
+            ts_sample_pages_dispose_project(prepared_project);prepared_project=NULL;prepared=NULL;
+        }
         if (prepared && sister_state_present &&
             (sister_state->page_count != ts_sample_pages_count(prepared) ||
              sister_state->active_page != ts_sample_pages_active(prepared))) {
@@ -4867,7 +4920,9 @@ static int load_instrument(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
            including when loading over a running or visible workspace. */
         matrix_history_clear();ts_tapehead_project_replaced();
         snprintf(ui->project_path, sizeof(ui->project_path), "%s", path);
-        snprintf(ui->status, sizeof(ui->status), "OPENED TSR PROJECT %.112s",
+        collect_switch_library(device,audio,stage_root);
+        if(stage_root[0])snprintf(ui->status,sizeof ui->status,"SET CHECKED / F11 USES LOCAL LIBRARIES / SCORES IN PERFORMANCE/CAPTURES");
+        else snprintf(ui->status, sizeof(ui->status), "OPENED TSR PROJECT %.112s",
                  instrument->parent.name);
     } else if (ok) {
         ui->audition_source = TS_AUDITION_CURRENT;
@@ -7444,6 +7499,11 @@ static void browser_open(TsUiState *ui, TsBrowserMode mode)
             snprintf(ui->browser.directory,sizeof(ui->browser.directory),"%s",directory);
         }
     }
+    if(mode==TS_BROWSER_COLLECT_SET){
+        snprintf(project_filename,sizeof project_filename,"%.47s - Stage",ui->gallery_sets.active);
+        for(char *p=project_filename;*p;p++)if(strchr("/\\:*?\"<>|",*p))*p='-';
+        filename=project_filename;
+    }
     SDL_StopTextInput();
     if (ts_browser_open(&ui->browser, mode, filename)) {
         if (ts_browser_mode_edits_filename(mode)) SDL_StartTextInput();
@@ -7656,11 +7716,11 @@ static void ui_sync_dialog_workspaces(TsUiState *ui)
        and input handler both require mosaic_open, while other input is blocked. */
     if(ui_dialog_open(ui) && !ui->portal.open &&
        !ui->mosaic_array_open && !ui->mosaic_grid_open && !ui->mosaic_video_open && (!ui->mosaic_gallery_open || ui->mosaic_gallery_detached) && !ui->mosaic_marker_open && !ui->mosaic_views_open && !ui->mosaic_scatter_open && !ui->mosaic_spacing_confirm && !ui->mosaic_loop_open && !ui->mosaic_align_open && !ui->mosaic_pattern_choice &&
-       !ui->project_overwrite_confirm_open && ui->browser.mode!=TS_BROWSER_SAVE_RECIPE && ui->browser.mode!=TS_BROWSER_EXPORT_PROJECT_ZIP &&
+       !ui->project_overwrite_confirm_open && ui->browser.mode!=TS_BROWSER_SAVE_RECIPE && ui->browser.mode!=TS_BROWSER_EXPORT_PROJECT_ZIP && ui->browser.mode!=TS_BROWSER_COLLECT_SET &&
        ui->browser.mode!=TS_BROWSER_LOAD_VIDEO && ui->browser.mode!=TS_BROWSER_LOAD_VISUAL_FOLDER && ui->browser.mode!=TS_BROWSER_MOSAIC_VIDEO &&
        ui->browser.mode!=TS_BROWSER_MOSAIC_VIDEO_POOL && ui->browser.mode!=TS_BROWSER_SAVE_XM && ui->browser.mode!=TS_BROWSER_IMPORT_CANVAS && ui->browser.mode!=TS_BROWSER_EXPORT_CANVAS &&
        !(ui->file_busy && (!strcmp(ui->file_busy_label,"SAVING") || !strcmp(ui->file_busy_label,"EXPORTING ZIP"))))ui->mosaic_open=0;
-    if(ui_dialog_open(ui) && !ui->project_overwrite_confirm_open && ui->browser.mode!=TS_BROWSER_SAVE_RECIPE && ui->browser.mode!=TS_BROWSER_EXPORT_PROJECT_ZIP &&
+    if(ui_dialog_open(ui) && !ui->project_overwrite_confirm_open && ui->browser.mode!=TS_BROWSER_SAVE_RECIPE && ui->browser.mode!=TS_BROWSER_EXPORT_PROJECT_ZIP && ui->browser.mode!=TS_BROWSER_COLLECT_SET &&
        !(ui->file_busy && (!strcmp(ui->file_busy_label,"SAVING") || !strcmp(ui->file_busy_label,"EXPORTING ZIP"))))ui->tracker_open=0;
 }
 
@@ -9229,7 +9289,7 @@ static void browser_action(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
     (void)parked_record;
     (void)record_bank_active;
     if (pending == NULL || pending->active || ui->file_busy) return;
-    if(ui->tracker_card_editing && (browser->mode==TS_BROWSER_SAVE_RECIPE || browser->mode==TS_BROWSER_EXPORT_PROJECT_ZIP) &&
+    if(ui->tracker_card_editing && (browser->mode==TS_BROWSER_SAVE_RECIPE || browser->mode==TS_BROWSER_EXPORT_PROJECT_ZIP || browser->mode==TS_BROWSER_COLLECT_SET) &&
        !tracker_card_finish(device,audio,ui,sample_pages,instrument))return;
     if (browser->creating_directory) {
         if (ts_browser_create_directory(browser) &&
@@ -9363,7 +9423,7 @@ static void browser_action(SDL_AudioDeviceID device, AudioState *audio, TsUiStat
         if (browser->mode == TS_BROWSER_EXPORT_CANVAS && ts_browser_path_exists(path)) {
             snprintf(browser->message,sizeof(browser->message),"CHOOSE A NEW CANVAS BUNDLE NAME / EXISTING FILES ARE KEPT");return;
         }
-        if (browser->mode == TS_BROWSER_EXPORT_BANK && ts_browser_path_exists(path)) {
+        if ((browser->mode == TS_BROWSER_EXPORT_BANK || browser->mode == TS_BROWSER_COLLECT_SET) && ts_browser_path_exists(path)) {
             snprintf(browser->message, sizeof(browser->message),
                      "FOLDER EXISTS - CHOOSE A NEW NAME");
             return;
@@ -9454,7 +9514,7 @@ static void run_pending_file_operation(SDL_AudioDeviceID device,
         ok = load_instrument(device, audio, ui, instrument,
                              sample_pages, parked_record,
                              record_bank_active, pending->path);
-    } else if (pending->mode == TS_BROWSER_SAVE_RECIPE || pending->mode == TS_BROWSER_EXPORT_PROJECT_ZIP) {
+    } else if (pending->mode == TS_BROWSER_SAVE_RECIPE || pending->mode == TS_BROWSER_EXPORT_PROJECT_ZIP || pending->mode == TS_BROWSER_COLLECT_SET) {
         const TsInstrument *active_sample = record_bank_active ? NULL : instrument;
         const TsInstrument *record_bank = record_bank_active ?
                                           instrument : parked_record;
@@ -9491,6 +9551,11 @@ static void run_pending_file_operation(SDL_AudioDeviceID device,
             snprintf(ui->status,sizeof(ui->status),ok?"SAVED TSR PROJECT %.104s":"SAVE FAILED: %.135s",ok?pending->path:error);
             if(pending->mode==TS_BROWSER_EXPORT_PROJECT_ZIP)
                 snprintf(ui->status,sizeof(ui->status),ok?"EXPORTED ZIP %.112s":"ZIP EXPORT FAILED: %.129s",ok?pending->path:error);
+            if(pending->mode==TS_BROWSER_COLLECT_SET){
+                snprintf(ui->status,sizeof ui->status,ok?"COLLECTED / %.140s":"COLLECT FAILED / %.136s",ok?pending->path:error);
+                snprintf(ui->mosaic_gallery_status,sizeof ui->mosaic_gallery_status,"%.95s",ui->status);
+                if(ok){ui->gallery_sets.open=1;show_overlay(ui,"COLLECTED",1800);}
+            }
             if(ok && w->control.recovery[0] && pending->mode==TS_BROWSER_SAVE_RECIPE)snprintf(ui->status,sizeof(ui->status),
                 "SAVED TSR PROJECT; RECOVERY FILES KEPT: %.110s",path_basename(w->control.recovery));
             project_save_worker=NULL;project_save_worker_free(w);
@@ -14449,6 +14514,7 @@ static int keyboard_sustain_event(const SDL_Event *event,SDL_Window *window,
 #include "main_sdl_offline_ui.inc"
 #include "main_sdl_counterweight.inc"
 #include "main_sdl_performance_transport.inc"
+#include "main_sdl_collect.inc"
 #include "main_sdl_canvas_eq.inc"
 #include "main_sdl_palette.inc"
 
@@ -15271,6 +15337,7 @@ int main(int argc, char **argv)
         mosaic_canvas_queue_import(&ui,&pending_file);
         }
         project_save_blocked=portal.worker || transform.worker || import_controller.worker ||
+            (collect_library[0] && collect_library_busy()) ||
             external_capture_busy(&external_input) || external_input.mosaic_writer || external_input.loop_writer ||
             mosaic.drag || mosaic.mix_drag || mosaic.volume_drag || mosaic.pan_active || portal_edit_gesture_active(&ui);
         if (pending_file.active && pending_file.presented)
@@ -15350,6 +15417,8 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
+            if(du_event(window,&event))continue;
+            if(ns_text_event(&event))continue;
             if(keep_shortcut(&event,device,&audio,&ui))continue;
             if(main_exit_requested(&event,window,&ui)) {
                 main_paint_invalid=1;last_input_ms=last_main_input_ms=SDL_GetTicks();
@@ -19622,6 +19691,7 @@ int main(int argc, char **argv)
         ts_profile_lane_end(0);
         if (pending_file.active && !pending_file.presented)
             pending_file.presented = 1;
+        ns_finish(0);
         if(evo.job.thread && SDL_AtomicGet(&evo.job.done))evo_finish();
         if (diagnostic_performance) {
             Uint32 elapsed=SDL_GetTicks()-audit_started;
@@ -19737,6 +19807,7 @@ int main(int argc, char **argv)
     audio.live_link_buffer = NULL;
     browser_audition_stop(device,&audio,&ui,&browser_audition,1);
     if (device) SDL_CloseAudioDevice(device);
+    du_shutdown();
     keep_shutdown(&audio,&ui);
     portal_free(&portal);
     mosaic_controller_free(&mosaic);
@@ -19806,7 +19877,9 @@ int main(int argc, char **argv)
     free(sister_window.board_ids);
     if (sister_window.window) SDL_DestroyWindow(sister_window.window);
     spatial_window_close();speakers_close();
+    ns_finish(1);
     if(evo.job.thread)evo_finish();
+    collect_release_libraries();
     ts_sample_free(&personal.source);
     ts_sample_free(&evo.preview);ts_sample_free(&evo.donor);
     performance_close();matrix_close();source_route_close();

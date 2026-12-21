@@ -562,12 +562,27 @@ static void ts_audio_health_reset(AudioState *audio)
     ts_audio_health_sample(audio, SDL_GetTicks());
 }
 
+/* The audio callback publishes linear magnitudes. Keep logarithms and
+   formatting on the controller and distinguish silence from 0 dBFS. */
+static void health_peak_db(char text[20],float peak)
+{
+    if(peak>0)snprintf(text,20,"%+.1f",20*log10((double)peak));
+    else strcpy(text,"-INF");
+}
+static double health_guard_db(const TsRealtimeDiagnosticsSnapshot *s)
+{
+    return s->guard_in_peak>.98f?20*log10((double)s->guard_in_peak/.98f):0;
+}
+
 static void ts_audio_health_report(AudioState *audio, char *report, size_t size)
 {
     ts_audio_health_sample(audio, SDL_GetTicks());
     const TsRealtimeDiagnosticsSnapshot *s = &ts_health.snapshot;
     const char *driver = ts_native_current_driver();
     char setup[16384],progress[512];
+    char pre[20],capture[20],device[20],guard[20];
+    health_peak_db(pre,s->limiter_in_peak);health_peak_db(capture,s->program_peak);
+    health_peak_db(device,s->device_peak);health_peak_db(guard,s->guard_in_peak);
     ts_audio_health_setup_report(setup, sizeof(setup), SDL_GetTicks());
     ts_audio_health_progress_report(audio,progress,sizeof(progress));
     snprintf(report, size,
@@ -576,6 +591,9 @@ static void ts_audio_health_report(AudioState *audio, char *report, size_t size)
         "Backend: %s\nOutput: %s\nConnection: %s\n"
         "Actual output: %u Hz, %u frames, %u channels\n"
         "Buffer duration: %.3f ms (not round-trip latency)\n"
+        "Sample peaks since reset (dBFS): limiter input %s / stereo OUT %s / device %s\n"
+        "Stereo OUT frames above 0 dBFS: %llu (KEEP and REC FILE OUT tap)\n"
+        "FX Canvas device guard: input %s dBFS / max cut %.2f dB / %llu frames above 0.98\n"
         "%s"
         "Measurement age: %.1f s; telemetry: %s\n"
         "Callbacks: %llu; frames: %llu\n"
@@ -600,6 +618,8 @@ static void ts_audio_health_report(AudioState *audio, char *report, size_t size)
         ts_output_endpoint.channels,
         ts_output_endpoint.sample_rate ? 1000.0 * ts_output_endpoint.buffer_frames /
             ts_output_endpoint.sample_rate : 0,
+        pre,capture,device,(unsigned long long)s->program_over_frames,
+        guard,health_guard_db(s),(unsigned long long)s->guard_frames,
         setup,
         (SDL_GetTicks() - audio->audio_health_started) / 1000.0,
         audio->realtime_diagnostics_enabled ? "enabled" : "unavailable",
@@ -731,6 +751,9 @@ static void ts_audio_session_update(AudioState *audio,TsUiState *ui)
     ts_session_log_event("pedalboard_progress","master_gain=%.6f target=%d fade_remaining_s=%.6f matrix=%d insert=%d",
         ts_health.board_master_gain,ts_health.setup.board,ts_health.board_fade_remaining,
         ts_health.setup.matrix.enabled,ts_health.setup.matrix.board_insert);
+    ts_session_log_event("gain_peaks","limiter_in=%.8g out=%.8g device=%.8g guard_in=%.8g guard_cut_db=%.3f guard_frames=%llu out_over_frames=%llu",
+        s->limiter_in_peak,s->program_peak,s->device_peak,s->guard_in_peak,health_guard_db(s),
+        (unsigned long long)s->guard_frames,(unsigned long long)s->program_over_frames);
     ts_session_log_event("health_sample","generation=%u callbacks=%llu over_budget=%llu near_budget=%llu max_hold_ms=%.6f holds_over_buffer=%llu max_ui_wait_ms=%.6f backend_counter_kind=%d driver=%u lock_skips=%u recoveries=%u worker_gaps=%u profile=%d",
         audio->audio_health_generation,(unsigned long long)s->callback_count,(unsigned long long)s->deadline_overruns,
         (unsigned long long)s->near_overruns,s->control_worst_microseconds/1000,(unsigned long long)s->control_long_holds,
@@ -964,6 +987,12 @@ footer:
         const char *labels[]={"HEARD A CLICK","SAVE SESSION","LOG FOLDER"};
         for(int i=0;i<3;++i)
             ts_audio_health_button(fb,ui,now,TS_HEALTH_BUTTON_MARK+i,labels[i],effect);
+    }
+    if(s->callback_count && audio->realtime_diagnostics_enabled) {
+        char capture[20],device[20];
+        health_peak_db(capture,s->program_peak);health_peak_db(device,s->device_peak);
+        snprintf(line,sizeof(line),"OUT %s  HW %s  CUT %.1f DB",capture,device,health_guard_db(s));
+        cfg_text(fb,307,373,line,s->program_over_frames || s->device_peak>1.f?red:s->guard_frames?amber:ink);
     }
     ts_audio_health_button(fb,ui,now,TS_HEALTH_BUTTON_RESET,"RESET",accent);
     ts_audio_health_button(fb,ui,now,TS_HEALTH_BUTTON_COPY,"COPY REPORT",effect);

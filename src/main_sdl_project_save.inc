@@ -3,7 +3,9 @@
    stays with the pinned document until join; only metadata is copied. Audio
    playback may mutate its own runtime, never these immutable sample buffers. */
 #include "main_sdl_project_archive.inc"
+typedef struct PerformanceCopy PerformanceCopy;
 typedef struct {
+    PerformanceCopy *collect;
     SDL_Thread *thread;
     SDL_mutex *mutex;
     SDL_atomic_t done,cancel;
@@ -25,6 +27,12 @@ typedef struct {
     unsigned hash_count,hash_next;
 } ProjectSaveWorker;
 static ProjectSaveWorker *project_save_worker;
+static int collect_snapshot(ProjectSaveWorker *,const TsUiState *,const char *,char *,size_t);
+static int collect_write(ProjectSaveWorker *);
+static void collect_copy_free(PerformanceCopy *);
+static int collect_panel_open(TsUiState *,TsMosaicGallery *);
+static int collect_panel_event(const SDL_Event *,TsUiState *,TsMosaicGallery *,int,int);
+static int collect_relative_paths(ProjectSaveWorker *,const char *);
 
 static int project_save_cancelled(void *data)
 {return SDL_AtomicGet(&((ProjectSaveWorker *)data)->cancel)!=0;}
@@ -79,7 +87,8 @@ static void project_save_worker_free(ProjectSaveWorker *w)
     if(w->pages.pages)for(size_t i=0;i<w->pages.page_count;++i)free(w->pages.pages[i]);
     free(w->pages.pages);free(w->active);free(w->record);free(w->sister);
     free(w->pages.gallery);
-    for(int i=0;i<w->scene_count;++i)free(w->scene[i]);
+    for(int i=0;i<w->scene_count;++i)ts_mosaic_free(w->scene[i]);
+    collect_copy_free(w->collect);
     if(w->archive_root[0])project_archive_walk(w->archive_root,"",NULL,1);
     if(w->journal)fclose(w->journal);
     if(w->mutex)SDL_DestroyMutex(w->mutex);
@@ -104,7 +113,7 @@ static int project_save_main(void *data)
        cancellation. Cache only this pinned generation; the native writer can
        reuse these quantized hashes while still verifying every output byte. */
     TsSaveControl *previous=ts_save_io_bind(&w->control);
-    if(ts_save_io_stage("Fingerprinting project state",w->path)) {
+    if(!w->collect && ts_save_io_stage("Fingerprinting project state",w->path)) {
         w->saved_hash=paged_project_state_hash(&w->pages,w->active,w->record,w->sister,&w->sequence);
         w->saved_ui_hash=paged_project_fingerprint(&w->pages,w->active,w->record,w->sister,&w->sequence,1);
     }
@@ -114,7 +123,7 @@ static int project_save_main(void *data)
         project_save_progress(w,"Cancelled",w->path,0,0,0);
     }else {
         ts_session_log_project_save_begin();
-        w->ok=ts_sample_pages_save_project_controlled(&w->pages,w->active,w->record,&w->state,
+        w->ok=w->collect?collect_write(w):ts_sample_pages_save_project_controlled(&w->pages,w->active,w->record,&w->state,
             w->path,&w->control,w->error,sizeof(w->error));
         ts_session_log_project_save_end();
         if(w->ok && w->archive_destination[0]) {
@@ -166,6 +175,14 @@ static int project_save_start(SDL_AudioDeviceID device,AudioState *audio,TsUiSta
     if(device)SDL_UnlockAudioDevice(device);
     w->state=*state;
     snprintf(w->path,sizeof(w->path),"%s",path);
+    if(ui->browser.mode==TS_BROWSER_COLLECT_SET){
+        if(!collect_snapshot(w,ui,path,error,size)){project_save_worker_free(w);return 0;}
+    }else if(collect_library[0] && ui->browser.mode!=TS_BROWSER_EXPORT_PROJECT_ZIP){
+        if(!collect_relative_paths(w,path)){
+            snprintf(error,size,"Could not preserve performance media paths");
+            project_save_worker_free(w);return 0;
+        }
+    }
     if(ui->browser.mode==TS_BROWSER_EXPORT_PROJECT_ZIP) {
         char parent[TS_BROWSER_PATH_MAX],stage[2048],stem[TS_BROWSER_NAME_MAX+1];
         /* Keep the private native bundle in the temporary directory. Long
@@ -189,7 +206,7 @@ static int project_save_start(SDL_AudioDeviceID device,AudioState *audio,TsUiSta
     w->thread=SDL_CreateThread(project_save_main,"TapeSister Save",w);if(!w->thread)goto failed;
     project_save_worker=w;
     ui->file_busy=1;
-    snprintf(ui->file_busy_label,sizeof(ui->file_busy_label),"%s",w->archive_destination[0]?"EXPORTING ZIP":"SAVING");
+    snprintf(ui->file_busy_label,sizeof(ui->file_busy_label),"%s",w->collect?"COLLECTING":w->archive_destination[0]?"EXPORTING ZIP":"SAVING");
     snprintf(ui->file_busy_detail,sizeof(ui->file_busy_detail),"PREPARING PORTABLE PROJECT");
     snprintf(ui->file_busy_asset,sizeof(ui->file_busy_asset),"%.150s",path_basename(path));
     return 1;

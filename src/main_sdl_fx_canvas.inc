@@ -879,7 +879,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             char compact[48];
             if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)detail="OPEN BOARD / PLAY";
             if(c && c->type==TS_MATRIX_FX_NEGATIVE_SPACE && c->enabled)
-                detail=c->negative.medium==TS_NS_EXTERNAL?"SHAPE UP / MEDIUM DOWN":c->negative.shape==TS_NS_STORM?"STORM / NOISE":c->negative.shape==TS_NS_OPEN?"OPEN / NOISE":"SHAPE UP / NOISE";
+                detail=c->negative.shape==TS_NS_TESSA?(c->negative.medium==TS_NS_EXTERNAL?"TESSA / MEDIUM DOWN":"TESSA / NOISE"):c->negative.medium==TS_NS_EXTERNAL?"SHAPE UP / MEDIUM DOWN":c->negative.shape==TS_NS_STORM?"STORM / NOISE":c->negative.shape==TS_NS_OPEN?"OPEN / NOISE":"SHAPE UP / NOISE";
             if(c && c->type==TS_MATRIX_FX_ATTRACTION)detail=c->attraction.pair?"STUDY PAIR":"A UPPER / B LOWER";
             else if(c && c->type==TS_MATRIX_FX_SPECTRAL)detail=c->c>=.5f?"PHOTO / KEY MASK":"PHOTO / FULL RANGE";
             if(c && c->type==TS_MATRIX_FX_RECALL)detail="HIT + LEVEL / OSC";

@@ -1,10 +1,9 @@
 # TapeSister Quick Reference
 
-**F9**, tile right-click, and TrackSister track-header right-click open the
-[routing matrix](ROUTING_MATRIX.md). Read from a source row to its checked
-destination columns. New tracks own their routes; **Use Tile** explicitly enables
-inheritance. Middle-click a tile to rename it; middle-click an IN row or OUT
-column in the matrix to name hardware.
+**F9** and **Shift+F9** open [FX Canvas](FX_CANVAS.md). Right-click a tile
+or TrackSister track header to find its source. Drag from an output port to
+an input port. Select a card and choose **Routing** in the inspector for
+[routing controls and hardware names](DYNAMIC_FX.md).
 
 For explanations and complete workflows, see the [User Manual](USER_MANUAL.md).
 
@@ -25,8 +24,7 @@ For explanations and complete workflows, see the [User Manual](USER_MANUAL.md).
 | `4` | Show native DSP; press again to cycle DSP pages |
 | `F1`–`F8` | Select keyboard octave |
 | `F10` | Open/close the [SisterTracker pattern editor](SISTERTRACKER_PLAYBACK.md); playback continues when closed |
-| `F9` | Open/close the routing matrix, including from TrackSister |
-| `Shift+F9` | Open/close the FX Canvas; F9 switches to the same graph in Matrix view |
+| **F9** or **Shift+F9** | Open/close FX Canvas, including from TrackSister |
 | `Ctrl+F9` | Open/close the modeless Ambisonics output window |
 | `F12` or CFG → AUDIO HEALTH | Open/close [Audio Health](AUDIO_HEALTH.md); Save Session exports the automatically recorded timeline |
 | Click `CPU` in main/Mosaic or FX Canvas | Open Audio Health at module usage; readout shows recent audio buffer load |
@@ -38,7 +36,7 @@ For explanations and complete workflows, see the [User Manual](USER_MANUAL.md).
 | `E` | Open/focus FX Canvas when Mosaic KEYS is off |
 | `Backspace` | Text/graph/pattern editing only; no transport action |
 | `Escape` | Cancel an active gesture/dialog or navigate back; no DSP stop or exit prompt |
-| `Shift+Backspace` | Panic: suspend shared DSP and return Mosaic to start, in Mosaic/FX Canvas/routing matrix outside text and modal editors. Resume with Mosaic Space or Control Center Play. |
+| `Shift+Backspace` | Panic: suspend shared DSP and return Mosaic to start, in Mosaic/FX Canvas outside text and modal editors. Resume with Mosaic Space or Control Center Play. |
 | Main window X or EXIT | Open the application exit confirmation |
 
 From Sister, Shift+grave and grave bring FM and Mosaic forward even if already open
@@ -451,7 +449,7 @@ STEREO maps odd channels to L and even channels to R.
 
 ## Sister Machine transport and routing
 
-In matrix mode, patch source rows to Sister in F9. The source switches below
+In FX Canvas, patch sources to the Sister card. The source switches below
 (TILES/FM/EXT/AUDITION/TH SRC) describe legacy routing only. Matrix connection
 levels replace their source trims; POWER/ROLL/HOLD/INPUT/MONITOR still operate.
 
@@ -582,47 +580,27 @@ or through the bounded ordinary playback return when Sister is off.
 MOD targets: Mix, Feedback, Noise, Drop Rate, Pan Rate, Skip Span/Rate, Bit
 Sample/Depth/Rate, Pitch Ratio/Ramp/Rate. `L` assigns LFO; `R` assigns Rise.
 
-## Routing matrix (F9)
+## Routing in FX Canvas (F9)
 
-Default: **tiles/tracks + FM + Live Link → Main → EQ → limiter → OUT 1/2**.
-External inputs/effect sends start disconnected. Processor returns feed Main.
+Default path for new projects is **tiles/tracks + FM + Live Link → Main → EQ →
+limiter → OUT 1/2**. External inputs and effect sends start disconnected.
 
 | Action | Control |
 | --- | --- |
-| Open/close | F9; tile/track-header right-click selects that source; Escape closes |
-| Connect/disconnect | Left-click cell; new connection 0 dB |
-| Inspect without toggling | Right-click cell |
-| Connection level | Drag/wheel Level label or slider: 1 dB; Shift: 0.1 dB |
-| Level reset | Right-click Level: 0 dB; may connect an unpatched cell; feedback capped at −6 dB |
-| All sends from one row | Drag/wheel Row Pan label or slider: 5 points; Shift: 1 |
-| Pan reset | Right-click Row Pan: 0 (center) |
-| Mono source / single speaker | Mono sums before pan; full pan targets one side of a pair |
-| Track ownership | Use Tile inherits tile routes; Use Track enables independent track controls |
-| Scroll | Wheel over grid; Ctrl+wheel connected cell adjusts level |
-| Hardware naming | Middle-click IN row/OUT column or Name I/O; blinking caret; Enter saves/Escape cancels |
-| Clear All | Remove every connection across all filters/pages; matrix active and silent |
-| Reset to Default | Restore normal stereo, track ownership, centered pan/stereo; preserve names |
-| Feedback / Cut Feedback | Enable explicit 64-sample delayed loop edges (−6 dB maximum) / remove them |
+| Find an individual source | **Sources** or right-click its tile or track header |
+| Patch a new effect | **+ Effect**, then cable both its input and return |
+| Change level or remove a cable | Select the cable, then Shift+wheel or Delete |
+| Edit a processor | Double-click the card |
+| Set pan, mono or inheritance | Select the source, then **Routing** in the inspector |
+| Name an interface port | Select it, then **Routing → Rename I/O** |
+| Compare patches | **Routing → Hear Original / Hear Edited** |
+| Check capture and hardware peaks | **F12 → Reset**, play the loudest section, then **Copy Report** |
 
-Green marks beside rows = source activity; beneath columns = arriving audio;
-beneath checked cells = sends. Amber indicates feedback. These softly fading
-marks are not calibrated meters; disconnected/unavailable paths stay dark.
-**N/A** means that hardware channel is not open; the saved route remains silent.
-**MATRIX LIVE** indicates active routing; clicking it does not switch audio.
-Original / Edited performs A/B listening. It is not a patch-state sequencer.
-
-For a series Vulture loop: **Main → OUT 3/4 → hardware → IN 5/6 → EQ → limiter →
-OUT 1/2**; disconnect Main → EQ to avoid parallel dry audio. For Terra, connect
-its input row to each desired processor/output. Each processor remains one
-shared instance. See [Routing Matrix](ROUTING_MATRIX.md).
-
-TSR saves include routing, levels, row pan/mono and hardware names. Keep the
-whole project folder. Use Matrix imports supported serial chains without changing
-their sound; unsupported setups remain unchanged with an explanation. Imported
-MIX rows retain their dry/wet settings. Legacy projects retain the old path until Use Matrix,
-Clear All or Reset to Default is selected. Legacy serial order, Router
-Performance, Insert assignments and Sister source switches are inactive in the
-matrix. [Legacy reference](LEGACY_ROUTING.md).
+For a series Vulture loop use **Main → OUT 3/4 → hardware → IN 5/6 → EQ →
+limiter → OUT 1/2**. Disconnect Main → EQ to avoid a parallel dry signal.
+For Terra, cable its input to the desired processors. Keep the whole project
+folder. See [routing and older projects](DYNAMIC_FX.md) and the
+[earlier routing grid](ROUTING_MATRIX.md).
 
 ## Ambisonics output
 
@@ -704,7 +682,10 @@ Driver sharing rules still apply. [ASIO setup](ASIO_AUDIO.md).
 | `.wav` | ordinary audio export/capture | standalone |
 | `.flac`, `.mp3`, `.ogg` | automatically decoded import audio | standalone |
 | any other non-project file | raw-data import source | standalone |
-| `Captures/` | immutable 32-bit float performance archive | intentionally outside projects |
+| `Captures/` | performance archive on this computer | select KEEP originals and scores when collecting |
+| `Performance/` and `performance.tsc` | files and inventory for a collected set | keep both beside the TSR |
+
+Use **Gallery → Sequencer → Sets + Shuffle → [Collect Performance](COLLECT_PERFORMANCE.md)** for a stage copy with its own F11 libraries.
 
 Saving `Name.tsr` creates the movable folder `Name/`. Share or back up that whole folder.
 

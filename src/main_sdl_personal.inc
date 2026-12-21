@@ -8,12 +8,13 @@ typedef struct {
     char name[21];
     PersonalMap map[4];
 } PersonalPatch;
-static struct {
+typedef struct {
     char root[900],message[100],entry[21];
     int open,id,drag,edit,bypass,key;
     PersonalPatch patch,initial;
     TsSample source;
-} personal;
+} PersonalLibrary;
+static PersonalLibrary personal;
 static const char *personal_targets[]={"LEVEL","TONE","DRIVE","BALANCE","SPEED","WIDTH"};
 
 static void personal_notice(const char *s)
@@ -141,10 +142,10 @@ static int personal_save(void)
     return 1;
 }
 
-static int personal_read(int id,PersonalPatch *patch,unsigned long long *signature)
+static int personal_read_at(const char *root,int id,PersonalPatch *patch,unsigned long long *signature)
 {
     char path[1024];
-    snprintf(path,sizeof path,"%sI%05d/patch.txt",personal.root,id);
+    snprintf(path,sizeof path,"%sI%05d/patch.txt",root,id);
     FILE *f=fopen(path,"rb");
     if(!f)return 0;
     PersonalPatch p={0};
@@ -163,6 +164,9 @@ static int personal_read(int id,PersonalPatch *patch,unsigned long long *signatu
     if(ok)*patch=p;
     return ok;
 }
+
+static int personal_read(int id,PersonalPatch *patch,unsigned long long *signature)
+{return personal_read_at(personal.root,id,patch,signature);}
 
 static int personal_load(SDL_AudioDeviceID device,AudioState *audio,int id)
 {
@@ -228,7 +232,7 @@ static void personal_panel(Uint32 text,Uint32 dim,Uint32 accent)
                  personal.source.sample_rate,personal.source.channels==1?"MONO":"STEREO");
         perf_small(343,199,line,text);
     }
-    perf_small(670,199,"LEFT / RIGHT TO RECALL",dim);
+    perf_small(670,199,collect_library[0]?"SET LIBRARY / LEFT + RIGHT":"LEFT / RIGHT TO RECALL",dim);
     const char *curve[]={"LINEAR","SLOW","FAST"};
     perf_small(22,237,"NAME             MAP           FROM     TO       CURVE        PLAY",dim);
     for(int i=0;i<4 && personal.source.data;i++){

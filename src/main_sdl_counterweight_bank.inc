@@ -13,6 +13,20 @@ static void cw_bank_free(TsCwBank *bank)
     *bank=(TsCwBank){0};
 }
 
+/* The release keeps its original bank even if a new render finishes
+   in the middle of a fade. No allocation, render or disposal on the DSP. */
+static void cw_crossfade(SDL_AudioDeviceID device)
+{
+    if(device)SDL_LockAudioDevice(device);
+    ts_cw_transition(&cw.sound,&cw.release,cw.game.fade_seconds);
+    if(cw.sound.previous && cw.release.bank){
+        cw.fading=cw.materials;
+        cw.release.bank=&cw.fading;
+    }
+    if(device)SDL_UnlockAudioDevice(device);
+    cw_bank_free(&cw.retired);
+}
+
 static int cw_bank_prepare(TsCwBank *bank,int i,const TsSample *sample,
                            size_t first,size_t last,unsigned rate)
 {
@@ -80,7 +94,10 @@ static void cw_bank_publish(SDL_AudioDeviceID device,CwBankJob *job)
                 continue;
             }
         }
-        retired.texture[i]=cw.materials.texture[i];
+        if(cw.sound.previous && cw.release.bank==&cw.fading &&
+           cw.fading.texture[i].data==cw.materials.texture[i].data)
+            cw.retired.texture[i]=cw.materials.texture[i];
+        else retired.texture[i]=cw.materials.texture[i];
         cw.materials.texture[i]=job->bank.texture[i];
         cw.materials.gain[i]=job->bank.gain[i];
         job->bank.texture[i]=(TsCwTexture){0};
@@ -93,17 +110,20 @@ static void cw_bank_publish(SDL_AudioDeviceID device,CwBankJob *job)
     }
     if(device)SDL_UnlockAudioDevice(device);
     cw_bank_free(&retired);
+    if(job->automatic && !missing){cw.dirty=1;return;}
     cw_note(missing?"SOME SOURCES MISSING OR SILENT / EXISTING SOUND OR PLATE KEPT":
         cw.recipe.source==CW_NATIVE?"PLATE / AUTO FM":"BANK READY / PLAY OR PRESS P");
 }
 
+static void cw_bank_level(SDL_AudioDeviceID device);
 static void cw_bank_finish(SDL_AudioDeviceID device)
 {
     CwBankJob *job=cw.job;
     if(!job || !SDL_AtomicGet(&job->finished))return;
     SDL_WaitThread(job->thread,NULL);job->thread=NULL;
-    if(job->rate==cw.sound.program.rate)cw_bank_publish(device,job);
+    if(!SDL_AtomicGet(&job->cancel) && job->rate==cw.sound.program.rate)cw_bank_publish(device,job);
     cw_bank_discard();
+    if(cw.level_pending)cw_bank_level(device);
 }
 
 static const TsBankSlot *cw_find_tile(const TsInstrument *bank,uint64_t ref)
@@ -142,6 +162,34 @@ static void cw_bank_request(SDL_AudioDeviceID device,TsCwBankRecipe recipe,unsig
     cw.job=job;job->thread=SDL_CreateThread(cw_bank_worker,"cw-materials",job);
     if(!job->thread){cw_bank_discard();cw_note("COULD NOT START BANK WORKER");return;}
     cw_note("CREATING MATERIALS / CURRENT SOUND STAYS LIVE");
+}
+
+/* A manual render always finishes. If rooms change faster than rendering,
+   discard a stale automatic result and keep only the latest request. */
+static void cw_bank_level(SDL_AudioDeviceID device)
+{
+    cw.level_pending=0;
+    if(cw.job && cw.job->automatic)SDL_AtomicSet(&cw.job->cancel,1);
+    if(!cw.per_level || (cw.links.automatic&(1u<<CW_DEAL_SOUNDS)))return;
+    if(cw.job){cw.level_pending=1;return;}
+    TsCwBankRecipe r=cw.recipe;
+    unsigned mask=0;
+    if(!r.seed)r.seed=(uint32_t)fm_session_seed_root()|1u;
+    for(int i=0;i<CW_SLOTS;i++){
+        unsigned bit=1u<<i;
+        /* Keep hand-chosen tile and card assignments even when unlocked. */
+        if(r.reference[i] || (r.locked&bit))continue;
+        if(cw.per_level==CW_LEVEL_NEW || !r.parent[i]){
+            r.parent[i]=cw_random_sound(&r.seed);
+            r.variation[i]=0;
+        }else r.variation[i]=cw_random_sound(&r.seed);
+        mask|=bit;
+    }
+    if(!mask)return;
+    r.source=CW_GENERATE;
+    for(int i=0;i<CW_SLOTS;i++)if(r.reference[i])r.source=CW_LIBRARY;
+    cw_bank_request(device,r,mask,cw_library,0);
+    if(cw.job)cw.job->automatic=1;
 }
 
 /* A keep publishes only a new tile or EVENT ONCE. It never steals the
@@ -196,6 +244,13 @@ static void cw_bank_action(int action,int dir,SDL_AudioDeviceID device,TsUiState
     unsigned bit=1u<<i;
     TsCwBankRecipe r=cw.recipe;
     if(action==CW_PICK_MAT){cw.material=(i+CW_SLOTS+dir)%CW_SLOTS;return;}
+    if(action==CW_LEVEL_BANK){
+        cw.per_level=(cw.per_level+CW_LEVEL_MODES+dir)%CW_LEVEL_MODES;
+        if(!cw.track.id)ui->config.counterweight_per_level=cw.per_level;
+        cw_bank_level(device);
+        cw.dirty=1;
+        return;
+    }
     if(cw.job){cw_note("WAIT FOR THE CURRENT BANK");return;}
     if(action==CW_BANK_LOCK){cw.recipe.locked^=bit;return;}
     if(action==CW_KEEP || action==CW_KEEP_CARD || action==CW_POPULATE){

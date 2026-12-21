@@ -1,6 +1,5 @@
 /* Mosaic deals are local to this window. Only prepared textures, stable
    scene IDs and the sorted group table reach the audio callback. */
-enum { CW_DEAL_SOUNDS, CW_DEAL_PIECES, CW_DEAL_GROUPS, CW_DEALS };
 
 static void cw_shuffle(int *v,int n)
 {
@@ -160,6 +159,7 @@ static void cw_deal(SDL_AudioDeviceID device,int mode,int fill)
 
 static void cw_links_room(SDL_AudioDeviceID device)
 {
+    cw_bank_level(device);
     for(int i=0;i<CW_DEALS;i++)
         if(cw.links.automatic&(1u<<i))cw_deal(device,i,0);
 }
@@ -179,7 +179,10 @@ static void cw_links_action(int action,SDL_AudioDeviceID device)
     else if(action==CW_LINK_ROLL)cw_deal(device,mode,0);
     else if(action==CW_LINK_AUTO){
         cw.links.automatic^=bit;
-        if(cw.links.automatic&bit)cw_deal(device,mode,0);
+        if(cw.links.automatic&bit){
+            if(mode==CW_DEAL_SOUNDS)cw_bank_level(device);
+            cw_deal(device,mode,0);
+        }
         else if(mode==CW_DEAL_SOUNDS)cw.links.pending=0;
     }else if(action==CW_LINK_MANAGE){
         if(mode==CW_DEAL_SOUNDS){cw.panel=2;return;}

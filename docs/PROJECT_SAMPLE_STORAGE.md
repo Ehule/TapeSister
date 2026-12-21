@@ -37,6 +37,16 @@ Genuinely different edited audio versions remain separate. Every imported bank
 sound is retained, including unused sounds. Original import files are untouched.
 The sample manifest remains an index of per-tile names, tuning and loop metadata.
 
+## Collected performances
+
+[Collect Performance](COLLECT_PERFORMANCE.md) uses the native writer on a
+snapshot of one named set. The optional manifest entry `performance=1` tells
+the opener to check `performance.tsc` and the adjacent `Performance` folder.
+The inventory records relative paths, lengths and FNV-1a checksums for the
+immutable extras. It detects transfer damage. Editable votes and later
+library additions are outside this inventory. Native assets retain their
+usual checks. A normal in-place save preserves the marker and local files.
+
 ## Incremental save and integrity
 
 Bank files, arrangement data and small reference files are regenerated. Only new

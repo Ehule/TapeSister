@@ -27,12 +27,16 @@ then SAVE CONFIG. Backend/device/buffer changes apply without closing the app;
 finish or cancel recording first. F12 shows the actual rate, buffer and channels.
 See docs/ASIO_AUDIO.md for MOTU/VB-Audio Matrix setup and driver-sharing limits.
 
-F9 opens the unified routing matrix. Default audio goes through Main, EQ and the
-limiter to OUT 1/2. External hardware uses explicit output/input connections.
-Activity indicators, Level/Row Pan wheel edits and right-click resets are covered
-in docs/ROUTING_MATRIX.md, along with Clear All, Reset to Default and I/O naming.
-MATRIX LIVE means active routing, not a patch-state sequencer. Existing projects
-retain their old engine until explicitly converted.
+F9 and Shift+F9 open FX Canvas. The default path goes through Main, EQ and
+the limiter to OUT 1/2. Drag cables between ports. Select a card and choose
+Routing in the inspector for I/O names and routing settings. See docs/DYNAMIC_FX.md.
+F12 shows stereo OUT, physical output and the device guard's largest cut.
+Reset before a loud passage, then Copy Report to check both paths.
+
+Counterweight starts at Level 32. Saved setups keep their level. In Free Play,
+F3 starts Echo Trail. Visit four stars, return to stars 3, 2, 1 and walk home.
+Shift+F3 hides the return markers. I gives a hint and P demonstrates.
+See docs/COUNTERWEIGHT.md for replay, live input and score branching.
 
 Save/copy the whole named project folder to keep routing, hardware names,
 TrackSister notes/recorded velocities and all audio. Older projects may have an
@@ -105,6 +109,14 @@ own All Cards / Selected and Auto switches. Auto shuffles now and on new rooms.
 In FX Canvas, cable Input > Counterweight > OUT 1/2. Open the board and
 press U. Cycle Instrument to Filter for incoming audio alone, or Hybrid for
 filtered input plus material sounds. Press Space to start the board.
+
+NEGATIVE SPACE
+--------------
+F9 > + EFFECT > NEGATIVE SPACE. Open the card and start with the output low.
+At Mix 100%, Influence moves between the full medium at 0% and the carved
+sound at 100%. Lowering Mix adds the dry upper input. Lowering Influence
+can reveal noise when the upper input goes quiet. See docs/FX_CANVAS.md.
+Keep a separate project copy for older builds when saving below 100%.
 
 VISUALIZER VIDEO
 ----------------
