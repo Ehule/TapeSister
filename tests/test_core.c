@@ -2753,6 +2753,7 @@ int main(void)
         config.counterweight_tone=3;
         config.counterweight_quiet_robot=2;
         config.counterweight_actor=2;
+        config.counterweight_per_level=2;
         CHECK(ts_config_save(&config, "test-tapesister.ini", error, sizeof(error)));
         {
             FILE *saved = fopen("test-tapesister.ini", "rb");
@@ -2771,6 +2772,7 @@ int main(void)
         CHECK(ts_config_load(&reopened, "test-tapesister.ini", error, sizeof(error)));
         CHECK(reopened.counterweight_tone==3 && reopened.counterweight_quiet_robot==2);
         CHECK(reopened.counterweight_actor==2);
+        CHECK(reopened.counterweight_per_level==2);
         CHECK(strcmp(reopened.sample_path, config.sample_path) == 0);
         CHECK(strcmp(reopened.fasttracker_path, config.fasttracker_path) == 0);
         CHECK(strcmp(reopened.exchange_path, config.exchange_path) == 0);

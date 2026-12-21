@@ -57,6 +57,36 @@ static void negative_editor(const char *image)
         SDL_Surface *s=SDL_CreateRGBSurfaceWithFormatFrom(w->pixels,MATRIX_W,MATRIX_H,32,MATRIX_W*4,SDL_PIXELFORMAT_ARGB8888);
         assert(s && !SDL_SaveBMP(s,image));SDL_FreeSurface(s);
     }
+    negative_button(NS_LINK_BUTTON);assert(ns_link.panel);
+    ns_panel_click(80,255,c);assert(ns_link.typing);
+    ns_insert("Wind through a loosened wire. A choir appears, then disappears.");
+    assert(strlen(ns_link.prompt)>20);
+    ns_focus(0);
+    /* Optional end-to-end test with the local fixture server only. */
+    const char *live=getenv("TS_TESSA_LOOPBACK");
+    if(live && !strcmp(live,"fixture")){
+        ns_link.local=1;
+        for(int test=1;test>=0;test--){
+            ns_start(test);
+            for(int tick=0;tick<500 && ns_link.job;tick++){SDL_Delay(25);ns_finish(0);}
+            fprintf(stderr,"Tessa fixture %d - %s\n",test,ns_link.status);
+            assert(!ns_link.job && ns_link.ready && !c->negative.tessa);
+            assert(ts_tessa_get(ns_link.ready)->seed==(test?0:2718));
+        }
+    }else{
+        static TsTessaShape mask={.seed=1,.prompt="test",.levels={0,255}};
+        ns_link.ready=ts_tessa_intern(&mask);
+    }
+    const char *shot=getenv("TS_TESSA_SHOT");
+    if(shot){
+        assert(fx_negative_paint());
+        SDL_Surface *s=SDL_CreateRGBSurfaceWithFormatFrom(w->pixels,MATRIX_W,MATRIX_H,32,MATRIX_W*4,SDL_PIXELFORMAT_ARGB8888);
+        assert(s && !SDL_SaveBMP(s,shot));SDL_FreeSurface(s);
+    }
+    e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;
+    assert(fx_negative_event(&e,644,360,0,0,&audio,&ui));
+    assert(c->negative.tessa && c->negative.shape==TS_NS_TESSA && !ns_link.panel);
+    assert(c->negative.medium==TS_NS_PINK && c->negative.influence==73 && c->mix==1);
     free(w->pixels);w->pixels=NULL;
     negative_button(NS_HOLD_BUTTON);assert(c->negative.freeze);
     negative_button(NS_INVERT_BUTTON);assert(c->negative.invert);

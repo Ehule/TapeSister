@@ -29,8 +29,11 @@ static void save_opening(TsCwBoard *b)
     memcpy(b->opening_route,b->route,sizeof b->route);
 }
 #include "ts_counterweight_warehouse.inc"
+#include "ts_counterweight_adventure.inc"
 static void clear_piece(TsCwLayout *a,unsigned mask);
 #include "ts_counterweight_delivery.inc"
+_Static_assert(sizeof warehouses/sizeof *warehouses==CW_WAREHOUSES,"Warehouse count");
+_Static_assert(sizeof deliveries/sizeof *deliveries==CW_CLASSIC_WAREHOUSES,"Delivery indices");
 
 int ts_cw_load(const TsCwLayout *a,int i)
 {
@@ -189,10 +192,11 @@ static void setup_stage(TsCwBoard *b,int stage,unsigned points)
     b->forecast.material=-1;
     memset(b->visits,0,sizeof b->visits);
     b->board.form=0;b->board.echo=(TsCwEcho){0};
+    if(b->campaign==CW_ADVENTURE){adventure_stage(b);return;}
     if(b->campaign==CW_SHAPES){shapes_stage(b);return;}
     if(b->campaign==CW_ENDLESS){endless_stage(b);return;}
     if(b->campaign==CW_ADVANCED && stage%2){
-        int n=(stage/2)%(int)(sizeof warehouses/sizeof *warehouses);
+        int n=(stage/2)%(int)(sizeof deliveries/sizeof *deliveries);
         if(warehouse_setup(b,warehouses[n].floor,warehouses[n].boxes,
                            warehouses[n].goals,warehouses[n].start,n+1)){
             delivery_load(b,deliveries[n],n);
@@ -201,7 +205,9 @@ static void setup_stage(TsCwBoard *b,int stage,unsigned points)
         b->warehouse=0;
     }
     if(b->campaign==CW_WAREHOUSE || (b->campaign==CW_MIXED && stage>=7 && (stage-7)%3==0)){
-        int index=(b->campaign==CW_WAREHOUSE?stage-1:(stage-7)/3)%(int)(sizeof warehouses/sizeof *warehouses);
+        /* Mixed and material-specific deliveries keep their original room numbers. */
+        int index=b->campaign==CW_WAREHOUSE?(stage-1)%CW_WAREHOUSES:
+                  ((stage-7)/3)%CW_CLASSIC_WAREHOUSES;
         if(warehouse_setup(b,warehouses[index].floor,warehouses[index].boxes,
                            warehouses[index].goals,warehouses[index].start,index+1))return;
         b->warehouse=0;

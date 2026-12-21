@@ -1,7 +1,8 @@
 /* Generated Boxoban data (Guez et al., 2018), Apache 2.0. See
    THIRD_PARTY_NOTICES.md and docs/BOXOBAN-LICENSE.txt. Modified to
    row-major bitboards inside the border. Source index 0..999 is
-   unfiltered/train/000.txt, 1000+ medium/train/000.txt, 2000+ hard/000.txt.
+   unfiltered/train/000.txt, 1000+ medium/train/000.txt, 2000+ hard/000.txt,
+   3000+ medium/train/001.txt (Warehouse extension only).
    Each row identifies the original puzzle, shortest pushes, walkable
    squares, starting crates, destination squares and player cell. */
 static const struct {
@@ -73,4 +74,5 @@ static const struct {
     {2547,35,UINT64_C(0x0000000303ffffcd),UINT64_C(0x0000000000460200),UINT64_C(0x0000000002000c80),16},
     {2787,38,UINT64_C(0x3f03033b7f730303),UINT64_C(0x0002000202000200),UINT64_C(0x0000002000110100),32},
     {2722,44,UINT64_C(0x83c3c3ebffc3c1c0),UINT64_C(0x0002000006004000),UINT64_C(0x0000006100010000),40},
+#include "ts_counterweight_expansion.inc"
 };
