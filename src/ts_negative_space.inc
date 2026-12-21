@@ -5,6 +5,7 @@ enum { NS_N=TS_NS_WINDOW, NS_HALF=NS_N/2, NS_HOP=NS_N/4 };
 typedef struct {float re,im;} NsComplex;
 typedef struct {
     TsNegativeControls p;
+    const TsTessaShape *tessa;
     TsNegativeMeter meter;
     unsigned rate,write,seed;
     float resolution,depth,attack,release;
@@ -38,6 +39,9 @@ static NegativeSpace *negative_new(unsigned rate,uint32_t id)
 }
 static void negative_set(NegativeSpace *s,const TsMatrixEffectControls *c)
 {
+    if(s->p.tessa!=c->negative.tessa)s->tessa=ts_tessa_get(c->negative.tessa);
+    if(c->negative.shape==TS_NS_TESSA &&
+       (s->p.tessa!=c->negative.tessa || s->p.shape!=TS_NS_TESSA))s->phase=0;
     s->p=c->negative;s->resolution=c->a;s->depth=c->c;
     float dt=(float)NS_HOP/s->rate;
     s->attack=1-expf(-dt/ts_negative_attack(s->p.exposure));
@@ -60,13 +64,19 @@ static void ns_fft(NegativeSpace *s,int inverse)
         }
     }
 }
-static void ns_analyze(NegativeSpace *s,const TsStereoFrame *ring)
+/* Scan only up to the first live sample. An entirely empty window needs
+   no FFT. Retain sub-threshold tails and both sides of anti-phase input. */
+static int ns_analyze(NegativeSpace *s,const TsStereoFrame *ring)
 {
+    unsigned n=0;
+    while(n<NS_N && ring[n].l==0 && ring[n].r==0)++n;
+    if(n==NS_N)return 0;
     for(unsigned i=0;i<NS_N;i++){
         TsStereoFrame y=ring[(s->write+i)&(NS_N-1)];
         s->fft[i]=(NsComplex){y.l*s->win[i],y.r*s->win[i]};
     }
     ns_fft(s,0);
+    return 1;
 }
 static float ns_level(const NegativeSpace *s,int k)
 {
@@ -99,7 +109,8 @@ static void ns_storm(NegativeSpace *s)
             float amp=breath*(.67f/h+.68f/(1+u*u)+.31f/(1+v*v));
             for(int k=(int)pos-3;k<=(int)pos+4;k++)if(k>0 && k<NS_HALF){
                 float d=k-pos;
-                s->mask[k]=fmaxf(s->mask[k],amp/(1+1.6f*d*d));
+                float level=amp/(1+1.6f*d*d);
+                if(level>s->mask[k])s->mask[k]=level;
             }
         }
     }
@@ -108,15 +119,37 @@ static void ns_shape(NegativeSpace *s)
 {
     float peak=0;
     if(s->p.shape==TS_NS_INPUT){
-        ns_analyze(s,s->input);
-        for(int k=1;k<NS_HALF;k++){
-            s->mask[k]=ns_level(s,k);
-            peak=fmaxf(peak,s->mask[k]);
-        }
-        /* Keep a level reference for quiet material, and reject the tiny
-           skirts of strong peaks instead of normalizing each bin. */
-        float scale=1/fmaxf(.1f,peak);
-        for(int k=1;k<NS_HALF;k++)s->mask[k]=fmaxf(0,(s->mask[k]*scale-.001f)*1.001001f);
+        if(ns_analyze(s,s->input)){
+            for(int k=1;k<NS_HALF;k++){
+                s->mask[k]=ns_level(s,k);
+                if(s->mask[k]>peak)peak=s->mask[k];
+            }
+            /* Keep a level reference for quiet material and reject skirts. */
+            float scale=1/fmaxf(.1f,peak);
+            for(int k=1;k<NS_HALF;k++){
+                float v=(s->mask[k]*scale-.001f)*1.001001f;
+                s->mask[k]=v>0?v:0;
+            }
+        }else memset(s->mask,0,sizeof s->mask);
+    }else if(s->p.shape==TS_NS_TESSA){
+        /* Interpolate time and physical frequency before applying the
+           ordinary exposure, decay, erosion and medium constraints. */
+        if(s->tessa){
+            double pos=s->phase*TS_TESSA_FRAMES;
+            int frame=(int)pos%TS_TESSA_FRAMES;
+            const uint8_t *a=s->tessa->levels+frame*TS_TESSA_BINS;
+            const uint8_t *b=s->tessa->levels+((frame+1)%TS_TESSA_FRAMES)*TS_TESSA_BINS;
+            float t=(float)(pos-floor(pos));
+            for(int k=1;k<NS_HALF;k++){
+                float bin=k*(s->rate/48000.f);int j=(int)bin;
+                float amp=0;
+                if(j<TS_TESSA_BINS-1){
+                    float x=a[j]+(b[j]-a[j])*t,y=a[j+1]+(b[j+1]-a[j+1])*t;
+                    amp=(x+(y-x)*(bin-j))*(1.f/255.f);amp*=amp;
+                }
+                s->mask[k]=amp;if(amp>peak)peak=amp;
+            }
+        }else memset(s->mask,0,sizeof s->mask);
     }else{
         if(s->p.shape==TS_NS_STORM)ns_storm(s);
         else for(int k=1;k<NS_HALF;k++)s->mask[k]=1;
@@ -151,10 +184,20 @@ static void ns_carve(NegativeSpace *s)
     for(int k=1;k<NS_HALF;k++){
         float v=s->envelope[k];
         v=contrast<1?v*contrast+sqrtf(v)*(1-contrast):v*(1+(contrast-1)*(v-1));
-        s->mask[k]=fmaxf(v,s->mask[k-1]*spread);
+        float neighbor=s->mask[k-1]*spread;
+        s->mask[k]=v>neighbor?v:neighbor;
     }
-    for(int k=NS_HALF-1;k>0;k--)s->mask[k]=fmaxf(s->mask[k],s->mask[k+1]*spread);
-    for(int k=1;k<NS_HALF;k++)if(s->p.invert)s->mask[k]=1-s->mask[k];
+    for(int k=NS_HALF-1;k>0;k--){
+        float neighbor=s->mask[k+1]*spread;
+        if(neighbor>s->mask[k])s->mask[k]=neighbor;
+    }
+    if(s->p.invert)for(int k=1;k<NS_HALF;k++)s->mask[k]=1-s->mask[k];
+    /* Keep analysis and Freeze alive even at 0%. Blend gain per frequency
+       before the inverse transform. A is never added to B by this control. */
+    if(s->p.influence<100){
+        float amount=.01f*s->p.influence;
+        for(int k=1;k<NS_HALF;k++)s->mask[k]=1-amount+amount*s->mask[k];
+    }
     double dt=(double)NS_HOP/s->rate;
     s->phase+=dt*10/s->p.cycle_ds;s->phase-=floor(s->phase);
     s->time+=dt;
@@ -165,19 +208,28 @@ static void ns_render(NegativeSpace *s)
     TsNegativeMeter *m=&s->meter;
     int external=s->p.medium==TS_NS_EXTERNAL;
     float norm=2.f/(3*NS_N);
-    if(external)ns_analyze(s,s->medium);
-    else{
+    memset(m->mask,0,sizeof m->mask);memset(m->material,0,sizeof m->material);
+    memset(m->result,0,sizeof m->result);m->medium_present=!external;
+    if(external){
+        if(!ns_analyze(s,s->medium)){
+            /* Pending overlap-add samples still drain through negative_process.
+               Keep the live or held aperture visible across silent gaps. */
+            for(int k=1;k<NS_HALF;k++){
+                int j=s->band[k];
+                if(s->mask[k]>m->mask[j])m->mask[j]=s->mask[k];
+            }
+            return;
+        }
+    }else{
         /* Normalize only generated noise. A narrowing aperture should
            not make a single remaining partial inaudible. */
         float energy=0,peak=0;
         for(int k=1;k<NS_HALF;k++){
             float v=s->mask[k]*s->color[s->p.medium][k];
-            energy+=v*v;peak=fmaxf(peak,s->mask[k]);
+            energy+=v*v;if(s->mask[k]>peak)peak=s->mask[k];
         }
         norm=.083f*peak/sqrtf(fmaxf(energy,1e-8f));
     }
-    memset(m->mask,0,sizeof m->mask);memset(m->material,0,sizeof m->material);
-    memset(m->result,0,sizeof m->result);m->medium_present=!external;
     s->fft[0]=s->fft[NS_HALF]=(NsComplex){0,0};
     for(int k=1;k<NS_HALF;k++){
         int j=s->band[k];
@@ -193,10 +245,13 @@ static void ns_render(NegativeSpace *s)
             s->fft[k]=(NsComplex){x*v,y*v};s->fft[NS_N-k]=(NsComplex){z*v,w*v};
             material=.04f*color;
         }
-        m->mask[j]=fmaxf(m->mask[j],g);
-        m->material[j]=fmaxf(m->material[j],material);
-        m->result[j]=fmaxf(m->result[j],material*g);
+        if(g>m->mask[j])m->mask[j]=g;
+        if(material>m->material[j])m->material[j]=material;
+        if(material*g>m->result[j])m->result[j]=material*g;
     }
+    /* Advance the noise stream even with a closed aperture, so reopening
+       it stays sample-identical. No synthesis transform is needed at zero. */
+    if(norm==0)return;
     ns_fft(s,1);
     for(int k=0;k<NS_N;k++){
         TsStereoFrame *y=&s->output[(s->write+k)&(NS_N-1)];

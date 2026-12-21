@@ -4,7 +4,7 @@
 typedef struct {
     uint64_t boxes,access;
     unsigned parent;
-    unsigned char at,dir,depth;
+    unsigned char at,dir,depth,raised;
 } CwSearchNode;
 enum { CW_SEARCH=16384, CW_PUSHES=120 };
 
@@ -36,42 +36,50 @@ static int cw_first(uint64_t set)
 }
 /* Return a reverse list of pre-push locations and directions. */
 static int cw_search(uint64_t floor,uint64_t boxes,uint64_t player,uint64_t targets,
+                     TsCwPassage passage,
                      unsigned char *locations,unsigned char *directions,int *visited)
 {
     if(boxes==targets)return 0;
+    /* Reverse dead-square pruning must allow every future bridge. The
+       actual push graph below permits only spans raised on this path. */
+    uint64_t all=floor|passage.span[0]|passage.span[1];
     uint64_t live=targets,old;
     do{
         old=live;
         for(int d=0;d<4;d++)
-            live|=cw_shift(live,d)&floor&cw_shift(floor,d^2);
+            live|=cw_shift(live,d)&all&cw_shift(all,d^2);
     }while(old!=live);
     if(boxes&~live)return -1;
     CwSearchNode *q=malloc(CW_SEARCH*sizeof(*q));
     unsigned *slots=calloc(CW_SEARCH*2,sizeof(*slots));
     int result=-1;unsigned size=1;
     if(!q || !slots){result=-2;goto done;}
-    q[0]=(CwSearchNode){boxes,cw_flood(player,floor&~boxes),0,0,0,0};
+    uint64_t deck[4]={floor,floor|passage.span[0],floor|passage.span[1],all};
+    q[0]=(CwSearchNode){.boxes=boxes,.access=cw_flood(player,floor&~boxes)};
     for(unsigned head=0;head<size;head++){
         CwSearchNode n=q[head];
         if(n.depth>=CW_PUSHES){result=-2;continue;}
         for(int d=0;d<4;d++){
-            uint64_t moves=cw_shift(n.access,d)&n.boxes&cw_shift(live&~n.boxes,d^2);
+            uint64_t moves=cw_shift(n.access,d)&n.boxes&cw_shift(deck[n.raised]&live&~n.boxes,d^2);
             while(moves){
                 uint64_t from=moves&(~moves+1);
                 moves-=from;
-                uint64_t next=(n.boxes^from)|cw_shift(from,d);
-                uint64_t access=cw_flood(from,floor&~next);
+                uint64_t to=cw_shift(from,d),next=(n.boxes^from)|to;
+                unsigned raised=n.raised;
+                if(to&passage.key[0])raised|=1;
+                if(to&passage.key[1])raised|=2;
+                uint64_t access=cw_flood(from,deck[raised]&~next);
                 uint64_t z=next^(access*UINT64_C(0x9e3779b97f4a7c15));
                 z=(z^(z>>29))*UINT64_C(0x94d049bb133111eb);
                 unsigned h=(unsigned)(z>>49);
-                while(slots[h] && (q[slots[h]].boxes!=next || q[slots[h]].access!=access))
+                while(slots[h] && (q[slots[h]].boxes!=next || q[slots[h]].access!=access || q[slots[h]].raised!=raised))
                     h=(h+1)%(CW_SEARCH*2);
-                if(slots[h] || (next==boxes && access==q[0].access))continue;
+                if(slots[h] || (!raised && next==boxes && access==q[0].access))continue;
                 if(size==CW_SEARCH){result=-2;goto done;}
                 unsigned k=size++;
                 slots[h]=k;
                 q[k]=(CwSearchNode){next,access,head,(unsigned char)cw_first(from),
-                                   (unsigned char)d,(unsigned char)(n.depth+1)};
+                                   (unsigned char)d,(unsigned char)(n.depth+1),(unsigned char)raised};
                 if(next==targets){
                     result=0;
                     for(;k;k=q[k].parent){
@@ -104,8 +112,10 @@ static int warehouse_plan(TsCwBoard *b,int *status)
 {
     TsCwLayout *a=&b->board;
     unsigned char from[CW_PUSHES],dir[CW_PUSHES];
+    TsCwPassage passage=ts_cw_passage(b);
+    for(int i=0;i<2;i++)if(!(a->voids&passage.span[i]))passage.key[i]=0;
     int len=cw_search(~(a->posts|a->voids),cw_crates(a),cw_place_bit(a->piece[0]),
-                      a->goals,from,dir,NULL);
+                      a->goals,passage,from,dir,NULL);
     if(len<=0){
         if(status && len==-1)*status=CW_BLOCKED;
         return 0;
@@ -153,12 +163,21 @@ static int warehouse_setup(TsCwBoard *b,uint64_t floor,uint64_t boxes,
     a->groups=0;
     for(int i=1;i<a->count;i++)a->groups+=!!(goals&cw_place_bit(a->piece[i]));
     b->warehouse=index;b->initial_count=a->count;b->reserved=0;b->steps=0;
+    TsCwPassage passage=ts_cw_passage(b);
+    a->voids|=passage.span[0]|passage.span[1];
     return warehouse_solve(b);
 }
 
 static void warehouse_move(TsCwBoard *b,TsCwAction *act)
 {
     TsCwLayout *a=&b->board;
+    /* The void mask is part of the pose, so undo, rescue and score
+       replay all restore the exact bridge state without extra events. */
+    TsCwPassage passage=ts_cw_passage(b);
+    for(int i=0;i<2;i++)if((passage.span[i]&a->voids) &&
+        (cw_place_bit(a->piece[act->body])&passage.key[i])){
+        a->voids&=~passage.span[i];act->unlocked=1;
+    }
     unsigned was=a->groups;a->groups=0;
     for(int i=1;i<a->count;i++)a->groups+=!!(a->goals&cw_place_bit(a->piece[i]));
     unsigned target=250*a->groups;

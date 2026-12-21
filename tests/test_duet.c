@@ -1,0 +1,87 @@
+/* Use the actual callback path with synthetic duplex buffers. */
+#define _POSIX_C_SOURCE 200809L
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
+#include <SDL2/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <time.h>
+#include <assert.h>
+#include "../src/main_sdl_duet.inc"
+static float in[256*6],out[256*2];
+int main(int argc,char **argv){
+    SDL_SetMainReady();assert(SDL_Init(SDL_INIT_TIMER)==0);
+    if(argc==1){
+        atomic_store(&duet.enabled,1);atomic_store(&duet.cap,85);atomic_store(&duet.online,1);
+        atomic_store(&duet.monitor,1);atomic_store(&duet.armed,1);
+        DuNote e={.id=1,.start=256,.expire=350,.duration=60000,.hz=22000,.peak=1300,.ratio=200,.depth=45,.rise=10};
+        duet.notes[0]=e;atomic_store(&duet.queued,1);
+        for(int i=0;i<8;i++){memset(out,0,sizeof out);du_audio(in,6,out,2,256,48000,0);}
+        assert(duet.played==1&&duet.played_at==256);
+        int audible=0;
+        for(int i=0;i<512;i++){assert(fabsf(out[i])<=.08501f);if(fabsf(out[i])>.003)audible++;}
+        assert(audible>10);
+        for(int i=0;i<256;i++)in[i*6]=.2f;
+        for(int j=0;j<6;j++){memset(out,0,sizeof out);du_audio(in,6,out,2,256,48000,0);}
+        assert(!duet.voice[0].note.id&&out[510]>.12f&&out[511]==0);
+        memset(in,0,sizeof in);
+        e.role=2;e.id=2;e.start=duet.tick;e.expire=e.start+100;
+        duet.notes[1]=e;atomic_store(&duet.queued,2);
+        memset(out,0,sizeof out);du_audio(in,6,out,2,256,48000,0);
+        DuSample last=duet.samples[duet.tick-1];
+        assert(fabsf(last.part[2])>.001f && last.part[2]==last.tessa && last.part[1]==0);
+        du_action(10);
+        for(int j=0;j<6;j++)du_audio(in,6,out,2,256,48000,0);
+        assert(!duet.voice[0].note.id && atomic_load(&duet.armed));
+        du_action(12);assert(!atomic_load(&duet.hearing));
+        duet.supports_audio=1;
+        du_action(12);assert(atomic_load(&duet.hearing));
+        du_disarm();assert(!atomic_load(&duet.armed)&&!atomic_load(&duet.hearing));
+        du_action(12);assert(!atomic_load(&duet.hearing));
+        DuConverter c={0};unsigned char packet[DU_WIRE];
+        float tone[1920*2];int16_t mono[DU_PCM];
+        unsigned rates[]={16000,44100,48000,96000};
+        for(int r=0;r<4;r++){
+            for(int i=0;i<1920;i++){
+                tone[2*i]=.25f*sinf(i*6.2831853f*220/rates[r]);
+                tone[2*i+1]=-tone[2*i];
+            }
+            du_mono(&c,tone,rates[r],mono);
+            int peak=0;
+            for(int j=0;j<DU_PCM;j++)if(abs(mono[j])>peak)peak=abs(mono[j]);
+            assert(peak>7000&&peak<9200);
+        }
+#if defined(DU_OPENSSL) || defined(_WIN32)
+        assert(du_audio_packet(packet,&c,tone,96000,41,3,12));
+        assert(!memcmp(packet,"A3LE",4));
+#endif
+        (void)packet;
+        puts("Frame timing, cap, local return and dry monitor passed");return 0;
+    }
+    if(argc<3)return 2;
+    assert(du_load(argv[1]));du_action(4);
+    unsigned blocks=atoi(argv[2])*48000/256,start=SDL_GetTicks(),heard=0;
+    int was_online=0,armed=0;
+    for(unsigned n=0;n<blocks;n++){
+        for(int i=0;i<256;i++){
+            unsigned f=n*256+i;
+            float v=f%144000 < ((f/144000==99)?73000u:((f/144000)%4==0?112000u:((f/144000)%4==1?101000u:((f/144000)%4==2?47301u:84203u))))?.24f*sinf(6.2831853f*147*(f%144000)/48000.f):0;
+            in[6*i]=in[6*i+1]=v;
+        }
+        memset(out,0,sizeof out);du_audio(in,6,out,2,256,48000,0);
+        if(n==1)du_action(7);
+        if(atomic_load(&duet.online)&&!armed){du_action(1);if(duet.supports_audio)du_action(12);armed=1;}
+        if(duet.played)heard=duet.played;
+        was_online|=atomic_load(&duet.online);
+        int delta=(int)(start+(unsigned)((uint64_t)(n+1)*256*1000/48000)-SDL_GetTicks());
+        if(delta>0)SDL_Delay((unsigned)delta);
+    }
+    printf("online=%u armed=%u played=%u dropped=%u missed=%u writer=%d path=%s\n",
+        atomic_load(&duet.online),atomic_load(&duet.armed),heard,atomic_load(&duet.overruns),
+        atomic_load(&duet.missed),atomic_load(&duet.io_error),duet.dir);
+    assert(was_online&&heard);
+    if(argc>3){assert(!atomic_load(&duet.armed));assert(!atomic_load(&duet.online));}
+    du_shutdown();SDL_Quit();return 0;
+}

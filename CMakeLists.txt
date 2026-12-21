@@ -42,10 +42,10 @@ add_library(tapesister_core src/ts_mandala.c src/ts_routing_matrix.c src/ts_matr
 target_include_directories(tapesister_core PUBLIC include PRIVATE ${miniaudio_SOURCE_DIR} ${CMAKE_BINARY_DIR})
 target_link_libraries(tapesister_core PRIVATE tapesister_sunvox)
 target_sources(tapesister_core PRIVATE src/ts_counterweight.c src/ts_counterweight_audio.c)
-target_sources(tapesister_core PRIVATE src/ts_spectral.c src/ts_recall_osc.c src/ts_master_clock.c src/ts_loop_capture.c src/ts_mosaic_gallery.c src/ts_pedalboard.c src/ts_sister_sunvox.c src/ts_modulation.c src/ts_matrix_modulation.c)
+target_sources(tapesister_core PRIVATE src/ts_tessa_shape.c src/ts_spectral.c src/ts_recall_osc.c src/ts_master_clock.c src/ts_loop_capture.c src/ts_mosaic_gallery.c src/ts_pedalboard.c src/ts_sister_sunvox.c src/ts_modulation.c src/ts_matrix_modulation.c)
 target_link_libraries(tapesister_core PUBLIC m)
 if(WIN32)
-  target_link_libraries(tapesister_core PUBLIC ws2_32 mpr)
+  target_link_libraries(tapesister_core PUBLIC ws2_32 mpr bcrypt)
 endif()
 add_executable(tapesister_matrix_benchmark EXCLUDE_FROM_ALL tools/benchmark_matrix.c)
 target_link_libraries(tapesister_matrix_benchmark PRIVATE tapesister_core)
@@ -68,6 +68,12 @@ if(TAPESISTER_BUILD_SDL)
     target_link_libraries(tapesister_core PUBLIC psapi)
   endif()
   target_link_libraries(tapesister_core PUBLIC SDL2::SDL2)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(tapesister_duet_tests tests/test_duet.c)
+    target_link_libraries(tapesister_duet_tests PRIVATE SDL2::SDL2 m ${CMAKE_DL_LIBS})
+    target_compile_options(tapesister_duet_tests PRIVATE -UNDEBUG)
+    add_test(NAME tapesister_duet_tests COMMAND tapesister_duet_tests)
+  endif()
   include(cmake/TapeHeadEmbedded.cmake)
   enable_language(CXX)
   add_executable(tapesister_asio_adapter_tests tests/test_asio_backend.cpp src/ts_asio_backend.cpp)
@@ -105,6 +111,17 @@ if(TAPESISTER_BUILD_SDL)
   target_compile_definitions(tapesister PRIVATE TS_LIVE_TEST_REVISION="${TAPESISTER_LIVE_TEST_REVISION}")
   target_include_directories(tapesister PRIVATE third_party)
   target_link_libraries(tapesister PRIVATE tapesister_core tapesister_tapehead SDL2::SDL2)
+
+  # Stage 09 dry-input transport. Windows uses the existing CNG dependency.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(OpenSSL QUIET)
+    if(OpenSSL_FOUND)
+      foreach(duet_target tapesister tapesister_duet_tests)
+        target_compile_definitions(${duet_target} PRIVATE DU_OPENSSL)
+        target_link_libraries(${duet_target} PRIVATE OpenSSL::Crypto)
+      endforeach()
+    endif()
+  endif()
 
   # Optional composition utility; uses the canonical application callback.
   add_executable(tapesister_compose EXCLUDE_FROM_ALL tools/compose_native.c
@@ -316,6 +333,7 @@ if(TAPESISTER_BUILD_SDL)
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-elements.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-gates.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-pieces.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-zoya.png"
             "$<TARGET_FILE_DIR:tapesister>/assets/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/palette.pal"
@@ -1108,6 +1126,7 @@ if(TAPESISTER_BUILD_SDL)
   endif()
   add_test(NAME tapesister_new_project_tests COMMAND tapesister_new_project_tests)
   add_test(NAME tapesister_project_save_worker_tests COMMAND tapesister_new_project_tests --save-worker)
+  add_test(NAME tapesister_project_save_collection_tests COMMAND tapesister_new_project_tests --collect-set)
   if(Python3_Interpreter_FOUND)
     add_test(NAME tapesister_album_workflow_tests COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_album_workflow.py" "$<TARGET_FILE:tapesister_new_project_tests>")
@@ -1427,7 +1446,9 @@ if(TAPESISTER_BUILD_SDL)
   # Include this F11 performance instrument in the native release test filter.
   add_test(NAME tapesister_counterweight_performance_tests COMMAND tapesister_counterweight_tests)
   add_test(NAME tapesister_counterweight_branch_performance_tests COMMAND tapesister_counterweight_tests --branch)
+  add_test(NAME tapesister_counterweight_echo_performance_tests COMMAND tapesister_counterweight_tests --echo)
   set_tests_properties(tapesister_counterweight_performance_tests tapesister_counterweight_branch_performance_tests
+    tapesister_counterweight_echo_performance_tests
     PROPERTIES TIMEOUT 60 RESOURCE_LOCK counterweight_capture
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

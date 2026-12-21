@@ -61,7 +61,7 @@ const char *ts_browser_mode_extension(TsBrowserMode mode)
     if (mode == TS_BROWSER_SAVE_RECIPE || mode == TS_BROWSER_IMPORT_CANVAS || mode == TS_BROWSER_EXPORT_CANVAS) return ".tsr";
     if (mode == TS_BROWSER_SAVE_XM) return ".xm";
     if (mode == TS_BROWSER_SAVE_PRESET) return ".tsp";
-    if (mode == TS_BROWSER_EXPORT_BANK) return "";
+    if (mode == TS_BROWSER_EXPORT_BANK || mode == TS_BROWSER_COLLECT_SET) return "";
     if (ts_browser_mode_selects_config(mode)) return "";
     return ".wav";
 }
@@ -69,6 +69,7 @@ const char *ts_browser_mode_extension(TsBrowserMode mode)
 const char *ts_browser_mode_title(TsBrowserMode mode)
 {
     if (mode == TS_BROWSER_EXPORT_PROJECT_ZIP) return "EXPORT PORTABLE PROJECT ZIP";
+    if (mode == TS_BROWSER_COLLECT_SET) return "COLLECT PERFORMANCE / NEW FOLDER";
     if (mode == TS_BROWSER_LOAD_SUNSYNTH) return "CHOOSE SUNVOX PATCH";
     if (mode == TS_BROWSER_IMPORT_AUDIO_FOLDER) return "IMPORT AUDIO FOLDER";
     if (mode == TS_BROWSER_IMPORT_CANVAS) return "IMPORT MOSAIC CANVAS FROM TSR";
@@ -96,7 +97,7 @@ const char *ts_browser_mode_title(TsBrowserMode mode)
 
 int ts_browser_mode_edits_filename(TsBrowserMode mode)
 {
-    if (mode == TS_BROWSER_TRACKER_PALETTE_EXPORT || mode == TS_BROWSER_EXPORT_PROJECT_ZIP) return 1;
+    if (mode == TS_BROWSER_TRACKER_PALETTE_EXPORT || mode == TS_BROWSER_EXPORT_PROJECT_ZIP || mode == TS_BROWSER_COLLECT_SET) return 1;
     return mode == TS_BROWSER_EXPORT_CANVAS || mode == TS_BROWSER_SAVE_XM || mode == TS_BROWSER_SAVE_RECIPE || mode == TS_BROWSER_SAVE_PRESET ||
            mode == TS_BROWSER_RENDER_WAV || mode == TS_BROWSER_EXPORT_WAV || mode == TS_BROWSER_EXPORT_BANK;
 }
@@ -124,7 +125,7 @@ int ts_browser_mode_selects_directory(TsBrowserMode mode)
 
 int ts_browser_mode_allows_create_directory(TsBrowserMode mode)
 {
-    if (mode == TS_BROWSER_TRACKER_PALETTE_EXPORT || mode == TS_BROWSER_EXPORT_PROJECT_ZIP) return 1;
+    if (mode == TS_BROWSER_TRACKER_PALETTE_EXPORT || mode == TS_BROWSER_EXPORT_PROJECT_ZIP || mode == TS_BROWSER_COLLECT_SET) return 1;
     return mode == TS_BROWSER_EXPORT_CANVAS || mode == TS_BROWSER_SAVE_XM || mode == TS_BROWSER_SAVE_RECIPE || mode == TS_BROWSER_SAVE_PRESET ||
            mode == TS_BROWSER_RENDER_WAV || mode == TS_BROWSER_EXPORT_WAV || mode == TS_BROWSER_EXPORT_BANK;
 }

@@ -169,6 +169,10 @@ where they are. Each arrangement is one undo step and saves with the project.
 
 ## Negative Space
 
+Earlier projects open at **Influence 100%**. Keeping that setting writes
+the original card format. A lower setting stores a version 2 card and needs
+a build with Influence. Save a copy if sharing with an earlier build.
+
 Press **F9**, choose **+ Effect → Negative Space**, connect the right socket
 to **OUT 1/2** and double-click the card. **Edit Carve** in the inspector
 opens the same editor. Start with the output level low.
@@ -189,6 +193,16 @@ the available material and the green bars show what passes, before mix and
 output gain. Noise colors run from bass-heavy Brown and Pink through White
 to brighter Blue and Violet.
 
+- **Influence** controls how much the shape removes from the medium.
+  At 100% you hear the full carving. At 0% you hear the medium through the
+  existing analysis window. At 50%, a band the shape would silence passes at
+  half amplitude. The shape keeps listening as you move the slider, including
+  while Freeze holds a mask. **Invert** reverses the shape before Influence.
+  The amber display follows the resulting mask.
+- To leave a little of a storm around a voice, keep **Mix** at 100%, select
+  **Pink**, and lower **Influence** slowly to 80%. Noise can continue when A
+  goes quiet. Choose **External** and connect B to use your own recording.
+  An empty B stays silent. Lowering **Mix** brings the original A signal back.
 - **Resolution** sets how narrowly the filter follows separate peaks.
   **Erosion** reduces that detail along the repeating curve. Raise Erosion
   to try the built-in swell or drag across the graph to draw. High points
