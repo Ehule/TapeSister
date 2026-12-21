@@ -40,6 +40,10 @@ typedef struct {
     float a,b,c,target[3],smooth,prev,filter[4],energy[VOICE_PARTS];
     float d1[VOICE_PARTS][2],d2[VOICE_PARTS][2],bp[VOICE_PARTS],p1[VOICE_PARTS],p2[VOICE_PARTS];
     float sine[2049];
+    unsigned hold,valid,hit,initialized,excite,burst,cooldown,shuttle_flip;
+    float time[4],time_target[4],dc[2],string_tail[2];
+    double shuttle[2];
+    float spectrum[2][8],state1[2][8][2],state2[2][8][2];
     unsigned start,length,repeat;
     VoiceGrain grain[VOICE_GRAINS];
     TsVoiceBank *tiles;
@@ -50,7 +54,9 @@ const char *ts_matrix_voice_label(int type,unsigned field)
     static const char *const name[][3]={
         {"ROOT","RELEASE","SPREAD"},{"POSITION","DENSITY","CHORD"},
         {"HISTORY","WAVES","REPEATS"},{"TILE","SPEED","WINDOW"},
-        {"READ HZ","WRITE RATIO","REWRITE"},{"TIME","RETURN","DAMPING"}
+        {"READ HZ","WRITE RATIO","REWRITE"},{"TIME","RETURN","DAMPING"},
+        {"CARRIER","EXTERNAL","TRIM"},{"PITCH","SUSTAIN","DAMPING"},
+        {"SPEED A","SPEED B","EXCHANGE"},{"MORPH","RELEASE","ROOT"}
     };
     return ts_matrix_voice(type) && field<3?name[type-TS_MATRIX_FX_PARTIALS][field]:"";
 }
@@ -84,10 +90,11 @@ static void voice_free(CanvasVoice *v)
 static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 {
     if(rate<1000 || rate>384000)return NULL;
-    unsigned size=type==TS_MATRIX_FX_PARTIALS?0:type==TS_MATRIX_FX_BEAST?4096:2*rate;
+    unsigned size=(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_RING || type==TS_MATRIX_FX_MORPH)?0:
+                  type==TS_MATRIX_FX_BEAST?TS_VOICE_TABLE_SIZE:type==TS_MATRIX_FX_STRING?rate/20+8:2*rate;
     CanvasVoice *v=calloc(1,sizeof(*v)+size*sizeof(TsStereoFrame));
     if(!v)return NULL;
-    v->size=size;v->rate=rate;v->seed=id*2654435761u;
+    v->shuttle[1]=.5;v->size=size;v->rate=rate;v->seed=id*2654435761u;
     v->smooth=1-expf(-1.f/(rate*.018f));
     for(int k=0;k<=2048;k++)v->sine[k]=sinf(6.28318530718f*k/2048);
     for(int j=0;j<VOICE_PARTS;j++){
@@ -99,6 +106,11 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 static void voice_set(CanvasVoice *v,const TsMatrixEffectControls *c,int cold)
 {
     v->target[0]=c->a;v->target[1]=c->b;v->target[2]=c->c;
+    if(c->type==TS_MATRIX_FX_BEAUTY)for(int j=0;j<4;j++){
+        v->time_target[j]=c->line_time[j]?c->line_time[j]*.01f:1;
+        if(cold)v->time[j]=v->time_target[j];
+    }
+    if(c->type==TS_MATRIX_FX_STRING)v->excite=c->hit_exciter;
     if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
         static const float ratio[]={1,1.5f,2,2.4f,3,4,4.5f,6};
         const TsVoiceTuning *t=&c->tuning;
@@ -252,6 +264,7 @@ static TsStereoFrame voice_beast(CanvasVoice *v,TsStereoFrame in)
     double step=(28+252*v->a*v->a)/v->rate;
     v->pos+=step;v->pos-=floor(v->pos);
     TsStereoFrame out=voice_lerp(v->ring,v->size,v->pos*v->size);
+    if(v->hold)return out;
     v->writer+=step*(.5+3.5*v->b+.12*tanhf(out.l));
     v->writer-=floor(v->writer);
     unsigned at=(unsigned)(v->writer*v->size);
@@ -272,8 +285,9 @@ static TsStereoFrame voice_beauty(CanvasVoice *v,TsStereoFrame in)
     unsigned size=v->size/4;
     for(int j=0;j<4;j++){
         TsStereoFrame *line=v->ring+j*size;
-        float t=times[j]*(.3f+1.7f*v->a)*v->rate;
-        path[j]=voice_lerp(line,size,v->head%size-t).l;
+        v->time[j]+=v->smooth*(v->time_target[j]-v->time[j]);
+        float t=times[j]*(.3f+1.7f*v->a)*v->rate*v->time[j];
+        path[j]=v->valid<t?0:voice_lerp(line,size,v->head%size-t).l;
         v->filter[j]+=(path[j]-v->filter[j])*(.95f-.92f*v->c);
         if(fabsf(v->filter[j])<1e-20f)v->filter[j]=0;
     }
@@ -281,14 +295,20 @@ static TsStereoFrame voice_beauty(CanvasVoice *v,TsStereoFrame in)
         float feedback=(v->filter[j^1]+(j<2?1:-1)*v->filter[j^2])*.70710678f;
         v->ring[j*size+v->head%size].l=tanhf(.65f*(j%2?in.r:in.l)+g*feedback);
     }
+    if(v->valid<size)v->valid++;
     return (TsStereoFrame){.66f*(path[0]+path[2]),.66f*(path[1]-path[3])};
 }
-static TsStereoFrame voice_frame(CanvasVoice *v,int type,TsStereoFrame x)
+#include "ts_canvas_resonance.inc"
+static TsStereoFrame voice_frame(CanvasVoice *v,int type,TsStereoFrame x,TsStereoFrame key,unsigned hit)
 {
     v->a+=v->smooth*(v->target[0]-v->a);
     v->b+=v->smooth*(v->target[1]-v->b);
     v->c+=v->smooth*(v->target[2]-v->c);
     x.l=fmaxf(-4,fminf(4,x.l));x.r=fmaxf(-4,fminf(4,x.r));
+    if(type==TS_MATRIX_FX_RING)return voice_ring(v,x,key);
+    if(type==TS_MATRIX_FX_STRING)return voice_string(v,x,hit);
+    if(type==TS_MATRIX_FX_MORPH)return voice_morph(v,x,key);
+    if(type==TS_MATRIX_FX_SHUTTLE)return voice_shuttle(v,x);
     if(type==TS_MATRIX_FX_PARTIALS)return voice_partials(v,x);
     if(type==TS_MATRIX_FX_BEAST)return voice_beast(v,x);
     if(type==TS_MATRIX_FX_BEAUTY){

@@ -784,7 +784,7 @@ or Mosaic hit (Hit), an explicit Mosaic marker launch (Cue), and transport
 restart (Home). A trigger restarts that lane at the next control tick.
 Use Key to isolate one track by cabling it to the lower input.
 
-### Six live instruments
+### Ten live instruments
 
 Open **+ EFFECT** and look in the right column. Each voice uses the normal
 inspector, Modulator assignments, Mix, Output and Bypass Fade. These are
@@ -798,8 +798,12 @@ new native algorithms inspired by ppooll. They require no Max runtime.
 | Tile Scan | Scan 24 slices of the last two seconds or switch to a bank of tiles. Speed and window set the loop. Adjacent sounds crossfade as the index moves. |
 | Beast | A reading oscillator bends the speed of a second head rewriting a filtered wavetable. Feed short pulses. Increase Rewrite slowly. |
 | Beauty | Four delay loops exchange two pairs of damped feedback signals. Try one impact and move Time while the tail decays. |
+| Ring Mod | Feed the upper and lower ports with two sounds. External sets the blend between an internal sine carrier and the lower input. Try a drone against a drum loop. |
+| Plucked String | Tap PLUCK or feed the card a short sound. Turn FOLLOW HITS on to excite the string from tracker notes and Mosaic hit events. Sustain and damping shape the decay. |
+| Shuttle | Feed two seconds of live audio or load a tile. Set one speed below zero. The two read heads exchange their signed speeds on rising crossings. Exchange sets how often swaps are allowed. |
+| Spectral Morph | Feed two sounds. HOLD A and HOLD B independently sustain their eight-band envelopes. Morph blends those shapes onto a harmonic oscillator bank. Sweep Root or map it to a gesture. |
 
-For **Chord Grain** or **Wavesets**, press **LOAD TILE** to snapshot the current Sample selection or the beginning of the tile if nothing is selected.
+For **Chord Grain**, **Shuttle** or **Wavesets**, press **LOAD TILE** to snapshot the current Sample selection or the beginning of the tile if nothing is selected.
 For **Tile Scan**, press **LOAD TILES** to read up to 24 occupied slots
 starting with the current page, continuing across pages in slot order.
 Each sound contributes its first two seconds at most. The source tiles
@@ -807,6 +811,10 @@ are untouched. Route the card to an output. **LIVE** returns to the
 rolling input. These temporary sample copies and delay memories last for
 the engine's lifetime. Reload them after reopening a project and use CAP
 to keep a take. Card controls and modulation are saved in the project.
+
+**Beast** has a 4,096-frame stereo table. **LOAD** seeds it from the start of the active selection and repeats short material. **HOLD** stops the write head. **KEEP** copies the current table to a free Sample tile. Save the tile with the project or use SAVE + TILE on a selected patch. Load it into Beast again to recover that shape. The table stores one cycle, so the reading pitch sets its playback speed.
+
+In **Beauty** the four Loop controls adjust the four base times separately. The return coefficient tops out at 0.97. **CLEAR TAIL** discards the delay history of only this card. It leaves the incoming signal and every other tail running. The buttons that hold live sound operate in performance memory. CAP OUT keeps an exact take.
 
 ### Selective scenes and image control
 
@@ -830,7 +838,7 @@ are saved with the project. Live incoming pictures remain external.
 
 Choose **+ EFFECT → MY INSTRUMENTS → STARTERS**. Each **ADD** places three
 audio cards in a row with one Modulator above them. Feed a tile or a live input
-into the left card. Connect the right card to Main. Lower your source's direct
+into the left card, except in Afterimage where it feeds the Modulator’s lower input. Connect the right card to Main. Lower your source's direct
 send to Main if you want to hear just the processed path. The starting sounds
 are ordinary editable cards. Double-click the Modulator to explore its lanes.
 
@@ -838,6 +846,7 @@ are ordinary editable cards. Double-click the Modulator to explore its lanes.
 | --- | --- | --- |
 | Snowstorm Choir | Partial Choir → Chord Grain → Beauty | Feed it a breath, static or a Terra chord. Draw the width and grain density together on the XY pad. |
 | Three Five Seven | Wavesets → Chord Grain → SunVox Echo | A four-beat cycle ducks the input three times, raises grain density five times and opens Echo's Wet control seven times. Stretch one lane to eight beats. |
+| Afterimage | Partial Choir → Dispersion → Beauty | Feed the lower input of its Modulator. Press KEEP ALL after playing, then explore the four corners under SCENES → PERFORM XY. |
 | Iron Garden | Tile Scan → Beast → Beauty | Let the live input fill for two seconds or press LOAD TILES on the first card. Move the scan between two textures while the oscillators drift. |
 
 **To make your own**, Shift-click the added cards you want, including their

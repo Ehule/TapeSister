@@ -45,6 +45,10 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
     else if(ts_matrix_voice(c->type) && k<3){
         float amount=mx_effect_value(c,position);
         if(c->type==TS_MATRIX_FX_PARTIALS && !k)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
+        else if(c->type==TS_MATRIX_FX_STRING && !k)snprintf(s,n,"PITCH %.1f HZ",30*exp2f(5*amount));
+        else if(c->type==TS_MATRIX_FX_MORPH && k==2)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
+        else if(c->type==TS_MATRIX_FX_SHUTTLE && k<2)snprintf(s,n,"SPEED %c %+.2fX",'A'+k,4*amount-2);
+        else if(c->type==TS_MATRIX_FX_RING && !k)snprintf(s,n,"CARRIER %.1f HZ",18+1982*amount*amount);
         else if(c->type==TS_MATRIX_FX_BEAST && !k)snprintf(s,n,"READ %.1f HZ",28+252*amount*amount);
         else if(c->type==TS_MATRIX_FX_TILE_SCAN && k==1)snprintf(s,n,"SPEED %.2fX",exp2f(4*amount-2));
         else if(c->type==TS_MATRIX_FX_CHORD_GRAIN && k==2 && c->tuning.custom)

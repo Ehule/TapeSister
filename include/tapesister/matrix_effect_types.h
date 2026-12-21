@@ -11,12 +11,13 @@
 
 enum { TS_MATRIX_FX_COMPRESSOR=6, TS_MATRIX_FX_FILTER=7, TS_MATRIX_FX_DISPERSION=8, TS_MATRIX_FX_RESONATOR=9, TS_MATRIX_FX_META=10, TS_MATRIX_FX_SUNVOX=11, TS_MATRIX_FX_PEDALBOARD=12, TS_MATRIX_FX_MODULATOR=13, TS_MATRIX_FX_AUTOPAN=14, TS_MATRIX_FX_EQ=15, TS_MATRIX_FX_RECALL=16, TS_MATRIX_FX_FERRITE=17, TS_MATRIX_FX_SPECTRAL=18, TS_MATRIX_FX_COUNTERWEIGHT=19, TS_MATRIX_FX_ATTRACTION=20, TS_MATRIX_FX_NEGATIVE_SPACE=21, TS_MATRIX_FX_PARTIALS=22,
        TS_MATRIX_FX_CHORD_GRAIN, TS_MATRIX_FX_WAVESET, TS_MATRIX_FX_TILE_SCAN,
-       TS_MATRIX_FX_BEAST, TS_MATRIX_FX_BEAUTY, TS_MATRIX_FX_TYPES };
+       TS_MATRIX_FX_BEAST, TS_MATRIX_FX_BEAUTY,
+       TS_MATRIX_FX_RING, TS_MATRIX_FX_STRING, TS_MATRIX_FX_SHUTTLE, TS_MATRIX_FX_MORPH, TS_MATRIX_FX_TYPES };
 static inline int ts_matrix_voice(int type)
-{return type>=TS_MATRIX_FX_PARTIALS && type<=TS_MATRIX_FX_BEAUTY;}
+{return type>=TS_MATRIX_FX_PARTIALS && type<TS_MATRIX_FX_TYPES;}
 const char *ts_matrix_voice_label(int type,unsigned field);
 static inline int ts_matrix_has_key(int type)
-{return type==TS_MATRIX_FX_COMPRESSOR || type==TS_MATRIX_FX_MODULATOR || type==TS_MATRIX_FX_ATTRACTION || type==TS_MATRIX_FX_NEGATIVE_SPACE;}
+{return type==TS_MATRIX_FX_RING || type==TS_MATRIX_FX_MORPH || type==TS_MATRIX_FX_COMPRESSOR || type==TS_MATRIX_FX_MODULATOR || type==TS_MATRIX_FX_ATTRACTION || type==TS_MATRIX_FX_NEGATIVE_SPACE;}
 
 enum { TS_ATTRACT_B, TS_ATTRACT_A, TS_ATTRACT_BOTH };
 typedef struct {
@@ -72,6 +73,8 @@ typedef struct {
     TsAttractionControls attraction;
     TsNegativeControls negative;
     TsVoiceTuning tuning;
+    uint8_t line_time[4]; /* Beauty. 0 = factory time, otherwise percentage 50..124. */
+    uint8_t hit_exciter;
 } TsMatrixEffectControls;
 int ts_voice_snap_scale(TsMatrixEffectControls *c,unsigned mask,int root);
 void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id);

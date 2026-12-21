@@ -255,7 +255,7 @@ static void live_voices(void)
     for(int j=0;j<1600;j++)sample_data[j]=.4f*sinf(.17f*j);
     TsSample tile={.frames=1600,.sample_rate=16000,.channels=1,.data=sample_data};
     const TsSample *tiles[]={&tile,&tile};
-    for(int type=TS_MATRIX_FX_PARTIALS;type<=TS_MATRIX_FX_BEAUTY;type++){
+    for(int type=TS_MATRIX_FX_PARTIALS;type<TS_MATRIX_FX_TYPES;type++){
         ts_matrix_default(&c);c.enabled=1;
         assert(ts_matrix_effect_add(&c,type)==0);
         c.effect[0].mix=1;
@@ -267,7 +267,7 @@ static void live_voices(void)
         }
         assert(ts_matrix_effects_restore(&fx,&c,16000));
         for(int k=0;k<3;k++)assert(ts_mod_field_available(c.effect,0,k));
-        int reader=type==TS_MATRIX_FX_WAVESET || type==TS_MATRIX_FX_TILE_SCAN || type==TS_MATRIX_FX_CHORD_GRAIN;
+        int reader=type==TS_MATRIX_FX_SHUTTLE || type==TS_MATRIX_FX_WAVESET || type==TS_MATRIX_FX_TILE_SCAN || type==TS_MATRIX_FX_CHORD_GRAIN;
         if(reader){
             TsVoiceBank *b=ts_voice_bank_new(tiles,2);
             assert(b && ts_matrix_voice_swap(&fx,0,c.effect[0].id,&b) && !b);
@@ -276,7 +276,8 @@ static void live_voices(void)
         realtime=1;
         for(int j=0;j<32000;j++){
             float x=reader || type==TS_MATRIX_FX_PARTIALS?0:sample_data[j%1600];
-            TsStereoFrame out=ts_matrix_effects_process(&fx,0,(TsStereoFrame){x,-x},(TsStereoFrame){0},1);
+            TsStereoFrame out=ts_matrix_effects_process(&fx,0,(TsStereoFrame){x,-x},
+                                    (TsStereoFrame){.22f*cosf(.22f*j),-.14f*sinf(.06f*j)},1);
             assert(isfinite(out.l) && isfinite(out.r) && fabsf(out.l)<3 && fabsf(out.r)<3);
             energy+=fabsf(out.l)+fabsf(out.r);
         }
@@ -285,6 +286,65 @@ static void live_voices(void)
         if(reader){
             TsVoiceBank *b=NULL;assert(ts_matrix_voice_swap(&fx,0,c.effect[0].id,&b) && b);free(b);
         }
+        ts_matrix_effects_free(&fx);
+    }
+}
+static void voice_commands(void)
+{
+    static TsStereoFrame table[TS_VOICE_TABLE_SIZE],held[TS_VOICE_TABLE_SIZE];
+    for(int type=TS_MATRIX_FX_BEAST;type<TS_MATRIX_FX_TYPES;type++){
+        ts_matrix_default(&c);c.enabled=1;assert(ts_matrix_effect_add(&c,type)==0);
+        TsMatrixEffectControls *e=c.effect;
+        e->mix=1;e->b=.23f;
+        if(type==TS_MATRIX_FX_STRING)e->hit_exciter=1;
+        if(type==TS_MATRIX_FX_BEAUTY)e->line_time[2]=124;
+        if(type==TS_MATRIX_FX_BEAUTY || type==TS_MATRIX_FX_STRING){
+            FILE *out=tmpfile();assert(out && ts_matrix_write(out,&c));rewind(out);
+            char row[2048];ts_matrix_default(&loaded);
+            while(fgets(row,sizeof row,out)){
+                row[strcspn(row,"\r\n")]=0;
+                char *eq=strchr(row,'=');assert(eq);*eq++=0;
+                assert(ts_matrix_read(&loaded,row,eq)==1);
+            }
+            fclose(out);
+            assert(loaded.effect[0].hit_exciter==e->hit_exciter && loaded.effect[0].line_time[2]==e->line_time[2]);
+            assert(ts_matrix_read(&loaded,"Matrix.Returns0","100,125,100,100")==-1);
+            assert(ts_matrix_read(&loaded,"Matrix.Excite0","2")==-1);
+        }
+        assert(ts_matrix_effects_restore(&fx,&c,16000));
+        assert(ts_matrix_voice_command(&fx,0,e->id+1,TS_VOICE_STATUS,NULL)<0);
+        if(type==TS_MATRIX_FX_BEAST){
+            float raw[]={.125f,-.25f,.5f};
+            TsSample sample={.channels=1,.frames=3,.sample_rate=48000,.data=raw};
+            const TsSample *samples[]={&sample};
+            TsVoiceBank *b=ts_voice_bank_new(samples,1);
+            assert(ts_matrix_voice_swap(&fx,0,e->id,&b));free(b);
+            assert(ts_matrix_voice_command(&fx,0,e->id,TS_VOICE_HOLD_A,NULL)==1);
+            assert(ts_matrix_voice_command(&fx,0,e->id,TS_VOICE_COPY_TABLE,table)==1);
+            assert(table[0].l==.125f && table[4095].r==.125f);
+        }
+        double start=0,end=0;
+        for(int j=0;j<48000;j++){
+            if(type==TS_MATRIX_FX_STRING && j==100)ts_matrix_recall_note(&fx,&c.row[0]);
+            if(type==TS_MATRIX_FX_BEAUTY && j==4000)
+                assert(!ts_matrix_voice_command(&fx,0,e->id,TS_VOICE_CLEAR,NULL));
+            if(type==TS_MATRIX_FX_MORPH && j==3000){
+                assert(ts_matrix_voice_command(&fx,0,e->id,TS_VOICE_HOLD_A,NULL)==1);
+                assert(ts_matrix_voice_command(&fx,0,e->id,TS_VOICE_HOLD_B,NULL)==3);
+                assert(ts_matrix_voice_command(&fx,0,e->id,TS_VOICE_HOLD_B,NULL)==1);
+            }
+            float a=j<4000 && type!=TS_MATRIX_FX_STRING?.3f*sinf(j*.17f):0;
+            TsStereoFrame y=ts_matrix_effects_process(&fx,0,(TsStereoFrame){a,a},(TsStereoFrame){-a,a},1);
+            if(j<4000)start+=fabsf(y.l);
+            if(j>=47000)end+=fabsf(y.l);
+        }
+        assert(start>.01);
+        if(type==TS_MATRIX_FX_BEAST){
+            assert(ts_matrix_voice_command(&fx,0,e->id,TS_VOICE_COPY_TABLE,held)==1);
+            assert(!memcmp(table,held,sizeof table));
+        }
+        if(type==TS_MATRIX_FX_STRING || type==TS_MATRIX_FX_BEAUTY || type==TS_MATRIX_FX_RING)assert(end<.0001);
+        if(type==TS_MATRIX_FX_MORPH)assert(end>.01);
         ts_matrix_effects_free(&fx);
     }
 }
@@ -347,6 +407,9 @@ static void band_capture(void)
     static TsBandHistory silent;
     assert(ts_matrix_band_history(&fx,c.effect[0].id,&silent));
     assert(!silent.data[0][299] && silent.data[1][299]>.15f);
+    TsModControls recent=*m;
+    silent.valid[2]=3;
+    assert(ts_mod_keep_bands(&recent,&silent)==4 && recent.lane[2].seconds==.05f);
     TsModControls partial=*m;partial.lane[0].driver=TS_DRIVER_FADER;partial.lane[2].enabled=0;
     assert(ts_mod_keep_bands(&partial,&h)==2 && partial.lane[0].band==1 && partial.lane[2].band==3);
     assert(ts_mod_keep_bands(m,&h)==4 && ts_mod_valid(m));
@@ -373,6 +436,6 @@ static void benchmark(void)
 #include "test_behavior_playback.inc"
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();live_voices();sun_maps();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();live_voices();voice_commands();sun_maps();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }

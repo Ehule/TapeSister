@@ -374,6 +374,9 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
             if(fputc('\n',f)==EOF)return 0;
         }
     }
+    if(v->type==TS_MATRIX_FX_BEAUTY && fprintf(f,"%sReturns%d=%u,%u,%u,%u\n",prefix,i,
+       v->line_time[0],v->line_time[1],v->line_time[2],v->line_time[3])<0)return 0;
+    if(v->type==TS_MATRIX_FX_STRING && fprintf(f,"%sExcite%d=%u\n",prefix,i,v->hit_exciter)<0)return 0;
     char key[40];snprintf(key,sizeof(key),"%sTransient%d",prefix,i);
     if(!ts_transient_states_write(f,key,v->transient_power,&v->transient_states))return 0;
     if(v->type==TS_MATRIX_FX_SUNVOX){snprintf(key,sizeof(key),"%sSunVox%d",prefix,i);if(!ts_sunvox_write(f,key,&v->sunvox))return 0;}
@@ -457,6 +460,20 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(ts_mod_read(&effects[n].modulation,key+used,v)!=1)return -1;
     } else if(sscanf(key,"Meta%d.%n",&n,&used)==1 && used>0 && n>=0 && n<slots) {
         if(ts_meta_read(&effects[n].meta,key+used,v)!=1)return -1;
+    } else if(sscanf(key,"Returns%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        if(effects[n].type!=TS_MATRIX_FX_BEAUTY)return -1;
+        uint8_t times[4];
+        for(int j=0;j<4;j++){
+            int t;
+            if((j && *v++!=',') || !integer(&v,&t) || (t && (t<50 || t>124)))return -1;
+            times[j]=t;
+        }
+        if(*v)return -1;
+        memcpy(effects[n].line_time,times,sizeof times);
+    } else if(sscanf(key,"Excite%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        int on;
+        if(effects[n].type!=TS_MATRIX_FX_STRING || !integer(&v,&on) || on<0 || on>1 || *v)return -1;
+        effects[n].hit_exciter=on;
     } else if(sscanf(key,"Partial%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
         if(effects[n].type!=TS_MATRIX_FX_PARTIALS)return -1;
         TsVoiceTuning t=effects[n].tuning;

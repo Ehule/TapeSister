@@ -320,7 +320,7 @@ int ts_mod_keep_bands(TsModControls *c,const TsBandHistory *h)
         float v[TS_BAND_HISTORY];
         for(unsigned k=0;k<len;k++)
             v[k]=h->data[j][(h->cursor+TS_BAND_HISTORY-len+k)%TS_BAND_HISTORY];
-        if(!ts_mod_capture(l,v,len,fminf(15,len*h->interval)))return 0;
+        if(!ts_mod_capture(l,v,len,fmaxf(.05f,fminf(15,len*h->interval))))return 0;
         copy.take[j]++;changed++;
     }
     if(changed)*c=copy;
