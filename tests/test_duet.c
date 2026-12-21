@@ -13,6 +13,23 @@
 static float in[256*6],out[256*2];
 int main(int argc,char **argv){
     SDL_SetMainReady();assert(SDL_Init(SDL_INIT_TIMER)==0);
+    if(argc==2 && !strcmp(argv[1],"--sustain")){
+        unsigned rates[]={16000,44100,48000,96000};
+        for(int k=0;k<4;k++){
+            unsigned rate=rates[k];
+            DuVoice v={.note={.id=1,.shape=6,.duration=rate/2,.hz=22000,.peak=500,
+                              .ratio=200,.depth=30,.rise=50},.noise=123};
+            double sum=0;
+            for(unsigned i=0;i<rate/4;i++){
+                double x=du_voice(&v,rate);assert(isfinite(x));sum+=x*x;
+            }
+            assert(sum>1.);
+            du_release(&v,rate);
+            for(unsigned i=0;i<rate/50;i++)du_voice(&v,rate);
+            assert(!v.note.id);
+        }
+        return 0;
+    }
     if(argc==1){
         atomic_store(&duet.enabled,1);atomic_store(&duet.cap,85);atomic_store(&duet.online,1);
         atomic_store(&duet.monitor,1);atomic_store(&duet.armed,1);
