@@ -8,7 +8,7 @@ enum { FX_INSPECT_MAX=1024 };
 static TsUiRect fx_inspector_replace_rect(void)
 {return ts_ui_control_rect(fx_inspector_x()+(fx_inspector_width()<202?0:98),FX_TOP+62+(fx_inspector_width()<202?34:0),"REPLACE",2,0);}
 enum { FX_CONTROL_AUTOPAN,FX_CONTROL_EFFECT, FX_CONTROL_MACRO, FX_CONTROL_SUNVOX, FX_CONTROL_FILTER,
-    FX_CONTROL_POWER, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
+    FX_CONTROL_POWER, FX_CONTROL_TUNING, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
     FX_CONTROL_LIMITER, FX_CONTROL_COMPRESSOR, FX_CONTROL_PARAMETER,
     FX_CONTROL_INTEGER, FX_CONTROL_BYTE, FX_CONTROL_HEADROOM, FX_CONTROL_BOARD_MODE,
     FX_CONTROL_EQ_MODE, FX_CONTROL_PROGRAM_DIAL };
@@ -110,6 +110,20 @@ static int fx_inspector_build(void)
         for(int i=first;i<mx_effect_controls(c);++i) {
             mx_effect_label(label,sizeof(label),c,i);
             fx_control(FX_CONTROL_EFFECT,slot,i,mx_effect_value(c,i),mx_effect_value(&defaults,i),c->type==TS_MATRIX_FX_SPECTRAL && i==2?1:0,label);
+        }
+        if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
+            const TsVoiceTuning *t=&c->tuning,*d=&defaults.tuning;
+            fx_control(FX_CONTROL_TUNING,slot,0,t->custom,0,1,t->custom?"TUNING CUSTOM":"TUNING PRESET");
+            if(c->type==TS_MATRIX_FX_PARTIALS)for(int i=0;i<4;i++){
+                snprintf(label,sizeof(label),"SING PAIR %d   %.0f%%",i+1,t->pair[i]*100);
+                fx_control(FX_CONTROL_TUNING,slot,17+i,t->pair[i],0,0,label);
+            }
+            if(t->custom)for(int i=0;i<8;i++){
+                snprintf(label,sizeof(label),"%d   PITCH %+d ST",i+1,t->pitch[i]);
+                fx_control(FX_CONTROL_TUNING,slot,1+2*i,(24+t->pitch[i])/60.f,(24+d->pitch[i])/60.f,60,label);
+                snprintf(label,sizeof(label),"%d   %s %u",i+1,c->type==TS_MATRIX_FX_PARTIALS?"LEVEL":"WEIGHT",t->weight[i]);
+                fx_control(FX_CONTROL_TUNING,slot,2+2*i,t->weight[i]/100.f,d->weight[i]/100.f,100,label);
+            }
         }
         if(c->type==TS_MATRIX_FX_EQ)fx_eq_mode_controls(&c->eq,slot);
         if(c->type==TS_MATRIX_FX_COMPRESSOR)fx_control(FX_CONTROL_EXTERNAL,slot,0,c->compressor.external,0,1,c->compressor.external?"SIDECHAIN EXTERNAL":"SIDECHAIN INTERNAL");
@@ -228,7 +242,7 @@ static void fx_inspector_controls_paint(void)
         snprintf(label,sizeof(label),"%d / %d",fx_canvas.inspector_page+1,(fx_inspector.count+FX_INSPECT_ROWS-1)/FX_INSPECT_ROWS);
         fx_panel_text(x+62,FX_INSPECT_PAGER+7,width-122,24,label,FX_DIM,1,1);
     }
-    if(c && (c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_CHORD_GRAIN)){
+    if(c && (c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_WAVESET || c->type==TS_MATRIX_FX_CHORD_GRAIN)){
         fx_button(x,FX_INSPECT_ACTION,width-78,c->type==TS_MATRIX_FX_TILE_SCAN?"LOAD TILES":"LOAD TILE",0);
         fx_button(x+width-74,FX_INSPECT_ACTION,74,"LIVE",0);
     }else if(c && c->type==TS_MATRIX_FX_SUNVOX)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("BROWSE SUNVOX",2,0)),"BROWSE SUNVOX",0);
@@ -268,6 +282,15 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
         else if(kind==FX_CONTROL_SUNVOX)c->sunvox.value[k]=reset?-1:(int)lroundf(v*32768);
         else if(kind==FX_CONTROL_AUTOPAN)c->autopan.value[k-3]=v;
         else if(kind==FX_CONTROL_FILTER)ts_character_filter_set(&c->filter,k,v);
+        else if(kind==FX_CONTROL_TUNING){
+            if(c->type!=TS_MATRIX_FX_PARTIALS && c->type!=TS_MATRIX_FX_CHORD_GRAIN)return;
+            if(!k)c->tuning.custom=v>=.5f;
+            else if(k>=17 && k<21)c->tuning.pair[k-17]=v;
+            else if(k>=1 && k<=16){
+                if(k&1)c->tuning.pitch[(k-1)/2]=(int)lroundf(60*v)-24;
+                else c->tuning.weight[(k-1)/2]=(int)lroundf(100*v);
+            }
+        }
         else if(kind==FX_CONTROL_POWER)c->transient_power=(uint8_t)lroundf(v*3);
         else if(kind==FX_CONTROL_EXTERNAL)c->compressor.external=v>=.5f;
         if(!ts_fx_set(&w->controls,at,c))return;
@@ -344,13 +367,25 @@ static void fx_inspector_toggle(SDL_AudioDeviceID device,AudioState *audio,TsUiS
     }
     mx_processor_apply(audio,ui,&next);if(device)SDL_UnlockAudioDevice(device);
 }
+static int fx_tile_selection(const TsInstrument *bank,TsSample *view)
+{
+    *view=bank->current;
+    if(!view->frames || !view->data || !ts_sample_valid_channels(view->channels))return 0;
+    if(bank->has_selection){
+        size_t a=bank->selection_first,b=bank->selection_last;
+        if(a>=b || b>view->frames)return 0;
+        view->frames=b-a;view->data+=view->channels*a;
+    }
+    return 1;
+}
 static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDeviceID device,AudioState *audio,
                           TsSamplePages *pages,TsInstrument *bank)
 {
     const TsSample *samples[24];
     unsigned count=0;
-    if(!live && bank && c->type==TS_MATRIX_FX_CHORD_GRAIN){
-        if(bank->current.frames)samples[count++]=&bank->current;
+    TsSample selection;
+    if(!live && bank && (c->type==TS_MATRIX_FX_CHORD_GRAIN || c->type==TS_MATRIX_FX_WAVESET)){
+        if(fx_tile_selection(bank,&selection))samples[count++]=&selection;
     }else if(!live && bank && pages){
         size_t n=ts_sample_pages_count(pages),active=ts_sample_pages_active(pages);
         for(size_t j=0;j<n && count<24;j++){
@@ -398,7 +433,7 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     }
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
-        if(c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_CHORD_GRAIN){
+        if(c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_WAVESET || c->type==TS_MATRIX_FX_CHORD_GRAIN){
             if(x>=left_x && x<left_x+width && mx_editable())fx_load_tiles(c,x>=left_x+width-74,device,audio,pages,bank);
             return 1;
         }

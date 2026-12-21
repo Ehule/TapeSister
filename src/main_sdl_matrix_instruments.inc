@@ -231,7 +231,7 @@ static void fx_library_paint(void)
             fx_panel_text(x+338,sy+40,360,20,starter_notes[i],FX_DIM,1,1);
             fx_button(x+704,sy+19,86,"ADD",1);
         }
-        fx_panel_text(x+324,y+350,470,96,"Feed the left card and connect the right card to Main. Open the Modulator above them to play the four lanes.",FX_TEXT,2,5);
+        fx_panel_text(x+324,y+410,470,50,"Connect the right card to Main. Feed the left card, or for Afterimage feed the lower Modulator port.",FX_TEXT,1,3);
     }else{
         if(!fx_library.total)fx_panel_text(x+324,y+126,470,76,"Select a few cards and type a name. Your instruments will appear here in every project.",FX_DIM,2,4);
         for(int i=0;i<FX_LIBRARY_ROWS && fx_library.first+i<fx_library.total;i++){

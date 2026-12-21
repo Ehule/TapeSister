@@ -799,7 +799,7 @@ new native algorithms inspired by ppooll. They require no Max runtime.
 | Beast | A reading oscillator bends the speed of a second head rewriting a filtered wavetable. Feed short pulses. Increase Rewrite slowly. |
 | Beauty | Four delay loops exchange two pairs of damped feedback signals. Try one impact and move Time while the tail decays. |
 
-For **Chord Grain**, press **LOAD TILE** to snapshot the current sample.
+For **Chord Grain** or **Wavesets**, press **LOAD TILE** to snapshot the current Sample selection or the beginning of the tile if nothing is selected.
 For **Tile Scan**, press **LOAD TILES** to read up to 24 occupied slots
 starting with the current page, continuing across pages in slot order.
 Each sound contributes its first two seconds at most. The source tiles
@@ -880,3 +880,13 @@ In a Modulator open **SCENES → PERFORM XY**. The first four lane names and ass
 1. Drag the short faders. Shift-click the first corner button to store the fader positions. Right-click its name to rename it, for example *Breath*. Repeat for *Metal* and the other two corners. The stored positions are relative to each lane’s assignment ranges. The surface starts with X, Y and their inversions.
 2. Click a corner name to recall it, or move freely inside the pad. **PLAY** returns included lanes to their curve or live band. The Gallery transport and the audio cables stay where they are.
 3. Arm **RECORD**, draw for up to 15 seconds and release. The movement replaces the pinned lanes with looping curves. Ctrl+Z undoes the whole pass. Use **BACK** and close SCENES to edit points. Save the Modulator with its targets to keep the names, corners and curves in My Instruments.
+
+### Afterimage
+
+In **+ EFFECT → MY INSTRUMENTS → STARTERS**, add **Afterimage**. Route the rightmost Beauty card to Main. Connect the sound you want to follow to the **lower input of the Modulator**. Leave Partial Choir’s audio input free. Play a phrase and press **KEEP ALL** in the Modulator. You can now unplug the source. The four held curves play the **SING PAIR** controls of Partial Choir, two tones per band. Open **SCENES → PERFORM XY** to move between Breath, Metal, Dusk and Halo. **PLAY** returns to the captured movement.
+
+Partial Choir and Chord Grain now have a **TUNING** slider in the inspector. Move it right for CUSTOM, then use the inspector page arrows. Each of eight notes can be placed from 24 semitones below to 36 above the root. The wheel moves one step at a time. Right-click resets individual entries. The project and MY INSTRUMENTS retain both the table and the switch.
+
+- **Partial Choir** gives each partial a level. SING PAIR adds a sustained excitation on top of the normal band response. Leave all four at zero to follow only the audio. Set a sustained level and listen with no source, or assign each level to a captured gesture.
+- **Chord Grain** chooses from relative weights each time a new grain begins. Zero removes a note. Setting all eight to zero lets current grains die away. The chord selector shifts the entire custom set by up to one octave either way.
+- **Wavesets** accepts the same two-second Sample snapshot as Chord Grain. The reader converts the tile’s rate, then finds rising crossings and repeats short groups of waves. **LIVE** returns to the input. Keep a take before closing a project if the exact recording matters.
