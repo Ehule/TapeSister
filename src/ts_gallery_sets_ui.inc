@@ -1,8 +1,10 @@
 #include "ts_gallery_form_ui.inc"
+#include "ts_collect_ui.inc"
 static void gallery_sets_overlay(TsFramebuffer *fb,const TsUiState *ui,
     uint32_t panel,uint32_t ink,uint32_t dim,uint32_t teal,uint32_t plum,uint32_t gold)
 {
     const TsGallerySetsUi *s=&ui->gallery_sets;
+    if(s->open==3){collect_panel_draw(fb,ui,panel,ink,dim,teal,plum,gold);return;}
     if(s->open==2){gallery_form_overlay(fb,ui,panel,ink,dim,teal,plum,gold);return;}
     const TsGalleryShuffle *q=&s->shuffle;
     const TsGallerySequencePlayer *p=&ui->gallery_player;
@@ -77,7 +79,7 @@ static void gallery_sets_overlay(TsFramebuffer *fb,const TsUiState *ui,
     if(s->preview) {
         gallery_full_button(fb,ui,154,294,142,"KEEP AS...",s->edit==TS_SET_KEEP);
         gallery_full_button(fb,ui,302,294,142,"DISCARD",0);
-    } else text(fb,166,302,"AUDITION STARTS AT STEP 01",dim,1);
+    } else gallery_full_button(fb,ui,154,294,290,"COLLECT PERFORMANCE",0);
     gallery_full_button(fb,ui,450,294,168,"VIEW / EDIT STEPS",0);
     if(s->edit) {
         snprintf(label,sizeof(label),"%s  >  %.47s_",s->edit>=TS_SET_COPY?"SET NAME":s->edit==TS_SET_LENGTH?"M:SS OR SECONDS":s->edit==TS_SET_COUNT?"MOVEMENTS":"FADE SECONDS",s->input);

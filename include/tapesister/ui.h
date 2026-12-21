@@ -18,6 +18,12 @@ const char *ts_ui_glyph(char character);
 #include "tapesister/sample.h"
 #include "tapesister/mosaic.h"
 #include "tapesister/mosaic_gallery.h"
+enum { TS_COLLECT_ROWS=7, TS_COLLECT_KEEP=0, TS_COLLECT_SCORE, TS_COLLECT_EVOLUTION, TS_COLLECT_INSTRUMENT };
+typedef struct {
+    int tab,page,count,chosen,local;
+    char row[TS_COLLECT_ROWS][88];
+    int selected[TS_COLLECT_ROWS];
+} TsCollectUi;
 enum { TS_SET_ROWS=4, TS_SET_LENGTH=1, TS_SET_COUNT, TS_SET_MIN, TS_SET_MAX,
        TS_SET_COPY, TS_SET_RENAME, TS_SET_KEEP };
 typedef struct {
@@ -25,6 +31,7 @@ typedef struct {
     int count,index,preview;
     TsGalleryShuffle shuffle;
     char names[TS_SET_ROWS][TS_GALLERY_NAME],active[TS_GALLERY_NAME],input[TS_GALLERY_NAME];
+    TsCollectUi collect;
     double duration,preview_target,form_position;
     uint32_t seed;
 } TsGallerySetsUi;

@@ -15,9 +15,22 @@ static int locked(int scale,int note)
     return note;
 }
 
+/* Turn the stereo image with the plate, leaving pitch and puzzles in deck
+   coordinates. Preserve the existing mix exactly at the home angle. */
+typedef struct {float c,s;} CwPan;
+static CwPan cw_pan_axes(const TsCwBoard *b)
+{
+    float a=b->yaw*.01745329252f;
+    return (CwPan){cosf(a),sinf(a)};
+}
+static float cw_side(CwPan axis,float x,float z)
+{
+    return axis.c*x-axis.s*z;
+}
+
 /* One damped resonator bank per metal. Box count sets attacks in a bar,
    position sets pan. None of this coefficient work runs on the device. */
-static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
+static void prepare_metals(const TsCwBoard *b,TsCwProgram *p,CwPan axis)
 {
     static const struct {
         int material,offset,step;
@@ -39,7 +52,7 @@ static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
         for(int k=0;k<=a->extra[j];k++){
             int m=ts_cw_layer(a,j,k);
             p->units[m]++;
-            balance[m]+=(obj.x-obj.y)*.09f;
+            balance[m]+=cw_side(axis,obj.x-obj.y,obj.x+obj.y-7)*.09f;
             present|=1u<<m;
         }
         if((present&(1u<<CW_COPPER)) && (present&(1u<<CW_FIRE)))hot++;
@@ -77,7 +90,7 @@ static void prepare_metals(const TsCwBoard *b,TsCwProgram *p)
 
 /* Floor height selects a scale tone, horizontal position places it
    in stereo. The reply drops in register and resolves on home. */
-static void prepare_echo(const TsCwBoard *b,TsCwProgram *p)
+static void prepare_echo(const TsCwBoard *b,TsCwProgram *p,CwPan axis)
 {
     const TsCwEcho *e=&b->board.echo;
     if(!e->mode || e->count>CW_ECHO_BEATS)return;
@@ -91,7 +104,7 @@ static void prepare_echo(const TsCwBoard *b,TsCwProgram *p)
         double phase=6.28318530718*hz/p->rate;
         p->echo[i].a=(float)(loss*cos(phase));
         p->echo[i].b=(float)(loss*sin(phase));
-        p->echo[i].pan=i==7?0.f:(cell%8-3.5f)*.17f;
+        p->echo[i].pan=i==7?0.f:cw_side(axis,cell%8-3.5f,cell/8-3.5f)*.17f;
     }
 }
 
@@ -112,8 +125,10 @@ static unsigned echo_attack(TsCwSynth *s,int tick)
     /* Touch responds immediately, including with the rhythm clock off.
        Subsequent repetitions share the metal clock, with rests for gaps. */
     unsigned beat=CW_ECHO_BEATS;
-    if(p->echo_count>s->echo_seen)beat=p->echo_count-1;
-    else if(tick && !(s->step&1) && s->step/2<p->echo_count)beat=s->step/2;
+    if(p->quiet_robot!=CW_ALL_HITS_OFF){
+        if(p->echo_count>s->echo_seen)beat=p->echo_count-1;
+        else if(tick && !(s->step&1) && s->step/2<p->echo_count)beat=s->step/2;
+    }
     s->echo_seen=p->echo_count;
     if(beat<CW_ECHO_BEATS){
         s->echo_pulse=1;
@@ -206,9 +221,10 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
         .slew=1.f/(.025f*rate),.fade=1.f/(.012f*rate),
         .impact_decay=expf(-1.f/(.014f*rate)),.rub_decay=expf(-1.f/(.11f*rate))};
     /* Keep all four taps distinct, even above 96 kHz. */
-    prepare_metals(b,p);
-    prepare_echo(b,p);
-    if(b->board.advanced && !b->clean)
+    CwPan axis=cw_pan_axes(b);
+    prepare_metals(b,p,axis);
+    prepare_echo(b,p,axis);
+    if((b->board.advanced || ts_cw_gravity_active(b)) && !b->clean)
         p->creak=p->strain*(1.f+.75f*b->slip_ms/CW_SLIP_MS);
     unsigned room=rate>80000?80000:rate;
     const unsigned lengths[]={291,337,411,503};
@@ -222,7 +238,9 @@ void ts_cw_prepare(const TsCwBoard *b,unsigned rate,TsCwProgram *p)
             t->layers=ts_cw_units(&b->board,i);
             for(int k=0;k<t->layers;k++)t->material[k]=ts_cw_layer(&b->board,i,k);
         }
-        float pan=floor?b->tilt[0]*.034f:(obj.x-obj.y-b->board.center_x+b->board.center_y)*.105f;
+        float pan=floor?cw_side(axis,b->tilt[0],b->tilt[1])*.034f:
+            cw_side(axis,obj.x-obj.y-b->board.center_x+b->board.center_y,
+                    obj.x+obj.y-7-b->board.center_x-b->board.center_y)*.105f;
         float distance=floor?0:(fabsf(obj.x-3.5f-b->board.center_x)+fabsf(obj.y-3.5f-b->board.center_y))/7;
         float force=(fabsf(b->tilt[0])+fabsf(b->tilt[1]))*.06f;
         float amp=(floor?1.f:.57f+.002f*obj.kg+.06f*b->board.extra[i])*(1-.42f*distance);
@@ -329,6 +347,14 @@ void ts_cw_start(TsCwSynth *s)
 void ts_cw_strike(TsCwSynth *s,TsCwAction a)
 {
     if((unsigned)a.body>=s->program.count)return;
+    /* Even with all contacts muted, the final chord needs its release.
+       The clocked metal voices have their own attack path in metals(). */
+    if(a.cleared && s->playing){
+        for(unsigned i=1;i<s->program.count;i++)
+            if((a.cleared&(1u<<i)) && s->program.tone[i].release_decay)
+                s->voice[i].release=1;
+    }
+    if(s->program.quiet_robot==CW_ALL_HITS_OFF)return;
     TsCwVoice *floor=&s->voice[CW_PLATE];
     if(a.restored){
         /* Let the clean plate ring into the room once, without an impact. */
@@ -346,16 +372,9 @@ void ts_cw_strike(TsCwSynth *s,TsCwAction a)
     if(a.space || a.escape || a.patched)s->burst=1;
     if(a.blast){s->burst=1;s->voice[CW_PLATE].hit=.76f;s->voice[CW_PLATE].ring=1;}
     if(a.unlocked || a.delivered || a.peeled)s->burst=fmaxf(.54f,s->burst);
-    /* Only the actual clear starts a release. Walking, meter updates and
-       pitch changes republish the program and must not revive old sets. */
-    if(a.cleared && s->playing){
-        for(unsigned i=1;i<s->program.count;i++)
-            if((a.cleared&(1u<<i)) && s->program.tone[i].release_decay)
-                s->voice[i].release=1;
-    }
     /* A full-strength drop belongs to the falling load. Turning off the
        player's footsteps and knocks leaves that impact and deliberate scrapes. */
-    if(s->program.quiet_robot && a.hit<1){
+    if(s->program.quiet_robot==CW_AVATAR_OFF && a.hit<1){
         if(!a.body)return;
         a.hit=0;
     }
@@ -549,7 +568,7 @@ static TsStereoFrame mix_deck(TsCwSynth *s)
             c=c*(1-.5f*bend*bend)-(float)v->x[2]*bend;
         }
         float contact=0,drive=t->drive;
-        if(j==CW_PLATE && p->creak){
+        if(j==CW_PLATE && p->creak && p->quiet_robot!=CW_ALL_HITS_OFF){
             s->creak+=(.52f+p->creak*.86f+.2f*sway)/p->rate;
             if(s->creak>=1)s->creak-=1;
             float pulse=fmaxf(0,1-7*s->creak);
@@ -643,9 +662,10 @@ static TsStereoFrame cw_instrument(TsCwSynth *s)
     if(!s->playing){s->fade_left=0;s->previous=NULL;}
     if(s->fade_left && s->previous){
         TsCwSynth *old=s->previous;
-        old->bank=s->bank;old->fm=s->fm;old->fm_position=s->fm_position;
+        old->fm=s->fm;old->fm_position=s->fm_position;
         old->program.level=s->program.level;old->program.fm_step=s->program.fm_step;
         old->program.bpm=s->program.bpm;
+        old->program.quiet_robot=s->program.quiet_robot;
         TsStereoFrame a=mix_deck(old);
         old->fm=(TsCwTexture){0};
         TsStereoFrame b=mix_deck(s);

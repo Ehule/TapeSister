@@ -7,14 +7,15 @@ typedef struct {
     SDL_atomic_t done;
     int ok;
 } EvoJob;
-static struct {
+typedef struct {
     char root[900],message[104];
     EvoRecipe current;
     int open,chosen,a,b,locks,distance,vote[9];
     unsigned seed;
     TsSample preview,donor;
     EvoJob job;
-} evo;
+} EvolutionLibrary;
+static EvolutionLibrary evo;
 
 static void evo_notice(const char *s)
 {
@@ -212,6 +213,7 @@ static int evo_panel(int x,int y,Uint32 text,Uint32 dim,Uint32 accent)
     snprintf(line,sizeof line,"EVOLUTION / G%05d    FROM %05d.%d + %05d.%d    SEED %u    %s",
         r.id,r.a/10,r.a%10,r.b/10,r.b%10,r.seed,r.state?"EXTERNAL WAV":"LOCAL DSP");
     perf_small(20,154,line,accent);
+    if(collect_library[0])perf_small(810,154,"SET LIBRARY",accent);
     snprintf(line,sizeof line,"PARENTS   A %05d.%d   B %05d.%d      NEXT   DISTANCE %d%%   SEED %u   %s",
         evo.a/10,evo.a%10,evo.b/10,evo.b%10,evo.distance,evo.seed,evo.donor.data?"WAV ARMED":"LOCAL");
     perf_small(20,286,line,text);

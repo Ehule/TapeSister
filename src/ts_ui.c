@@ -1205,7 +1205,7 @@ static void browser_render_themed_impl(TsFramebuffer *fb, const TsBrowser *brows
         size_t first = length > 78 ? length - 78 : 0;
         text(fb, 58, 282,
              browser->creating_directory ? "NEW FOLDER NAME" :
-             browser->mode == TS_BROWSER_EXPORT_BANK ? "COLLECTION FOLDER" : "FILENAME",
+             (browser->mode == TS_BROWSER_EXPORT_BANK || browser->mode == TS_BROWSER_COLLECT_SET) ? "COLLECTION FOLDER" : "FILENAME",
              PAL_EFFECT, 1);
         rect(fb, 58, 294, 518, 24, ts_theme_color(active_palette(), render_group, TS_COLOR_BACKGROUND, RGB(8, 8, 8)));
         if (cursor < first) first = cursor;
