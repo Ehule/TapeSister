@@ -71,7 +71,7 @@ int ts_mod_valid(const TsModControls *c)
     if(!c || c->initialized!=1 || !c->count || c->count>TS_MOD_LANES || c->map_count>TS_MOD_MAPS || !unit(c->audio_amount))return 0;
     for(unsigned i=0;i<c->count;++i) {
         const TsModLane *l=&c->lane[i];
-        if(l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
+        if(l->band>TS_BANDS || l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
            l->count<2 || l->count>TS_MOD_POINTS || !unit(l->smooth) ||
            l->unlinked>1 || !isfinite(l->frequency) || l->frequency<1.f/14400 || l->frequency>20 ||
            !isfinite(l->cycles) || l->cycles<.000001f || l->cycles>288000 ||
@@ -144,6 +144,7 @@ int ts_mod_write(FILE *f,const char *prefix,const TsModControls *c)
         const TsModLane *l=&c->lane[i];
         if(fprintf(f,"%s.Lane%u=%u,%u,%u,%u,%.9g,%.9g,%.9g,%" PRIu32 "\n%s.Name%u=%s\n",
             prefix,i,l->enabled,l->mode,l->timing,l->count,l->seconds,l->beats,l->smooth,l->seed,prefix,i,l->name)<0)return 0;
+        if(l->band && fprintf(f,"%s.Band%u=%u\n",prefix,i,l->band)<0)return 0;
         if(fprintf(f,"%s.Timing%u=%u,%.9g,%.9g\n",prefix,i,l->unlinked,l->frequency,l->cycles)<0)return 0;
         for(unsigned j=0;j<l->count;++j)if(fprintf(f,"%s.Point%u.%u=%.9g,%.9g\n",prefix,i,j,l->point[j].x,l->point[j].y)<0)return 0;
         if(l->detail_count){if(fprintf(f,"%s.Detail%u=%u\n",prefix,i,l->detail_count)<0)return 0;
@@ -171,6 +172,10 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
         if(n.initialized!=2)return -1;
         if(!strcmp(key,"End")) {n.initialized=1;if(strcmp(v,"1") || !ts_mod_valid(&n))return -1;}
         else if(!strcmp(key,"AudioKey")){if(!numbers(v,x,1) || !unit(x[0]))return -1;n.audio_amount=x[0];}
+        else if(sscanf(key,"Band%u%n",&i,&used)==1 && used && !key[used] && i<n.count) {
+            if(!numbers(v,x,1) || !whole(x[0],0,TS_BANDS))return -1;
+            n.lane[i].band=(unsigned)x[0];
+        }
         else if(sscanf(key,"DetailPoint%u.%u%n",&i,&j,&used)==2 && used && !key[used] && i<n.count && j<n.lane[i].detail_count) {
             if(!numbers(v,x,2) || !unit(x[0]) || !unit(x[1]))return -1;n.lane[i].detail[j]=(TsModPoint){x[0],x[1]};
         } else if(sscanf(key,"Detail%u%n",&i,&used)==1 && used && !key[used] && i<n.count) {
@@ -196,4 +201,53 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
         } else return -1;
     }
     *c=n;return 1;
+}
+
+/* UI thread. Spend the point budget where a line would lose the most motion.
+   Keep the original mapping, seed and lane identity. */
+int ts_mod_capture(TsModLane *l,const float *v,unsigned count,float seconds)
+{
+    if(!l || !v || count<2 || count>TS_BAND_HISTORY || !isfinite(seconds) ||
+       seconds<.05f || seconds>14400)return 0;
+    for(unsigned i=0;i<count;i++)if(!unit(v[i]))return 0;
+    unsigned at[TS_MOD_POINTS]={0,count-1},n=2;
+    while(n<TS_MOD_POINTS){
+        unsigned split=0,index=0;
+        float best=.002f;
+        for(unsigned j=1;j<n;j++){
+            unsigned a=at[j-1],b=at[j];
+            float slope=(v[b]-v[a])/(b-a);
+            for(unsigned i=a+1;i<b;i++){
+                float error=fabsf(v[i]-(v[a]+(i-a)*slope));
+                if(error>best){best=error;split=j;index=i;}
+            }
+        }
+        if(!split)break;
+        memmove(at+split+1,at+split,(n-split)*sizeof(*at));
+        at[split]=index;n++;
+    }
+    ts_mod_curve_changed(l);
+    l->smooth=0;l->unlinked=l->band=0;l->cycles=1;l->count=n;
+    l->seconds=seconds;l->timing=TS_MOD_FREE;l->frequency=1/seconds;
+    memset(l->point,0,sizeof(l->point));
+    for(unsigned j=0;j<n;j++)l->point[j]=(TsModPoint){at[j]/(float)(count-1),v[at[j]]};
+    return 1;
+}
+int ts_mod_keep_bands(TsModControls *c,const TsBandHistory *h)
+{
+    if(!h || !ts_mod_valid(c) || h->count<2 || h->count>TS_BAND_HISTORY ||
+       h->cursor>=TS_BAND_HISTORY || !isfinite(h->interval) || h->interval<=0)return 0;
+    TsModControls copy=*c;
+    int changed=0;
+    for(unsigned j=0;j<c->count;j++){
+        TsModLane *l=copy.lane+j;
+        if(!l->band)continue;
+        float v[TS_BAND_HISTORY];
+        for(unsigned k=0;k<h->count;k++)
+            v[k]=h->data[l->band-1][(h->cursor+TS_BAND_HISTORY-h->count+k)%TS_BAND_HISTORY];
+        if(!ts_mod_capture(l,v,h->count,fminf(15,h->count*h->interval)))return 0;
+        changed++;
+    }
+    if(changed){copy.retrigger++;*c=copy;}
+    return changed;
 }

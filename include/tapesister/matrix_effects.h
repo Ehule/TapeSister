@@ -68,6 +68,7 @@ void ts_matrix_effects_tick(TsMatrixEffects *fx);
    processor runs, so control links cannot introduce audio graph cycles. */
 void ts_matrix_modulation_begin(TsMatrixEffects *fx);
 void ts_matrix_modulation_end(TsMatrixEffects *fx,unsigned frames);
+int ts_matrix_band_history(const TsMatrixEffects *fx,uint32_t id,TsBandHistory *out);
 double ts_matrix_modulation_phase(const TsMatrixEffects *fx,uint32_t id,unsigned lane);
 /* Runtime ownership, independent of bypass/mix. Five-ms output ramps; settled
    suspended slots retain history without advancing their DSP engines. */

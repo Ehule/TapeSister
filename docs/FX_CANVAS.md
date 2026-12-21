@@ -739,3 +739,18 @@ Open **HR NETWORK** at the bottom of FX Canvas or press **Ctrl+Alt+N**. The defa
 In the vvvv Hostile Recall Network Link dialog, select the local interface and the TapeSister sender IP (example `192.168.50.1`). Set Input to TapeSister or Both. Allow scoped inbound UDP on the Hostile Recall PC. **Send test** transmits a zero-numbered OSC send that should illuminate Hostile Recall's receiver without triggering a visual event, even when the transport is stopped or no send cards are loaded. Test always uses the applied destination.
 
 The TX lamp and packet/error counts report local UDP submission, **not** confirmation of reception. Active send IDs and matrix state distinguish missing routes from transport errors. The ordinary audio callback continues collecting hits and levels; socket work stays on the interface thread. Startup prints the Network Link revision and destination. The existing numbered OSC packet layout and receive protocol are unchanged.
+
+### Live bands and KEEP ALL
+
+Cable a sound to the lower Modulator input. Choose **4 BANDS** to put Low,
+Body, Edge and Air on the four visible lanes, or select one band for one lane.
+The original points remain available under **CURVE**. Assign the lanes to
+parameters as usual. Try Low on Negative Space decay and Air on resolution
+with a descending range. Start with Audio Key at zero. That separate full-band
+control scales the influence of the entire card.
+
+The stereo followers have centers near 76, 285, 1080 and 4170 Hz. The A and R
+knobs set the response. **KEEP ALL** converts the rolling history (up to 15 s)
+of all live band lanes on this card to editable curves and retriggers playback.
+Undo restores the lane settings. The rolling audio analysis is temporary.
+Save the project after keeping a phrase to preserve it without its source.

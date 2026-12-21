@@ -37,6 +37,10 @@ static void type(const char *value)
 {SDL_Event e;SDL_zero(e);e.type=SDL_TEXTINPUT;e.text.windowID=modulation_window.id;snprintf(e.text.text,sizeof(e.text.text),"%s",value);assert(modulation_event(&e,0,&audio,&ui,&pages,&bank));}
 static void curve_controls(TsModControls *m)
 {
+    click(702,510);assert(m->lane[0].band==1 && m->lane[3].band==4);
+    click(300,510);assert(!m->lane[0].band);
+    key(SDLK_z,KMOD_CTRL);assert(m->lane[0].band==1);
+    key(SDLK_z,KMOD_CTRL);assert(!m->lane[0].band && !m->lane[3].band);
     click(690,474);assert(m->lane[0].count==5 && ts_mod_value(&m->lane[0],.25)==1 && ts_mod_value(&m->lane[0],.75)==0);
     click(960,474);assert(m->lane[0].count==6);key(SDLK_z,KMOD_CTRL);assert(m->lane[0].count==5);key(SDLK_y,KMOD_CTRL);assert(m->lane[0].count==6);
     wheel(940,474,-2,0);assert(m->lane[0].count==4);assert(ts_mod_valid(m));

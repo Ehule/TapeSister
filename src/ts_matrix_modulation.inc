@@ -48,6 +48,7 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
         if(source->mod->state.retrigger!=c->retrigger) {
             memset(source->mod->state.phase,0,sizeof(source->mod->state.phase));source->mod->state.retrigger=c->retrigger;
         }
+        if(source->bands && source->bands->active)bands_tick(source->bands,mod_suspended(f,i));
         if(!source->mod->authored.enabled || !source->mod->active)continue;
         float values[TS_MOD_LANES];unsigned evaluated=0;
         for(unsigned m=0;m<c->map_count;++m) {
@@ -65,7 +66,8 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
                     if(!enabled)continue;
                 }
                 if(!(evaluated&(1u<<map->lane))) {
-                    values[map->lane]=ts_mod_value(&c->lane[map->lane],source->mod->state.phase[map->lane]);evaluated|=1u<<map->lane;
+                    unsigned band=c->lane[map->lane].band;
+                    values[map->lane]=band && source->bands?source->bands->value[band-1]:ts_mod_value(&c->lane[map->lane],source->mod->state.phase[map->lane]);evaluated|=1u<<map->lane;
                 }
                 if(!dest->mod->previous && !dest->mod->owned)dest->mod->modulated=dest->mod->authored;
                 float value=map->low+(map->high-map->low)*values[map->lane];
@@ -108,5 +110,18 @@ double ts_matrix_modulation_phase(const TsMatrixEffects *f,uint32_t id,unsigned 
 {
     if(!f || lane>=TS_MOD_LANES)return 0;
     for(unsigned i=0;i<f->mod_count;++i){TsMatrixEffectNode *n=mod_node(f,mod_slot(f,i));if(n && n->id==id)return modulation_phase(n->mod,lane);}
+    return 0;
+}
+
+int ts_matrix_band_history(const TsMatrixEffects *f,uint32_t id,TsBandHistory *out)
+{
+    if(!f || !out || !id)return 0;
+    for(unsigned i=0;i<f->mod_count;i++){
+        TsMatrixEffectNode *n=mod_node(f,mod_slot(f,i));
+        if(n && n->id==id && n->bands && n->bands->active){
+            *out=n->bands->history;
+            return 1;
+        }
+    }
     return 0;
 }

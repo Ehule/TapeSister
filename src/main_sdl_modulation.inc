@@ -201,6 +201,23 @@ static int mod_choices(ModChoice *out,int capacity,const TsModControls *c)
     return n;
 }
 #include "main_sdl_behavior.inc"
+static const char *const mod_sources[]={"CURVE","LOW","BODY","EDGE","AIR"};
+static void mod_strip(int x,int w,const char *label,int on,uint32_t ink)
+{
+    mod_rect(x,497,w,26,on?ink:MOD_PANEL);
+    mod_text(x+8,503,label,on?0xff171c22u:MOD_TEXT,2);
+}
+static void mod_scope(const TsBandHistory *h,int band,int x,int y,int w,int height)
+{
+    if(!h->count)return;
+    for(int i=0;i<w;i++){
+        unsigned back=(unsigned)(w-1-i)*TS_BAND_HISTORY/w;
+        if(back>=h->count)continue;
+        float a=h->data[band-1][(h->cursor+TS_BAND_HISTORY-1-back)%TS_BAND_HISTORY];
+        int dy=(int)(a*(height-1));
+        mod_rect(x+i,y+height-dy-1,1,dy+1,mod_ink[band-1]);
+    }
+}
 static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
     if(SDL_GetTicks()-modulation_window.painted>=33)modulation_flush(device,audio,ui);
@@ -223,8 +240,11 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     mod_button(1128,18,128,"< BACK",0);
     mod_text(24,88,"CURVE LANES",MOD_DIM,2);
     mod_button(178,78,34,"<",0);mod_button(218,78,34,">",0);
+    static TsBandHistory history;
+    history.count=0;
     double phase[TS_MOD_LANES];
     if(device)SDL_LockAudioDevice(device);
+    ts_matrix_band_history(&audio->sister.matrix_effects,v->id,&history);
     for(unsigned i=0;i<c->count;++i)phase[i]=ts_matrix_modulation_phase(&audio->sister.matrix_effects,v->id,i);
     if(device)SDL_UnlockAudioDevice(device);
     for(int r=0;r<4;++r) {
@@ -234,8 +254,10 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         if(i==modulation_window.lane)mod_rect(20,y,236,2,ink);
         char s[40];snprintf(s,sizeof(s),"%02d %.14s",i+1,c->lane[i].name);mod_text(30,y+14,s,ink,2);
         mod_rect(230,y+11,14,14,c->lane[i].enabled?ink:MOD_DIM);
-        mod_curve(&c->lane[i],30,y+43,210,35,ink,0);
+        if(c->lane[i].band)mod_scope(&history,c->lane[i].band,30,y+43,210,35);
+        else mod_curve(&c->lane[i],30,y+43,210,35,ink,0);
         snprintf(s,sizeof(s),"%s / %g %s",c->lane[i].mode?"ONE SHOT":"LOOP",c->lane[i].timing?c->lane[i].beats:c->lane[i].seconds,c->lane[i].timing?"BEATS":"SEC");
+        if(c->lane[i].band)snprintf(s,sizeof(s),"LIVE / %s",mod_sources[c->lane[i].band]);
         mod_text(30,y+88,s,MOD_DIM,1);
     }
     mod_button(24,612,226,"+ ADD LANE",0);
@@ -249,23 +271,32 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     mod_button(744,78,244,s,0);
     mod_rect(754,105,(int)(224*logf((l->timing?l->beats:l->seconds)/(l->timing?.0625f:.05f))/logf(l->timing?16384.f:288000.f)),3,mod_ink[0]);
     if(!l->timing){snprintf(s,sizeof(s),"FREQ %.3g HZ",mod_hz(l));mod_button(1006,78,250,s,0);mod_rect(1016,105,(int)(230*logf((mod_hz(l))*14400.f)/logf(288000.f)),3,mod_ink[0]);}
-    snprintf(s,sizeof(s),"%.23s  /  %s",l->name,l->mode?"ONE SHOT HOLDS LAST VALUE":"LOOPING CURVE");mod_text(278,132,s,color,2);
+    snprintf(s,sizeof(s),"%.23s  /  %s",l->name,l->band?"LIVE BAND":l->mode?"ONE SHOT HOLDS LAST VALUE":"LOOPING CURVE");mod_text(278,132,s,color,2);
     if(!l->timing){mod_button(1070,122,186,l->unlinked?"UNLINKED":"LINKED",!l->unlinked);snprintf(s,sizeof(s),"%.3g CYCLES",l->unlinked?l->seconds*l->frequency:1.f);mod_text(900,132,s,MOD_DIM,1);}
     mod_rect(MOD_GX-16,MOD_GY-12,MOD_GW+32,MOD_GH+34,0xff1b2026u);
     for(int i=0;i<=4;++i) {
         int yy=MOD_GY+i*MOD_GH/4;mod_line(MOD_GX,yy,MOD_GX+MOD_GW,yy,0xff353c43u);
         int xx=MOD_GX+i*MOD_GW/4;mod_line(xx,MOD_GY,xx,MOD_GY+MOD_GH,0xff353c43u);
     }
+    if(l->band){
+        mod_scope(&history,l->band,MOD_GX,MOD_GY,MOD_GW,MOD_GH);
+        snprintf(s,sizeof(s),"LIVE %s  /  %.1f SEC  /  FEED THE LOWER INPUT   A + R SHAPE THE RESPONSE",
+                 mod_sources[l->band],history.count*history.interval);
+        mod_text(MOD_GX,MOD_GY+MOD_GH+12,s,mod_ink[l->band-1],1);
+    }else{
     mod_curve(l,MOD_GX,MOD_GY,MOD_GW,MOD_GH,color,1);
     if(!modulation_window.draw){TsModLane shown=*l;ts_mod_bake(&shown);for(unsigned i=0;i<shown.count;++i)mod_rect(MOD_GX+(int)(shown.point[i].x*MOD_GW)-3,MOD_GY+MOD_GH-(int)(shown.point[i].y*MOD_GH)-3,7,7,MOD_TEXT);}
     int cursor=MOD_GX+(int)(phase[modulation_window.lane]*MOD_GW);mod_line(cursor,MOD_GY,cursor,MOD_GY+MOD_GH,0xfff0e9dfu);
     mod_text(MOD_GX,MOD_GY+MOD_GH+12,"START",MOD_DIM,1);mod_text(MOD_GX+MOD_GW-18,MOD_GY+MOD_GH+12,"END",MOD_DIM,1);
+    }
     mod_button(276,460,90,"DRAW",modulation_window.draw);mod_button(374,460,100,"POINTS",!modulation_window.draw);
     mod_button(492,460,72,"SINE",0);mod_button(572,460,72,"TRI",0);mod_button(652,460,96,"SQUARE",0);mod_button(756,460,104,"RANDOM",0);
     mod_text(878,448,"POINT COUNT",MOD_DIM,1);snprintf(s,sizeof(s),"- %u +",l->count);mod_button(872,460,112,s,0);
     snprintf(s,sizeof(s),"SMOOTH %.0f%%",l->smooth*100);mod_button(996,460,260,s,0);
     mod_rect(1006,487,(int)(240*l->smooth),3,color);
-    mod_text(278,505,modulation_window.draw?"DRAG TO DRAW. SMOOTHING ROUNDS EACH SEGMENT.":"DRAG POINTS. DOUBLE-CLICK TO ADD. RIGHT-CLICK TO REMOVE.",MOD_DIM,1);
+    for(int b=0;b<=TS_BANDS;b++)mod_strip(276+b*80,76,mod_sources[b],(int)l->band==b,b?mod_ink[b-1]:MOD_YELLOW);
+    mod_strip(676,104,"4 BANDS",0,color);
+    mod_strip(784,112,"KEEP ALL",0,color);
     mod_text(278,540,"PARAMETER ASSIGNMENTS",color,2);
     mod_button(610,530,260,"SAMPLE BEHAVIOR",0);
     mod_button(900,530,44,"<",0);snprintf(s,sizeof(s),"%d/%d",modulation_window.page+1,SDL_max(1,(mod_map_count(c)+MOD_ROWS-1)/MOD_ROWS));mod_text(958,540,s,MOD_DIM,2);mod_button(1020,530,44,">",0);
@@ -504,7 +535,26 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
     if(click && !modulation_window.before)modulation_window.before=mx_snapshot(device,audio,pages,bank);
     int changed=0;
     if(left) {
-        if(y>=122 && y<152 && x>=1070 && !l->timing){ts_mod_bake(l);if(!l->unlinked){l->frequency=1.f/l->seconds;l->cycles=1;}l->unlinked=!l->unlinked;changed=1;}
+        if(y>=497 && y<523 && x>=276 && x<896){
+            if(x<676){l->band=(x-276)/80;changed=1;}
+            else if(x<784){
+                unsigned first=modulation_window.first;
+                for(unsigned r=0;r<TS_BANDS;r++){
+                    if(first+r>=c->count){ts_mod_lane_default(c->lane+c->count,c->count);c->count++;}
+                    c->lane[first+r].band=r+1;
+                }
+                modulation_window.lane=first;modulation_window.page=0;changed=1;
+            }else{
+                static TsBandHistory h;
+                if(device)SDL_LockAudioDevice(device);
+                int have=ts_matrix_band_history(&audio->sister.matrix_effects,v->id,&h);
+                if(device)SDL_UnlockAudioDevice(device);
+                changed=have && ts_mod_keep_bands(c,&h);
+                if(!changed)snprintf(modulation_window.status,sizeof(modulation_window.status),
+                                      "SELECT A BAND AND FEED THE LOWER INPUT BEFORE KEEPING A PHRASE");
+            }
+        }
+        else if(y>=122 && y<152 && x>=1070 && !l->timing){ts_mod_bake(l);if(!l->unlinked){l->frequency=1.f/l->seconds;l->cycles=1;}l->unlinked=!l->unlinked;changed=1;}
         else if(y>=18 && y<48 && x>=800 && x<990){++c->retrigger;changed=1;}
         else if(y>=18 && y<48 && x>=1006 && x<1114){v->enabled=!v->enabled;changed=1;}
         else if(x<260) {
@@ -519,6 +569,7 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
             else if(x>=530 && x<728){l->timing=x>=628;changed=1;}
             else if(x>=744 && (x<988 || (!l->timing && x>=1006))){int hz=!l->timing && x>=1006;modulation_window.drag=hz?4:2;modulation_window.origin=hz?mod_hz(l):l->timing?l->beats:l->seconds;}
         } else if(y>=460 && y<490) {
+            if(x<860 && l->band){l->band=0;changed=1;}
             if(x<474){modulation_window.draw=x<374;if(!modulation_window.draw){ts_mod_bake(l);changed=1;}}
             else if(x>=492 && x<860){ts_mod_shape(l,x<572?0:x<652?1:x<756?3:2,l->count);changed=1;}
             else if(x>=872 && x<984){ts_mod_resize(l,SDL_clamp((int)l->count+(x<928?-1:1),2,TS_MOD_POINTS));changed=1;}
@@ -535,7 +586,7 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
         }
         modulation_window.origin_x=x;
     }
-    if(click && x>=MOD_GX && x<=MOD_GX+MOD_GW && y>=MOD_GY && y<=MOD_GY+MOD_GH) {
+    if(click && !l->band && x>=MOD_GX && x<=MOD_GX+MOD_GW && y>=MOD_GY && y<=MOD_GY+MOD_GH) {
         if(modulation_window.draw && left){modulation_window.drag=0;mod_draw(l,x,y,1);changed=1;}
         else if(!modulation_window.draw) {
             ts_mod_bake(l);

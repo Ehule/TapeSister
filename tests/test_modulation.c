@@ -59,6 +59,7 @@ static void setup(int board)
 static void codec_and_identity(void)
 {
     setup(1);TsModControls *m=&c.effect[0].modulation;
+    m->lane[3].band=3;
     ts_mod_shape(&m->lane[0],2,64);m->lane[1].mode=TS_MOD_ONESHOT;m->lane[1].timing=TS_MOD_TEMPO;m->lane[1].beats=7.5f;
     m->lane[2].unlinked=1;m->lane[2].frequency=.5f;ts_mod_shape(&m->lane[2],3,5);ts_mod_resize(&m->lane[2],2);
     snprintf(m->lane[0].name,sizeof(m->lane[0].name),"SLOW WEATHER");
@@ -174,6 +175,30 @@ static void audio_key(void)
     }
     near(last.l,.2,2e-5);ts_matrix_effects_free(&fx);ts_matrix_effects_free(&span);
 }
+static void band_capture(void)
+{
+    static TsBandHistory h;
+    setup(0);
+    TsModControls *m=&c.effect[0].modulation;
+    for(int i=0;i<4;i++)m->lane[i].band=i+1;
+    assert(ts_matrix_effects_restore(&fx,&c,48000));
+    realtime=1;
+    for(int i=0;i<48000;i++){
+        float v=.22f*sinf(i*6.2831853f*76/48000);
+        ts_matrix_modulation_begin(&fx);
+        ts_matrix_effects_process(&fx,0,(TsStereoFrame){0},(TsStereoFrame){v,-v},0);
+        ts_matrix_modulation_end(&fx,1);
+    }
+    realtime=0;
+    assert(ts_matrix_band_history(&fx,c.effect[0].id,&h));
+    assert(h.count==150 && h.data[0][149]>.3f && h.data[3][149]<.04f);
+    assert(ts_mod_keep_bands(m,&h)==4 && ts_mod_valid(m));
+    near(m->lane[0].seconds,1,1e-6);
+    assert(!m->lane[0].band && ts_mod_value(m->lane,.99)>.3f);
+    assert(!ts_mod_keep_bands(m,&h));
+    m->lane[0].band=5;assert(!ts_mod_valid(m));
+    ts_matrix_effects_free(&fx);
+}
 static void benchmark(void)
 {
     setup(1);c.effect[1].board.count=8;c.effect[0].modulation.map_count=8;
@@ -191,6 +216,6 @@ static void benchmark(void)
 #include "test_behavior_playback.inc"
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }
