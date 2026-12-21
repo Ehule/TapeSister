@@ -14,9 +14,9 @@ return mix out of the listening pair. Monitor the instrument once.
 3. Ctrl+Alt+A arms after a handshake. Ctrl+Alt+L listens without playing.
    Ctrl+Alt+M mutes Tessa and disarms. Shift+Backspace also disarms.
    Cap cycles through three limits on the combined Tessa bus.
-4. Ctrl+Alt+R starts or stops three synchronized stereo float WAVs under
+4. Ctrl+Alt+R starts or stops seven synchronized stereo float WAVs under
    %APPDATA%/TapeSister/Duets. The dialog shows the actual folder. Recordings
-   contain the physical input, Tessa, and final ASIO output pair 1/2. Stop
+   contain the physical input, Tessa, final ASIO output pair 1/2 and each individual part. Stop
    recording before changing the device or pair. These are separate from
    project recordings. Duet audio joins after the ordinary master processing.
 5. Loss of signed replies for half a second disarms and releases Tessa.
@@ -25,7 +25,7 @@ return mix out of the listening pair. Monitor the instrument once.
 
 The audio callback uses bounded single-producer rings. A worker analyzes
 20 ms blocks and exchanges HMAC-authenticated UDP messages with Tessa.
-Only features and note parameters cross the LAN. They are not encrypted.
+Stage 02–08 pairing sends only features and note parameters. Those messages are not encrypted.
 Keep the link on a trusted LAN. Do not expose the port on a router. Pairing
 data stays in memory and is never serialized into a project.
 
@@ -53,3 +53,44 @@ hardware monitoring cannot appear on that track. Allow about 8 GB per
 45 minutes at 48 kHz. Stop recording before closing. The callback test
 also varies lead lengths and runs past the 32-bit millisecond multiply
 boundary in the five-minute paired trial.
+
+## Stage 08 tests
+
+Build the test-only bridge in a Linux development checkout. The C code
+uses the same listening tap, score validator, synthesizer and WAV writer
+as the application. It drives 20 ms hops, splitting the last 256-frame
+block at the observation boundary. It bypasses physical ASIO and sockets.
+
+    cc -std=c11 -O3 -fPIC -shared tests/duet_study.c $(sdl2-config --cflags --libs) -lm -o /tmp/study.so
+
+From the corresponding Tessa Stage 08 rehearsal directory, run
+
+    python3 interventions.py /tmp/study.so Pairs
+    python3 study.py /tmp/study.so Show --minutes 45 --discard-after-first
+
+Use fresh output folders. The latter checks and removes each completed
+one-minute set of stems after the first while retaining the full journal.
+Omit the flag to retain all the stems. The separate live test is necessary
+for device timing, socket jitter, disk performance and long single files.
+
+## Stage 09 • optional live listening
+
+Use the new pairing file from the Stage 09 Z840. Ctrl+Alt+A arms
+after the link is online. Press Ctrl+Alt+H to share the physical
+input with the Z840. Ctrl+Alt+T shows the current state. Press H with
+the modifiers again to stop. Disarm, mute, device loss and link timeout
+turn off sharing. Re-arm, then explicitly turn it back on. Earlier
+pairing files cannot enable this stream.
+
+The LAN worker sends 20 ms frames of 16 kHz mono signed PCM via
+AES-256-GCM alongside the existing signed features. The second secret
+in the pairing file is used only for audio. Never share a pairing file
+publicly. Keep the LAN private. This stream never includes the master,
+monitor or agent bus. It does not require recording. Control messages
+retain their Stage 02 format. An audio send failure has no effect on
+the existing duet. No neural inference runs in the audio callback.
+
+Windows uses CNG. The optional Linux sender test uses OpenSSL.
+
+    cc -std=c11 -O2 -DDU_OPENSSL tests/test_duet.c $(sdl2-config --cflags --libs) -lm -lcrypto -o /tmp/duet9
+    /tmp/duet9

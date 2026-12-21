@@ -35,7 +35,29 @@ int main(int argc,char **argv){
         du_action(10);
         for(int j=0;j<6;j++)du_audio(in,6,out,2,256,48000,0);
         assert(!duet.voice[0].note.id && atomic_load(&duet.armed));
-        du_disarm();assert(!atomic_load(&duet.armed));
+        du_action(12);assert(!atomic_load(&duet.hearing));
+        duet.supports_audio=1;
+        du_action(12);assert(atomic_load(&duet.hearing));
+        du_disarm();assert(!atomic_load(&duet.armed)&&!atomic_load(&duet.hearing));
+        du_action(12);assert(!atomic_load(&duet.hearing));
+        DuConverter c={0};unsigned char packet[DU_WIRE];
+        float tone[1920*2];int16_t mono[DU_PCM];
+        unsigned rates[]={16000,44100,48000,96000};
+        for(int r=0;r<4;r++){
+            for(int i=0;i<1920;i++){
+                tone[2*i]=.25f*sinf(i*6.2831853f*220/rates[r]);
+                tone[2*i+1]=-tone[2*i];
+            }
+            du_mono(&c,tone,rates[r],mono);
+            int peak=0;
+            for(int j=0;j<DU_PCM;j++)if(abs(mono[j])>peak)peak=abs(mono[j]);
+            assert(peak>7000&&peak<9200);
+        }
+#if defined(DU_OPENSSL) || defined(_WIN32)
+        assert(du_audio_packet(packet,&c,tone,96000,41,3,12));
+        assert(!memcmp(packet,"A3LE",4));
+#endif
+        (void)packet;
         puts("Frame timing, cap, local return and dry monitor passed");return 0;
     }
     if(argc<3)return 2;
@@ -50,7 +72,7 @@ int main(int argc,char **argv){
         }
         memset(out,0,sizeof out);du_audio(in,6,out,2,256,48000,0);
         if(n==1)du_action(7);
-        if(atomic_load(&duet.online)&&!armed){du_action(1);armed=1;}
+        if(atomic_load(&duet.online)&&!armed){du_action(1);if(duet.supports_audio)du_action(12);armed=1;}
         if(duet.played)heard=duet.played;
         was_online|=atomic_load(&duet.online);
         int delta=(int)(start+(unsigned)((uint64_t)(n+1)*256*1000/48000)-SDL_GetTicks());
