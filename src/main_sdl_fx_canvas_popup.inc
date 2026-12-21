@@ -88,9 +88,11 @@ static void fx_place_new_effect(FxCanvasNode *node)
         if(!blocked){p->x=node->x=px;p->y=node->y=py;return;}
     }
 }
+#include "main_sdl_matrix_instruments.inc"
 #include "main_sdl_fx_canvas_context.inc"
 static void fx_popup_paint(void)
 {
+    if(fx_canvas.popup==FX_INSTRUMENT_MENU){fx_library_paint();return;}
     if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_paint();return;}
     if(fx_canvas.popup==FX_CONTEXT_MENU){fx_context_paint();return;}
     int x=fx_canvas.popup_x,y=fx_canvas.popup_y,h=fx_canvas.popup==2?FX_POPUP_SUNVOX_H:40+(TS_MATRIX_FX_PARTIALS-1)*30;
@@ -114,6 +116,7 @@ static void fx_popup_paint(void)
             fx_panel_text(col+26,yy+30,230,20,detail[row],FX_DIM,1,1);
         }
         if(!fx_canvas.replace_id)fx_panel_text(col+24,y+420,234,24,"TEXT LABEL",FX_FOCUS,2,1);
+        if(!fx_canvas.replace_id)fx_button(col+18,y+458,238,"MY INSTRUMENTS",0);
         fx_panel_text(col+24,y+500,232,42,"Feed any voice from a tile, live input or another card.",FX_DIM,1,2);
         fx_panel_text(col+24,y+556,232,42,"Add a Modulator to play its controls from sound or gestures.",FX_DIM,1,2);
         return;
@@ -229,6 +232,7 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
         int type=1+(y-py-32)/30;
         if(x>=px+FX_POPUP_W){
             if(!fx_canvas.replace_id && y>=py+414 && y<py+444){fx_label_begin(-1);return 1;}
+            if(!fx_canvas.replace_id && y>=py+458 && y<py+486){fx_library_open();return 1;}
             type=TS_MATRIX_FX_PARTIALS+(y-py-32)/62;
             if(type>=TS_MATRIX_FX_TYPES)return 1;
         }else if(type>=TS_MATRIX_FX_PARTIALS){fx_canvas.popup=0;return 1;}

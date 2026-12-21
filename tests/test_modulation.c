@@ -287,6 +287,8 @@ static void band_capture(void)
     realtime=0;
     assert(ts_matrix_band_history(&fx,c.effect[0].id,&h));
     assert(h.count==150 && h.data[0][149]>.3f && h.data[3][149]<.04f);
+    TsModControls partial=*m;partial.lane[0].driver=TS_DRIVER_FADER;partial.lane[2].enabled=0;
+    assert(ts_mod_keep_bands(&partial,&h)==2 && partial.lane[0].band==1 && partial.lane[2].band==3);
     assert(ts_mod_keep_bands(m,&h)==4 && ts_mod_valid(m));
     near(m->lane[0].seconds,1,1e-6);
     assert(!m->lane[0].band && ts_mod_value(m->lane,.99)>.3f);
