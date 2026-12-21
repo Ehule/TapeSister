@@ -41,7 +41,7 @@ try {
     if (-not $Entries.ContainsKey("$PackageName/cdp/bin/")) {
         throw "ZIP is missing cdp/bin/"
     }
-    foreach ($Required in @('TapeSister.exe', 'SDL2.dll', 'cdp/bin/modify.exe', 'cdp/bin/pvoc.exe')) {
+    foreach ($Required in @('TapeSister.exe', 'SDL2.dll', 'cdp/bin/modify.exe', 'cdp/bin/pvoc.exe', 'docs/SKYDIVE.txt')) {
         if (-not $ExpectedFiles.ContainsKey("$ArchivePrefix$Required")) {
             throw "Runtime is not available after one extraction: $Required"
         }

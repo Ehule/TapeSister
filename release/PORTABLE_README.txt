@@ -5,6 +5,13 @@ TapeSister is portable software. It does not use an installer and does not need
 administrator access. Keep the complete extracted folder together so the audio
 runtime, video decoder, artwork, palette, CDP8 programs, and licenses remain available.
 
+USING SKYDIVE
+-------------
+Open docs/SKYDIVE.txt in a text viewer. The optional instruction at the top
+points Skydive to this build's guide. Start with S03 for sound banks, S05 for
+TrackSister, S06 for Mosaic or S13 for recording and delivery. Keep private
+studio notes and reference recordings outside this portable installation.
+
 WINDOWS
 -------
 1. Extract the complete TapeSister-Windows-x64 archive to a writable folder.

@@ -7,6 +7,10 @@ an input port. Select a card and choose **Routing** in the inspector for
 
 For explanations and complete workflows, see the [User Manual](USER_MANUAL.md).
 
+For task-based exercises and an optional Skydive setup, see the
+[operator's manual](SKYDIVE.txt). Keep this file and that guide in sync
+when changing workspace shortcuts, save paths or capture behavior.
+
 ## Global navigation
 
 | Control | Action |
