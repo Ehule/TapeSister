@@ -13,6 +13,23 @@
 static float in[256*6],out[256*2];
 int main(int argc,char **argv){
     SDL_SetMainReady();assert(SDL_Init(SDL_INIT_TIMER)==0);
+    if(argc==2 && !strcmp(argv[1],"--sustain")){
+        unsigned rates[]={16000,44100,48000,96000};
+        for(int k=0;k<4;k++){
+            unsigned rate=rates[k];
+            DuVoice v={.note={.id=1,.shape=6,.duration=rate/2,.hz=22000,.peak=500,
+                              .ratio=200,.depth=30,.rise=50},.noise=123};
+            double sum=0;
+            for(unsigned i=0;i<rate/4;i++){
+                double x=du_voice(&v,rate);assert(isfinite(x));sum+=x*x;
+            }
+            assert(sum>1.);
+            du_release(&v,rate);
+            for(unsigned i=0;i<rate/50;i++)du_voice(&v,rate);
+            assert(!v.note.id);
+        }
+        return 0;
+    }
     if(argc==1){
         atomic_store(&duet.enabled,1);atomic_store(&duet.cap,85);atomic_store(&duet.online,1);
         atomic_store(&duet.monitor,1);atomic_store(&duet.armed,1);
@@ -35,6 +52,32 @@ int main(int argc,char **argv){
         du_action(10);
         for(int j=0;j<6;j++)du_audio(in,6,out,2,256,48000,0);
         assert(!duet.voice[0].note.id && atomic_load(&duet.armed));
+        /* Sustain through a loud, uninterrupted input. Exercise the real score
+         * parser, same-slot renewal, independent air layer and lease expiry. */
+        for(int i=0;i<256;i++)in[i*6]=.22f;
+        unsigned last_seq=0,last_id=0;
+        for(unsigned block=0;block<480;block++){
+            if(block%15==0){
+                unsigned seq=block/15+1,f=duet.tick;
+                char msg[300];
+                snprintf(msg,sizeof msg,"S2 1 %u %u %u 0 6 %u %u 24000 22000 500 201 40 60 %u 0 9 %u %u 24000 22000 120 200 10 80",
+                         seq,f,2*seq+1,f,f+100,2*seq+2,f,f+100);
+                assert(du_response(msg,1,0,seq,&last_seq,f,48000,&last_id));
+            }
+            memset(out,0,sizeof out);du_audio(in,6,out,2,256,48000,0);
+            if(block>25){
+                double power=0;
+                for(int i=0;i<256;i++){
+                    float a=out[2*i+1];assert(isfinite(a)&&fabsf(a)<=.08501f);power+=a*a;
+                }
+                assert(power>.01);
+            }
+            atomic_store(&duet.consumed,atomic_load(&duet.produced));
+        }
+        assert(duet.played==66 && !duet.missed && !duet.voice[2].note.id);
+        for(int i=0;i<100;i++)du_audio(in,6,out,2,256,48000,0);
+        assert(!duet.voice[0].note.id && !duet.voice[1].note.id);
+        memset(in,0,sizeof in);
         du_action(12);assert(!atomic_load(&duet.hearing));
         duet.supports_audio=1;
         du_action(12);assert(atomic_load(&duet.hearing));

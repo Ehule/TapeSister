@@ -94,3 +94,17 @@ Windows uses CNG. The optional Linux sender test uses OpenSSL.
 
     cc -std=c11 -O2 -DDU_OPENSSL tests/test_duet.c $(sdl2-config --cflags --libs) -lm -lcrypto -o /tmp/duet9
     /tmp/duet9
+
+## Stage 10 • Play together
+
+Select the current Stage 10 pair, arm, and choose Play together on the Z840.
+No pulse or phrase ending is required. Share dry input separately to enable
+new designs. The sustained sound uses the Reply stem and its local mute.
+Reply mode retains the interruption fade. Both modes use the same bus cap,
+recording and local panic controls. Keep direct monitoring off if routing
+Terra IN 5/6 (mono, centered) to Main on the canvas.
+
+For S2 role zero only, shapes 6/7 are the sustained FM/air voice and 8/9
+its quieter companion. Renewals change the running voice with continuous
+phase and smoothed parameters. No renewal means a fade to silence in at
+most 750 ms. Loss of the authenticated link still disarms the entire player.
