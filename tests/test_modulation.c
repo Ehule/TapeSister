@@ -79,7 +79,19 @@ static void codec_and_identity(void)
         assert(ts_mod_bind(v,&pair) && ts_mod_apply(v,&pair,.37f));
         near(ts_mod_parameter_normalized(v,&pair),.37,1e-6);
     }
-    assert(!ts_mod_field_available(v,0,TS_MOD_PAIR+4));
+    assert(!ts_mod_field_available(v,0,TS_MOD_PART_FADE+8));
+    for(int field=TS_MOD_PART_LEVEL;field<TS_MOD_PART_FADE+8;field++){
+        TsModMap part={.target=v->id,.field=field,.type=v->type};
+        assert(ts_mod_bind(v,&part) && ts_mod_apply(v,&part,.67f));
+        near(ts_mod_parameter_normalized(v,&part),.67,1e-6);
+    }
+    assert(!ts_voice_snap_scale(v,0,1));
+    assert(ts_voice_snap_scale(v,(1u<<1)|(1u<<8),1));
+    assert((33+(int)lroundf(v->a*36))%12==1);
+    for(int i=0;i<8;i++){
+        int pc=(25+v->tuning.pitch[i])%12;
+        assert(pc==1 || pc==8);
+    }
     snprintf(m->lane[0].name,sizeof(m->lane[0].name),"SLOW WEATHER");
     FILE *f=tmpfile();assert(f && ts_matrix_write(f,&c));rewind(f);ts_matrix_default(&loaded);
     char line[4096];while(fgets(line,sizeof(line),f)) {line[strcspn(line,"\r\n")]=0;char *eq=strchr(line,'=');assert(eq);*eq++=0;assert(ts_matrix_read(&loaded,line,eq)==1);}
@@ -288,6 +300,15 @@ static void rhythms(void)
             for(unsigned i=0;i<n;i++)count+=ts_mod_value(a,(i+.1)/n)>.5f;
             assert(count==h);
         }
+    }
+    TsModLane untouched=m->lane[3];
+    for(unsigned kind=0;kind<2;kind++)for(uint32_t seed=0;seed<128;seed++){
+        assert(ts_mod_attractor(m,0,kind,seed) && ts_mod_valid(m));
+        TsModLane repeat=m->lane[1];
+        assert(ts_mod_attractor(m,0,kind,seed));
+        assert(!memcmp(&repeat,m->lane+1,sizeof repeat));
+        assert(!memcmp(&untouched,m->lane+3,sizeof untouched));
+        assert(m->lane[0].point[0].y==m->lane[0].point[m->lane[0].count-1].y);
     }
     m->lane[0].restart=TS_RESTART_HIT;
     assert(ts_matrix_effects_restore(&fx,&c,48000));

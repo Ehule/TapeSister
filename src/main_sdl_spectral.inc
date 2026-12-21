@@ -34,6 +34,8 @@ static const char *const sp_scale[]={"MINOR PENT","MINOR","MAJOR","DORIAN","PHRY
 static const char *const sp_mode[]={"NORMAL","SCREEN","MULTIPLY","OVERLAY","DARKEN","LIGHTEN","DIFFERENCE"};
 static const char *const sp_fm[]={"HARMONIC","FREE","OFF"};
 static SpPad *sp_current(void){return &sp.bank.pad[sp.bank.selected];}
+static TsSpectralRecipe sp_tuning_recipe(void)
+{return sp.initialized?sp_current()->p:ts_spectral_default();}
 static unsigned sp_bit(void){return 1u<<sp.bank.selected;}
 static const TsSpectralPhoto *sp_input(const SpPad *pad)
 {return pad->frozen.width?&pad->frozen:sp.live.width?&sp.live:NULL;}

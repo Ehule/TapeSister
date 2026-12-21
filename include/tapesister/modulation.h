@@ -10,7 +10,8 @@ enum { TS_MOD_LOOP, TS_MOD_ONESHOT };
 enum { TS_MOD_FREE, TS_MOD_TEMPO };
 enum { TS_MOD_A, TS_MOD_B, TS_MOD_C, TS_MOD_MIX, TS_MOD_GAIN,
        TS_MOD_FILTER=16, TS_MOD_MACRO=64, TS_MOD_MORPH=68, TS_MOD_COMP=80,
-       TS_MOD_PAIR=96, TS_MOD_SUNVOX=128, TS_MOD_FIELDS=256 };
+       TS_MOD_PAIR=96, TS_MOD_PART_LEVEL=100, TS_MOD_PART_PAN=108, TS_MOD_PART_FADE=116,
+       TS_MOD_SUNVOX=128, TS_MOD_FIELDS=256 };
 typedef struct { float x,y; } TsModPoint;
 typedef struct {
     char name[24];
@@ -64,6 +65,7 @@ enum { TS_DRIVER_LANE, TS_DRIVER_FADER, TS_DRIVER_LIGHT, TS_DRIVER_CONTRAST, TS_
 float ts_mod_image(const TsModLane *lane,const float *row,float *previous);
 enum { TS_RESTART_FREE, TS_RESTART_KEY, TS_RESTART_HIT, TS_RESTART_CUE, TS_RESTART_HOME };
 enum { TS_RHYTHM_EUCLID, TS_RHYTHM_WALK, TS_RHYTHM_HOLD };
+int ts_mod_attractor(TsModControls *c,unsigned first,int rossler,uint32_t seed);
 int ts_mod_rhythm(TsModLane *lane,unsigned kind,unsigned steps,unsigned hits,unsigned rotation,unsigned chance);
 void ts_mod_default(TsModControls *c);
 void ts_mod_curve_changed(TsModLane *lane);

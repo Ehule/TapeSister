@@ -129,7 +129,8 @@ static void scene_surface_paint(const TsModControls *c,const double *phase)
         int tx=MOD_GX+10+(i&1)*(SCENE_WIDTH-20-12*(int)strlen(name));
         mod_text(tx,MOD_GY+9+(i>>1)*(MOD_GH-34),name,mod_ink[i],2);
         mod_button(276+170*i,460,165,"",s->stored&(1u<<i));
-        mod_text(285+170*i,471,name,(s->stored&(1u<<i))?mod_ink[i]:MOD_TEXT,1);
+        int scale=strlen(name)<=12?2:1;
+        mod_text(285+170*i,scale==2?468:471,name,(s->stored&(1u<<i))?mod_ink[i]:MOD_TEXT,scale);
         if(i>=c->count)continue;
         const TsModLane *l=c->lane+i;
         int y=MOD_GY+61*i;

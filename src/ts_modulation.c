@@ -327,6 +327,49 @@ int ts_mod_keep_bands(TsModControls *c,const TsBandHistory *h)
     return changed;
 }
 
+/* Integrate at edit time. A project holds the exact trajectory and its seed,
+   so the callback can use the same bounded point reader as a hand gesture. */
+int ts_mod_attractor(TsModControls *c,unsigned first,int rossler,uint32_t seed)
+{
+    if(!ts_mod_valid(c) || first>=c->count || first>TS_MOD_LANES-3)return 0;
+    uint32_t state=seed;
+    double x=.15+random_next(&state)*2.3e-10,y=1+random_next(&state)*2.3e-10,z=.3;
+    float path[3][512],lo[3]={100,100,100},hi[3]={-100,-100,-100};
+    int stride=rossler?9:3;
+    for(int n=-1600;n<512*stride;n++){
+        double dx=rossler?-y-z:10*(y-x);
+        double dy=rossler?x+.2*y:x*(28-z)-y;
+        double dz=rossler?.2+z*(x-5.7):x*y-8*z/3;
+        double dt=rossler?.015:.005;
+        x+=dt*dx;y+=dt*dy;z+=dt*dz;
+        if(!isfinite(x+y+z) || fabs(x)+fabs(y)+fabs(z)>250)return 0;
+        if(n<0 || n%stride)continue;
+        float p[3]={(float)x,(float)y,(float)z};
+        for(int i=0;i<3;i++){
+            path[i][n/stride]=p[i];
+            lo[i]=fminf(lo[i],p[i]);hi[i]=fmaxf(hi[i],p[i]);
+        }
+    }
+    TsModLane lanes[3];
+    const TsModLane *base=c->lane+first;
+    for(int i=0;i<3;i++){
+        TsModLane *l=lanes+i;
+        if(first+i<c->count)*l=c->lane[first+i];else ts_mod_lane_default(l,first+i);
+        if(hi[i]<=lo[i])return 0;
+        for(int j=0;j<512;j++){
+            float v=.04f+.92f*(path[i][j]-lo[i])/(hi[i]-lo[i]);
+            if(j>=496)v+=(path[i][0]-v)*((j-495)/16.f);
+            path[i][j]=j==511?path[i][0]:v;
+        }
+        if(!ts_mod_capture(l,path[i],512,base->seconds))return 0;
+        l->mode=TS_MOD_LOOP;l->seed=seed;l->timing=base->timing;l->beats=base->beats;
+    }
+    memcpy(c->lane+first,lanes,sizeof lanes);
+    if(c->count<first+3)c->count=first+3;
+    for(unsigned i=0;i<3;i++)c->take[first+i]++;
+    return 1;
+}
+
 /* Generate editable, tempo-locked events. Probability is rolled on creation,
    so an interesting accident survives save, transport changes and rendering. */
 int ts_mod_rhythm(TsModLane *l,unsigned kind,unsigned steps,unsigned hits,unsigned rotation,unsigned chance)

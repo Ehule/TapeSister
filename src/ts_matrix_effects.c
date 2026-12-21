@@ -92,7 +92,8 @@ int ts_matrix_effect_valid(const TsMatrixEffectControls *c)
     if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
         const TsVoiceTuning *t=&c->tuning;
         if(t->custom>1)return 0;
-        for(int i=0;i<8;i++)if(t->weight[i]>100 || t->pitch[i]<-24 || t->pitch[i]>36)return 0;
+        for(int i=0;i<8;i++)if(t->weight[i]>100 || t->pitch[i]<-24 || t->pitch[i]>36 ||
+            t->pan[i]<-100 || t->pan[i]>100 || t->fade[i]>100)return 0;
         for(int i=0;i<4;i++)if(!isfinite(t->pair[i]) || t->pair[i]<0 || t->pair[i]>1)return 0;
     }
     return c->type>0 && c->type<TS_MATRIX_FX_TYPES && (c->enabled==0 || c->enabled==1) &&

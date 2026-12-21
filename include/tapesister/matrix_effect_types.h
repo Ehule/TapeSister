@@ -42,13 +42,15 @@ static inline TsAttractionControls ts_attraction_default(void)
 }
 typedef struct {
     uint8_t custom,weight[8];
-    int8_t pitch[8];
+    int8_t pitch[8],pan[8];
+    uint8_t fade[8];
     float pair[4]; /* Additive excitation of the eight oscillators, in pairs. */
 } TsVoiceTuning;
 static inline TsVoiceTuning ts_voice_tuning_default(int type)
 {
-    TsVoiceTuning choir={0,{100,100,100,100,100,100,100,100},{0,7,12,15,19,24,26,31},{0}};
-    TsVoiceTuning grain={0,{50,30,20,10,0,0,0,0},{0,7,12,-12,3,10,14,19},{0}};
+    TsVoiceTuning choir={0,{100,100,100,100,100,100,100,100},{0,7,12,15,19,24,26,31},
+                         {-80,80,-80,80,-80,80,-80,80},{50,50,50,50,50,50,50,50},{0}};
+    TsVoiceTuning grain={0,{50,30,20,10,0,0,0,0},{0,7,12,-12,3,10,14,19},{0},{0},{0}};
     return type==TS_MATRIX_FX_PARTIALS?choir:grain;
 }
 typedef struct {
@@ -71,6 +73,7 @@ typedef struct {
     TsNegativeControls negative;
     TsVoiceTuning tuning;
 } TsMatrixEffectControls;
+int ts_voice_snap_scale(TsMatrixEffectControls *c,unsigned mask,int root);
 void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id);
 int ts_matrix_effect_valid(const TsMatrixEffectControls *c);
 const char *ts_matrix_effect_name(int type);

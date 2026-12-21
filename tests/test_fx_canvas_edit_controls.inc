@@ -202,10 +202,15 @@ static void edit_controls(void)
         if(index==0){
             uint32_t prior=w->effect_open;w->effect_open=w->controls.effect[5].id;
             int n=fx_inspector_build();
-            assert(n==11 && fx_inspector.control[6].kind==FX_CONTROL_TUNING);
+            assert(n==12 && fx_inspector.control[6].kind==FX_CONTROL_TUNING);
             fx_inspector_set(fx_inspector.control+6,1,0,0,0,&audio,&ui);
-            assert(fx_inspector_build()==27);
-            fx_inspector_set(fx_inspector.control+11,0,0,0,0,&audio,&ui);
+            assert(fx_inspector_build()==44);
+            fx_inspector_set(fx_inspector.control+7,1,0,0,0,&audio,&ui);
+            TsSpectralRecipe fit=sp_tuning_recipe();
+            for(int j=0;j<8;j++)assert(fit.mask&(1u<<((fit.root+24+w->controls.effect[5].tuning.pitch[j])%12)));
+            fx_inspector_set(fx_inspector.control+14,.25f,0,0,0,&audio,&ui);
+            assert(w->controls.effect[5].tuning.pan[0]==-50);
+            fx_inspector_set(fx_inspector.control+12,0,0,0,0,&audio,&ui);
             assert(w->controls.effect[5].tuning.pitch[0]==-24);
             w->effect_open=prior;
             float data[32]={0};TsSample view;TsInstrument *cut=calloc(1,sizeof *cut);assert(cut);

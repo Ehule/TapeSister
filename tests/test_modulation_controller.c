@@ -67,6 +67,11 @@ static void curve_controls(TsModControls *m)
     click(1090,510);click(1050,474);
     assert(rhythm_panel && m->lane[2].count==28 && m->lane[0].timing==TS_MOD_TEMPO);
     key(SDLK_z,KMOD_CTRL);
+    click(340,199);assert(m->take[0] && m->take[1] && m->take[2]);
+    uint32_t chaos=m->lane[0].seed;
+    SDL_SetModState(KMOD_SHIFT);click(340,199);SDL_SetModState(KMOD_NONE);
+    assert(m->lane[0].seed==chaos && m->lane[2].seed==chaos);
+    key(SDLK_z,KMOD_CTRL);key(SDLK_z,KMOD_CTRL);
     click(950,510);assert(gesture.pad);
     mouse(SDL_MOUSEBUTTONDOWN,400,370,SDL_BUTTON_LEFT,1);
     gesture.start-=350;
