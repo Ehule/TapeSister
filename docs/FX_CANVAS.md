@@ -807,3 +807,21 @@ are untouched. Route the card to an output. **LIVE** returns to the
 rolling input. These temporary sample copies and delay memories last for
 the engine's lifetime. Reload them after reopening a project and use CAP
 to keep a take. Card controls and modulation are saved in the project.
+
+### Selective scenes and image control
+
+Assign several knobs across cards to one lane. Open **SCENES**. Turn
+Influence down to hear the underlying controls. Dial in a texture in the
+individual editors and click **SET A**. Change the knobs and click **SET B**.
+Each button reads the authored values of enabled assignments on this lane
+into its Low or High endpoints. Bring Influence back up and drag the top
+fader between the two sounds. **PLAY** returns control to the original
+curve or band. Assignments on other lanes and other cards keep playing.
+
+Load a picture in Spectral or use its Hostile Recall link. Drag across the
+lower display to select part of the current 48-column scan. **LIGHT** uses
+the average brightness, **CONTRAST** uses the difference between darkest
+and brightest, and **CHANGE** follows changes in mean brightness with a
+short release. Each lane can watch a different region. If the picture is
+absent these assignments release their targets. The scene, region and mode
+are saved with the project. Live incoming pictures remain external.

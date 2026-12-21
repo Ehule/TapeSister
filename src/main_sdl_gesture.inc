@@ -31,7 +31,7 @@ static void gesture_move(TsModControls *c,int x,int y,int begin)
         TsModLane *l=&c->lane[gesture.lane+i];
         float a=gesture.value[i][gesture.count-1];
         ts_mod_curve_changed(l);
-        l->band=0;l->count=2;l->point[0]=(TsModPoint){0,a};l->point[1]=(TsModPoint){1,a};
+        l->driver=l->band=0;l->count=2;l->point[0]=(TsModPoint){0,a};l->point[1]=(TsModPoint){1,a};
     }
 }
 static void gesture_finish(TsModControls *c)
@@ -57,7 +57,7 @@ static void gesture_reverse(TsModLane *l)
         l->point[i]=(TsModPoint){1-p.x,p.y};
         if(i && l->point[i].x<=l->point[i-1].x){*l=old;return;}
     }
-    l->band=0;
+    l->driver=l->band=0;
 }
 /* Observe successful editor publications before the host replaces the
    previous control snapshot. Never install a mapping during someone else's edit. */

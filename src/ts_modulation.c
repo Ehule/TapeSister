@@ -71,6 +71,7 @@ int ts_mod_valid(const TsModControls *c)
     if(!c || c->initialized!=1 || !c->count || c->count>TS_MOD_LANES || c->map_count>TS_MOD_MAPS || !unit(c->audio_amount))return 0;
     for(unsigned i=0;i<c->count;++i) {
         const TsModLane *l=&c->lane[i];
+        if(l->driver>TS_DRIVER_CHANGE || l->last_bin>=48 || l->first_bin>l->last_bin || !unit(l->manual))return 0;
         if(l->restart>TS_RESTART_HOME || l->band>TS_BANDS || l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
            l->count<2 || l->count>TS_MOD_POINTS || !unit(l->smooth) ||
            l->unlinked>1 || !isfinite(l->frequency) || l->frequency<1.f/14400 || l->frequency>20 ||
@@ -145,6 +146,8 @@ int ts_mod_write(FILE *f,const char *prefix,const TsModControls *c)
         const TsModLane *l=&c->lane[i];
         if(fprintf(f,"%s.Lane%u=%u,%u,%u,%u,%.9g,%.9g,%.9g,%" PRIu32 "\n%s.Name%u=%s\n",
             prefix,i,l->enabled,l->mode,l->timing,l->count,l->seconds,l->beats,l->smooth,l->seed,prefix,i,l->name)<0)return 0;
+        if((l->driver || l->first_bin || l->last_bin || l->manual) &&
+           fprintf(f,"%s.Scene%u=%u,%u,%u,%.9g\n",prefix,i,l->driver,l->first_bin,l->last_bin,l->manual)<0)return 0;
         if(l->restart && fprintf(f,"%s.Restart%u=%u\n",prefix,i,l->restart)<0)return 0;
         if(l->band && fprintf(f,"%s.Band%u=%u\n",prefix,i,l->band)<0)return 0;
         if(fprintf(f,"%s.Timing%u=%u,%.9g,%.9g\n",prefix,i,l->unlinked,l->frequency,l->cycles)<0)return 0;
@@ -176,6 +179,11 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
         if(n.initialized!=2)return -1;
         if(!strcmp(key,"End")) {n.initialized=1;if(strcmp(v,"1") || !ts_mod_valid(&n))return -1;}
         else if(!strcmp(key,"AudioKey")){if(!numbers(v,x,1) || !unit(x[0]))return -1;n.audio_amount=x[0];}
+        else if(sscanf(key,"Scene%u%n",&i,&used)==1 && used && !key[used] && i<n.count){
+            if(!numbers(v,x,4) || !whole(x[0],0,TS_DRIVER_CHANGE) || !whole(x[1],0,47) ||
+               !whole(x[2],x[1],47) || !unit(x[3]))return -1;
+            n.lane[i].driver=x[0];n.lane[i].first_bin=x[1];n.lane[i].last_bin=x[2];n.lane[i].manual=x[3];
+        }
         else if(sscanf(key,"Restart%u%n",&i,&used)==1 && used && !key[used] && i<n.count) {
             if(!numbers(v,x,1) || !whole(x[0],0,TS_RESTART_HOME))return -1;
             n.lane[i].restart=(uint8_t)x[0];
@@ -240,7 +248,7 @@ int ts_mod_capture(TsModLane *l,const float *v,unsigned count,float seconds)
         at[split]=index;n++;
     }
     ts_mod_curve_changed(l);
-    l->smooth=0;l->unlinked=l->band=0;l->cycles=1;l->count=n;
+    l->smooth=0;l->driver=l->unlinked=l->band=0;l->cycles=1;l->count=n;
     l->seconds=seconds;l->timing=TS_MOD_FREE;l->frequency=1/seconds;
     memset(l->point,0,sizeof(l->point));
     for(unsigned j=0;j<n;j++)l->point[j]=(TsModPoint){at[j]/(float)(count-1),v[at[j]]};
@@ -271,7 +279,7 @@ int ts_mod_rhythm(TsModLane *l,unsigned kind,unsigned steps,unsigned hits,unsign
 {
     if(!l || !steps || steps>16 || hits>steps || kind>TS_RHYTHM_HOLD || chance>100)return 0;
     ts_mod_curve_changed(l);
-    l->band=l->mode=l->unlinked=0;l->cycles=1;l->timing=TS_MOD_TEMPO;
+    l->driver=l->band=l->mode=l->unlinked=0;l->cycles=1;l->timing=TS_MOD_TEMPO;
     l->count=0;l->smooth=0;
     memset(l->point,0,sizeof(l->point));
     float last=.5f;
@@ -297,4 +305,17 @@ int ts_mod_rhythm(TsModLane *l,unsigned kind,unsigned steps,unsigned hits,unsign
     }
     l->point[l->count++]=(TsModPoint){1,l->point[0].y};
     return 1;
+}
+
+float ts_mod_image(const TsModLane *l,const float *row,float *previous)
+{
+    if(!row || !previous || !l || l->first_bin>l->last_bin || l->last_bin>=48)return 0;
+    float sum=0,lo=1,hi=0;
+    for(unsigned i=l->first_bin;i<=l->last_bin;i++){
+        float v=unit(row[i])?row[i]:0;
+        lo=fminf(lo,v);hi=fmaxf(hi,v);sum+=v;
+    }
+    float mean=sum/(l->last_bin-l->first_bin+1);
+    float delta=fabsf(mean-*previous);*previous=mean;
+    return l->driver==TS_DRIVER_CONTRAST?hi-lo:l->driver==TS_DRIVER_CHANGE?delta:mean;
 }

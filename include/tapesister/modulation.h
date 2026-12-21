@@ -15,6 +15,8 @@ typedef struct { float x,y; } TsModPoint;
 typedef struct {
     char name[24];
     unsigned enabled,mode,timing,count;
+    uint8_t driver,first_bin,last_bin;
+    float manual;
     uint8_t restart; /* A restart affects only this lane. */
     uint8_t band; /* 0 plays points, 1..4 follows the key input. */
     float seconds,beats,smooth;
@@ -45,6 +47,8 @@ typedef struct {
 } TsBandHistory;
 int ts_mod_capture(TsModLane *lane,const float *values,unsigned count,float seconds);
 int ts_mod_keep_bands(TsModControls *controls,const TsBandHistory *history);
+enum { TS_DRIVER_LANE, TS_DRIVER_FADER, TS_DRIVER_LIGHT, TS_DRIVER_CONTRAST, TS_DRIVER_CHANGE };
+float ts_mod_image(const TsModLane *lane,const float *row,float *previous);
 enum { TS_RESTART_FREE, TS_RESTART_KEY, TS_RESTART_HIT, TS_RESTART_CUE, TS_RESTART_HOME };
 enum { TS_RHYTHM_EUCLID, TS_RHYTHM_WALK, TS_RHYTHM_HOLD };
 int ts_mod_rhythm(TsModLane *lane,unsigned kind,unsigned steps,unsigned hits,unsigned rotation,unsigned chance);
