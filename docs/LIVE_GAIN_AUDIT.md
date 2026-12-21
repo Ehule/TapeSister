@@ -84,6 +84,53 @@ At that fixed level the generated stereo float buffers matched byte for
 byte on all four paths. These measurements cover the board DSP alone.
 The F12 callback includes every other source and the full FX graph.
 
+## Accelerated Gallery rehearsal
+
+The Echo Trail revision was also checked with two 45-minute synthetic
+performances. The input was the Gallery form diagnostic extended to four
+678-second visits with four-second overlaps. Each scene had three looping
+tones. A finished eight-beat Echo Trail played on the board at 80 BPM.
+Both runs used 48 kHz, 256-frame callbacks, a default FX Canvas graph and
+a −1 dB limiter. They ran concurrently on a shared Linux host with a dummy
+device. No recordings or external hardware were involved.
+
+| Form seed | Cue 3 recalled | Final scene | Stereo and device peak | Over-budget callbacks |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 3 | 0.3458 | 212 |
+| 32 | 2 | 3 | 0.3458 | 209 |
+
+Cue changes were seen within one callback of 11:14, 22:28 and 33:42.
+Both transports reported stopped on the first callback past 45:00. At
+the 129,600,000-frame checkpoint each run had processed 506,250 blocks.
+Mean process CPU time was about 0.55 ms per 5.33 ms block. Neither run
+crossed full scale or requested guard reduction. The table counts
+elapsed-time misses through that checkpoint. A deadline miss deserves
+investigation even with low average load. These accelerated, concurrent
+runs cannot identify driver dropouts on a stage computer.
+
+## Negative Space follow-up
+
+The previous renderer transformed whole buffers of zeroes. An empty analysis
+window now skips its transform. For an empty external medium the queued
+overlap drains while the shape, Freeze state and erosion clock continue.
+For internal noise, keep the random sequence moving even when the mask is
+closed. The output step can skip the inverse transform when gain is zero.
+
+At the original 100% Influence, seven stereo float renders matched byte for
+byte, including silence, signal, dropout and return, white noise and a pink
+storm. The chart below shows isolated median nanoseconds per frame over six
+alternating runs per revision. Each case used 480,000 frames at 48 kHz,
+resolution 0.8, decay control 0.3 and erosion depth 0.27. These figures
+exclude routing and the user interface.
+
+| Card workload | Earlier | Revised |
+| --- | ---: | ---: |
+| Silent external | 162 | 17 |
+| Continuous external | 162 | 125 |
+| Silent shape with white noise | 136 | 38 |
+| Continuous shape with white noise | 146 | 114 |
+| Storm with pink noise | 96 | 77 |
+
 ## Rehearsal on the performance machine
 
 1. Save a copy. Record driver, sample rate, buffer, enabled channels, build

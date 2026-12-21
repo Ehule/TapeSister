@@ -22,6 +22,7 @@ static int gallery_sets_event(const SDL_Event *event,SDL_AudioDeviceID device,Au
     int escape=key && k==SDLK_ESCAPE;
     int change=wheel?(event->wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-event->wheel.y:event->wheel.y):0;
     int select=-1,generate=0,remove=0,stop=0,save=0,changed=0,reset=0,ok=1;
+    if(s->open==3)return collect_panel_event(event,ui,g,x,y);
     if(s->open==2)return gallery_form_event(event,device,a,ui,bank,c,x,y,mod);
     if(!s->open) {
         s->open=1;s->edit=s->confirm=0;s->page=g->set_index/TS_SET_ROWS;
@@ -115,6 +116,7 @@ static int gallery_sets_event(const SDL_Event *event,SDL_AudioDeviceID device,Au
         else if(SET_HIT(476,158,142))q->pin_last=!q->pin_last;
         else if(SET_HIT(328,192,142))q->allow_repeats=!q->allow_repeats;
         else if(SET_HIT(476,192,142))generate=1;
+        else if(SET_HIT(154,294,290) && !g->preview)return collect_panel_open(ui,g);
         else if(SET_HIT(154,294,142) && g->preview)gallery_sets_input(s,TS_SET_KEEP);
         else if(SET_HIT(302,294,142) && g->preview)select=g->set_index;
         else if(SET_HIT(450,294,168)){s->open=0;return 1;}

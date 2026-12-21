@@ -897,6 +897,7 @@ int ts_sister_project_state_load_file(TsSisterProjectState *state,
     TsSisterProjectState *loaded=malloc(sizeof(*loaded));
     if(!loaded){state_error(error,error_size,"Cannot allocate Sister project state");return 0;}
     int ok=state_load_file(state,loaded,path,sample_rate,present,error,error_size);
+    ts_tessa_read_reset();
     free(loaded);return ok;
 }
 

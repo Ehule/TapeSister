@@ -20,6 +20,8 @@ typedef struct {
     char stage[64], asset[2048];
     int committing, was_cancelled;
     char recovery[2048];
+    /* Native manifest also requires the adjacent performance inventory. */
+    int collected_performance;
 } TsSaveControl;
 TsSaveControl *ts_save_io_bind(TsSaveControl *);
 TsSaveControl *ts_save_io_control(void);

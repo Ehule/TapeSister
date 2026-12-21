@@ -682,7 +682,10 @@ Driver sharing rules still apply. [ASIO setup](ASIO_AUDIO.md).
 | `.wav` | ordinary audio export/capture | standalone |
 | `.flac`, `.mp3`, `.ogg` | automatically decoded import audio | standalone |
 | any other non-project file | raw-data import source | standalone |
-| `Captures/` | immutable 32-bit float performance archive | intentionally outside projects |
+| `Captures/` | performance archive on this computer | select KEEP originals and scores when collecting |
+| `Performance/` and `performance.tsc` | files and inventory for a collected set | keep both beside the TSR |
+
+Use **Gallery → Sequencer → Sets + Shuffle → [Collect Performance](COLLECT_PERFORMANCE.md)** for a stage copy with its own F11 libraries.
 
 Saving `Name.tsr` creates the movable folder `Name/`. Share or back up that whole folder.
 

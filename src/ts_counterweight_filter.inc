@@ -12,6 +12,7 @@ void ts_cw_filter_prepare(const TsCwBoard *b,unsigned rate,TsCwFilterPlan *p)
     *p=(TsCwFilterPlan){0};
     float mass[CW_SLOTS]={0},pan[CW_SLOTS]={0},height[CW_SLOTS]={0};
     float sum=.65f;
+    CwPan axis=cw_pan_axes(b);
     mass[b->floor]=sum;
     const TsCwLayout *a=&b->board;
     for(int j=1;j<a->count;j++)if(!(a->cleared&(1u<<j))){
@@ -20,7 +21,8 @@ void ts_cw_filter_prepare(const TsCwBoard *b,unsigned rate,TsCwFilterPlan *p)
             unsigned m=ts_cw_layer(a,j,k);
             if(m>=CW_SLOTS)continue;
             float w=(.52f+.006f*obj.kg)*(1+.25f*k);
-            sum+=w;mass[m]+=w;pan[m]+=w*(obj.x-obj.y)*.078f; height[m]+=w*(3.5f-obj.y+k);
+            sum+=w;mass[m]+=w;pan[m]+=w*cw_side(axis,obj.x-obj.y,obj.x+obj.y-7)*.078f;
+            height[m]+=w*(3.5f-obj.y+k);
         }
     }
     for(int i=0;i<CW_SLOTS;i++)if(mass[i]){
@@ -31,7 +33,7 @@ void ts_cw_filter_prepare(const TsCwBoard *b,unsigned rate,TsCwFilterPlan *p)
         v->k=1.55f-1.23f*b->resonance;
         v->a=1.f/(1+g*(g+v->k));v->b=g*v->a;v->c=g*v->b;
         v->lp=color[i].low;v->bp=color[i].band*v->k;v->hp=color[i].high;
-        float balance=fmaxf(-.8f,fminf(.8f,pan[i]/mass[i]+.022f*b->tilt[0]));
+        float balance=fmaxf(-.8f,fminf(.8f,pan[i]/mass[i]+.022f*cw_side(axis,b->tilt[0],b->tilt[1])));
         v->l=(1-balance)*mass[i]/sum;v->r=(1+balance)*mass[i]/sum;
         p->active|=1u<<i;
     }
@@ -93,6 +95,10 @@ TsStereoFrame ts_cw_process(TsCwSynth *s,TsCwFilter *fx,TsStereoFrame in,float p
     }else{
         s->gain+=cw_slew_delta((s->playing?p->level:0)-s->gain,p->fade);
         s->previous=NULL;s->fade_left=0;
+        if(p->echo_count || s->echo_seen || s->echo_pulse)echo_attack(s,cw_rhythm_tick(s));
+        if(s->echo_active){
+            s->echo_active=0;memset(s->echo,0,sizeof s->echo);
+        }
         ++s->frames;
     }
     if(amount>0){
@@ -100,6 +106,14 @@ TsStereoFrame ts_cw_process(TsCwSynth *s,TsCwFilter *fx,TsStereoFrame in,float p
         /* Preserve the original transfer function for stored card levels. */
         float gain=amount*s->gain/.62f;
         wet.l*=gain;wet.r*=gain;
+        /* The same beats carve short stereo dips out of external sound.
+           Keep Filter silent without input, with no oscillator work. */
+        if(s->echo_pulse || fx->echo_dip){
+            fx->echo_dip+=p->slew*4*(s->echo_pulse-fx->echo_dip);
+            if(fx->echo_dip<1e-6f)fx->echo_dip=0;
+            wet.l*=1-.52f*fx->echo_dip*(1-s->echo_pan);
+            wet.r*=1-.52f*fx->echo_dip*(1+s->echo_pan);
+        }
     }
     *take=(TsStereoFrame){source.l+wet.l,source.r+wet.r};
     cw_meter_take(s,*take);

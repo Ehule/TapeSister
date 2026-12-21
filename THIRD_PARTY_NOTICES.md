@@ -132,11 +132,16 @@ IN THE SOFTWARE.
 
 ## Boxoban puzzle data
 
-Counterweight includes a selection of 64 generated puzzles from
+Counterweight includes a selection of 1,022 generated puzzles from
 [Boxoban](https://github.com/google-deepmind/boxoban-levels), licensed under
 [Apache 2.0](docs/BOXOBAN-LICENSE.txt). The coordinates in
 `src/ts_counterweight_maps.inc` use bit masks and omit the constant outer
 wall. The playable floor, starting positions and targets are preserved.
+Warehouse levels 65–1,022 use 958 additional layouts from
+[medium/train/001.txt](https://github.com/google-deepmind/boxoban-levels/blob/master/medium/train/001.txt)
+(Git blob 655c034dd70bbc14daaa0bee21567a61ab4f0c86). We filtered them with the
+in-game push solver and ordered them by minimum pushes, then by file index.
+See `tools/counterweight_warehouse.c` for the reproducible conversion to bit masks.
 Solutions, the musical rules, interface, artwork and sounds are independent.
 
 Arthur Guez, Mehdi Mirza, Karol Gregor, Rishabh Kabra, Sebastien Racaniere,
