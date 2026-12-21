@@ -134,23 +134,13 @@ static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int c
         return;
     }
     if(n->type==TS_MATRIX_FX_MODULATOR){
-        unsigned active=0;
         if(n->mod){
             n->mod->key_trigger=0;
             for(unsigned i=0;i<c->modulation.count;i++)
                 n->mod->key_trigger|=c->modulation.lane[i].restart==TS_RESTART_KEY;
             if(!n->mod->key_trigger || !c->enabled)n->mod->key_edge=n->mod->key_high=0;
         }
-        for(unsigned i=0;i<c->modulation.count;i++)active|=c->modulation.lane[i].band;
-        if(n->bands){
-            if(!active || !c->enabled){
-                n->bands->history.cursor=n->bands->history.count=0;
-                memset(n->bands->power,0,sizeof(n->bands->power));
-                memset(n->bands->d1,0,sizeof(n->bands->d1));
-                memset(n->bands->d2,0,sizeof(n->bands->d2));
-            }
-            n->bands->active=active && c->enabled;
-        }
+        if(n->bands)bands_configure(n->bands,c,n->rate);
         if(n->mod){n->mod->attack=1-expf(-1.f/(n->rate*.001f*powf(1000,c->a)));n->mod->release=1-expf(-1.f/(n->rate*.01f*powf(1000,c->b)));}return;}
     if(n->sunvox){ts_sunvox_set(n->sunvox,&c->sunvox);n->gain_target=powf(10,c->gain_db*.05f);}
     else if(n->board){ts_pedalboard_set(n->board,&c->board);n->gain_target=powf(10,c->gain_db*.05f);}
@@ -503,7 +493,7 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
             if(p>.12f)m->key_high=n->rate/25;
             else if(m->key_high)--m->key_high;
         }
-        if(m && n->bands && n->bands->active)bands_frame(n->bands,key,m->attack,m->release);
+        if(m && n->bands && n->bands->active)bands_frame(n->bands,key);
         if(m && m->authored.modulation.audio_amount>0){float peak=fminf(1,fmaxf(fabsf(key.l),fabsf(key.r)));if(!isfinite(peak))peak=0;
             m->envelope+=(peak-m->envelope)*(peak>m->envelope?m->attack:m->release);if(m->envelope<1e-20f)m->envelope=0;}
         return (TsStereoFrame){0,0};}

@@ -81,7 +81,10 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
                             light=mod->change[lane];
                         }
                         values[lane]=light;
-                    }else if(l->band && source->bands)values[lane]=source->bands->value[l->band-1];
+                    }else if(l->band && source->bands){
+                        values[lane]=source->bands->value[lane];
+                        if(values[lane]<=0)continue; /* Silence releases live targets to their authored values. */
+                    }
                     else values[lane]=ts_mod_value(l,mod->state.phase[lane]);
                     evaluated|=1u<<lane;
                 }

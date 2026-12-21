@@ -66,8 +66,16 @@ static void curve_controls(TsModControls *m)
     unsigned maps=m->map_count;
     click(790,474);assert(m->map_count==maps+1);
     key(SDLK_z,KMOD_CTRL);assert(m->map_count==maps);
+    TsModLane saved=m->lane[0];
+    click(1020,474);assert(gesture.armed==2);
+    matrix_window.controls.effect[1].board.slot[1].gain_db=-7.0f;
+    mx_commit_controls(0,&audio,&ui);
+    click(1020,474);assert(m->map_count==maps+1 && !memcmp(&saved,&m->lane[0],sizeof(saved)));
+    key(SDLK_z,KMOD_CTRL);assert(m->map_count==maps);
     click(950,510);assert(!gesture.pad);
     click(702,510);assert(m->lane[0].band==1 && m->lane[3].band==4);
+    drag(300,475,560,475);assert(m->lane[0].response && m->lane[0].attack>.8f && !m->lane[1].response);
+    key(SDLK_z,KMOD_CTRL);assert(!m->lane[0].response);
     click(300,510);assert(!m->lane[0].band);
     key(SDLK_z,KMOD_CTRL);assert(m->lane[0].band==1);
     key(SDLK_z,KMOD_CTRL);assert(!m->lane[0].band && !m->lane[3].band);
