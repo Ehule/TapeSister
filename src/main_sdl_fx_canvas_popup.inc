@@ -1,6 +1,6 @@
 /* The compact add menu stays in the canvas; choosing a factory patch stages
    exactly that patch once, outside audio exclusion. */
-enum { FX_POPUP_W=274, FX_POPUP_ROWS=9, FX_POPUP_SUNVOX_H=424 };
+enum { FX_POPUP_W=274, FX_POPUP_PAIR=548, FX_POPUP_ROWS=9, FX_POPUP_SUNVOX_H=424 };
 static int fx_popup_catalog(int matches[512],const char *categories[32],int *category_count)
 {
     int nc=1,n=0;categories[0]="ALL CATEGORIES";
@@ -19,8 +19,8 @@ static int fx_popup_catalog(int matches[512],const char *categories[32],int *cat
 static void fx_popup_open(int x,int y)
 {
     fx_canvas.replace_id=0;fx_canvas.popup=1;fx_canvas.popup_category=fx_canvas.popup_scroll=fx_canvas.popup_selected=0;
-    fx_canvas.popup_x=SDL_clamp(x,24,fx_right()-FX_POPUP_W-4);
-    fx_canvas.popup_y=SDL_clamp(y,FX_TOP+4,SDL_max(FX_TOP+4,FX_BOTTOM-SDL_max(FX_POPUP_SUNVOX_H,40+TS_MATRIX_FX_TYPES*30)));
+    fx_canvas.popup_x=SDL_clamp(x,24,SDL_max(24,fx_right()-FX_POPUP_PAIR-4));
+    fx_canvas.popup_y=SDL_clamp(y,FX_TOP+4,SDL_max(FX_TOP+4,FX_BOTTOM-SDL_max(FX_POPUP_SUNVOX_H,40+(TS_MATRIX_FX_PARTIALS-1)*30)));
     TsMatrixLayout *l=matrix_window.layout;
     fx_canvas.place_x=(x-20)/l->canvas_zoom-l->canvas_x;
     fx_canvas.place_y=(y-FX_TOP)/l->canvas_zoom-l->canvas_y;
@@ -74,15 +74,29 @@ static void fx_popup_paint(void)
 {
     if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_paint();return;}
     if(fx_canvas.popup==FX_CONTEXT_MENU){fx_context_paint();return;}
-    int x=fx_canvas.popup_x,y=fx_canvas.popup_y,h=fx_canvas.popup==2?FX_POPUP_SUNVOX_H:40+TS_MATRIX_FX_TYPES*30;
-    mx_rect(x,y,FX_POPUP_W,h,FX_CABLE);mx_rect(x+2,y+2,FX_POPUP_W-4,h-4,FX_PANEL);
+    int x=fx_canvas.popup_x,y=fx_canvas.popup_y,h=fx_canvas.popup==2?FX_POPUP_SUNVOX_H:40+(TS_MATRIX_FX_PARTIALS-1)*30;
+    int width=fx_canvas.popup==1?FX_POPUP_PAIR:FX_POPUP_W;
+    mx_rect(x,y,width,h,FX_CABLE);mx_rect(x+2,y+2,width-4,h-4,FX_PANEL);
     fx_panel_text(x+12,y+8,174,24,fx_canvas.popup==2?"SUNVOX FX":fx_canvas.replace_id?"REPLACE EFFECT":"ADD TO CANVAS",FX_TEXT,2,1);
     /* A separate, clipped back target keeps a real inset at every UI scale. */
     fx_panel_text(x+190,y+8,68,24,"< BACK",FX_DIM,1,1);
     if(fx_canvas.popup==1) {
-        for(int type=1;type<TS_MATRIX_FX_TYPES;++type){int yy=y+32+(type-1)*30;
+        for(int type=1;type<TS_MATRIX_FX_PARTIALS;++type){int yy=y+32+(type-1)*30;
             mx_rect(x+9,yy+4,5,18,fx_color(type));fx_panel_text(x+24,yy+6,234,24,ts_matrix_effect_name(type),FX_TEXT,2,1);}
-        if(!fx_canvas.replace_id)fx_panel_text(x+24,y+38+(TS_MATRIX_FX_TYPES-1)*30,234,24,"TEXT LABEL",FX_FOCUS,2,1);
+        int col=x+FX_POPUP_W;
+        mx_rect(col,y+8,1,h-16,FX_EDGE);
+        fx_panel_text(col+14,y+8,230,22,"LIVE INSTRUMENTS",FX_FOCUS,2,1);
+        static const char *const detail[]={"Eight tuned partials","Weighted grains / tile or live",
+            "Rising zero crossings","Scrub up to 24 sounds","Rewriting oscillators","Four coupled delay lines"};
+        for(int type=TS_MATRIX_FX_PARTIALS;type<TS_MATRIX_FX_TYPES;type++){
+            int row=type-TS_MATRIX_FX_PARTIALS,yy=y+32+row*62;
+            mx_rect(col+12,yy+6,4,38,fx_color(1+row));
+            fx_panel_text(col+26,yy+6,228,22,ts_matrix_effect_name(type),FX_TEXT,2,1);
+            fx_panel_text(col+26,yy+30,230,20,detail[row],FX_DIM,1,1);
+        }
+        if(!fx_canvas.replace_id)fx_panel_text(col+24,y+420,234,24,"TEXT LABEL",FX_FOCUS,2,1);
+        fx_panel_text(col+24,y+500,232,42,"Feed any voice from a tile, live input or another card.",FX_DIM,1,2);
+        fx_panel_text(col+24,y+556,232,42,"Add a Modulator to play its controls from sound or gestures.",FX_DIM,1,2);
         return;
     }
     int list[512],nc;const char *categories[32];int n=fx_popup_catalog(list,categories,&nc);char label[96];
@@ -148,12 +162,15 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
         fx_canvas.popup_scroll=SDL_clamp(fx_canvas.popup_scroll-wheel*3,0,SDL_max(0,n-FX_POPUP_ROWS));return 1;
     }
     if(e->type!=SDL_MOUSEBUTTONDOWN)return 1;
-    if(e->button.button!=SDL_BUTTON_LEFT || x<px || x>=px+FX_POPUP_W || y<py) {fx_canvas.popup=0;return 1;}
+    if(e->button.button!=SDL_BUTTON_LEFT || x<px || x>=px+(fx_canvas.popup==1?FX_POPUP_PAIR:FX_POPUP_W) || y<py) {fx_canvas.popup=0;return 1;}
     if(y<py+32){if(x>=px+184)fx_canvas.popup=fx_canvas.popup==2?1:0;return 1;}
     if(fx_canvas.popup==1) {
         int type=1+(y-py-32)/30;
-        if(type==TS_MATRIX_FX_TYPES){if(!fx_canvas.replace_id)fx_label_begin(-1);return 1;}
-        if(type>TS_MATRIX_FX_TYPES){fx_canvas.popup=0;return 1;}
+        if(x>=px+FX_POPUP_W){
+            if(!fx_canvas.replace_id && y>=py+414 && y<py+444){fx_label_begin(-1);return 1;}
+            type=TS_MATRIX_FX_PARTIALS+(y-py-32)/62;
+            if(type>=TS_MATRIX_FX_TYPES)return 1;
+        }else if(type>=TS_MATRIX_FX_PARTIALS){fx_canvas.popup=0;return 1;}
         if(type==TS_MATRIX_FX_SUNVOX)fx_canvas.popup=2;
         else fx_popup_add(type,-1,device,audio,ui,pages,bank);
     } else if(y<py+64) {

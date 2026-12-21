@@ -42,6 +42,15 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
         const float v[]={c->compressor.threshold_db,c->compressor.ratio,c->compressor.attack_ms,c->compressor.release_ms,c->compressor.output_db};
         snprintf(s,n,k==1?"%s %.1f:1":k==2 || k==3?"%s %.1f MS":"%s %+.1f DB",cn[k],v[k]);
     } else if(c->type==TS_MATRIX_FX_MODULATOR && k<3)snprintf(s,n,k==2?"AUDIO KEY %.0f%%":k==0?"KEY ATTACK %.1f MS":"KEY RELEASE %.1f MS",k==2?c->modulation.audio_amount*100:(k==0?1:10)*powf(1000,k==0?c->a:c->b));
+    else if(ts_matrix_voice(c->type) && k<3){
+        float amount=mx_effect_value(c,position);
+        if(c->type==TS_MATRIX_FX_PARTIALS && !k)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
+        else if(c->type==TS_MATRIX_FX_BEAST && !k)snprintf(s,n,"READ %.1f HZ",28+252*amount*amount);
+        else if(c->type==TS_MATRIX_FX_TILE_SCAN && k==1)snprintf(s,n,"SPEED %.2fX",exp2f(4*amount-2));
+        else if(c->type==TS_MATRIX_FX_CHORD_GRAIN && k==2)
+            snprintf(s,n,"%s",((const char*[]){"UNISON","FIFTH","MINOR","MAJOR","SUSPENDED"})[(int)(amount*4+.5f)]);
+        else snprintf(s,n,"%s %.0f%%",ts_matrix_voice_label(c->type,k),100*amount);
+    }
     else if(c->type==TS_MATRIX_FX_NEGATIVE_SPACE && k<3){
         if(k==0)snprintf(s,n,"RESOLUTION %.0f%%",100*c->a);
         if(k==1)snprintf(s,n,"DECAY %.3f S",ts_negative_decay(c->b));

@@ -175,6 +175,39 @@ static void audio_key(void)
     }
     near(last.l,.2,2e-5);ts_matrix_effects_free(&fx);ts_matrix_effects_free(&span);
 }
+static void live_voices(void)
+{
+    static float sample_data[1600];
+    for(int j=0;j<1600;j++)sample_data[j]=.4f*sinf(.17f*j);
+    TsSample tile={.frames=1600,.sample_rate=16000,.channels=1,.data=sample_data};
+    const TsSample *tiles[]={&tile,&tile};
+    for(int type=TS_MATRIX_FX_PARTIALS;type<=TS_MATRIX_FX_BEAUTY;type++){
+        ts_matrix_default(&c);c.enabled=1;
+        assert(ts_matrix_effect_add(&c,type)==0);
+        c.effect[0].mix=1;
+        assert(ts_matrix_effects_restore(&fx,&c,16000));
+        for(int k=0;k<3;k++)assert(ts_mod_field_available(c.effect,0,k));
+        int reader=type==TS_MATRIX_FX_TILE_SCAN || type==TS_MATRIX_FX_CHORD_GRAIN;
+        if(reader){
+            TsVoiceBank *b=ts_voice_bank_new(tiles,2);
+            assert(b && ts_matrix_voice_swap(&fx,0,c.effect[0].id,&b) && !b);
+        }
+        double energy=0;
+        realtime=1;
+        for(int j=0;j<32000;j++){
+            float x=reader?0:sample_data[j%1600];
+            TsStereoFrame out=ts_matrix_effects_process(&fx,0,(TsStereoFrame){x,-x},(TsStereoFrame){0},1);
+            assert(isfinite(out.l) && isfinite(out.r) && fabsf(out.l)<3 && fabsf(out.r)<3);
+            energy+=fabsf(out.l)+fabsf(out.r);
+        }
+        realtime=0;
+        assert(energy>1);
+        if(reader){
+            TsVoiceBank *b=NULL;assert(ts_matrix_voice_swap(&fx,0,c.effect[0].id,&b) && b);free(b);
+        }
+        ts_matrix_effects_free(&fx);
+    }
+}
 static void rhythms(void)
 {
     setup(0);
@@ -237,6 +270,6 @@ static void benchmark(void)
 #include "test_behavior_playback.inc"
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();live_voices();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }
