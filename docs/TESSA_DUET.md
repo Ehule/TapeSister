@@ -25,7 +25,7 @@ return mix out of the listening pair. Monitor the instrument once.
 
 The audio callback uses bounded single-producer rings. A worker analyzes
 20 ms blocks and exchanges HMAC-authenticated UDP messages with Tessa.
-Only features and note parameters cross the LAN. They are not encrypted.
+Stage 02–08 pairing sends only features and note parameters. Those messages are not encrypted.
 Keep the link on a trusted LAN. Do not expose the port on a router. Pairing
 data stays in memory and is never serialized into a project.
 
@@ -72,3 +72,25 @@ Use fresh output folders. The latter checks and removes each completed
 one-minute set of stems after the first while retaining the full journal.
 Omit the flag to retain all the stems. The separate live test is necessary
 for device timing, socket jitter, disk performance and long single files.
+
+## Stage 09 • optional live listening
+
+Use the new pairing file from the Stage 09 Z840. Ctrl+Alt+A arms
+after the link is online. Press Ctrl+Alt+H to share the physical
+input with the Z840. Ctrl+Alt+T shows the current state. Press H with
+the modifiers again to stop. Disarm, mute, device loss and link timeout
+turn off sharing. Re-arm, then explicitly turn it back on. Earlier
+pairing files cannot enable this stream.
+
+The LAN worker sends 20 ms frames of 16 kHz mono signed PCM via
+AES-256-GCM alongside the existing signed features. The second secret
+in the pairing file is used only for audio. Never share a pairing file
+publicly. Keep the LAN private. This stream never includes the master,
+monitor or agent bus. It does not require recording. Control messages
+retain their Stage 02 format. An audio send failure has no effect on
+the existing duet. No neural inference runs in the audio callback.
+
+Windows uses CNG. The optional Linux sender test uses OpenSSL.
+
+    cc -std=c11 -O2 -DDU_OPENSSL tests/test_duet.c $(sdl2-config --cflags --libs) -lm -lcrypto -o /tmp/duet9
+    /tmp/duet9

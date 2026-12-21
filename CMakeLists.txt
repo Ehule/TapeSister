@@ -112,6 +112,17 @@ if(TAPESISTER_BUILD_SDL)
   target_include_directories(tapesister PRIVATE third_party)
   target_link_libraries(tapesister PRIVATE tapesister_core tapesister_tapehead SDL2::SDL2)
 
+  # Stage 09 dry-input transport. Windows uses the existing CNG dependency.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(OpenSSL QUIET)
+    if(OpenSSL_FOUND)
+      foreach(duet_target tapesister tapesister_duet_tests)
+        target_compile_definitions(${duet_target} PRIVATE DU_OPENSSL)
+        target_link_libraries(${duet_target} PRIVATE OpenSSL::Crypto)
+      endforeach()
+    endif()
+  endif()
+
   # Optional composition utility; uses the canonical application callback.
   add_executable(tapesister_compose EXCLUDE_FROM_ALL tools/compose_native.c
     src/tape_link.c src/tape_companion.c src/ts_startup_diag.c src/ts_midi_input.c)
