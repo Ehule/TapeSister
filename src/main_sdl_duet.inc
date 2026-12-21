@@ -33,6 +33,7 @@ typedef struct {
     uint32_t age,noise,release;
     double phase;
     float lp,hp;
+    double mod_phase,frequency,amount,index,ratio,air;
 } DuVoice;
 typedef struct {
     _Atomic unsigned enabled,online,armed,muted,monitor,pair,cap,record,generation;
@@ -62,7 +63,20 @@ static void du_disarm(void) {
 static void du_release(DuVoice *v,unsigned rate) {
     if(v->note.id && !v->release)v->release=rate*18/1000;
 }
+/* Stage 10: two renewable voices in the Reply stem. Even shapes are FM,
+ * odd shapes air. Updates slew towards targets without retriggering attack,
+ * resetting oscillator phase or allocating extra voices. */
+static int du_held(DuNote n){return !n.role && n.shape>=6 && n.shape<=9;}
 static void du_play(Duet *d,DuNote e) {
+    if(du_held(e)){
+        for(unsigned i=0;i<DU_VOICES;i++){
+            DuVoice *v=&d->voice[i];
+            if(v->note.id && !v->release && du_held(v->note) && v->note.shape/2==e.shape/2){
+                v->note=e;v->age=0;
+                d->played=e.id;d->played_at=d->tick;return;
+            }
+        }
+    }
     for(unsigned i=0;i<DU_VOICES;i++)if(!d->voice[i].note.id){
         d->voice[i]=(DuVoice){.note=e,.noise=e.id*2654435761u};
         d->played=e.id;d->played_at=d->tick;return;
@@ -72,6 +86,36 @@ static void du_play(Duet *d,DuNote e) {
 static float du_voice(DuVoice *v,unsigned rate){
     DuNote *n=&v->note;
     if(!n->id)return 0;
+    if(du_held(*n)){
+        const double tau=6.283185307179586;
+        const double slew=1./(.065*rate);
+        if(!v->frequency){
+            v->frequency=.01*n->hz;v->ratio=.01*n->ratio;
+            v->air=n->shape&1;v->index=.01*n->depth;
+        }
+        v->frequency+=(.01*n->hz-v->frequency)*slew;
+        v->ratio+=(.01*n->ratio-v->ratio)*slew;
+        v->index+=(.01*n->depth-v->index)*slew;
+        v->air+=((n->shape&1)-v->air)*slew;
+        /* If renewals stop, decay to zero even when the link is still up. */
+        double tail=(n->duration-v->age)/(.30*rate);
+        double target=.0001*n->peak*(tail<1?tail:1);
+        double rise=n->rise>30?n->rise:30;
+        v->amount+=(target-v->amount)*(target>v->amount?2000./(rate*rise):slew);
+        v->phase+=tau*v->frequency/rate;
+        v->mod_phase+=tau*fmin(.44*rate,v->frequency*v->ratio)/rate;
+        if(v->phase>=tau)v->phase-=tau;
+        if(v->mod_phase>=tau)v->mod_phase-=tau;
+        uint32_t r=v->noise;r^=r<<13;r^=r>>17;r^=r<<5;v->noise=r;
+        v->lp+=((float)(r/2147483648.-1.)-v->lp)*.24f;
+        v->hp+=(v->lp-v->hp)*.048f;
+        double tone=.84*sin(v->phase+v->index*sin(v->mod_phase))+.16*sin(2*v->phase);
+        double noise=2.1*(v->lp-v->hp);
+        double level=v->amount*(tail<.1?10*tail:1);
+        if(v->release){level*=(double)v->release/(rate*18/1000);if(!--v->release)n->id=0;}
+        if(++v->age>=n->duration)n->id=0;
+        return (float)(level*(tone+(noise-tone)*v->air));
+    }
     double t=(double)v->age/rate,a=t*1000/n->rise;
     double env=(a<1?a:1)*(1-(double)v->age/n->duration);
     double hz=.01*n->hz, ph=v->phase,x=0;
@@ -131,7 +175,7 @@ static void du_audio(const float *in,unsigned channels,float *out,unsigned outpu
         if(++d->level_frames>=rate/250){
             if(d->level>d->level_frames*0.00000631){
                 d->holdoff=rate/16;
-                for(unsigned j=0;j<DU_VOICES;j++)if(!d->voice[j].note.role)
+                for(unsigned j=0;j<DU_VOICES;j++)if(!d->voice[j].note.role && !du_held(d->voice[j].note))
                     du_release(d->voice+j,rate);
             }
             d->level=0;d->level_frames=0;
@@ -141,7 +185,7 @@ static void du_audio(const float *in,unsigned channels,float *out,unsigned outpu
             DuNote note=d->notes[pos%DU_Q];
             if(armed&&note.generation==epoch&&!(silent&(1u<<note.role))){
                 if((int32_t)(note.start-d->tick)>0)break;
-                if((int32_t)(d->tick-note.expire)<=0 && (note.role||!d->holdoff))
+                if((int32_t)(d->tick-note.expire)<=0 && (note.role||du_held(note)||!d->holdoff))
                     du_play(d,note);
                 else atomic_fetch_add(&d->missed,1);
             }
@@ -263,7 +307,7 @@ static int du_response(char *buf,unsigned session,unsigned epoch,unsigned sent,u
             &e.id,&e.role,&e.shape,&e.start,&e.expire,&e.duration,&e.hz,&e.peak,
             &e.ratio,&e.depth,&e.rise,&off)!=11||off<=0)break;
         p+=off;
-        if(e.id<=*last_note || e.role>3 || e.shape>5 || e.start-ref>rate/2 ||
+        if(e.id<=*last_note || e.role>3 || (e.shape>5 && (!du_held(e) || e.duration>rate*3/4 || e.duration<rate/3)) || e.start-ref>rate/2 ||
            e.expire-e.start>rate/6 || !e.duration || e.duration>rate*5 ||
            e.hz<2500 || e.hz>200000 || e.peak>1300 || !e.rise || e.rise>500 ||
            e.ratio<20 || e.ratio>800 || e.depth>600)continue;
