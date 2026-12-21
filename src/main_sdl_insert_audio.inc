@@ -43,6 +43,14 @@ static void ts_asio_render_master(void *userdata, Uint8 *stream, int bytes)
     const float *input=ts_asio_input_block(&frames,&channels);
     ts_insert_duplex_block(&audio->sister.insert,1,input,frames,channels);
     ts_asio_master_callback.callback(ts_asio_master_callback.userdata,stream,bytes);
+    if(atomic_load(&duet.enabled)){
+        unsigned outputs=audio->output_device_channels?audio->output_device_channels:2;
+        int invalid=!ts_audio_range_contains(audio->output_range,0,outputs)||
+                    !ts_audio_range_contains(audio->output_range,1,outputs)||
+                    frames>(unsigned)bytes/(sizeof(float)*outputs);
+        du_audio(input,channels,(float *)stream,outputs,frames,(unsigned)audio->output_rate,
+                 invalid||audio->engine_stopped);
+    }
     ts_insert_duplex_block(&audio->sister.insert,1,NULL,0,0);
 }
 #endif
