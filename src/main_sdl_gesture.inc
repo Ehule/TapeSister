@@ -80,10 +80,11 @@ static void mod_watch_edit(const TsMatrixControls *previous)
             uint32_t child=j<0?0:v->board.slot[j].id;
             unsigned type=ts_mod_target_type(v,child);
             if(type!=ts_mod_target_type(old,child))continue;
-            for(unsigned k=0;k<85;k++){
+            for(unsigned k=0;k<TS_MOD_FIELDS;k++){
                 if(!ts_mod_field_available(v,child,k) || !ts_mod_field_available(old,child,k))continue;
                 TsModMap m={.target=v->id,.child=child,.type=type,.field=k,.enabled=1,
                             .lane=gesture.lane,.high=1};
+                if(!ts_mod_bind(v,&m) || !ts_mod_matches(old,&m))continue;
                 float a=ts_mod_parameter_normalized(old,&m),b=ts_mod_parameter_normalized(v,&m);
                 if(a==b || mod_owned(&m,-1))continue;
                 gesture.target=m;gesture_sample(b,0);

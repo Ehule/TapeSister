@@ -53,6 +53,13 @@ static void inspector_controls(const char *directory)
     assert(fx_canvas.popup==2 && !sunvox_editor.node);
     if(directory){char path[1024];snprintf(path,sizeof(path),"%s/sunvox-menu.bmp",directory);screenshot(path);}
     int list[512],nc;const char *categories[32];int count=fx_popup_catalog(list,categories,&nc);assert(count==ts_sunvox_factory_count());
+    key(SDLK_d,0);key(SDLK_e,0);key(SDLK_l,0);
+    int found=fx_popup_catalog(list,categories,&nc);
+    assert(found>0 && found<count && !strcmp(fx_shelf.query,"del"));
+    key(SDLK_TAB,0);assert(fx_shelf.pin[list[0]]);
+    key(SDLK_TAB,0);assert(!fx_shelf.pin[list[0]]);
+    key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,0);key(SDLK_BACKSPACE,0);
+    assert(!fx_shelf.query[0] && fx_canvas.popup==2);
     key(SDLK_PAGEDOWN,0);assert(fx_canvas.popup_selected==FX_POPUP_ROWS);
     key(SDLK_END,0);assert(fx_canvas.popup_selected==count-1);
     key(SDLK_ESCAPE,0);assert(fx_canvas.popup==1);key(SDLK_ESCAPE,0);assert(!fx_canvas.popup);

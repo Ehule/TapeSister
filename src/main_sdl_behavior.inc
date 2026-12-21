@@ -59,7 +59,7 @@ static void behavior_refresh(void)
    Only the current lane's own mappings and unowned controls are eligible. */
 typedef struct {
     char name[48];
-    TsModMap map[85];
+    TsModMap map[TS_MOD_FIELDS];
     int count;
 } BehaviorTargets;
 
@@ -89,11 +89,11 @@ static void behavior_targets(const TsModControls *c,BehaviorTargets *t)
         int slot=ts_fx_find(&matrix_window.controls,d.target);
         if(slot<0)return;
         const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,slot);
-        for(unsigned f=0;f<85;f++){
+        for(unsigned f=0;f<TS_MOD_FIELDS;f++){
             if(!ts_mod_field_available(v,d.child,f))continue;
             TsModMap m={.target=d.target,.child=d.child,.type=ts_mod_target_type(v,d.child),
                 .field=f,.enabled=1,.lane=modulation_window.lane,.low=0,.high=1};
-            if(!mod_owned(&m,-1))t->map[t->count++]=m;
+            if(ts_mod_bind(v,&m) && !mod_owned(&m,-1))t->map[t->count++]=m;
         }
     }
     behavior.page=SDL_clamp(behavior.page,0,SDL_max(0,t->count-1)/8);

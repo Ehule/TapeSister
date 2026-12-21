@@ -2,6 +2,9 @@
 #define TAPESISTER_MATRIX_MODULATION_H
 #include "tapesister/routing_matrix.h"
 /* Missing/replaced identities remain inert and visible for repair/undo. */
+/* Bind resolves patch metadata on the control thread. Matching is lock-free. */
+int ts_mod_bind(const TsMatrixEffectControls *,TsModMap *);
+int ts_mod_matches(const TsMatrixEffectControls *,const TsModMap *);
 int ts_mod_target(const TsMatrixControls *c,const TsModMap *m);
 int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsigned field);
 unsigned ts_mod_target_type(const TsMatrixEffectControls *c,uint32_t child);
