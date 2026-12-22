@@ -38,6 +38,8 @@ struct TsMatrixEffectNode {
     unsigned recall_cooldown;int recall_latched;
     float transition,mix_target;
     float gate,target,start,mix;unsigned remaining,total;
+    TsStereoFrame trace[TS_PANEL_TRACE];
+    uint32_t trace_serial,trace_left;
     CanvasVoice *voice;
     BandFollower *bands;
     TsMatrixModulation *mod;
@@ -228,8 +230,33 @@ static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rat
     }
     node_set(n,c,1);return n;
 }
+static inline void trace_push(TsMatrixEffectNode *n,TsStereoFrame sample)
+{
+    if(!n || !n->trace_left)return;
+    --n->trace_left;
+    uint32_t at=n->trace_serial++;
+    TsStereoFrame *peak=n->trace+((at/16)%TS_PANEL_TRACE);
+    if(!(at%16))*peak=sample;
+    else{
+        if(fabsf(sample.l)>fabsf(peak->l))peak->l=sample.l;
+        if(fabsf(sample.r)>fabsf(peak->r))peak->r=sample.r;
+    }
+}
 #include "ts_fx_rack_dsp.inc"
 #include "ts_ecology_buffer.inc"
+int ts_matrix_trace(TsMatrixEffects *f,int slot,uint32_t id,TsStereoFrame trace[TS_PANEL_TRACE],uint32_t *serial)
+{
+    TsMatrixEffectNode *n=f?buffer_node(f,slot):NULL;
+    if(!n || !id || n->id!=id || !trace || !serial)return 0;
+    if(!n->trace_left)memset(n->trace,0,sizeof n->trace);
+    n->trace_left=n->rate/4;
+    unsigned first=((n->trace_serial+15u)/16)%TS_PANEL_TRACE;
+    unsigned part=TS_PANEL_TRACE-first;
+    memcpy(trace,n->trace+first,part*sizeof *trace);
+    memcpy(trace+part,n->trace,first*sizeof *trace);
+    *serial=n->trace_serial;
+    return 1;
+}
 int ts_matrix_voice_swap(TsMatrixEffects *f,int slot,uint32_t id,TsVoiceBank **bank)
 {
     if(!f || !bank || slot<0)return 0;
@@ -651,6 +678,7 @@ TsStereoFrame ts_matrix_effects_process(TsMatrixEffects *f,int i,TsStereoFrame i
     }
     float activity=effect_activity(f,i);if(activity!=1){next.l*=activity;next.r*=activity;}
     TsMatrixEffectNode *n=f->current[i];
+    trace_push(n,next);
     if(!f->eq_spectrum_child && n && n->type==TS_MATRIX_FX_EQ && node_spectrum(f,n))
         ts_eq_spectrum_push(f->eq_spectrum,next,f->rate);
     return next;
@@ -730,6 +758,7 @@ void ts_matrix_effects_process_span(TsMatrixEffects *f,int i,
         }
         ts_sister_single_fx_process_span(n->pedal,in,gate,out,frames);
     } else for(unsigned j=0;j<frames;++j)out[j]=node_process(f,i,n,in[j],key?key[j]:(TsStereoFrame){0},connected,0);
+    if(n && n->trace_left)for(unsigned j=0;j<frames;j++)trace_push(n,out[j]);
     if(!f->eq_spectrum_child && n && n->type==TS_MATRIX_FX_EQ && node_spectrum(f,n))
         for(unsigned j=0;j<frames;++j)ts_eq_spectrum_push(f->eq_spectrum,out[j],f->rate);
     if(started && n)ts_profile_effect_end(i,&n->profile,started,0);

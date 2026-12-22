@@ -314,6 +314,7 @@ typedef struct {
     TsFxCanvasPosition *position;
     int *slot,*paste_slot;
     uint32_t *paste_id;
+    TsFxCanvasGroup instrument;
 } FxClipboard;
 static FxClipboard fx_clipboard;
 static void fx_release_clip(FxClipboard *clip)
@@ -346,9 +347,44 @@ static void fx_collect_cards(FxClipboard *clip)
         clip->position[at]=(TsFxCanvasPosition){n->row.tile,4,n->x,n->y,n->scale};
         clip->position[at].grid_sized=n->grid_sized;
         TsFxCanvasPosition *style=fx_position(n->row,0);
+        if(style)clip->position[at].group=style->group;
         if(n->folded && style){clip->position[at].x=style->x;clip->position[at].y=style->y;}
         if(style){clip->position[at].color=style->color;memcpy(clip->position[at].name,style->name,sizeof(style->name));}
     }
+    if(!clip->count)return;
+    TsFxCanvasGroup *g=ts_matrix_layout_group(w->layout,clip->position[0].group);
+    if(!g)return;
+    int panel=0,members=0;
+    for(int i=0;i<TS_PANEL_SLOTS;i++)panel|=g->panel[i].kind;
+    for(int i=0;i<w->layout->canvas_count;i++)members+=w->layout->canvas[i].group==g->id;
+    for(int i=0;i<clip->count;i++)if(clip->position[i].group!=g->id)return;
+    if(panel && members==clip->count)clip->instrument=*g;
+}
+/* Only a complete panel-bearing instrument carries its presentation. Every
+   assignment follows a freshly allocated ID when pasted or saved. */
+static int fx_paste_panel(TsMatrixLayout *l,const FxClipboard *clip)
+{
+    if(!clip->instrument.id)return 1;
+    if(l->group_count>=TS_FX_GROUP_LIMIT || l->canvas_count<clip->count)return 0;
+    TsFxCanvasGroup g=clip->instrument;
+    for(g.id=1;ts_matrix_layout_group(l,g.id);g.id++);
+    TsFxCanvasPosition *p=l->canvas+(l->canvas_count-clip->count);
+    float left=p->x,top=p->y,right=left,bottom=top;
+    for(int i=0;i<clip->count;i++){
+        p[i].group=g.id;
+        left=fminf(left,p[i].x);top=fminf(top,p[i].y);
+        float k=p[i].scale?p[i].scale:1;
+        right=fmaxf(right,p[i].x+k*FX_NODE_W);bottom=fmaxf(bottom,p[i].y+k*FX_NODE_H);
+    }
+    g.x=left-48;g.y=top-64;g.w=right-left+96;g.h=bottom-top+112;
+    for(int j=0;j<TS_PANEL_SLOTS;j++)if(g.panel[j].kind){
+        int i=0;
+        while(i<clip->count && clip->position[i].id!=g.panel[j].target)i++;
+        if(i==clip->count)g.panel[j]=(TsPanelControl){0};
+        else g.panel[j].target=clip->paste_id[i];
+    }
+    l->groups[l->group_count++]=g;
+    return 1;
 }
 static void fx_copy(void)
 {
@@ -428,6 +464,7 @@ static void fx_paste_cards(FxClipboard *clip,SDL_AudioDeviceID device,AudioState
         mx_append_port(&s->layout,ts_fx_port(slots[i]));
         if(ts_matrix_has_key(ts_matrix_effect_at(src,clip->slot[i])->type))mx_append_port(&s->layout,TS_MATRIX_EFFECT_SC_BASE+slots[i]);
     }
+    if(!fx_paste_panel(&s->layout,clip)){free(s);strcpy(w->status,"CANNOT PASTE INSTRUMENT / GROUP LIMIT");return;}
     if(mx_apply(s,device,audio,ui,pages,bank)) {
         for(int j=0;j<clip->count;++j)if(slots[j]<MATRIX_CAPACITY)fx_canvas.revealed[slots[j]]=ids[j];
         ++clip->pastes;fx_clear_selection();fx_clear_wires();fx_build(pages,bank);

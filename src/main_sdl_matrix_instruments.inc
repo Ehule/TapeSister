@@ -36,7 +36,7 @@ static int fx_instrument_write(FILE *f,FxClipboard *clip,const char *name,int ti
             TsFxCanvasPosition p=clip->position[i];p.id=clip->paste_id[i];p.group=0;p.canvas=0;
             s->layout.canvas[s->layout.canvas_count++]=p;
         }
-        ok=fprintf(f,"TSFX1 %d %d\n%s\n",clip->count,tile,name)>0 &&
+        ok=fx_paste_panel(&s->layout,clip) && fprintf(f,"TSFX1 %d %d\n%s\n",clip->count,tile,name)>0 &&
             ts_matrix_write(f,&s->controls) && ts_matrix_layout_write(f,&s->layout) &&
             fputs("End=1\n",f)>=0;
     }
@@ -67,7 +67,10 @@ static int fx_instrument_read(FILE *f,FxClipboard *clip)
         if(slot<0){ok=0;break;}
         clip->slot[i]=slot;clip->position[i]=pos;
     }
-    if(ok){clip->controls=s->controls;clip->count=p.cards;}
+    if(ok){
+        clip->controls=s->controls;clip->count=p.cards;
+        if(s->layout.group_count==1)clip->instrument=s->layout.groups[0];
+    }
     else fx_release_clip(clip);
     free(s);return ok;
 }

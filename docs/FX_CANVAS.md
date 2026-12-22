@@ -910,7 +910,7 @@ Choose a scale or a custom mask in Spectral. Select **Partial Choir** or **Chord
 
 In **CUSTOM**, each partial has a **LEVEL**, **PAN** and **FADE** assignment. Spread scales the pans together. Fade scales the common release from one quarter to four times its duration. A Modulator can move these values independently.
 
-## Ecology · Instrument cards
+## Ecology 14 · Instrument cards
 
 Select added processors and their Modulators. Press **Ctrl+I** or right-click
 **Fold as instrument**. A single compact card lists the signal paths. Click
@@ -925,7 +925,7 @@ outputs stay outside. Right-click a folded title and choose **Canvas instruments
 to save its members together. The project remembers the fold. A library copy
 opens for editing with fresh identities and its original internal layout.
 
-## Ecology · Control links
+## Ecology 15 · Control links
 
 To play several cards from one knob, choose a Modulator lane, open **GESTURE**
 and press **FOLLOW**. Move a continuous knob in another card or pedal, then
@@ -992,3 +992,38 @@ or an external service can be silent. Complex patches may take a moment to rende
 **Enter** adds the result as one undoable edit. Esc stops the audition and
 closes the browser. Previewing alone creates no cards, tiles or undo entries.
 Backspace erases a letter and Ctrl+Backspace clears the query.
+
+## Ecology 18 · Performance surfaces
+
+Right-click an instrument title or the background of a group containing FX
+cards and choose **Performance surface**. A surface has eight positions.
+With **Design** selected, choose a position and a control. The arrows below
+select the card and, where applicable, its X and Y parameters. A knob edits
+one continuous card parameter. An XY pad edits two different parameters on
+one card. A switch changes its bypass state. Meter and Wave show its stereo
+output. Use Empty to remove one control or Quick Set to fill unused slots.
+
+**Tab** switches between Design and Play. Drag a knob vertically or turn
+the wheel over it. Click and drag anywhere on an XY pad. Changes go through
+the normal Canvas live edit path. **Esc** goes back to the Canvas, where
+Ctrl+Z can undo the last gesture.
+
+The layout belongs to the group and saves with the project. To reuse it in a
+different project, right-click the title, choose Canvas instruments and save
+the complete group. Recalling it creates a new instrument with its own
+assignments. A missing or replaced card displays UNLINKED. Choose a new
+card in Design to reconnect it. Relative modulation speed multipliers and
+controls inside pedalboards remain available through Modulator assignments.
+
+### First performance
+
+1. Open FX Canvas, press Ctrl+K and type **Afterimage**. Use Tab to hear
+   the patch and Shift+Tab to compare the plucked source. Press Enter to add.
+2. With the four cards still selected, press Ctrl+I. Connect a tile or live
+   input to the Modulator key and the Beauty output to Main.
+3. Right-click the instrument title, choose Performance surface, then Quick
+   Set and Play. Move the first XY pad while feeding the key. Try switching
+   out one card while its downstream effects keep playing.
+4. To collect a fragment, add a Living Buffer after Beauty and connect a
+   Buffer Head to Main. Hold a passage, run a head backwards and use KEEP
+   on the writer to turn the recording into a reusable tile.

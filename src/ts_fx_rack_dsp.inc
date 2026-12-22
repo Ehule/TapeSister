@@ -133,6 +133,7 @@ static TsEqSpectrum *node_spectrum(TsMatrixEffects *,const TsMatrixEffectNode *)
 static TsStereoFrame rack_sample(TsMatrixEffects *f,TsMatrixEffectNode *n,TsStereoFrame in,TsStereoFrame key)
 {
     TsStereoFrame out=ts_stereo_frame_sanitize_inline(node_process(f,-1,n,in,key,1,0));
+    trace_push(n,out);
     if(!f->eq_spectrum_child && n->type==TS_MATRIX_FX_EQ && node_spectrum(f,n))
         ts_eq_spectrum_push(f->eq_spectrum,out,f->rate);
     return out;

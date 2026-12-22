@@ -60,6 +60,9 @@ enum { TS_VOICE_STATUS, TS_VOICE_HOLD_A, TS_VOICE_HOLD_B, TS_VOICE_STRIKE,
 /* UI only, under device exclusion. Returns the live hold mask or -1 on a
    stale target. COPY_TABLE takes TS_VOICE_TABLE_SIZE preallocated frames. */
 int ts_matrix_voice_command(TsMatrixEffects *fx,int slot,uint32_t id,int action,TsStereoFrame *copy);
+enum { TS_PANEL_TRACE=128 };
+/* Caller excludes the device. Polling arms a short, bounded display capture. */
+int ts_matrix_trace(TsMatrixEffects *,int slot,uint32_t id,TsStereoFrame trace[TS_PANEL_TRACE],uint32_t *serial);
 /* Held history, oldest sample first. A NULL destination queries frame count.
    Commands and bounded copies must be made under device exclusion. */
 unsigned ts_matrix_buffer_copy(TsMatrixEffects *,int slot,uint32_t id,unsigned first,

@@ -77,11 +77,13 @@ static void fx_place_new_effect(FxCanvasNode *node)
     }
 }
 #include "main_sdl_matrix_instruments.inc"
+#include "main_sdl_ecology_surface.inc"
 #include "main_sdl_fx_canvas_context.inc"
 static void fx_popup_add(int,int,SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,TsInstrument *);
 #include "main_sdl_ecology_browser.inc"
 static void fx_popup_paint(void)
 {
+    if(fx_canvas.popup==FX_ECO_SURFACE){eco_surface_paint();return;}
     if(fx_canvas.popup==FX_ECO_BROWSER){eco_browser_paint();return;}
     if(fx_canvas.popup==FX_INSTRUMENT_MENU){fx_library_paint();return;}
     if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_paint();return;}

@@ -964,8 +964,10 @@ static void matrix_audio_publish(AudioState *audio)
    exclusion, since there is then no callback to fulfill the request. */
 static int mx_voice_flags;
 static uint32_t mx_voice_id;
+static void eco_surface_capture(SDL_AudioDeviceID,AudioState *);
 static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSamplePages *pages,TsInstrument *bank,Uint32 elapsed)
 {
+    eco_surface_capture(device,audio);
     unsigned previous_inputs=matrix_window.inputs;
     MatrixWindow *w=&matrix_window;float destinations[TS_MATRIX_DESTINATIONS]={0};
     MatrixRow old_rows[MATRIX_VISIBLE];float old_source[MATRIX_VISIBLE],old_send[MATRIX_VISIBLE];
