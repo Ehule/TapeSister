@@ -25,7 +25,7 @@ typedef struct {uint64_t canvas;TsFxCanvasLabel label;} TsFxCanvasHeading;
 enum { TS_FX_MOSAIC_BUS=TS_MATRIX_DESTINATIONS, TS_FX_DESTINATIONS, TS_FX_CABLE_STYLES=2048 };
 typedef struct {uint64_t source,canvas;int kind,destination;uint32_t target,color;} TsFxCableStyle;
 enum { TS_FX_GROUP_LIMIT=64 };
-typedef struct {uint32_t id,color;float x,y,w,h,opacity;char name[48];} TsFxCanvasGroup;
+typedef struct {uint32_t id,color;float x,y,w,h,opacity;char name[48];unsigned char folded;} TsFxCanvasGroup;
 typedef struct {
     int group_count;TsFxCanvasGroup groups[TS_FX_GROUP_LIMIT];
     uint64_t row_id[TS_MATRIX_LAYOUT_ROWS];

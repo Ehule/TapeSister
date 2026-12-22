@@ -89,6 +89,9 @@ static void fx_cancel_gesture(void)
 static int fx_begin_transform(int mode)
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable() || !w->pending)return 0;
+    for(int i=0;i<fx_canvas.count;i++)if(fx_canvas.node[i].folded && fx_chosen(fx_canvas.node[i].row)){
+        snprintf(w->status,sizeof w->status,"DRAG THE INSTRUMENT TITLE OR OPEN IT FIRST.");return 0;
+    }
     fx_canvas.move_count=0;int labels=0;
     memset(fx_canvas.moving_labels,0,sizeof(fx_canvas.moving_labels));
     for(int i=0;i<fx_label_limit();++i)if(fx_label_chosen(i) && fx_label_visible(i)) {
@@ -228,7 +231,7 @@ static void fx_box_update(int x,int y,TsSamplePages *pages,TsInstrument *bank)
             SDL_Rect rect={fx_x(n->x),fx_y(n->y),SDL_max(1,(int)(fx_node_w(n)*w->layout->canvas_zoom)),SDL_max(1,(int)(fx_node_h(n)*w->layout->canvas_zoom))};
             if(SDL_HasIntersection(&box,&rect) && !fx_chosen(n->row))w->selection[w->selection_count++]=n->row;
         } else if(n->at>=0) {
-            for(int d=0;d<fx_canvas.ports;++d)if(fx_visible_gain(n->row,d,pages,bank) && fx_canvas.dest[d]>=0) {
+            for(int d=0;d<fx_canvas.ports;++d)if(fx_canvas.dest[d]>=0 && !fx_internal_port(n,d) && fx_visible_gain(n->row,d,pages,bank)) {
                 float ax,ay,bx,by;fx_navigation_endpoints(n,d,&ax,&ay,&bx,&by);
                 if(fx_cable_crosses(ax,ay,bx,by,box) && !fx_select_wire(n->row,d,0)) {
                     fx_cancel_gesture();return;
@@ -343,6 +346,7 @@ static void fx_collect_cards(FxClipboard *clip)
         clip->position[at]=(TsFxCanvasPosition){n->row.tile,4,n->x,n->y,n->scale};
         clip->position[at].grid_sized=n->grid_sized;
         TsFxCanvasPosition *style=fx_position(n->row,0);
+        if(n->folded && style){clip->position[at].x=style->x;clip->position[at].y=style->y;}
         if(style){clip->position[at].color=style->color;memcpy(clip->position[at].name,style->name,sizeof(style->name));}
     }
 }
