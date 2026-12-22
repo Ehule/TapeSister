@@ -924,3 +924,26 @@ parallel branches, feedback delays and project positions. Fixed sources and
 outputs stay outside. Right-click a folded title and choose **Canvas instruments**
 to save its members together. The project remembers the fold. A library copy
 opens for editing with fresh identities and its original internal layout.
+
+## Ecology · Control links
+
+To play several cards from one knob, choose a Modulator lane, open **GESTURE**
+and press **FOLLOW**. Move a continuous knob in another card or pedal, then
+press **LINK**. Return with **GESTURE**. Add destinations with **+ ASSIGN**.
+Each destination has its own range. Try reversing one. **CURVE** restores the
+original points. Instrument cards can be open or folded.
+
+A link reads the effective value from the previous control tick. This lets a
+second instrument respond to an already moving knob. Missing or bypassed sources
+release their targets. A replaced SunVox patch has its own identity. Copy the
+source together with the Modulator to retain the link in a new instrument.
+An omitted source stays unbound until you learn a new one.
+
+Assign **RATE 01** through **RATE 16** on a second Modulator to vary individual
+lanes from quarter speed to four times speed. The center retains their authored
+duration. The lane picker lists the lanes that exist on that card.
+
+**RHYTHM → STEP HIT** advances one point in the existing shape per TrackSister
+note or Mosaic hit. **STEP CUE** advances on explicit Mosaic marker launches.
+Each holds the selected value between events. Retrigger to start at point one.
+Click the active button again to resume timed playback.

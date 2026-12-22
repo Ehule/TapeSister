@@ -53,7 +53,8 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
 {
     if(!c || !c->id)return 0;
     if(field>=TS_MOD_SUNVOX){TsSunVoxParameter p;return mod_sun_parameter(c,child,field,&p);}
-    if(c->type==TS_MATRIX_FX_MODULATOR)return !child && field==TS_MOD_MIX;
+    if(c->type==TS_MATRIX_FX_MODULATOR)return !child && (field==TS_MOD_MIX ||
+        (field>=TS_MOD_RATE && field<TS_MOD_RATE+c->modulation.count));
     int i=child_at(c,child),type=child?(i<0?0:c->board.slot[i].type):native_type(c->type);
     if(child && (i<0 || !type))return 0;
     if(field==TS_MOD_MIX)return 1;
@@ -163,6 +164,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
         else snprintf(s,size,"UNAVAILABLE");
         return;
     }
+    if(c->type==TS_MATRIX_FX_MODULATOR && field>=TS_MOD_RATE && field<TS_MOD_RATE+TS_MOD_LANES){
+        snprintf(s,size,"RATE %02u",field-TS_MOD_RATE+1);return;
+    }
     if(field==TS_MOD_MIX){snprintf(s,size,c->type==TS_MATRIX_FX_MODULATOR?"INFLUENCE":"MIX");return;}
     if(field==TS_MOD_GAIN){snprintf(s,size,"OUTPUT");return;}
     if(!child && c->type==TS_MATRIX_FX_PARTIALS && field>=TS_MOD_PART_LEVEL && field<TS_MOD_PART_FADE+8){
@@ -194,6 +198,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
 }
 void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsigned field,float value,char *s,size_t size)
 {
+    if(c && !child && c->type==TS_MATRIX_FX_MODULATOR && field>=TS_MOD_RATE && field<TS_MOD_RATE+TS_MOD_LANES){
+        snprintf(s,size,"%.2fx",exp2f(4*value-2));return;
+    }
     if(c && !child && c->type==TS_MATRIX_FX_NEGATIVE_SPACE && field==1){
         snprintf(s,size,"%.3f s",ts_negative_decay(value));return;
     }
@@ -216,6 +223,7 @@ float ts_mod_parameter_normalized(const TsMatrixEffectControls *c,const TsModMap
     if(m->child){int at=child_at(c,m->child);if(at<0)return 0;const TsSisterFxSlotControls *s=&c->board.slot[at];
         if(f==TS_MOD_MIX)return s->mix;if(f==TS_MOD_GAIN)return (s->gain_db+12)/24;
         if(f>=TS_MOD_FILTER)return s->filter.value[f-TS_MOD_FILTER];return f==0?s->parameter_a:f==1?s->parameter_b:s->parameter_c;}
+    if(c->type==TS_MATRIX_FX_MODULATOR && f>=TS_MOD_RATE && f<TS_MOD_RATE+TS_MOD_LANES)return .5f;
     if(f==TS_MOD_MIX)return c->mix;if(f==TS_MOD_GAIN)return (c->gain_db+12)/24;
     if(f>=TS_MOD_PART_FADE && f<TS_MOD_PART_FADE+8)return c->tuning.fade[f-TS_MOD_PART_FADE]/100.f;
     if(f>=TS_MOD_PART_PAN && f<TS_MOD_PART_PAN+8)return (100+c->tuning.pan[f-TS_MOD_PART_PAN])/200.f;
@@ -230,6 +238,11 @@ int ts_mod_apply(TsMatrixEffectControls *c,const TsModMap *m,float value)
 {
     if(!ts_mod_matches(c,m))return 0;
     unsigned f=m->field;float v=fmaxf(0,fminf(1,value));
+    if(c->type==TS_MATRIX_FX_MODULATOR && f>=TS_MOD_RATE && f<TS_MOD_RATE+TS_MOD_LANES){
+        TsModLane *l=&c->modulation.lane[f-TS_MOD_RATE];
+        float factor=exp2f(2-4*v);
+        l->seconds*=factor;l->beats*=factor;return 1;
+    }
     if(f>=TS_MOD_SUNVOX){
         TsSunVoxControls *s=m->child?&c->board.slot[child_at(c,m->child)].sunvox:&c->sunvox;
         s->value[f-TS_MOD_SUNVOX]=(int)lroundf(v*32768);

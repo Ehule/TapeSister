@@ -91,7 +91,9 @@ int ts_mod_valid(const TsModControls *c)
     }
     for(unsigned i=0;i<c->count;++i) {
         const TsModLane *l=&c->lane[i];
-        if(l->driver>TS_DRIVER_CHANGE || l->last_bin>=48 || l->first_bin>l->last_bin || !unit(l->manual))return 0;
+        if(l->driver==TS_DRIVER_KNOB && (!l->read_type || l->read_initial>32768 ||
+            (l->read_field>=TS_MOD_SUNVOX)!=!!l->read_patch))return 0;
+        if(l->driver>TS_DRIVER_CUES || l->last_bin>=48 || l->first_bin>l->last_bin || !unit(l->manual))return 0;
         if(l->response>1 || !unit(l->attack) || !unit(l->release) || l->restart>TS_RESTART_HOME || l->band>TS_BANDS || l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
            l->count<2 || l->count>TS_MOD_POINTS || !unit(l->smooth) ||
            l->unlinked>1 || !isfinite(l->frequency) || l->frequency<1.f/14400 || l->frequency>20 ||
@@ -178,6 +180,9 @@ int ts_mod_write(FILE *f,const char *prefix,const TsModControls *c)
             prefix,i,l->enabled,l->mode,l->timing,l->count,l->seconds,l->beats,l->smooth,l->seed,prefix,i,l->name)<0)return 0;
         if((l->driver || l->first_bin || l->last_bin || l->manual) &&
            fprintf(f,"%s.Scene%u=%u,%u,%u,%.9g\n",prefix,i,l->driver,l->first_bin,l->last_bin,l->manual)<0)return 0;
+        if(l->driver==TS_DRIVER_KNOB && fprintf(f,"%s.Follow%u=%u,%u,%u,%u,%u,%u,%u\n",
+            prefix,i,l->read_id,l->read_child,l->read_type,l->read_field,
+            (uint32_t)(l->read_patch>>32),(uint32_t)l->read_patch,l->read_initial)<0)return 0;
         if(l->restart && fprintf(f,"%s.Restart%u=%u\n",prefix,i,l->restart)<0)return 0;
         if((l->response || l->attack || l->release) &&
            fprintf(f,"%s.Response%u=%u,%.9g,%.9g\n",prefix,i,l->response,l->attack,l->release)<0)return 0;
@@ -230,8 +235,16 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
             if(!numbers(v,x,3) || !whole(x[0],0,1) || !unit(x[1]) || !unit(x[2]))return -1;
             n.lane[i].response=(unsigned)x[0];n.lane[i].attack=x[1];n.lane[i].release=x[2];
         }
+        else if(sscanf(key,"Follow%u%n",&i,&used)==1 && used && !key[used] && i<n.count){
+            if(!numbers(v,x,7) || !whole(x[0],0,UINT32_MAX) || !whole(x[1],0,UINT32_MAX) ||
+               !whole(x[2],1,255) || !whole(x[3],0,255) || !whole(x[4],0,UINT32_MAX) ||
+               !whole(x[5],0,UINT32_MAX) || !whole(x[6],0,32768))return -1;
+            TsModLane *l=n.lane+i;
+            l->read_id=x[0];l->read_child=x[1];l->read_type=x[2];l->read_field=x[3];
+            l->read_patch=((uint64_t)x[4]<<32)|(uint32_t)x[5];l->read_initial=x[6];
+        }
         else if(sscanf(key,"Scene%u%n",&i,&used)==1 && used && !key[used] && i<n.count){
-            if(!numbers(v,x,4) || !whole(x[0],0,TS_DRIVER_CHANGE) || !whole(x[1],0,47) ||
+            if(!numbers(v,x,4) || !whole(x[0],0,TS_DRIVER_CUES) || !whole(x[1],0,47) ||
                !whole(x[2],x[1],47) || !unit(x[3]))return -1;
             n.lane[i].driver=x[0];n.lane[i].first_bin=x[1];n.lane[i].last_bin=x[2];n.lane[i].manual=x[3];
         }

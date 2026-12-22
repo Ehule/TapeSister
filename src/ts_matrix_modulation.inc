@@ -13,11 +13,42 @@ static int mod_slot(const TsMatrixEffects *f,int order)
 {return f->rack?f->rack->mod_order[order]:f->mod_order[order];}
 static int mod_suspended(const TsMatrixEffects *f,int i)
 {return i<TS_MATRIX_EFFECT_CAPACITY && (f->suspended&(1u<<i));}
+/* Read the previous control quantum before clearing ownership. A signal
+   never depends on which card is painted or scheduled first. A loop has
+   one explicit tick of latency and all public values stay normalized. */
+static float modulation_read(const TsMatrixEffects *f,const TsModLane *l,int limit)
+{
+    if(!l->read_id)return -1;
+    TsModMap m={.target=l->read_id,.child=l->read_child,.type=l->read_type,.field=l->read_field,
+                .patch=l->read_patch,.initial=l->read_initial/32768.f};
+    for(int j=0;j<limit;j++){
+        TsMatrixEffectNode *n=mod_node(f,j);
+        if(!n || n->id!=m.target || !n->mod || !n->target || mod_suspended(f,j))continue;
+        const TsMatrixEffectControls *a=&n->mod->authored;
+        if(!a->enabled || !ts_mod_matches(a,&m))return -1;
+        if(m.child){
+            int enabled=0;
+            for(int k=0;k<a->board.count;k++)if(a->board.slot[k].id==m.child)enabled=a->board.slot[k].enabled;
+            if(!enabled)return -1;
+        }
+        const TsMatrixEffectControls *v=&n->mod->modulated;
+        if(!n->mod->owned || !ts_mod_matches(v,&m))v=a;
+        return fmaxf(0,fminf(1,ts_mod_parameter_normalized(v,&m)));
+    }
+    return -1;
+}
 void ts_matrix_modulation_begin(TsMatrixEffects *f)
 {
     if(!f || f->mod_remaining || (!f->mod_count && !f->mod_targets))return;
     int limit=TS_MATRIX_EFFECT_CAPACITY+(f->rack?f->rack->graph->count:0);
     f->mod_targets=0;
+    for(unsigned k=0;k<f->mod_count;k++){
+        TsMatrixEffectNode *n=mod_node(f,mod_slot(f,k));
+        if(!n || !n->mod || !n->mod->authored.enabled)continue;
+        const TsModControls *c=&n->mod->authored.modulation;
+        for(unsigned i=0;i<c->count;i++)
+            if(c->lane[i].driver==TS_DRIVER_KNOB)n->mod->tap[i]=modulation_read(f,c->lane+i,limit);
+    }
     for(int i=0;i<limit;++i){
         TsMatrixEffectNode *n=mod_node(f,i);if(!n || !n->mod)continue;
         TsMatrixModulation *m=n->mod;
@@ -44,12 +75,23 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
         for(unsigned lane=0;lane<c->count;++lane)source->mod->state.phase[lane]=modulation_phase(source->mod,lane);
         source->mod->elapsed=0;
         source->mod->running=0;
-        if(source->mod->state.retrigger!=c->retrigger) {
+        int retrigger=source->mod->state.retrigger!=c->retrigger;
+        if(retrigger) {
+            memset(source->mod->step_index,0,sizeof(source->mod->step_index));
             memset(source->mod->state.phase,0,sizeof(source->mod->state.phase));source->mod->state.retrigger=c->retrigger;
         }
         TsMatrixModulation *mod=source->mod;
         unsigned restart[]={0,mod->key_edge,mod->hit!=f->hit_serial,
                             mod->cue!=f->cue_serial,mod->home!=f->transport_serial};
+        for(unsigned lane=0;lane<c->count;lane++){
+            const TsModLane *l=&c->lane[lane];
+            unsigned delta=l->driver==TS_DRIVER_HITS?f->hit_serial-mod->hit:
+                           l->driver==TS_DRIVER_CUES?f->cue_serial-mod->cue:0;
+            if(l->driver==TS_DRIVER_HITS || l->driver==TS_DRIVER_CUES){
+                if(retrigger || restart[TS_RESTART_HOME] || mod->state.take[lane]!=c->take[lane])mod->step_index[lane]=0;
+                else mod->step_index[lane]=(mod->step_index[lane]+delta%l->count)%l->count;
+            }
+        }
         mod->key_edge=0;mod->hit=f->hit_serial;mod->cue=f->cue_serial;mod->home=f->transport_serial;
         if(mod->authored.enabled)for(unsigned lane=0;lane<c->count;lane++)
             if(restart[c->lane[lane].restart] || mod->state.take[lane]!=c->take[lane]){
@@ -75,6 +117,11 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
                     unsigned lane=map->lane;
                     const TsModLane *l=c->lane+lane;
                     if(l->driver==TS_DRIVER_FADER)values[lane]=l->manual;
+                    else if(l->driver==TS_DRIVER_KNOB){
+                        if(mod->tap[lane]<0)continue;
+                        values[lane]=mod->tap[lane];
+                    }else if(l->driver==TS_DRIVER_HITS || l->driver==TS_DRIVER_CUES)
+                        values[lane]=l->point[mod->step_index[lane]].y;
                     else if(l->driver>=TS_DRIVER_LIGHT){
                         if(!f->photo_valid)continue;
                         float light=ts_mod_image(l,f->photo_row,mod->light+lane);
@@ -103,7 +150,7 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
         }
         double quarter=isfinite(f->mod_quarter) && f->mod_quarter>0?f->mod_quarter:.5;
         for(unsigned lane=0;lane<c->count;++lane) {
-            const TsModLane *l=&c->lane[lane];
+            const TsModLane *l=mod->owned?&mod->modulated.modulation.lane[lane]:&c->lane[lane];
             source->mod->step[lane]=1/((l->timing==TS_MOD_TEMPO?l->beats*quarter:l->seconds)*f->rate);
         }
     }
