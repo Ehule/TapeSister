@@ -51,6 +51,17 @@ static void high_ports_and_neutral_stack(void)
     for(int i=17;i<32;++i)assert(ts_matrix_connect(&c,i,i+1,1000)==1);
     assert(ts_matrix_connect(&c,32,7,1000)==1);install(&c,48000);
     assert(ts_matrix_effects_memory(&bank)<100000);
+    /* No scope allocation in an ordinary 16-card stack. A meter and a wave
+       on one card share a single control-thread allocation. */
+    size_t cold=ts_matrix_effects_memory(&bank);
+    TsStereoFrame trace[TS_PANEL_TRACE];uint32_t last=0;
+    assert(ts_matrix_trace(&bank,15,c.effect[15].id,trace,&last,NULL)==-1);
+    assert(ts_matrix_effects_memory(&bank)==cold);
+    TsStereoFrame *spare=malloc(sizeof trace);assert(spare);
+    assert(ts_matrix_trace(&bank,15,c.effect[14].id,trace,&last,&spare)==0 && spare);
+    assert(ts_matrix_trace(&bank,15,c.effect[15].id,trace,&last,&spare)==1 && !spare);
+    assert(ts_matrix_trace(&bank,15,c.effect[15].id,trace,&last,NULL)==1);
+    assert(ts_matrix_effects_memory(&bank)==cold+sizeof trace);
     for(int f=0;f<10000;++f){TsStereoFrame in={.2f*sinf(f*.01f),.3f*cosf(f*.013f)},out=frame(in);close_to(out.l,in.l,1e-5f);close_to(out.r,in.r,1e-5f);}
     for(int i=0;i<16;++i)assert(calls[i]==10000);
     /* Highest source coefficient (121) and bit (48) survive summing and fades. */

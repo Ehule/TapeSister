@@ -85,10 +85,16 @@ static void eco_surface_capture(SDL_AudioDeviceID device,AudioState *audio)
         const TsPanelControl *a=g->panel+i;
         if(a->kind!=TS_PANEL_WAVE && a->kind!=TS_PANEL_METER)continue;
         int slot=ts_fx_find(&matrix_window.controls,a->target);uint32_t serial=0;
-        if(device)SDL_LockAudioDevice(device);
-        int ok=ts_matrix_trace(&audio->sister.matrix_effects,slot,a->target,eco_surface.samples[i],&serial);
-        if(device)SDL_UnlockAudioDevice(device);
-        if(!ok || serial==eco_surface.serial[i])memset(eco_surface.samples[i],0,sizeof eco_surface.samples[i]);
+        int ok=0;TsStereoFrame *spare=NULL;
+        for(int attempt=0;attempt<2;attempt++){
+            if(attempt && !(spare=malloc(sizeof eco_surface.samples[i])))break;
+            if(device)SDL_LockAudioDevice(device);
+            ok=ts_matrix_trace(&audio->sister.matrix_effects,slot,a->target,eco_surface.samples[i],&serial,&spare);
+            if(device)SDL_UnlockAudioDevice(device);
+            if(ok>=0)break;
+        }
+        free(spare);
+        if(ok!=1 || serial==eco_surface.serial[i])memset(eco_surface.samples[i],0,sizeof eco_surface.samples[i]);
         eco_surface.serial[i]=serial;
     }
     matrix_window.dirty=1;
