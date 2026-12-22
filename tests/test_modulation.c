@@ -467,8 +467,70 @@ static void ecology_links(void)
     near(ts_matrix_modulation_phase(&fx,c.effect[0].id,0),.5,.005);
     ts_matrix_effects_free(&fx);
 }
+static void shared_buffer(void)
+{
+    enum { RATE=8000, CAP=60*RATE, LENGTH=CAP+233 };
+    ts_matrix_default(&c);c.enabled=1;
+    assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_BUFFER)==0);
+    for(int i=1;i<=2;i++){
+        assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_HEAD)==i);
+        c.effect[i].b=i==1?.75f:.25f;
+        c.effect[i].a=.3f;c.effect[i].c=.084f;
+        c.row[TS_MATRIX_EFFECT_BASE].matrix_gain[TS_MATRIX_EFFECT_BASE+i]=1000;
+    }
+    uint32_t id=c.effect[0].id;
+    assert(ts_matrix_valid(&c));
+    assert(ts_matrix_effects_restore(&fx,&c,RATE) && ts_matrix_effects_restore(&span,&c,RATE));
+    assert(ts_matrix_voice_command(&fx,1,c.effect[1].id,TS_VOICE_STATUS,NULL)==1);
+    TsStereoFrame input[TS_MATRIX_DELAY],tape[TS_MATRIX_DELAY],out[2][TS_MATRIX_DELAY],z={0};
+    double difference=0;
+    realtime=1;
+    for(int first=0;first<LENGTH;){
+        unsigned n=1+(first%TS_MATRIX_DELAY);
+        if(n>LENGTH-first)n=LENGTH-first;
+        for(unsigned j=0;j<n;j++)input[j]=(TsStereoFrame){(float)((first+j)%149)/151.f,-(float)((first+j)%71)/80.f};
+        ts_matrix_effects_process_span(&span,0,input,NULL,tape,n,1);
+        for(int i=0;i<2;i++)ts_matrix_effects_process_span(&span,i+1,tape,NULL,out[i],n,1);
+        ts_matrix_effects_end_frame(&span);
+        for(unsigned j=0;j<n;j++){
+            TsStereoFrame live=ts_matrix_effects_process(&fx,0,input[j],z,1);
+            for(int i=0;i<2;i++){
+                TsStereoFrame y=ts_matrix_effects_process(&fx,i+1,live,z,1);
+                near(y.l,out[i][j].l,1e-6);near(y.r,out[i][j].r,1e-6);
+            }
+            difference+=fabs(out[0][j].l-out[1][j].l);
+            ts_matrix_effects_end_frame(&fx);
+        }
+        first+=n;
+    }
+    assert(difference>CAP*.05);
+    assert(!ts_matrix_buffer_copy(&fx,0,id,0,0,NULL));
+    assert(ts_matrix_voice_command(&fx,0,id,TS_VOICE_HOLD_A,NULL)==121);
+    assert(ts_matrix_buffer_copy(&fx,0,id,0,0,NULL)==CAP);
+    float frames[6];
+    assert(!ts_matrix_buffer_copy(&fx,0,id+1,0,3,frames));
+    assert(!ts_matrix_buffer_copy(&fx,0,id,CAP-1,3,frames));
+    for(int i=0;i<4000;i++){
+        ts_matrix_effects_process(&fx,0,z,z,1);
+        ts_matrix_effects_process(&fx,1,z,z,1);
+        ts_matrix_effects_end_frame(&fx);
+    }
+    for(unsigned first=0;first<=CAP-3;first+=CAP-3){
+        assert(ts_matrix_buffer_copy(&fx,0,id,first,3,frames)==3);
+        for(int j=0;j<3;j++){
+            unsigned offset=LENGTH-CAP+first+j;
+            near(frames[j*2],(offset%149)/151.f,1e-6);
+            near(frames[j*2+1],-(int)(offset%71)/80.f,1e-6);
+        }
+    }
+    assert(ts_matrix_voice_command(&fx,0,id,TS_VOICE_CLEAR,NULL)==1);
+    assert(!ts_matrix_buffer_copy(&fx,0,id,0,0,NULL));
+    assert(!ts_matrix_effects_process(&fx,1,z,z,1).l);
+    realtime=0;
+    ts_matrix_effects_free(&fx);ts_matrix_effects_free(&span);
+}
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();ecology_links();audio_key();band_capture();rhythms();live_voices();voice_commands();sun_maps();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();ecology_links();audio_key();band_capture();rhythms();live_voices();shared_buffer();voice_commands();sun_maps();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }

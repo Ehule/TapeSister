@@ -44,7 +44,9 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
     } else if(c->type==TS_MATRIX_FX_MODULATOR && k<3)snprintf(s,n,k==2?"AUDIO KEY %.0f%%":k==0?"KEY ATTACK %.1f MS":"KEY RELEASE %.1f MS",k==2?c->modulation.audio_amount*100:(k==0?1:10)*powf(1000,k==0?c->a:c->b));
     else if(ts_matrix_voice(c->type) && k<3){
         float amount=mx_effect_value(c,position);
-        if(c->type==TS_MATRIX_FX_PARTIALS && !k)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
+        if(c->type==TS_MATRIX_FX_BUFFER)snprintf(s,n,k==0?"INPUT %.0f%%":k==1?"RETURN %.0f%%":"PERIOD %.2f S",k==0?200*amount:k==1?98*amount:.05+59.95*amount*amount);
+        else if(c->type==TS_MATRIX_FX_HEAD)snprintf(s,n,k==0?"BACK %.0f%%":k==1?"SPEED %+.2fX":"WINDOW %.3f S",k==0?100*amount:k==1?4*amount-2:.025+14.975*amount*amount);
+        else if(c->type==TS_MATRIX_FX_PARTIALS && !k)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
         else if(c->type==TS_MATRIX_FX_STRING && !k)snprintf(s,n,"PITCH %.1f HZ",30*exp2f(5*amount));
         else if(c->type==TS_MATRIX_FX_MORPH && k==2)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
         else if(c->type==TS_MATRIX_FX_SHUTTLE && k<2)snprintf(s,n,"SPEED %c %+.2fX",'A'+k,4*amount-2);

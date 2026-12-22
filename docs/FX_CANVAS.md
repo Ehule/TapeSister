@@ -947,3 +947,27 @@ duration. The lane picker lists the lanes that exist on that card.
 note or Mosaic hit. **STEP CUE** advances on explicit Mosaic marker launches.
 Each holds the selected value between events. Retrigger to start at point one.
 Click the active button again to resume timed playback.
+
+## Ecology 16 · Living Buffers
+
+Add **Living Buffer** in the right column of + Effect. Wire a live input, a
+tile or a submix into it. Add two **Buffer Head** cards, draw a direct
+audio cable from the buffer to each and send each head to Main. Try +1x and
+−0.5x with different WINDOW sizes. The writer also has a through output.
+Leave it off Main for heads only.
+
+* INPUT sets the write gain. RETURN layers up to 98% of a previous pass
+  at PERIOD (50 ms to 60 s). With zero return this is a rolling recorder.
+  Each writer reserves a minute of stereo audio, about 22 MiB at 48 kHz.
+* HOLD stops writing while all heads keep playing. RUN resumes. CLEAR
+  drops all recorded frames. KEEP on a held buffer copies the available
+  history, oldest first, into a forward-looping stereo tile. Save the project
+  to preserve that tile. Live tape and head positions reset on reopen.
+* Each head selects a slice with BACK and WINDOW (25 ms to 15 s), refreshed
+  on each wrap, and plays at SPEED (−2x to +2x). BACK at 100% reaches the
+  oldest usable window, with space to finish a pass while recording.
+* SHARED follows one direct, nonzero, non-feedback writer cable. Its level
+  scales playback. Additional sources contribute to the dry mix only. With
+  no direct writer or with two competing writers, LOCAL samples the mixed
+  input into a private two-second history. Put a mixer before the writer to
+  share a combined recording.

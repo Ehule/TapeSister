@@ -1,6 +1,6 @@
 /* The compact add menu stays in the canvas; choosing a factory patch stages
    exactly that patch once, outside audio exclusion. */
-enum { FX_POPUP_W=274, FX_POPUP_PAIR=548, FX_POPUP_ROWS=9, FX_POPUP_SUNVOX_H=424, FX_POPUP_VOICE_H=42 };
+enum { FX_POPUP_W=274, FX_POPUP_PAIR=548, FX_POPUP_ROWS=9, FX_POPUP_SUNVOX_H=424, FX_POPUP_VOICE_H=35 };
 static int svfx_contains(const char *,const char *);
 #include "main_sdl_sunvox_shelf.inc"
 static int fx_popup_catalog(int matches[512],const char *categories[32],int *category_count)
@@ -98,12 +98,13 @@ static void fx_popup_paint(void)
         static const char *const detail[]={"Eight tuned partials","Weighted grains / tile or live",
             "Rising zero crossings","Scrub up to 24 sounds","Rewriting oscillators","Four coupled delay lines",
             "Multiply A and B / internal carrier","String with a noise exciter",
-            "Two reversible readers","Hold and blend two spectral shapes"};
+            "Two reversible readers","Hold and blend two spectral shapes",
+            "60 seconds of shared stereo tape","Read a Living Buffer cable"};
         for(int type=TS_MATRIX_FX_PARTIALS;type<TS_MATRIX_FX_TYPES;type++){
             int row=type-TS_MATRIX_FX_PARTIALS,yy=y+32+row*FX_POPUP_VOICE_H;
-            mx_rect(col+12,yy+3,4,34,fx_color(1+row));
-            fx_panel_text(col+26,yy+2,228,22,ts_matrix_effect_name(type),FX_TEXT,2,1);
-            fx_panel_text(col+26,yy+24,230,16,detail[row],FX_DIM,1,1);
+            mx_rect(col+12,yy+3,4,29,fx_color(1+row));
+            fx_panel_text(col+26,yy,228,20,ts_matrix_effect_name(type),FX_TEXT,2,1);
+            fx_panel_text(col+26,yy+19,230,16,detail[row],FX_DIM,1,1);
         }
         if(!fx_canvas.replace_id)fx_panel_text(col+24,y+510,234,24,"TEXT LABEL",FX_FOCUS,2,1);
         if(!fx_canvas.replace_id)fx_button(col+18,y+458,238,"MY INSTRUMENTS",0);
