@@ -923,7 +923,8 @@ Folding is an undoable layout change. It retains the running instances, their
 parallel branches, feedback delays and project positions. Fixed sources and
 outputs stay outside. Right-click a folded title and choose **Canvas instruments**
 to save its members together. The project remembers the fold. A library copy
-opens for editing with fresh identities and its original internal layout.
+gets fresh identities and its original internal layout. It opens for editing
+unless it carries a performance surface, which also preserves the fold.
 
 ## Ecology 15 · Control links
 

@@ -486,7 +486,7 @@ static void fx_keep_buffer(const TsMatrixEffectControls *c,SDL_AudioDeviceID dev
     TsInstrument *tile=malloc(sizeof *tile);
     if(tile)ts_instrument_init(tile);
     char error[160];
-    int ok=s.data && tile && ts_instrument_import_sample(tile,&s,0,0,0,TS_LOOP_FORWARD,error,sizeof error) &&
+    int ok=s.data && tile && ts_instrument_import_sample(tile,&s,1,0,s.frames,TS_LOOP_FORWARD,error,sizeof error) &&
            keep_place(device,ui,pages,bank,&tile);
     if(tile){ts_instrument_free(tile);free(tile);}
     ts_sample_free(&s);

@@ -19,8 +19,41 @@ static void edit_wheel(int x,int y,int amount,int mod)
 }
 static int edit_slot(uint32_t id)
 {for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(matrix_window.controls.effect[i].id==id)return i;return -1;}
+static void ecology_keep_loop(void)
+{
+    AudioState *a=calloc(1,sizeof *a);TsUiState *u=calloc(1,sizeof *u);
+    TsSamplePages *p=calloc(1,sizeof *p);TsInstrument *b=calloc(1,sizeof *b);
+    TsMatrixControls *c=calloc(1,sizeof *c);char err[180];
+    assert(a && u && p && b && c);
+    ts_instrument_init(b);assert(ts_sample_pages_init(p,err,sizeof err));
+    a->output_rate=16000;ts_matrix_default(c);c->enabled=1;
+    assert(ts_matrix_effect_add(c,TS_MATRIX_FX_BUFFER)==0);
+    assert(ts_matrix_effect_add(c,TS_MATRIX_FX_HEAD)==1);
+    ts_mod_parameter_value(c->effect+1,0,TS_MOD_B,.375f,err,sizeof err);
+    assert(!strcmp(err,"-0.50x"));
+    TsMatrixEffects *f=&a->sister.matrix_effects;
+    ts_matrix_effects_init(f);assert(ts_matrix_effects_restore(f,c,16000));
+    int prior=fx_inspector.slot;fx_inspector.slot=0;
+    for(int i=0;i<9025;i++){
+        float sample=i/18050.f;
+        ts_matrix_effects_process(f,0,(TsStereoFrame){sample,-sample},(TsStereoFrame){0},1);
+        ts_matrix_effects_end_frame(f);
+    }
+    fx_keep_buffer(c->effect,0,a,u,p,b);assert(!u->project_modified);
+    assert(ts_matrix_voice_command(f,0,c->effect[0].id,TS_VOICE_HOLD_A,NULL)==1);
+    fx_keep_buffer(c->effect,0,a,u,p,b);assert(u->project_modified && !u->captured_tile_page);
+    const TsBankSlot *kept=b->bank+u->captured_tile_slot;
+    assert(kept->occupied && kept->has_loop && kept->loop_mode==TS_LOOP_FORWARD);
+    assert(!kept->loop_first && kept->loop_last==9025 && kept->sample.frames==9025);
+    assert(kept->sample.channels==2 && kept->sample.sample_rate==16000);
+    for(int i=0;i<9025;i++)assert(fabsf(kept->sample.data[i*2]-i/18050.f)<1e-6f &&
+                                   fabsf(kept->sample.data[i*2+1]+i/18050.f)<1e-6f);
+    fx_inspector.slot=prior;ts_matrix_effects_free(f);
+    ts_sample_pages_free(p);ts_instrument_free(b);free(c);free(b);free(p);free(u);free(a);
+}
 static void edit_controls(void)
 {
+    ecology_keep_loop();
     MatrixWindow *w=&matrix_window;edit_settle();
     MatrixSnapshot *saved=mx_snapshot(0,&audio,&pages,&bank);assert(saved);
     MatrixSnapshot *fixture=mx_snapshot(0,&audio,&pages,&bank);assert(fixture);

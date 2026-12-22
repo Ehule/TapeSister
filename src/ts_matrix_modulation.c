@@ -198,6 +198,17 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
 }
 void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsigned field,float value,char *s,size_t size)
 {
+    if(c && !child && c->type==TS_MATRIX_FX_HEAD && field==TS_MOD_B){
+        snprintf(s,size,"%+.2fx",4*value-2);return;
+    }
+    if(c && !child && c->type==TS_MATRIX_FX_HEAD && field==TS_MOD_C){
+        snprintf(s,size,"%.3f s",.025+14.975*value*value);return;
+    }
+    if(c && !child && c->type==TS_MATRIX_FX_BUFFER && field<3){
+        if(field==TS_MOD_C)snprintf(s,size,"%.2f s",.05+59.95*value*value);
+        else snprintf(s,size,"%.0f%%",value*(field==TS_MOD_A?200:98));
+        return;
+    }
     if(c && !child && c->type==TS_MATRIX_FX_MODULATOR && field>=TS_MOD_RATE && field<TS_MOD_RATE+TS_MOD_LANES){
         snprintf(s,size,"%.2fx",exp2f(4*value-2));return;
     }
