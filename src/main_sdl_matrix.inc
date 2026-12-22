@@ -342,6 +342,7 @@ static TsSourceRoute mx_display_route(TsSourceRoute raw)
     }
     return display;
 }
+static void eco_browser_dispose(void);
 static void matrix_hide(void)
 {
     ts_session_log_text("matrix_window","close");
@@ -352,6 +353,7 @@ static void matrix_hide(void)
 }
 static void matrix_close(void)
 {
+    eco_browser_dispose();
     fx_properties_destroy();
     MatrixWindow *w=&matrix_window;
     if(w->texture)SDL_DestroyTexture(w->texture);

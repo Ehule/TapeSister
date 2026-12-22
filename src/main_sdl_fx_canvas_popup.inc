@@ -78,8 +78,11 @@ static void fx_place_new_effect(FxCanvasNode *node)
 }
 #include "main_sdl_matrix_instruments.inc"
 #include "main_sdl_fx_canvas_context.inc"
+static void fx_popup_add(int,int,SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,TsInstrument *);
+#include "main_sdl_ecology_browser.inc"
 static void fx_popup_paint(void)
 {
+    if(fx_canvas.popup==FX_ECO_BROWSER){eco_browser_paint();return;}
     if(fx_canvas.popup==FX_INSTRUMENT_MENU){fx_library_paint();return;}
     if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_paint();return;}
     if(fx_canvas.popup==FX_CONTEXT_MENU){fx_context_paint();return;}
@@ -108,7 +111,8 @@ static void fx_popup_paint(void)
         }
         if(!fx_canvas.replace_id)fx_panel_text(col+24,y+510,234,24,"TEXT LABEL",FX_FOCUS,2,1);
         if(!fx_canvas.replace_id)fx_button(col+18,y+458,238,"MY INSTRUMENTS",0);
-        fx_panel_text(col+24,y+550,232,36,"Feed any voice from a tile, live input or another card.",FX_DIM,1,2);
+        if(!fx_canvas.replace_id)fx_button(col+18,y+550,238,"EXPLORE   CTRL+K",1);
+        else fx_panel_text(col+24,y+550,232,36,"Feed any voice from a tile, live input or another card.",FX_DIM,1,2);
         fx_panel_text(col+24,y+595,232,42,"Add a Modulator to play its controls from sound or gestures.",FX_DIM,1,2);
         return;
     }
@@ -171,6 +175,7 @@ static void fx_popup_add(int type,int factory,SDL_AudioDeviceID device,AudioStat
 }
 static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
+    if(fx_canvas.popup==FX_ECO_BROWSER)return eco_browser_event(e,x,y,wheel,device,audio,ui,pages,bank);
     if(fx_canvas.popup==FX_CONTEXT_MENU)return fx_context_event(e,x,y,device,audio,ui,pages,bank);
     int list[512],nc;const char *categories[32];int n=fx_popup_catalog(list,categories,&nc);
     if(e->type==SDL_KEYDOWN) {
@@ -222,6 +227,7 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
     if(fx_canvas.popup==1) {
         int type=1+(y-py-32)/30;
         if(x>=px+FX_POPUP_W){
+            if(!fx_canvas.replace_id && y>=py+550 && y<py+578){eco_browser_open();return 1;}
             if(!fx_canvas.replace_id && y>=py+504 && y<py+535){fx_label_begin(-1);return 1;}
             if(!fx_canvas.replace_id && y>=py+458 && y<py+486){fx_library_open();return 1;}
             type=TS_MATRIX_FX_PARTIALS+(y-py-32)/FX_POPUP_VOICE_H;

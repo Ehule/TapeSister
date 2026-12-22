@@ -193,9 +193,43 @@ static void edit_controls(void)
         char path[1024];snprintf(path,sizeof path,"%s/instruments.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
     }
     key(SDLK_ESCAPE,0);assert(!fx_canvas.popup && fx_clipboard.count==5);
+    {
+        int before=w->history_cursor,total=ts_matrix_effect_count(&w->controls);
+        key(SDLK_k,KMOD_CTRL);assert(fx_canvas.popup==FX_ECO_BROWSER);
+        assert(eco_browser.count>=ts_sunvox_factory_count()+TS_STARTER_COUNT+TS_MATRIX_FX_TYPES-2);
+        for(const char *s="afterimage";*s;s++)key(*s,0);
+        assert(eco_selected() && eco_selected()->kind==ECO_STARTER);
+        key(SDLK_TAB,0);assert(audio.eco_playing && w->history_cursor==before);
+        TsStereoFrame *wet=eco_tracks[audio.eco_track];
+        if(getenv("TS_FX_PREVIEW")){
+            char path[1024];snprintf(path,sizeof path,"%s/browser.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+        }
+        key(SDLK_TAB,KMOD_SHIFT);assert(audio.eco_playing);
+        TsStereoFrame *dry=eco_tracks[audio.eco_track];
+        assert(wet!=dry && memcmp(wet,dry,sizeof eco_tracks[0]));
+        double energy=0;
+        for(int j=0;j<ECO_FRAMES;j++){
+            assert(fabsf(wet[j].l)<=.221f && fabsf(wet[j].r)<=.221f);
+            energy+=fabsf(eco_monitor_frame(&audio).l);
+        }
+        assert(energy>1);
+        key(SDLK_BACKSPACE,KMOD_CTRL);assert(!audio.eco_playing);
+        for(const char *s="sunvox echo";*s;s++)key(*s,0);
+        assert(eco_selected() && eco_selected()->kind==ECO_STARTER); /* also matches the chain description */
+        click(ECO_X+30+122*ECO_SUN,ECO_Y+120,1);
+        assert(eco_selected() && eco_selected()->kind==ECO_SUN);
+        key(SDLK_TAB,0);assert(audio.eco_playing);
+        key(SDLK_ESCAPE,0);
+        assert(!audio.eco_playing && !eco_browser.item && w->history_cursor==before &&
+               ts_matrix_effect_count(&w->controls)==total);
+    }
     for(int index=0;index<TS_STARTER_COUNT;index++){
         fx_library_open();fx_library.starters=1;undo=w->history_cursor;
-        click(FX_LIBRARY_X+740,FX_LIBRARY_Y+126+index*76,1);
+        if(index==3){
+            key(SDLK_ESCAPE,0);key(SDLK_k,KMOD_CTRL);
+            for(const char *s="afterimage";*s;s++)key(*s,0);
+            key(SDLK_RETURN,0);
+        }else click(FX_LIBRARY_X+740,FX_LIBRARY_Y+126+index*76,1);
         assert(!fx_canvas.popup && w->selection_count==4 && w->history_cursor==undo+1);
         TsModControls *m=&w->controls.effect[8].modulation;
         assert(m->map_count==4 && ts_mod_target(&w->controls,m->map)==5);
@@ -283,6 +317,10 @@ static void edit_controls(void)
             assert(fx_library_save(source,1));free(source);
             assert(fx_library.total==1 && fx_library.row[0].tile && fx_library.row[0].cards==4);
             assert(!strcmp(fx_library.row[0].name,"ECHO RETURN"));
+            eco_index();strcpy(eco_browser.query,"saved return");eco_filter();
+            assert(eco_browser.hits==1 && eco_selected()->patch.id==1);
+            assert(eco_hear(0,&audio,&bank,0));eco_stop(0,&audio);
+            eco_browser_dispose();fx_canvas.popup=FX_INSTRUMENT_MENU;
             snprintf(path,sizeof path,"%s/C00001/Reference.wav",dir);
             TsSample ref={0};
             assert(ts_sample_load_wav(&ref,path,err,sizeof err) && ref.frames==800 && fabs(ref.data[0]-.25)<1e-5);

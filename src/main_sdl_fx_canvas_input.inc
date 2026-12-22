@@ -203,6 +203,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         if((mod&KMOD_CTRL) && key==SDLK_a){if(!fx_canvas.meta){fx_clear_wires();fx_clear_selection();fx_build(pages,bank);
             for(int i=0;i<fx_canvas.count;++i)w->selection[w->selection_count++]=fx_canvas.node[i].row;
             for(int i=0;i<fx_label_limit();++i)if(fx_label_visible(i))fx_canvas.labels[i]=1;}return 1;}
+        if((mod&KMOD_CTRL) && key==SDLK_k){if(!fx_canvas.meta){fx_popup_open_default();eco_browser_open();}return 1;}
         if((mod&KMOD_CTRL) && key==SDLK_n){if(!fx_canvas.meta)fx_popup_open_default();return 1;}
         e->key.windowID=SDL_GetWindowID(main);return 0;
     }
