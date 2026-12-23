@@ -37,6 +37,25 @@ static void type(const char *value)
 {SDL_Event e;SDL_zero(e);e.type=SDL_TEXTINPUT;e.text.windowID=modulation_window.id;snprintf(e.text.text,sizeof(e.text.text),"%s",value);assert(modulation_event(&e,0,&audio,&ui,&pages,&bank));}
 static void curve_controls(TsModControls *m)
 {
+    click(950,510);assert(gesture.pad);
+    mouse(SDL_MOUSEBUTTONDOWN,400,370,SDL_BUTTON_LEFT,1);
+    gesture.start-=350;
+    mouse(SDL_MOUSEMOTION,700,180,0,0);
+    gesture.start-=250;
+    mouse(SDL_MOUSEBUTTONUP,1020,310,SDL_BUTTON_LEFT,1);
+    assert(m->lane[0].seconds>.5f && m->lane[1].seconds==m->lane[0].seconds);
+    assert(ts_mod_value(m->lane,1)>.7f && ts_mod_valid(m));
+    key(SDLK_z,KMOD_CTRL);
+    click(790,474);
+    assert(gesture.armed);
+    matrix_window.controls.effect[1].board.slot[1].gain_db=-4.0f;
+    mx_commit_controls(0,&audio,&ui);
+    assert(gesture.count && gesture.target.child==matrix_window.controls.effect[1].board.slot[1].id);
+    gesture.start-=250;
+    unsigned maps=m->map_count;
+    click(790,474);assert(m->map_count==maps+1);
+    key(SDLK_z,KMOD_CTRL);assert(m->map_count==maps);
+    click(950,510);assert(!gesture.pad);
     click(702,510);assert(m->lane[0].band==1 && m->lane[3].band==4);
     click(300,510);assert(!m->lane[0].band);
     key(SDLK_z,KMOD_CTRL);assert(m->lane[0].band==1);
