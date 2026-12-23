@@ -315,6 +315,12 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     if(scene_panel==2){ /* Buttons painted with the performance surface. */ }
     else if(scene_panel){scene_buttons(l);}
     else if(rhythm_panel){
+        mod_button(MOD_GX+10,MOD_GY+10,170,"LORENZ XYZ",0);
+        mod_button(MOD_GX+188,MOD_GY+10,182,"ROSSLER XYZ",0);
+        snprintf(s,sizeof s,"FIRST THREE LANES  /  SEED %u  /  SHIFT-CLICK TO REPEAT",
+                 c->lane[modulation_window.first].seed);
+        mod_rect(MOD_GX+377,MOD_GY+10,553,30,MOD_PANEL);
+        mod_text(MOD_GX+388,MOD_GY+20,s,MOD_TEXT,1);
         snprintf(s,sizeof(s),"HITS %d",rhythm_hits);mod_button(276,460,112,s,0);
         snprintf(s,sizeof(s),"OF %d",rhythm_steps);mod_button(392,460,94,s,0);
         snprintf(s,sizeof(s),"ROT %d",rhythm_turn);mod_button(490,460,102,s,0);
@@ -626,6 +632,18 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
         scene_panel=0;rhythm_panel=!rhythm_panel;gesture.armed=gesture.pad=0;
         snprintf(modulation_window.status,sizeof(modulation_window.status),
             "WHEEL OR CLICK SETTINGS / CHOOSE EUCLID, WALK OR HOLD / 3:5:7 WRITES THE FIRST THREE VISIBLE LANES");
+        return 1;
+    }
+    if(rhythm_panel && left && x>=MOD_GX+10 && x<MOD_GX+370 && y>=MOD_GY+10 && y<MOD_GY+40){
+        modulation_window.before=mx_snapshot(device,audio,pages,bank);
+        if(!modulation_window.before)return 1;
+        unsigned first=modulation_window.first;
+        uint32_t seed=c->lane[first].seed;
+        if(!(SDL_GetModState()&KMOD_SHIFT))seed=seed*1664525u+1013904223u;
+        if(ts_mod_attractor(c,first,x>=MOD_GX+188,seed)){
+            modulation_window.lane=first;modulation_window.page=0;
+            mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;
+        }
         return 1;
     }
     if(rhythm_panel && (click || e->type==SDL_MOUSEWHEEL) && y>=460 && y<490 && x>=276 && x<1256){

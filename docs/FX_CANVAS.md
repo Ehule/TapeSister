@@ -890,3 +890,13 @@ Partial Choir and Chord Grain now have a **TUNING** slider in the inspector. Mov
 - **Partial Choir** gives each partial a level. SING PAIR adds a sustained excitation on top of the normal band response. Leave all four at zero to follow only the audio. Set a sustained level and listen with no source, or assign each level to a captured gesture.
 - **Chord Grain** chooses from relative weights each time a new grain begins. Zero removes a note. Setting all eight to zero lets current grains die away. The chord selector shifts the entire custom set by up to one octave either way.
 - **Wavesets** accepts the same two-second Sample snapshot as Chord Grain. The reader converts the tile’s rate, then finds rising crossings and repeats short groups of waves. **LIVE** returns to the input. Keep a take before closing a project if the exact recording matters.
+
+### Three related movements
+
+Open **RHYTHM** and click **LORENZ XYZ** or **ROSSLER XYZ** above the graph. The first three lanes on the current page receive a linked, bounded trajectory. They start together using the first lane’s duration. Map them to pan, release and grain position. Shift-click to use the displayed seed again. Click normally to choose a new one. Edit any point or change a lane’s timing afterwards.
+
+### Tune a patch to a picture
+
+Choose a scale or a custom mask in Spectral. Select **Partial Choir** or **Chord Grain** in FX Canvas and click **SNAP TO SPECTRAL** in its inspector. It takes a copy of the pitch choices now. Partial Choir uses the closest octave of that root and snaps the eight intervals to permitted pitches. Chord Grain assumes the source plays the selected root and centers Shift. Its result depends on the tuning of the source. The default pad uses G minor pentatonic.
+
+In **CUSTOM**, each partial has a **LEVEL**, **PAN** and **FADE** assignment. Spread scales the pans together. Fade scales the common release from one quarter to four times its duration. A Modulator can move these values independently.

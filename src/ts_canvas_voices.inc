@@ -35,6 +35,7 @@ typedef struct {
     double pos,writer,reader,phase[VOICE_PARTS];
     TsVoiceTuning tuning;
     unsigned weight_sum;
+    float pan[8],pan_target[8],decay[8];
     float ratio[8],level[8],pitch_target[8],level_target[8];
     float a,b,c,target[3],smooth,prev,filter[4],energy[VOICE_PARTS];
     float d1[VOICE_PARTS][2],d2[VOICE_PARTS][2],bp[VOICE_PARTS],p1[VOICE_PARTS],p2[VOICE_PARTS];
@@ -52,6 +53,29 @@ const char *ts_matrix_voice_label(int type,unsigned field)
         {"READ HZ","WRITE RATIO","REWRITE"},{"TIME","RETURN","DAMPING"}
     };
     return ts_matrix_voice(type) && field<3?name[type-TS_MATRIX_FX_PARTIALS][field]:"";
+}
+/* Snap the authored table once, without making a project depend on a photo
+   or a running Spectral window. Grain assumes the tile plays the scale root. */
+int ts_voice_snap_scale(TsMatrixEffectControls *c,unsigned mask,int root)
+{
+    if(!c || !mask || mask>4095 || root<0 || root>11 ||
+       (c->type!=TS_MATRIX_FX_CHORD_GRAIN && c->type!=TS_MATRIX_FX_PARTIALS))return 0;
+    if(c->type==TS_MATRIX_FX_PARTIALS){
+        int nearest=33+(int)lroundf(c->a*36);
+        int note=33+(root+3)%12;
+        while(note+12<=69 && abs(note+12-nearest)<abs(note-nearest))note+=12;
+        c->a=(note-33)/36.f;
+    }else c->c=.5f;
+    c->tuning.custom=1;
+    for(int i=0;i<8;i++){
+        int best=-24,delta=100;
+        for(int n=-24;n<=36;n++)if(mask&(1u<<((n+24+root)%12))){
+            int d=abs(n-c->tuning.pitch[i]);
+            if(d<delta){best=n;delta=d;}
+        }
+        c->tuning.pitch[i]=best;
+    }
+    return 1;
 }
 static size_t voice_bytes(const CanvasVoice *v)
 {return v?sizeof(*v)+v->size*sizeof(TsStereoFrame)+(v->tiles?v->tiles->bytes:0):0;}
@@ -84,6 +108,9 @@ static void voice_set(CanvasVoice *v,const TsMatrixEffectControls *c,int cold)
                 v->weight_sum+=t->weight[i];
                 v->pitch_target[i]=t->custom?exp2f(t->pitch[i]/12.f):ratio[i];
                 v->level_target[i]=t->custom?t->weight[i]*.01f:1;
+                v->pan_target[i]=t->custom?t->pan[i]/100.f:(i%2?.8f:-.8f);
+                v->decay[i]=t->custom?exp2f((50-t->fade[i])*.04f):1;
+                if(cold)v->pan[i]=v->pan_target[i];
                 if(cold){v->ratio[i]=v->pitch_target[i];v->level[i]=v->level_target[i];}
             }
             v->tuning=*t;
@@ -123,11 +150,12 @@ static TsStereoFrame voice_partials(CanvasVoice *v,TsStereoFrame x)
         env+=.09f*v->tuning.pair[i/2];
         v->level[i]+=v->smooth*(v->level_target[i]-v->level[i]);
         v->ratio[i]+=v->smooth*(v->pitch_target[i]-v->ratio[i]);
-        v->energy[i]+=(env-v->energy[i])*(env>v->energy[i]?attack:release);
+        v->pan[i]+=v->smooth*(v->pan_target[i]-v->pan[i]);
+        v->energy[i]+=(env-v->energy[i])*(env>v->energy[i]?attack:release*v->decay[i]);
         if(v->energy[i]<1e-20f)v->energy[i]=0;
         v->phase[i]+=fminf(.45f,root*v->ratio[i]/v->rate);
         v->phase[i]-=floor(v->phase[i]);
-        float t=voice_sine(v,v->phase[i])*v->energy[i]*.65f*v->level[i],pan=(i%2?1:-1)*v->c*.8f;
+        float t=voice_sine(v,v->phase[i])*v->energy[i]*.65f*v->level[i],pan=v->pan[i]*v->c;
         y.l+=t*(1-pan);y.r+=t*(1+pan);
     }
     return y;

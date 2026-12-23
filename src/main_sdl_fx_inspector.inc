@@ -1,5 +1,6 @@
 /* One paged inspector for added effects and fixed processor controls. */
 enum { FX_INSPECT_MAX=1024 };
+static TsSpectralRecipe sp_tuning_recipe(void);
 /* Keep the drag IDs below the macro gesture range. */
 #define FX_INSPECT_ROWS SDL_clamp((FX_BOTTOM-FX_INSPECT_FIRST-84)/TS_UI_PARAMETER_WRAPPED_HEIGHT,1,16)
 #define FX_INSPECT_FIRST (FX_TOP+112+(mx_effect_slot()>=0 && fx_inspector_width()<202?34:0))
@@ -114,6 +115,7 @@ static int fx_inspector_build(void)
         if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
             const TsVoiceTuning *t=&c->tuning,*d=&defaults.tuning;
             fx_control(FX_CONTROL_TUNING,slot,0,t->custom,0,1,t->custom?"TUNING CUSTOM":"TUNING PRESET");
+            fx_control(FX_CONTROL_TUNING,slot,21,0,0,1,"SNAP TO SPECTRAL");
             if(c->type==TS_MATRIX_FX_PARTIALS)for(int i=0;i<4;i++){
                 snprintf(label,sizeof(label),"SING PAIR %d   %.0f%%",i+1,t->pair[i]*100);
                 fx_control(FX_CONTROL_TUNING,slot,17+i,t->pair[i],0,0,label);
@@ -123,6 +125,12 @@ static int fx_inspector_build(void)
                 fx_control(FX_CONTROL_TUNING,slot,1+2*i,(24+t->pitch[i])/60.f,(24+d->pitch[i])/60.f,60,label);
                 snprintf(label,sizeof(label),"%d   %s %u",i+1,c->type==TS_MATRIX_FX_PARTIALS?"LEVEL":"WEIGHT",t->weight[i]);
                 fx_control(FX_CONTROL_TUNING,slot,2+2*i,t->weight[i]/100.f,d->weight[i]/100.f,100,label);
+                if(c->type==TS_MATRIX_FX_PARTIALS){
+                    snprintf(label,sizeof(label),"%d   PAN %+d",i+1,t->pan[i]);
+                    fx_control(FX_CONTROL_TUNING,slot,22+i,(100+t->pan[i])/200.f,(100+d->pan[i])/200.f,200,label);
+                    snprintf(label,sizeof(label),"%d   FADE %.2fX",i+1,exp2f((t->fade[i]-50)*.04f));
+                    fx_control(FX_CONTROL_TUNING,slot,30+i,t->fade[i]/100.f,.5f,100,label);
+                }
             }
         }
         if(c->type==TS_MATRIX_FX_EQ)fx_eq_mode_controls(&c->eq,slot);
@@ -234,6 +242,9 @@ static void fx_inspector_controls_paint(void)
     int start=fx_canvas.inspector_page*FX_INSPECT_ROWS;
     for(int row=0;row<FX_INSPECT_ROWS && start+row<fx_inspector.count;++row) {
         const FxInspectorControl *p=&fx_inspector.control[start+row];int y=FX_INSPECT_FIRST+row*TS_UI_PARAMETER_WRAPPED_HEIGHT;
+        if(p->kind==FX_CONTROL_TUNING && p->field==21){
+            fx_button(x,y+6,width,width<215?"SNAP SCALE":p->label,0);continue;
+        }
         fx_panel_text(x,y,width,38,p->label,FX_TEXT,2,2);
         mx_rect(x,y+39,width,7,FX_EDGE);mx_rect(x,y+39,(int)(width*p->value),7,color);mx_rect(x+(int)((width-4)*p->value),y+36,4,13,FX_CABLE);
     }
@@ -286,6 +297,14 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
             if(c->type!=TS_MATRIX_FX_PARTIALS && c->type!=TS_MATRIX_FX_CHORD_GRAIN)return;
             if(!k)c->tuning.custom=v>=.5f;
             else if(k>=17 && k<21)c->tuning.pair[k-17]=v;
+            else if(k==21){
+                TsSpectralRecipe scale=sp_tuning_recipe();
+                if(!ts_voice_snap_scale(c,scale.mask,scale.root))return;
+                snprintf(w->status,sizeof w->status,"PITCHES FITTED TO SPECTRAL / %s",
+                         c->type==TS_MATRIX_FX_PARTIALS?"ROOT AND NOTES":"TILE ASSUMED AT SCALE ROOT");
+            }
+            else if(k>=22 && k<30)c->tuning.pan[k-22]=(int)lroundf(200*v)-100;
+            else if(k>=30 && k<38)c->tuning.fade[k-30]=(uint8_t)lroundf(100*v);
             else if(k>=1 && k<=16){
                 if(k&1)c->tuning.pitch[(k-1)/2]=(int)lroundf(60*v)-24;
                 else c->tuning.weight[(k-1)/2]=(int)lroundf(100*v);
@@ -450,6 +469,10 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     int row=(y-FX_INSPECT_FIRST)/TS_UI_PARAMETER_WRAPPED_HEIGHT,at=fx_canvas.inspector_page*FX_INSPECT_ROWS+row;
     if(x>=left_x && x<left_x+width && y>=FX_INSPECT_FIRST && row<FX_INSPECT_ROWS && at<count && (y-FX_INSPECT_FIRST)%TS_UI_PARAMETER_WRAPPED_HEIGHT<49) {
         FxInspectorControl c=fx_inspector.control[at];
+        if(c.kind==FX_CONTROL_TUNING && c.field==21){
+            if(left)fx_inspector_set(&c,1,0,0,device,audio,ui);
+            return 1;
+        }
         if(wheel) {
             float step=c.steps?1.f/c.steps:(SDL_GetModState()&KMOD_SHIFT)?.002f:.02f;
             fx_inspector_set(&c,c.value+wheel*step,0,wheel,device,audio,ui);
