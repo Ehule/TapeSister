@@ -19,8 +19,41 @@ static void edit_wheel(int x,int y,int amount,int mod)
 }
 static int edit_slot(uint32_t id)
 {for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)if(matrix_window.controls.effect[i].id==id)return i;return -1;}
+static void ecology_keep_loop(void)
+{
+    AudioState *a=calloc(1,sizeof *a);TsUiState *u=calloc(1,sizeof *u);
+    TsSamplePages *p=calloc(1,sizeof *p);TsInstrument *b=calloc(1,sizeof *b);
+    TsMatrixControls *c=calloc(1,sizeof *c);char err[180];
+    assert(a && u && p && b && c);
+    ts_instrument_init(b);assert(ts_sample_pages_init(p,err,sizeof err));
+    a->output_rate=16000;ts_matrix_default(c);c->enabled=1;
+    assert(ts_matrix_effect_add(c,TS_MATRIX_FX_BUFFER)==0);
+    assert(ts_matrix_effect_add(c,TS_MATRIX_FX_HEAD)==1);
+    ts_mod_parameter_value(c->effect+1,0,TS_MOD_B,.375f,err,sizeof err);
+    assert(!strcmp(err,"-0.50x"));
+    TsMatrixEffects *f=&a->sister.matrix_effects;
+    ts_matrix_effects_init(f);assert(ts_matrix_effects_restore(f,c,16000));
+    int prior=fx_inspector.slot;fx_inspector.slot=0;
+    for(int i=0;i<9025;i++){
+        float sample=i/18050.f;
+        ts_matrix_effects_process(f,0,(TsStereoFrame){sample,-sample},(TsStereoFrame){0},1);
+        ts_matrix_effects_end_frame(f);
+    }
+    fx_keep_buffer(c->effect,0,a,u,p,b);assert(!u->project_modified);
+    assert(ts_matrix_voice_command(f,0,c->effect[0].id,TS_VOICE_HOLD_A,NULL)==1);
+    fx_keep_buffer(c->effect,0,a,u,p,b);assert(u->project_modified && !u->captured_tile_page);
+    const TsBankSlot *kept=b->bank+u->captured_tile_slot;
+    assert(kept->occupied && kept->has_loop && kept->loop_mode==TS_LOOP_FORWARD);
+    assert(!kept->loop_first && kept->loop_last==9025 && kept->sample.frames==9025);
+    assert(kept->sample.channels==2 && kept->sample.sample_rate==16000);
+    for(int i=0;i<9025;i++)assert(fabsf(kept->sample.data[i*2]-i/18050.f)<1e-6f &&
+                                   fabsf(kept->sample.data[i*2+1]+i/18050.f)<1e-6f);
+    fx_inspector.slot=prior;ts_matrix_effects_free(f);
+    ts_sample_pages_free(p);ts_instrument_free(b);free(c);free(b);free(p);free(u);free(a);
+}
 static void edit_controls(void)
 {
+    ecology_keep_loop();
     MatrixWindow *w=&matrix_window;edit_settle();
     MatrixSnapshot *saved=mx_snapshot(0,&audio,&pages,&bank);assert(saved);
     MatrixSnapshot *fixture=mx_snapshot(0,&audio,&pages,&bank);assert(fixture);
@@ -279,6 +312,49 @@ static void edit_controls(void)
             assert(!fx_internal_port(instance(first),TS_MATRIX_MAIN));
             assert(fx_position(instance(first)->row,0)->x==original);
             assert(ts_mod_target(&w->controls,m->map)==5);
+            int panel_history=w->history_cursor;
+            fx_context_run(FX_CONTEXT_SURFACE,0,&audio,&ui,&pages,&bank);
+            assert(fx_canvas.popup==FX_ECO_SURFACE && eco_surface.edit);
+            click(PANEL_X+900,PANEL_Y+482,1);
+            assert(eco->panel[0].kind==TS_PANEL_XY && eco->panel[1].kind==TS_PANEL_KNOB);
+            assert(eco->panel[6].kind==TS_PANEL_METER && eco->panel[7].kind==TS_PANEL_WAVE);
+            assert(w->history_cursor==panel_history+1);
+            SDL_Rect xy=eco_cell(0),knob=eco_cell(1),sw=eco_cell(3);
+            click(knob.x+50,knob.y+64,1);
+            unsigned old_field=eco->panel[1].x;
+            click(PANEL_X+650,PANEL_Y+529,1);
+            assert(eco->panel[1].x!=old_field);
+            key(SDLK_TAB,0);assert(!eco_surface.edit);
+            int before=w->history_cursor;
+            click(xy.x+180,xy.y+122,1);
+            assert(w->history_cursor==before+1);
+            const TsMatrixEffectControls *bound=eco_bound(eco->panel);
+            TsModMap xmap,ymap;
+            assert(bound && eco_axis(bound,eco->panel[0].x,&xmap) && eco_axis(bound,eco->panel[0].y,&ymap));
+            assert(fabsf(ts_mod_parameter_normalized(bound,&xmap)-.8f)<.04f);
+            assert(fabsf(ts_mod_parameter_normalized(bound,&ymap)-.227f)<.04f);
+            before=w->history_cursor;
+            pointer(SDL_MOUSEBUTTONDOWN,knob.x+95,knob.y+100,SDL_BUTTON_LEFT,1);
+            pointer(SDL_MOUSEMOTION,knob.x+95,knob.y+80,SDL_BUTTON_LEFT,1);
+            pointer(SDL_MOUSEMOTION,knob.x+95,knob.y+40,SDL_BUTTON_LEFT,1);
+            pointer(SDL_MOUSEBUTTONUP,knob.x+95,knob.y+40,SDL_BUTTON_LEFT,1);
+            assert(!w->drag && w->history_cursor==before+1);
+            int enabled=eco_bound(eco->panel+3)->enabled;
+            click(sw.x+90,sw.y+82,1);assert(eco_bound(eco->panel+3)->enabled!=enabled);
+            eco_surface_capture(0,&audio);
+            int monitor=ts_fx_find(&w->controls,eco->panel[7].target);
+            assert(monitor>=0 && monitor<TS_MATRIX_EFFECT_CAPACITY);
+            for(int n=0;n<2304;n++){
+                float v=.3f*sinf(.024f*n);
+                ts_matrix_effects_process(&audio.sister.matrix_effects,monitor,(TsStereoFrame){v,-v},(TsStereoFrame){v,v},1);
+            }
+            eco_surface_capture(0,&audio);
+            assert(eco_surface.serial[7]>0);
+            if(getenv("TS_FX_PREVIEW")){
+                char path[1024];snprintf(path,sizeof path,"%s/surface.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+                key(SDLK_TAB,0);snprintf(path,sizeof path,"%s/design.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+            }
+            key(SDLK_ESCAPE,0);assert(!fx_canvas.popup);
             FILE *file=tmpfile();assert(file && ts_matrix_layout_write(file,w->layout));rewind(file);
             TsMatrixLayout *copy=calloc(1,sizeof *copy);assert(copy);ts_matrix_layout_default(copy);
             char line[4096];
@@ -287,7 +363,22 @@ static void edit_controls(void)
                 assert(ts_matrix_layout_read(copy,line,value)>=0);
             }
             fclose(file);assert(ts_matrix_layout_group(copy,saved)->folded);
+            assert(!memcmp(eco->panel,ts_matrix_layout_group(copy,saved)->panel,sizeof eco->panel));
+            assert(ts_matrix_layout_read(copy,"FxCanvas.Panel0.8","1,2,3,4,5,0")==-1);
+            assert(ts_matrix_layout_read(copy,"FxCanvas.Panel0.0","1,2,3,4,5,0")==-1);
             assert(ts_matrix_layout_read(copy,"FxCanvas.Fold0","2")==-1);free(copy);
+            fx_canvas.group_selected=saved;
+            fx_context_run(FX_CONTEXT_INSTRUMENTS,0,&audio,&ui,&pages,&bank);
+            FxClipboard *panel_clip=calloc(1,sizeof *panel_clip);assert(panel_clip);
+            fx_collect_cards(panel_clip);assert(panel_clip->instrument.id==saved);
+            file=tmpfile();assert(file && fx_instrument_write(file,panel_clip,"STAGE",0));rewind(file);
+            fx_release_clip(panel_clip);assert(fx_instrument_read(file,panel_clip));fclose(file);
+            assert(panel_clip->instrument.id && panel_clip->instrument.panel[0].kind==TS_PANEL_XY);
+            for(int j=0;j<TS_PANEL_SLOTS;j++)assert(ts_fx_find(&panel_clip->controls,panel_clip->instrument.panel[j].target)>=0);
+            fx_release_clip(panel_clip);free(panel_clip);key(SDLK_ESCAPE,0);
+            while(w->history_cursor>panel_history){int old=w->history_cursor;key(SDLK_z,KMOD_CTRL);edit_settle();assert(w->history_cursor<old);}
+            eco=fx_group(saved);assert(eco && !eco->panel[0].kind);
+            fx_canvas.group_selected=saved;
             fx_fit_selection(1);frame=rendered_frame();SDL_FreeSurface(frame);
             if(getenv("TS_FX_PREVIEW")){
                 char path[1024];snprintf(path,sizeof path,"%s/fold.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
