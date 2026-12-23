@@ -232,6 +232,37 @@ static void edit_controls(void)
             assert(w->controls.effect[7].line_time[2]==124);w->effect_open=prior;
         }
         if(index==3){
+            edit_settle();fx_build(&pages,&bank);
+            uint32_t first=w->controls.effect[5].id;
+            float original=instance(first)->x;
+            int h=w->history_cursor;
+            key(SDLK_i,KMOD_CTRL);edit_settle();fx_build(&pages,&bank);
+            TsFxCanvasGroup *eco=fx_group(fx_canvas.group_selected);
+            assert(eco && eco->folded && w->history_cursor==h+1);
+            uint32_t saved=eco->id;
+            assert(instance(first)->folded==saved);
+            assert(fx_internal_port(instance(first),ts_fx_port(6)));
+            assert(!fx_internal_port(instance(first),TS_MATRIX_MAIN));
+            assert(fx_position(instance(first)->row,0)->x==original);
+            assert(ts_mod_target(&w->controls,m->map)==5);
+            FILE *file=tmpfile();assert(file && ts_matrix_layout_write(file,w->layout));rewind(file);
+            TsMatrixLayout *copy=calloc(1,sizeof *copy);assert(copy);ts_matrix_layout_default(copy);
+            char line[4096];
+            while(fgets(line,sizeof line,file)){
+                char *value=strchr(line,'=');assert(value);*value++=0;value[strcspn(value,"\r\n")]=0;
+                assert(ts_matrix_layout_read(copy,line,value)>=0);
+            }
+            fclose(file);assert(ts_matrix_layout_group(copy,saved)->folded);
+            assert(ts_matrix_layout_read(copy,"FxCanvas.Fold0","2")==-1);free(copy);
+            fx_fit_selection(1);frame=rendered_frame();SDL_FreeSurface(frame);
+            if(getenv("TS_FX_PREVIEW")){
+                char path[1024];snprintf(path,sizeof path,"%s/fold.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+            }
+            SDL_Rect card=fx_group_rect(eco);
+            click(card.x+16,card.y+12,2);edit_settle();fx_build(&pages,&bank);
+            assert(!instance(first)->folded && instance(first)->x==original);
+            key(SDLK_z,KMOD_CTRL);edit_settle();assert(fx_group(saved)->folded);
+            key(SDLK_z,KMOD_CTRL);edit_settle();assert(!fx_group(saved));
             assert(m->surface.stored==15 && !strcmp(m->surface.title[3],"HALO"));
             for(int j=0;j<4;j++)assert(m->map[j].field==TS_MOD_PAIR+j && m->lane[j].band==j+1);
         }

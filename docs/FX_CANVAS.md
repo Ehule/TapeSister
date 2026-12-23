@@ -909,3 +909,18 @@ Open **RHYTHM** and click **LORENZ XYZ** or **ROSSLER XYZ** above the graph. The
 Choose a scale or a custom mask in Spectral. Select **Partial Choir** or **Chord Grain** in FX Canvas and click **SNAP TO SPECTRAL** in its inspector. It takes a copy of the pitch choices now. Partial Choir uses the closest octave of that root and snaps the eight intervals to permitted pitches. Chord Grain assumes the source plays the selected root and centers Shift. Its result depends on the tuning of the source. The default pad uses G minor pentatonic.
 
 In **CUSTOM**, each partial has a **LEVEL**, **PAN** and **FADE** assignment. Spread scales the pans together. Fade scales the common release from one quarter to four times its duration. A Modulator can move these values independently.
+
+## Ecology · Instrument cards
+
+Select added processors and their Modulators. Press **Ctrl+I** or right-click
+**Fold as instrument**. A single compact card lists the signal paths. Click
+a row to use its inspector, double-click a processor to open its own editor,
+or patch the exposed input, key and output ports. Internal wires are hidden.
+Drag the title to move the complete patch. Click the title then F2 to name it.
+Double-click the title to open or fold the wiring. Alt+G ungroups the patch.
+
+Folding is an undoable layout change. It retains the running instances, their
+parallel branches, feedback delays and project positions. Fixed sources and
+outputs stay outside. Right-click a folded title and choose **Canvas instruments**
+to save its members together. The project remembers the fold. A library copy
+opens for editing with fresh identities and its original internal layout.

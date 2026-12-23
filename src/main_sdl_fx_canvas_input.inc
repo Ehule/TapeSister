@@ -21,7 +21,7 @@ static int fx_source_toggle(SDL_AudioDeviceID device,TsUiState *ui,int solo,int 
 static int fx_canvas_key(SDL_Keycode key)
 {return key==SDLK_t || key==SDLK_F2 || key==SDLK_ESCAPE || key==SDLK_BACKQUOTE || key==SDLK_DELETE || key==SDLK_BACKSPACE || key==SDLK_HOME || key==SDLK_z || key==SDLK_m || key==SDLK_g || key==SDLK_s || key==SDLK_x;}
 static int fx_arrange_or_consolidate_key(SDL_Keycode key,int mod)
-{return (mod&KMOD_CTRL) && !(mod&KMOD_GUI) && ((key==SDLK_r && !(mod&KMOD_ALT)) ||
+{return (mod&KMOD_CTRL) && !(mod&KMOD_GUI) && (((key==SDLK_r || key==SDLK_i) && !(mod&KMOD_ALT)) ||
     (key==SDLK_p && (mod&KMOD_SHIFT) && !(mod&KMOD_ALT)));}
 static void fx_bypass_selection(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
 {
@@ -156,6 +156,10 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         }
         if(key==SDLK_BACKQUOTE && !(mod&(KMOD_CTRL|KMOD_SHIFT|KMOD_ALT|KMOD_GUI))) {
             fx_return_mosaic(main,ui);return 1;
+        }
+        if(key==SDLK_i && fx_arrange_or_consolidate_key(key,mod) && !fx_canvas.meta){
+            if(!e->key.repeat)fx_instrument_fold(fx_canvas.group_selected);
+            return 1;
         }
         if(key==SDLK_g && (mod&(KMOD_CTRL|KMOD_ALT))){
             /* Own the chord even when grouping is unavailable. Forwarding it
@@ -309,6 +313,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     uint32_t rug=fx_group_hit(x,y,1);
     if(rug && !(SDL_GetModState()&(KMOD_CTRL|KMOD_SHIFT))){
         if(e->button.button==SDL_BUTTON_RIGHT){fx_clear_selection();fx_clear_wires();fx_canvas.group_selected=rug;fx_context_open(x,y,NULL);return 1;}
+        if(left && e->button.clicks>=2){fx_instrument_fold(rug);return 1;}
         if(left){fx_group_begin(rug,x,y);return 1;}}
     for(int i=fx_label_limit()-1;i>=0;--i) {
         if(!fx_label_visible(i))continue;
@@ -363,7 +368,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             if(c->type==TS_MATRIX_FX_EQ){eq_editor_open(device,audio,ui,1,c->id,0,e->button.windowID);return 1;}
             if(c->type==TS_MATRIX_FX_AUTOPAN){autopan_open(audio,1,c->id,0,0);return 1;}
             if(c->type==TS_MATRIX_FX_FILTER){character_filter_matrix_open(c->id);return 1;}}
-        if(fx_chosen(n->row)) {fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;fx_begin_transform(FX_DRAG_NODE);}
+        if(!n->folded && fx_chosen(n->row)) {fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;fx_begin_transform(FX_DRAG_NODE);}
         return 1;
     }
     int right=e->button.button==SDL_BUTTON_RIGHT;
@@ -374,7 +379,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     float nearest=64;int found=-1,destination=-1;
     for(int i=0;i<fx_canvas.count;++i) {
         FxCanvasNode *n=&fx_canvas.node[i];if(n->at<0)continue;
-        for(int d=0;d<fx_canvas.ports;++d)if(fx_visible_gain(n->row,d,pages,bank) && fx_canvas.dest[d]>=0) {
+        for(int d=0;d<fx_canvas.ports;++d)if(fx_canvas.dest[d]>=0 && !fx_internal_port(n,d) && fx_visible_gain(n->row,d,pages,bank)) {
             float ax,ay,bx,by;fx_navigation_endpoints(n,d,&ax,&ay,&bx,&by);
             float distance=fx_cable(ax,ay,bx,by,0,0,x,y);
             if(distance<nearest){nearest=distance;found=i;destination=d;}}}
