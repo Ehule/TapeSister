@@ -228,7 +228,10 @@ static void fx_inspector_controls_paint(void)
         snprintf(label,sizeof(label),"%d / %d",fx_canvas.inspector_page+1,(fx_inspector.count+FX_INSPECT_ROWS-1)/FX_INSPECT_ROWS);
         fx_panel_text(x+62,FX_INSPECT_PAGER+7,width-122,24,label,FX_DIM,1,1);
     }
-    if(c && c->type==TS_MATRIX_FX_SUNVOX)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("BROWSE SUNVOX",2,0)),"BROWSE SUNVOX",0);
+    if(c && (c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_CHORD_GRAIN)){
+        fx_button(x,FX_INSPECT_ACTION,width-78,c->type==TS_MATRIX_FX_TILE_SCAN?"LOAD TILES":"LOAD TILE",0);
+        fx_button(x+width-74,FX_INSPECT_ACTION,74,"LIVE",0);
+    }else if(c && c->type==TS_MATRIX_FX_SUNVOX)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("BROWSE SUNVOX",2,0)),"BROWSE SUNVOX",0);
     else if(c && c->type==TS_MATRIX_FX_PEDALBOARD)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN BOARD",2,0)),"OPEN BOARD",0);
     else if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN BOARD",2,0)),"OPEN BOARD",0);
     else if(c && c->type==TS_MATRIX_FX_NEGATIVE_SPACE)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT CARVE",2,0)),"EDIT CARVE",0);
@@ -341,7 +344,37 @@ static void fx_inspector_toggle(SDL_AudioDeviceID device,AudioState *audio,TsUiS
     }
     mx_processor_apply(audio,ui,&next);if(device)SDL_UnlockAudioDevice(device);
 }
-static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui)
+static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDeviceID device,AudioState *audio,
+                          TsSamplePages *pages,TsInstrument *bank)
+{
+    const TsSample *samples[24];
+    unsigned count=0;
+    if(!live && bank && c->type==TS_MATRIX_FX_CHORD_GRAIN){
+        if(bank->current.frames)samples[count++]=&bank->current;
+    }else if(!live && bank && pages){
+        size_t n=ts_sample_pages_count(pages),active=ts_sample_pages_active(pages);
+        for(size_t j=0;j<n && count<24;j++){
+            const TsInstrument *p=ts_sample_pages_page(pages,bank,(active+j)%n);
+            if(!p)continue;
+            for(int k=0;k<TS_BANK_SLOT_COUNT && count<24;k++){
+                const TsBankSlot *s=&p->bank[k];
+                if(p==bank && k==p->selected_slot && p->current.frames)samples[count++]=&p->current;
+                else if(s->occupied && s->sample.frames)samples[count++]=&s->sample;
+            }
+        }
+    }
+    TsVoiceBank *b=live?NULL:ts_voice_bank_new(samples,count);
+    int ok=0;
+    if(live || b){
+        if(device)SDL_LockAudioDevice(device);
+        ok=ts_matrix_voice_swap(&audio->sister.matrix_effects,fx_inspector.slot,c->id,&b);
+        if(device)SDL_UnlockAudioDevice(device);
+        free(b);
+    }
+    snprintf(matrix_window.status,sizeof(matrix_window.status),!ok?"NO USABLE TILES / SOURCE UNCHANGED":
+             live?"LISTENING TO LIVE INPUT":"%u TILES IN PERFORMANCE MEMORY / CAP TO KEEP AUDIO / RELOAD AFTER OPENING PROJECT",count);
+}
+static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
     MatrixWindow *w=&matrix_window;int dragging=w->drag>=FX_DRAG_CONTROL && w->drag<FX_DRAG_CONTROL+FX_INSPECT_ROWS;
     int left_x=fx_inspector_x(),width=fx_inspector_width();
@@ -365,6 +398,10 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     }
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
+        if(c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_CHORD_GRAIN){
+            if(x>=left_x && x<left_x+width && mx_editable())fx_load_tiles(c,x>=left_x+width-74,device,audio,pages,bank);
+            return 1;
+        }
         int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_COUNTERWEIGHT?"OPEN BOARD":c->type==TS_MATRIX_FX_NEGATIVE_SPACE?"EDIT CARVE":c->type==TS_MATRIX_FX_ATTRACTION?"EDIT ATTRACTION":c->type==TS_MATRIX_FX_SPECTRAL?"OPEN SPECTRAL":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
         if(x<left_x || x>=left_x+action_width)return 1;
         if(c->type==TS_MATRIX_FX_PEDALBOARD)sister_board_open(c->id);else if(c->type==TS_MATRIX_FX_SUNVOX)svfx_open(c->id);else if(c->type==TS_MATRIX_FX_META)fx_canvas.meta=c->id;

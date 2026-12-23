@@ -298,7 +298,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     if(!fx_inspector_hidden() && left && w->selection_count && fx_canvas.wire<0 && x>=fx_inspector_x() && x<fx_inspector_x()+fx_inspector_width() && y>=345 && y<373){
         int kind=w->selection[0].kind,sources=kind==0 || kind==1 || kind==3;for(int i=1;i<w->selection_count;++i)sources&=w->selection[i].kind==kind;
         if(sources){mx_return_bus(device,audio,ui,pages,bank,kind);return 1;}}
-    if(!w->routing_panel && !fx_inspector_hidden() && fx_inspector_event(e,x,y,wheel,device,audio,ui))return 1;
+    if(!w->routing_panel && !fx_inspector_hidden() && fx_inspector_event(e,x,y,wheel,device,audio,ui,pages,bank))return 1;
     if(!click)return 1; /* Passive motion needs no graph rebuild or hit test. */
     fx_build(pages,bank);
     if(y<FX_TOP || y>=FX_BOTTOM || x<20 || x>=fx_right())return 1;

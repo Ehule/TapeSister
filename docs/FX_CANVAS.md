@@ -783,3 +783,27 @@ even pulses over four beats. Try a descending output range, pan and grain densit
 or Mosaic hit (Hit), an explicit Mosaic marker launch (Cue), and transport
 restart (Home). A trigger restarts that lane at the next control tick.
 Use Key to isolate one track by cabling it to the lower input.
+
+### Six live instruments
+
+Open **+ EFFECT** and look in the right column. Each voice uses the normal
+inspector, Modulator assignments, Mix, Output and Bypass Fade. These are
+new native algorithms inspired by ppooll. They require no Max runtime.
+
+| Card | A starting point |
+| --- | --- |
+| Partial Choir | Feed a microphone or Terra. Eight stereo band envelopes sing an open minor chord. Sweep Root and move Release with a gesture. |
+| Chord Grain | Move the read position in a two-second live buffer. Each grain draws from a weighted chord. Unison, fifth, minor, major and suspended are available. |
+| Wavesets | Select groups of cycles between rising left-channel zero crossings. Stereo reads stay paired. Try unequal rhythms on Repeats and History. |
+| Tile Scan | Scan 24 slices of the last two seconds or switch to a bank of tiles. Speed and window set the loop. Adjacent sounds crossfade as the index moves. |
+| Beast | A reading oscillator bends the speed of a second head rewriting a filtered wavetable. Feed short pulses. Increase Rewrite slowly. |
+| Beauty | Four delay loops exchange two pairs of damped feedback signals. Try one impact and move Time while the tail decays. |
+
+For **Chord Grain**, press **LOAD TILE** to snapshot the current sample.
+For **Tile Scan**, press **LOAD TILES** to read up to 24 occupied slots
+starting with the current page, continuing across pages in slot order.
+Each sound contributes its first two seconds at most. The source tiles
+are untouched. Route the card to an output. **LIVE** returns to the
+rolling input. These temporary sample copies and delay memories last for
+the engine's lifetime. Reload them after reopening a project and use CAP
+to keep a take. Card controls and modulation are saved in the project.

@@ -49,6 +49,10 @@ typedef struct {
 /* Read a single selected card under device exclusion. */
 int ts_matrix_negative_meter(const TsMatrixEffects *,int slot,uint32_t id,TsNegativeMeter *);
 int ts_matrix_attraction_meter(const TsMatrixEffects *,int slot,uint32_t id,TsAttractionMeter *);
+/* Control-thread sample preparation, then exchange ownership under device exclusion. */
+typedef struct TsVoiceBank TsVoiceBank;
+TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count);
+int ts_matrix_voice_swap(TsMatrixEffects *fx,int slot,uint32_t id,TsVoiceBank **bank);
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);
 /* Prepare on the control thread, before acquiring the device lock. The

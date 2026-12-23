@@ -1,0 +1,251 @@
+/* Native live sound readers. The DSP owns its memory. Optional tile banks
+   are immutable, prepared off the audio thread and swapped as one pointer. */
+enum { VOICE_TILES=24, VOICE_PARTS=8, VOICE_GRAINS=12, VOICE_CUTS=256 };
+struct TsVoiceBank {
+    unsigned count,start[VOICE_TILES],size[VOICE_TILES],rate[VOICE_TILES];
+    size_t bytes;
+    TsStereoFrame frames[];
+};
+TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count)
+{
+    if(!samples || !count || count>VOICE_TILES)return NULL;
+    unsigned total=0,length[VOICE_TILES];
+    for(unsigned j=0;j<count;j++){
+        const TsSample *s=samples[j];
+        if(!s || !s->data || !s->frames || s->sample_rate<1000 || s->sample_rate>384000 ||
+           !ts_sample_valid_channels(s->channels))return NULL;
+        length[j]=s->frames>2*s->sample_rate?2*s->sample_rate:(unsigned)s->frames;
+        total+=length[j];
+    }
+    size_t bytes=sizeof(TsVoiceBank)+total*sizeof(TsStereoFrame);
+    TsVoiceBank *b=calloc(1,bytes);
+    if(!b)return NULL;
+    b->count=count;b->bytes=bytes;
+    unsigned pos=0;
+    for(unsigned j=0;j<count;j++){
+        b->start[j]=pos;b->size[j]=length[j];b->rate[j]=samples[j]->sample_rate;
+        for(unsigned k=0;k<length[j];k++)
+            b->frames[pos++]=ts_stereo_frame_sanitize_inline(ts_sample_read_frame(samples[j],k));
+    }
+    return b;
+}
+typedef struct {double read,step;unsigned left,size;float pan;} VoiceGrain;
+typedef struct {
+    unsigned rate,size,head,age,seed,until,cut[VOICE_CUTS],crossings;
+    double pos,writer,phase[VOICE_PARTS];
+    float a,b,c,target[3],smooth,prev,filter[4],energy[VOICE_PARTS];
+    float d1[VOICE_PARTS][2],d2[VOICE_PARTS][2],bp[VOICE_PARTS],p1[VOICE_PARTS],p2[VOICE_PARTS];
+    float sine[2049];
+    unsigned start,length,repeat;
+    VoiceGrain grain[VOICE_GRAINS];
+    TsVoiceBank *tiles;
+    TsStereoFrame ring[];
+} CanvasVoice;
+const char *ts_matrix_voice_label(int type,unsigned field)
+{
+    static const char *const name[][3]={
+        {"ROOT","RELEASE","SPREAD"},{"POSITION","DENSITY","CHORD"},
+        {"HISTORY","WAVES","REPEATS"},{"TILE","SPEED","WINDOW"},
+        {"READ HZ","WRITE RATIO","REWRITE"},{"TIME","RETURN","DAMPING"}
+    };
+    return ts_matrix_voice(type) && field<3?name[type-TS_MATRIX_FX_PARTIALS][field]:"";
+}
+static size_t voice_bytes(const CanvasVoice *v)
+{return v?sizeof(*v)+v->size*sizeof(TsStereoFrame)+(v->tiles?v->tiles->bytes:0):0;}
+static void voice_free(CanvasVoice *v)
+{if(v){free(v->tiles);free(v);}}
+static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
+{
+    if(rate<1000 || rate>384000)return NULL;
+    unsigned size=type==TS_MATRIX_FX_PARTIALS?0:type==TS_MATRIX_FX_BEAST?4096:2*rate;
+    CanvasVoice *v=calloc(1,sizeof(*v)+size*sizeof(TsStereoFrame));
+    if(!v)return NULL;
+    v->size=size;v->rate=rate;v->seed=id*2654435761u;
+    v->smooth=1-expf(-1.f/(rate*.018f));
+    for(int k=0;k<=2048;k++)v->sine[k]=sinf(6.28318530718f*k/2048);
+    for(int j=0;j<VOICE_PARTS;j++){
+        double w=6.28318530718*fmin(.43,72*pow(2.0,j*.93)/rate),k=sin(w)*.24;
+        v->bp[j]=k/(1+k);v->p1[j]=-2*cos(w)/(1+k);v->p2[j]=(1-k)/(1+k);
+    }
+    return v;
+}
+static void voice_set(CanvasVoice *v,const TsMatrixEffectControls *c,int cold)
+{
+    v->target[0]=c->a;v->target[1]=c->b;v->target[2]=c->c;
+    if(cold){v->a=c->a;v->b=c->b;v->c=c->c;}
+}
+static float voice_sine(const CanvasVoice *v,double phase)
+{
+    double at=(phase-floor(phase))*2048;
+    if(at>=2048)return 0;
+    int i=(int)at;
+    return v->sine[i]+(v->sine[i+1]-v->sine[i])*(at-i);
+}
+static TsStereoFrame voice_lerp(const TsStereoFrame *ring,unsigned size,double p)
+{
+    p-=size*floor(p/size);
+    if(p>=size || p<0)p=0;
+    unsigned i=(unsigned)p;
+    TsStereoFrame a=ring[i],b=ring[i+1==size?0:i+1];
+    return (TsStereoFrame){a.l+(b.l-a.l)*(p-i),a.r+(b.r-a.r)*(p-i)};
+}
+static TsStereoFrame voice_partials(CanvasVoice *v,TsStereoFrame x)
+{
+    static const float ratio[]={1,1.5f,2,2.4f,3,4,4.5f,6};
+    float root=55*exp2f(v->a*3),release=1.f/(v->rate*(.02f+2*v->b*v->b));
+    float attack=1.f/(.005f*v->rate);
+    TsStereoFrame y={0};
+    for(unsigned i=0;i<VOICE_PARTS;i++){
+        float env=0;
+        for(int c=0;c<2;c++){
+            float t=(c?x.r:x.l)*v->bp[i],s=t+v->d1[i][c];
+            v->d1[i][c]=v->d2[i][c]-v->p1[i]*s;
+            v->d2[i][c]=-t-v->p2[i]*s;
+            if(fabsf(v->d1[i][c])+fabsf(v->d2[i][c])<1e-20f)v->d1[i][c]=v->d2[i][c]=0;
+            env+=.5f*fabsf(s);
+        }
+        v->energy[i]+=(env-v->energy[i])*(env>v->energy[i]?attack:release);
+        if(v->energy[i]<1e-20f)v->energy[i]=0;
+        v->phase[i]+=fminf(.45f,root*ratio[i]/v->rate);
+        v->phase[i]-=floor(v->phase[i]);
+        float t=voice_sine(v,v->phase[i])*v->energy[i]*.65f,pan=(i%2?1:-1)*v->c*.8f;
+        y.l+=t*(1-pan);y.r+=t*(1+pan);
+    }
+    return y;
+}
+static unsigned voice_random(CanvasVoice *v)
+{v->seed=v->seed*1664525u+1013904223u;return v->seed>>8;}
+static TsStereoFrame voice_grain(CanvasVoice *v)
+{
+    static const int intervals[][8]={{0,0,0,0,0,0,0,0},{0,0,0,7,7,12,-12,19},
+        {0,0,0,3,3,7,7,12},{0,0,0,4,4,7,7,12},{0,0,2,5,7,10,12,14}};
+    const TsVoiceBank *b=v->tiles;
+    const TsStereoFrame *data=b?b->frames:v->ring;
+    unsigned size=b?b->size[0]:v->size;
+    if(!v->until){
+        for(int j=0;j<VOICE_GRAINS;j++)if(!v->grain[j].left){
+            VoiceGrain *g=v->grain+j;
+            int pitch=intervals[(int)(v->c*4+.5f)][voice_random(v)%8];
+            g->pan=voice_random(v)/16777216.f-.5f;
+            g->size=g->left=v->rate*(.055f+.11f*(1-v->b));
+            g->step=exp2(pitch/12.)*(b?b->rate[0]/(double)v->rate:1);
+            g->read=b?v->a*(size-1):v->head-(.4+1.5*v->a)*v->rate;
+            break;
+        }
+        v->until=(unsigned)(v->rate/(4+88*v->b*v->b));
+    }
+    --v->until;
+    TsStereoFrame out={0};
+    for(int j=0;j<VOICE_GRAINS;j++){
+        VoiceGrain *g=v->grain+j;
+        if(!g->left)continue;
+        TsStereoFrame x=voice_lerp(data,size,g->read);
+        float w=.24f*(1-voice_sine(v,.25+g->left/(double)g->size));
+        out.l+=w*x.l*(1-g->pan);out.r+=w*x.r*(1+g->pan);
+        g->read+=g->step;--g->left;
+    }
+    return out;
+}
+static TsStereoFrame voice_waveset(CanvasVoice *v,TsStereoFrame in)
+{
+    if(v->prev<=0 && in.l>0){
+        v->cut[v->crossings%VOICE_CUTS]=v->age;
+        v->crossings++;
+    }
+    v->prev=in.l;
+    if(!v->length || v->pos>=v->length){
+        v->pos=0;
+        if(v->repeat)v->repeat--;
+        else{
+            unsigned waves=1+(unsigned)(v->b*15);
+            unsigned back=(unsigned)(v->a*220);
+            if(v->crossings<=waves+back)return in;
+            unsigned end=v->cut[(v->crossings-1-back)%VOICE_CUTS];
+            unsigned start=v->cut[(v->crossings-1-back-waves)%VOICE_CUTS];
+            unsigned n=end-start;
+            if(!n || n>v->rate/4 || v->age-start>=v->size-n){v->length=0;return in;}
+            v->start=(v->head+v->size-(v->age-start))%v->size;
+            v->length=n;v->repeat=(unsigned)(v->c*12);
+        }
+    }
+    unsigned at=(unsigned)v->pos++;
+    TsStereoFrame x=v->ring[(v->start+at)%v->size];
+    float edge=fminf(1,fminf(at+1,v->length-at)/fminf(16,1+v->length*.1f));
+    return (TsStereoFrame){x.l*edge,x.r*edge};
+}
+static TsStereoFrame voice_scan(CanvasVoice *v)
+{
+    const TsVoiceBank *b=v->tiles;
+    int count=b?(int)b->count:VOICE_TILES;
+    float index=v->a*(count-1);
+    int first=(int)index;
+    unsigned len=b?b->size[first]:v->size/VOICE_TILES;
+    unsigned rate=b?b->rate[first]:v->rate;
+    double speed=exp2(4*v->b-2)*rate/v->rate;
+    float window=.05f+.95f*v->c;
+    v->pos+=speed/fmax(1,len*window);
+    v->pos-=floor(v->pos);
+    TsStereoFrame out={0};
+    for(int k=first;k<count && k<=first+1;k++){
+        unsigned begin=b?b->start[k]:k*len,size=b?b->size[k]:len;
+        TsStereoFrame z=voice_lerp((b?b->frames:v->ring)+begin,size,v->pos*size*window);
+        float w=(k==first?1-(index-first):index-first)*fmin(1,100*fmin(v->pos,1-v->pos));
+        out.l+=w*z.l;out.r+=w*z.r;
+    }
+    return out;
+}
+static TsStereoFrame voice_beast(CanvasVoice *v,TsStereoFrame in)
+{
+    double step=(28+252*v->a*v->a)/v->rate;
+    v->pos+=step;v->pos-=floor(v->pos);
+    TsStereoFrame out=voice_lerp(v->ring,v->size,v->pos*v->size);
+    v->writer+=step*(.5+3.5*v->b+.12*tanhf(out.l));
+    v->writer-=floor(v->writer);
+    unsigned at=(unsigned)(v->writer*v->size);
+    float osc=voice_sine(v,v->writer);
+    TsStereoFrame *old=v->ring+at;
+    for(int i=0;i<2;i++){
+        float a=(i?in.r:in.l)+v->c*(i?out.l:out.r)*osc;
+        v->filter[i]+=.22f*(a-v->filter[i]);
+        float *p=i?&old->r:&old->l;
+        *p=tanhf(*p*.72f+v->filter[i]);
+    }
+    return out;
+}
+static TsStereoFrame voice_beauty(CanvasVoice *v,TsStereoFrame in)
+{
+    static const float times[]={.053f,.089f,.127f,.193f};
+    float path[4],g=.15f+.82f*v->b;
+    unsigned size=v->size/4;
+    for(int j=0;j<4;j++){
+        TsStereoFrame *line=v->ring+j*size;
+        float t=times[j]*(.3f+1.7f*v->a)*v->rate;
+        path[j]=voice_lerp(line,size,v->head%size-t).l;
+        v->filter[j]+=(path[j]-v->filter[j])*(.95f-.92f*v->c);
+        if(fabsf(v->filter[j])<1e-20f)v->filter[j]=0;
+    }
+    for(int j=0;j<4;j++){
+        float feedback=(v->filter[j^1]+(j<2?1:-1)*v->filter[j^2])*.70710678f;
+        v->ring[j*size+v->head%size].l=tanhf(.65f*(j%2?in.r:in.l)+g*feedback);
+    }
+    return (TsStereoFrame){.66f*(path[0]+path[2]),.66f*(path[1]-path[3])};
+}
+static TsStereoFrame voice_frame(CanvasVoice *v,int type,TsStereoFrame x)
+{
+    v->a+=v->smooth*(v->target[0]-v->a);
+    v->b+=v->smooth*(v->target[1]-v->b);
+    v->c+=v->smooth*(v->target[2]-v->c);
+    x.l=fmaxf(-4,fminf(4,x.l));x.r=fmaxf(-4,fminf(4,x.r));
+    if(type==TS_MATRIX_FX_PARTIALS)return voice_partials(v,x);
+    if(type==TS_MATRIX_FX_BEAST)return voice_beast(v,x);
+    if(type==TS_MATRIX_FX_BEAUTY){
+        TsStereoFrame y=voice_beauty(v,x);
+        v->head=(v->head+1)%(v->size/4);
+        return y;
+    }
+    v->ring[v->head]=x;
+    TsStereoFrame y=type==TS_MATRIX_FX_CHORD_GRAIN?voice_grain(v):
+                    type==TS_MATRIX_FX_WAVESET?voice_waveset(v,x):voice_scan(v);
+    v->head=(v->head+1)%v->size;v->age++;
+    return y;
+}
