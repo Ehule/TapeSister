@@ -380,6 +380,12 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
         for(int j=0;j<fields;j++)if(fprintf(f,",%u",v->knob[j])<0)return 0;
         if(fputc('\n',f)==EOF)return 0;
     }
+    if(v->act==83 && v->note[0]){
+        if(fprintf(f,"%sNote%d=",prefix,i)<0)return 0;
+        for(size_t j=0;j<sizeof v->note && v->note[j];j++)
+            if(fprintf(f,"%02x",(unsigned char)v->note[j])<0)return 0;
+        if(fputc('\n',f)==EOF)return 0;
+    }
     if(v->type==TS_MATRIX_FX_BEAUTY && fprintf(f,"%sReturns%d=%u,%u,%u,%u\n",prefix,i,
        v->line_time[0],v->line_time[1],v->line_time[2],v->line_time[3])<0)return 0;
     if(v->type==TS_MATRIX_FX_STRING && fprintf(f,"%sExcite%d=%u\n",prefix,i,v->hit_exciter)<0)return 0;
@@ -466,6 +472,19 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(ts_mod_read(&effects[n].modulation,key+used,v)!=1)return -1;
     } else if(sscanf(key,"Meta%d.%n",&n,&used)==1 && used>0 && n>=0 && n<slots) {
         if(ts_meta_read(&effects[n].meta,key+used,v)!=1)return -1;
+    } else if(sscanf(key,"Note%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        char note[sizeof effects[n].note]={0};
+        size_t len=strlen(v);
+        if(effects[n].act!=83 || (len&1) || len>=2*sizeof note)return -1;
+        for(size_t j=0;j<len;j+=2){
+            static const char hex[]="0123456789abcdef";
+            const char *hi=strchr(hex,v[j]),*lo=strchr(hex,v[j+1]);
+            if(!hi || !lo)return -1;
+            int code=(int)((hi-hex)*16+(lo-hex));
+            if((code<32 && code!='\n') || code>126)return -1;
+            note[j/2]=(char)code;
+        }
+        memcpy(effects[n].note,note,sizeof note);
     } else if(sscanf(key,"Act%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
         int id,type=effects[n].type,fields=ts_act_fields(type);
         if(!effects[n].id || !integer(&v,&id) || id<0 || id>TS_ACT_COUNT || (!id && (!fields || ts_act_program(type))) ||
@@ -588,7 +607,7 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         const int ints[]={1,2,9,10};
         for(int i=0;i<4;++i)if(x[ints[i]]<0 || x[ints[i]]>TS_MATRIX_FX_TYPES || floor(x[ints[i]])!=x[ints[i]])return -1;
         TsMatrixEffectControls e={0};e.id=(uint32_t)x[0];e.type=(int)x[1];e.enabled=(int)x[2];
-        if(ts_act_program(e.type))e.act=(uint8_t)ts_act_default_id(e.type);
+        if(ts_act_default_id(e.type))e.act=(uint8_t)ts_act_default_id(e.type);
         if(e.type==TS_MATRIX_FX_PARTIALS || e.type==TS_MATRIX_FX_CHORD_GRAIN)e.tuning=ts_voice_tuning_default(e.type);
         e.a=x[3];e.b=x[4];e.c=x[5];e.mix=x[6];e.gain_db=x[7];e.transition=x[8];
         e.compressor=(TsCompressorControls){(int)x[9],(int)x[10],x[11],x[12],x[13],x[14],x[15]};

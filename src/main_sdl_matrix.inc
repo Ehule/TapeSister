@@ -1209,6 +1209,7 @@ static int matrix_event_inner(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID de
     if(w->canvas && fx_canvas.label_editing)return fx_label_edit_event(e);
     if(w->canvas && fx_canvas.properties)return 1;
     if(sunvox_editor.node || sunvox_editor.child)return svfx_event(e,device,audio,ui,pages,bank);
+    if(w->canvas && fx_act_visible() && e->type==SDL_TEXTINPUT)return fx_event(e,main,device,audio,ui,pages,bank,0,0,0);
     if(w->canvas && (fx_modal() || fx_canvas.confirm_clear || fx_canvas.confirm_delete || fx_canvas.popup) && (e->type==SDL_KEYDOWN || e->type==SDL_KEYUP))return fx_event(e,main,device,audio,ui,pages,bank,0,0,0);
     if(w->rename>=0) {
         if(e->type==SDL_TEXTINPUT || (e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_BACKSPACE))

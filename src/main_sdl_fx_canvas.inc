@@ -908,6 +908,12 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             const char *detail=n->at<0?(mx_destination_available(n->destination)?"OUTPUT / RECEIVER":"N/A / PORT NOT OPEN"):c?(c->enabled?(c->type==TS_MATRIX_FX_META?"DOUBLE-CLICK TO ENTER":"ACTIVE / SELECT TO EDIT"):"BYPASS"):"BUS / PATCH ENDPOINT";
             if(n->outside_filter)detail="OUTSIDE MOVEMENT / EDITING";
             if(c && c->type==TS_MATRIX_FX_MODULATOR)detail="CONTROL / DOUBLE-CLICK TO EDIT";
+            char excerpt[56];
+            if(c && c->act==83){
+                int n=(int)strcspn(c->note,"\n");
+                snprintf(excerpt,sizeof excerpt,"%.*s",SDL_min(n,52),c->note);
+                detail=*excerpt?excerpt:"DOUBLE-CLICK TO WRITE A NOTE";
+            }else if(c && c->act==2)detail="DOUBLE-CLICK TO BROWSE ACTS";
             const char *title=c && c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):c && c->type==TS_MATRIX_FX_META?c->meta.name:n->row.name;
             char compact[48];
             if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)detail="OPEN BOARD / PLAY";

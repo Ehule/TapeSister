@@ -17,7 +17,7 @@ enum { TS_MATRIX_FX_COMPRESSOR=6, TS_MATRIX_FX_FILTER=7, TS_MATRIX_FX_DISPERSION
        TS_MATRIX_FX_CHEBY, TS_MATRIX_FX_LPG, TS_MATRIX_FX_BROWN, TS_MATRIX_FX_NOIZE,
        TS_MATRIX_FX_CRACKLE, TS_MATRIX_FX_DEGRADE, TS_MATRIX_FX_PRDELAY,
        TS_MATRIX_FX_SVF, TS_MATRIX_FX_LIMI,
-       TS_MATRIX_FX_SOURCE, TS_MATRIX_FX_SCULPT, TS_MATRIX_FX_ROOM, TS_MATRIX_FX_READER, TS_MATRIX_FX_PAIRED, TS_MATRIX_FX_SPECTRA, TS_MATRIX_FX_FIELD, TS_MATRIX_FX_TYPES };
+       TS_MATRIX_FX_SOURCE, TS_MATRIX_FX_SCULPT, TS_MATRIX_FX_ROOM, TS_MATRIX_FX_READER, TS_MATRIX_FX_PAIRED, TS_MATRIX_FX_SPECTRA, TS_MATRIX_FX_FIELD, TS_MATRIX_FX_UTILITY, TS_MATRIX_FX_TYPES };
 static inline int ts_matrix_voice(int type)
 {return type>=TS_MATRIX_FX_PARTIALS && type<TS_MATRIX_FX_TYPES;}
 const char *ts_matrix_voice_label(int type,unsigned field);
@@ -73,7 +73,7 @@ typedef struct {
     uint8_t initial[7]; /* six normalized percentages followed by wet mix */
 } TsAct;
 static inline int ts_act_program(int type)
-{return type>=TS_MATRIX_FX_SOURCE && type<TS_MATRIX_FX_TYPES;}
+{return type>=TS_MATRIX_FX_SOURCE && type<TS_MATRIX_FX_UTILITY;}
 int ts_act_default_id(int type);
 void ts_act_format(const TsAct *p,int axis,float value,char *dst,size_t capacity);
 const TsAct *ts_act(int id);
@@ -101,6 +101,7 @@ typedef struct {
     TsVoiceTuning tuning;
     uint8_t line_time[4]; /* Beauty. 0 = factory time, otherwise percentage 50..124. */
     uint8_t hit_exciter;
+    char note[257];
     uint8_t act,knob[K_COUNT]; /* Stable 1-based ppooll ID, zero for ordinary cards. */
 } TsMatrixEffectControls;
 int ts_act_setup(TsMatrixEffectControls *c,int id);

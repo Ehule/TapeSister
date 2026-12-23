@@ -58,7 +58,19 @@ static void pp_spectral_hop(CanvasVoice *v)
             s->plot[k]+=weight*mag*(4.f/PP_FFT);
             if(analyze)continue;
             float scale=1;
-            if(id==20){
+            if(id==13){
+                /* Sample the logarithmic image row in pitch order. */
+                float hz=k*(float)v->rate/PP_FFT;
+                float pos=log2f(fmaxf(32,hz)/32)/9;
+                pos=fminf(1,fmaxf(0,a+(pos-.5f)*2*b));
+                int index=(int)(47*pos);
+                float light=pp_lerp(s->photo[index],s->photo[index<47?index+1:47],47*pos-index);
+                float bright=pp_lerp(light,1-light,e);
+                float target=s->has_photo?(bright>=c?bright:0):1;
+                float *held=&s->mask[ch][k];
+                *held=s->frames?pp_lerp(target,*held,.986f*d):target;
+                scale=pp_lerp(1,*held,f);
+            }else if(id==20){
                 float distance=(u-dot)/(.012f+.6f*b);
                 scale=pp_lerp(1,1.7f/(1+distance*distance),f);
             }else if(id==35){

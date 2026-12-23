@@ -10,11 +10,42 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **147 insertable
-cards**, including 120 audio and monitoring entries and 27 control setups. The
-remaining 30 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **150 insertable
+cards**, including 121 audio and monitoring cards, 27 Modulator setups
+and two utilities. The remaining 27 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
+
+## Find and organize a card
+
+Use **Left** and **Right** to move between the nine families, or click
+the family name to show all families again. **Up** and **Down** select
+a card. A search matches names, descriptions and controls. Exact act
+names sort first. Pin the ones you use most.
+
+- **_act_overview** opens the full index from a card on the canvas.
+- **notepad@** stores 256 ASCII characters with the project. The first
+  line appears on the card. Double-click to edit, Ctrl+Enter to save,
+  or Escape to cancel.
+- **bildsynthi** uses the current Spectral image row as a frequency
+  mask. Open Spectral from the panel to load a picture. With no image,
+  the filter passes the input with the normal spectral delay.
+
+### Coverage since PR 314
+
+| Stage | Additions | Insertable |
+| --- | --- | --- |
+| 19 | Original set including kafka2 and flop | 36 |
+| 20 | 15 sources and percussion cards | 51 |
+| 21 | 15 filters, dynamics and resonators | 66 |
+| 22 | 15 rooms, echoes and community effects | 81 |
+| 23 | 16 sample and live players | 97 |
+| 24 | 11 two-input cards | 108 |
+| 25 | 8 spectral processors and monitors | 116 |
+| 26 | 17 Modulator setups | 133 |
+| 27 | 8 first-order spatial and trajectory cards | 141 |
+| 28 | 6 instruments, test sources and recorders | 147 |
+| 29 | 1 image filter and 2 utilities | 150 |
 
 ## Play a region with flop
 
@@ -180,6 +211,7 @@ audition uses a temporary filter so you can hear the motion.
 | Act | Collection | Card | What to try |
 | --- | --- | --- | --- |
 | `2Dsliders` | Core | Modulator setup | Drag a surface for X and Y plus both inversions. Assign each lane to a parameter. |
+| `_act_overview` | Core | Utility | Double-click to browse all 177 acts, filter by family and insert a card. |
 | `analyze@` | Core | Spectral | Monitor the loudest bin, spectral centroid and flatness. Audio passes unchanged. |
 | `animator@` | Core | Filter or dynamics | Four moving band levels. Sweep the phase spacing or offset the right channel. |
 | `arpanner` | Core | Audio | Stereo auto pan / motion rate and depth. |
@@ -189,6 +221,7 @@ audition uses a temporary filter so you can hear the motion.
 | `beast` | Core | Audio | Rewriting oscillator / seed it from a tile or a cable. |
 | `beauty` | Core | Audio | Four coupled delays / tune each return separately. |
 | `benjolino` | Core | Source | Two oscillators clock a shift register through a resonant low-pass filter. |
+| `bildsynthi` | Core | Spectral | Filter with the active Spectral image. Open Spectral to load a picture and scan it. |
 | `brown` | Core | Audio | Brownian noise / clock, step size and DC rejection. |
 | `buffer_host` | Core | Audio | Living Buffer / shared rolling tape. Add independent readers. |
 | `buffub` | Core | Sample or live | Overdub live input onto a private copy of a region. Write at zero protects the recording. |
@@ -238,6 +271,7 @@ audition uses a temporary filter so you can hear the motion.
 | `nodes@` | Core | Modulator setup | Move between four corner nodes. Each lane carries the weight of one corner. |
 | `noize@` | Core | Audio | Interpolated noise / clock, cutoff and resonance. |
 | `normalize` | Core | Filter or dynamics | Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence. |
+| `notepad@` | Core | Utility | Double-click to write a short patch note. The first line appears on the card. |
 | `op@` | Core | Two inputs | Add, subtract, multiply, divide, minimum, maximum or difference. Rescale and clip. |
 | `oscbank@` | Core | Source | Eight weighted partials with variable harmonic stretch and frequency scatter. |
 | `overdrive@` | Core | Audio | Soft drive with asymmetry and a tone filter. |
@@ -255,7 +289,7 @@ audition uses a temporary filter so you can hear the motion.
 | `quant` | Core | Two inputs | Quantize bipolar signals into 1 to 25 steps per octave. Hold on a clock or B edges. |
 | `random0_1-` | Core | Modulator setup | Seeded sequences of zeros and ones. Use as switches or map them to two values. |
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
-| `rec@` | Core | Audio | Capture up to 60 seconds. Press Stop and then Keep to transfer the take to a tile. |
+| `rec@` | Core | Recorder | Capture up to 60 seconds. Press Stop and then Keep to transfer the take to a tile. |
 | `rec_events` | Core | Modulator setup | Record a gesture, keep its timing and loop the resulting editable control lanes. |
 | `rez@` | Core | Filter or dynamics | Eight tuned resonators. Scatter moves individual partials away from the harmonic series. |
 | `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
@@ -312,7 +346,7 @@ audition uses a temporary filter so you can hear the motion.
 | `fNw` | Community | Delay or reverb | Four resonant paths shuffle their tuning as they feed each other. |
 | `frantz@` | Community | Sample or live | Retune a tile bank, step through it on a clock and change sampling resolution. |
 | `gongue@` | Community | Source | Metallic gong modes. Excite with a strike or a live cable. |
-| `gutterSynth` | Community | Delay or reverb | Eight tuned delay voices interact in a feedback matrix. Strike or feed the input. |
+| `gutterSynth` | Community | Feedback instrument | Eight tuned delay voices interact in a feedback matrix. Strike or feed the input. |
 | `kafka2` | Community | Three-head tape | Independent 40 s tape / delay, scrub and span. Double-click for all three heads. |
 | `kocyu@` | Community | Delay or reverb | Two coordinate pairs steer a cross-coupled pair of filtered, stepped delays. |
 | `lk.stutz@` | Community | Sample or live | Repeat short stereo fragments. Offset the rates and speeds between channels. |
@@ -322,7 +356,19 @@ audition uses a temporary filter so you can hear the motion.
 | `rc_cocolase` | Community | Audio | Shuttle / two reversible readers. Load a tile or connect live audio. |
 | `rndloop` | Community | Sample or live | Pick a new loop within the position spread on clock pulses. |
 | `romb` | Community | Delay or reverb | Cut lows and highs inside a modulated four-line room. Trail stretches the tail. |
-| `sev@` | Community | Delay or reverb | Trigger a probabilistic partial cluster with detuned stereo echoes. |
+| `sev@` | Community | Instrument | Trigger a probabilistic partial cluster with detuned stereo echoes. |
 | `snare@` | Community | Source | Tuned snare body with a filtered noise tail and a short click. |
 | `ultrasound@` | Community | Filter or dynamics | Excite a capped high resonance with signal and noise. Track follows input level. |
 | `velour@` | Community | Filter or dynamics | Transient-triggered sine and sinc clusters over a stepped input texture. |
+
+## Reference only
+
+These entries are dimmed in **All 177**. They cannot be inserted or auditioned.
+
+### Video and Jitter
+
+`jit.2oscbank`, `jit.3m@`, `jit.blobs`, `jit.brcosa@`, `jit.buf`, `jit.buffer@`, `jit.copyprot.act`, `jit.display@`, `jit.grab@`, `jit.lcd@`, `jit.op@`, `jit.player`, `jit.slide@`, `jit.videoplanes`, `jit.videoplanesP`, `jit.world@`, `jit.ndi@`.
+
+### Other acts
+
+`amxd@`, `gamepad@`, `INmulti`, `link@`, `midikeys`, `SDIFter`, `tetris@`, `vst@`, `www`, `tst_ingp`.

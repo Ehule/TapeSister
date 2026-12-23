@@ -265,7 +265,20 @@ static void edit_controls(void)
         if(getenv("TS_FX_PREVIEW")){
             char path[1024];snprintf(path,sizeof path,"%s/acts.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
         }
-        assert(playable==eco_browser.ready && playable>=147);
+        assert(playable==eco_browser.ready && playable>=150);
+        int grouped=0;
+        for(int i=1;i<ECO_FAMILIES;i++){
+            key(SDLK_RIGHT,0);
+            assert(eco_browser.family==i && eco_browser.hits && eco_family(eco_selected()->index)==i);
+            grouped+=eco_browser.hits;
+            if(i==ECO_SPECTRA && getenv("TS_FX_PREVIEW")){
+                char path[1024];snprintf(path,sizeof path,"%s/spectral-list.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+            }
+        }
+        assert(grouped==playable);
+        key(SDLK_RIGHT,0);assert(!eco_browser.family && eco_browser.hits==playable);
+        click(ECO_X+501,ECO_Y+24,1);assert(eco_browser.family==ECO_SOURCES);
+        click(ECO_X+365,ECO_Y+24,1);assert(!eco_browser.family);
         click(ECO_X+680,ECO_Y+24,1);
         assert(eco_browser.hits==TS_ACT_COUNT);
         while(eco_browser.selected<eco_browser.hits && !eco_pending(eco_selected()))eco_browser.selected++;
@@ -286,8 +299,8 @@ static void edit_controls(void)
         }
         assert(heard==playable && w->history_cursor==before && ts_matrix_effect_count(&w->controls)==total);
         key(SDLK_ESCAPE,0);
-        for(int n=0;n<3;n++){
-            const char *name=n==2?"fmrm":n?"flop":"kafka";
+        for(int n=0;n<6;n++){
+            const char *name=n==5?"tsssf":n==4?"notepad":n==3?"sonogram":n==2?"fmrm":n?"flop":"kafka";
             key(SDLK_k,KMOD_CTRL);
             click(ECO_X+30+107*ECO_ACT,ECO_Y+120,1);
             for(const char *s=name;*s;s++)key(*s,0);
@@ -299,7 +312,9 @@ static void edit_controls(void)
                 bank.has_selection=0;
                 click(ECO_X+624,ECO_Y+396,1);assert(eco_browser.tile);
             }
-            assert(eco_browser.hits==1 && !strcmp(eco_name(eco_selected()),n?name:"kafka2"));
+            const char *want[]={"kafka2","flop","fmrm","sonogram@","notepad@","TSSSF"};
+            assert(eco_browser.hits>=1 && !strcmp(eco_name(eco_selected()),want[n]));
+            if(n<3)assert(eco_browser.hits==1);
             key(SDLK_TAB,0);assert(audio.eco_playing);
             if(getenv("TS_FX_PREVIEW")){
                 char path[1024];snprintf(path,sizeof path,"%s/%s.bmp",getenv("TS_FX_PREVIEW"),name);screenshot(path);
@@ -307,7 +322,7 @@ static void edit_controls(void)
             key(SDLK_RETURN,0);edit_settle();
             assert(!fx_canvas.popup && !audio.eco_playing && w->history_cursor==before+1);
             const TsMatrixEffectControls *card=ts_matrix_effect_at(&w->controls,mx_effect_slot());
-            assert(card && card->act && card->type==(n==2?TS_MATRIX_FX_SOURCE:n?TS_MATRIX_FX_FLOP:TS_MATRIX_FX_KAFKA));
+            assert(card && card->act && !strcmp(ts_matrix_effect_title(card),want[n]));
             fx_inspector_build();
             click(fx_inspector_x()+50,FX_INSPECT_ACTION+10,1);
             assert(fx_act_visible() && fx_act_card());
@@ -319,11 +334,23 @@ static void edit_controls(void)
                     TsStereoFrame x=eco_tracks[audio.eco_track][i%ECO_FRAMES];
                     ts_matrix_effects_process(&audio.sister.matrix_effects,slot,x,x,1);
                 }
-                assert(ts_matrix_act_view(&audio.sister.matrix_effects,slot,card->id,&mx_act_view));
+                if(n!=4)assert(ts_matrix_act_view(&audio.sister.matrix_effects,slot,card->id,&mx_act_view));
                 mx_voice_id=card->id;mx_voice_flags=n==1?2:0;
                 char path[1024];snprintf(path,sizeof path,"%s/%s-panel.bmp",getenv("TS_FX_PREVIEW"),name);screenshot(path);
             }
-            if(n==2){
+            if(n==5){
+                click(ACT_X+40,ACT_Y+120,1);
+                assert(fx_act_card()->b==0);
+            }else if(n==4){
+                fx_note_append("Two voices on bus 3");
+                click(ACT_X+655,ACT_Y+22,1);edit_settle();
+                assert(!fx_act_visible());
+                card=ts_matrix_effect_at(&w->controls,mx_effect_slot());
+                assert(!strcmp(card->note,"Two voices on bus 3"));
+                fx_utility_open(card);
+            }else if(n==3){
+                assert(fx_act_card()->act==113);
+            }else if(n==2){
                 assert(strstr(fx_inspector.control[0].label,"CARRIER"));
                 click(ACT_X+540,ACT_Y+25,1);
                 click(ACT_X+200,ACT_Y+362,1);
