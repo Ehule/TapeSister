@@ -66,9 +66,29 @@ void ts_mod_default(TsModControls *c)
     memset(c,0,sizeof(*c));c->initialized=1;c->count=4;
     for(unsigned i=0;i<c->count;++i)ts_mod_lane_default(&c->lane[i],i);
 }
+float ts_mod_corner(const TsModSurface *s,unsigned corner,unsigned lane)
+{
+    if(!s || corner>=4 || lane>=4)return 0;
+    if(s->stored&(1u<<corner))return s->corner[corner][lane];
+    /* The untouched surface plays X, Y and their inversions immediately. */
+    return ((corner>>(lane&1))&1)^(lane>>1);
+}
+float ts_mod_blend(const TsModSurface *s,float x,float y,unsigned lane)
+{
+    float top=ts_mod_corner(s,0,lane)*(1-x)+ts_mod_corner(s,1,lane)*x;
+    float bottom=ts_mod_corner(s,2,lane)*(1-x)+ts_mod_corner(s,3,lane)*x;
+    return fminf(1,fmaxf(0,top*(1-y)+bottom*y));
+}
 int ts_mod_valid(const TsModControls *c)
 {
     if(!c || c->initialized!=1 || !c->count || c->count>TS_MOD_LANES || c->map_count>TS_MOD_MAPS || !unit(c->audio_amount))return 0;
+    const TsModSurface *s=&c->surface;
+    if(s->stored>15 || s->excluded>15 || !unit(s->x) || !unit(s->y))return 0;
+    for(unsigned i=0;i<4;i++){
+        if(!memchr(s->title[i],0,sizeof(s->title[i])))return 0;
+        for(const char *p=s->title[i];*p;p++)if(*p<32 || *p>126 || *p=='=')return 0;
+        for(unsigned j=0;j<4;j++)if(!unit(s->corner[i][j]))return 0;
+    }
     for(unsigned i=0;i<c->count;++i) {
         const TsModLane *l=&c->lane[i];
         if(l->driver>TS_DRIVER_CHANGE || l->last_bin>=48 || l->first_bin>l->last_bin || !unit(l->manual))return 0;
@@ -133,6 +153,7 @@ void ts_mod_advance(TsModState *s,const TsModControls *c,unsigned frames,unsigne
     if(!isfinite(quarter) || quarter<=0)quarter=.5;
     for(unsigned i=0;i<c->count;++i)if(c->lane[i].enabled) {
         const TsModLane *l=&c->lane[i];
+        if(s->take[i]!=c->take[i]){s->phase[i]=0;s->take[i]=c->take[i];}
         double seconds=l->timing==TS_MOD_TEMPO?l->beats*quarter:l->seconds;
         double phase=s->phase[i]+frames/(seconds*rate);
         s->phase[i]=l->mode==TS_MOD_LOOP?phase-floor(phase):fmin(1,phase);
@@ -141,6 +162,15 @@ void ts_mod_advance(TsModState *s,const TsModControls *c,unsigned frames,unsigne
 int ts_mod_write(FILE *f,const char *prefix,const TsModControls *c)
 {
     if(!ts_mod_valid(c) || fprintf(f,"%s.Header=1,%u,%u\n",prefix,c->count,c->map_count)<0)return 0;
+    const TsModSurface *s=&c->surface;
+    if((s->stored || s->excluded || s->x || s->y) &&
+       fprintf(f,"%s.Surface=%u,%u,%.9g,%.9g\n",prefix,s->stored,s->excluded,s->x,s->y)<0)return 0;
+    for(unsigned i=0;i<4;i++){
+        const float *p=s->corner[i];
+        if((s->stored&(1u<<i)) && fprintf(f,"%s.Corner%u=%.9g,%.9g,%.9g,%.9g\n",
+                                            prefix,i,p[0],p[1],p[2],p[3])<0)return 0;
+        if(*s->title[i] && fprintf(f,"%s.Title%u=%s\n",prefix,i,s->title[i])<0)return 0;
+    }
     if(fprintf(f,"%s.AudioKey=%.9g\n",prefix,c->audio_amount)<0)return 0;
     for(unsigned i=0;i<c->count;++i) {
         const TsModLane *l=&c->lane[i];
@@ -181,6 +211,21 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
         if(n.initialized!=2)return -1;
         if(!strcmp(key,"End")) {n.initialized=1;if(strcmp(v,"1") || !ts_mod_valid(&n))return -1;}
         else if(!strcmp(key,"AudioKey")){if(!numbers(v,x,1) || !unit(x[0]))return -1;n.audio_amount=x[0];}
+        else if(!strcmp(key,"Surface")){
+            if(!numbers(v,x,4) || !whole(x[0],0,15) || !whole(x[1],0,15) || !unit(x[2]) || !unit(x[3]))return -1;
+            n.surface.stored=x[0];n.surface.excluded=x[1];n.surface.x=x[2];n.surface.y=x[3];
+        }
+        else if(sscanf(key,"Corner%u%n",&i,&used)==1 && used && !key[used] && i<4){
+            if(!numbers(v,x,4))return -1;
+            for(int k=0;k<4;k++){
+                if(!unit(x[k]))return -1;
+                n.surface.corner[i][k]=x[k];
+            }
+        }
+        else if(sscanf(key,"Title%u%n",&i,&used)==1 && used && !key[used] && i<4){
+            if(strlen(v)>=sizeof(n.surface.title[i]))return -1;
+            strcpy(n.surface.title[i],v);
+        }
         else if(sscanf(key,"Response%u%n",&i,&used)==1 && used && !key[used] && i<n.count){
             if(!numbers(v,x,3) || !whole(x[0],0,1) || !unit(x[1]) || !unit(x[2]))return -1;
             n.lane[i].response=(unsigned)x[0];n.lane[i].attack=x[1];n.lane[i].release=x[2];
@@ -276,9 +321,9 @@ int ts_mod_keep_bands(TsModControls *c,const TsBandHistory *h)
         for(unsigned k=0;k<len;k++)
             v[k]=h->data[j][(h->cursor+TS_BAND_HISTORY-len+k)%TS_BAND_HISTORY];
         if(!ts_mod_capture(l,v,len,fminf(15,len*h->interval)))return 0;
-        changed++;
+        copy.take[j]++;changed++;
     }
-    if(changed){copy.retrigger++;*c=copy;}
+    if(changed)*c=copy;
     return changed;
 }
 

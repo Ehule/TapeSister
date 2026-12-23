@@ -872,3 +872,11 @@ Use a build with the new card types on both machines.
 On any live frequency lane drag ATTACK or RELEASE to give just that lane its own response. Shift makes a fine adjustment. LINK TO CARD A/R rejoins the common pair. Several lanes can listen to one band. Silence releases a live assignment to the authored knob position. A kept curve still plays through silence.
 
 Use GESTURE → LEARN ONLY, move a free knob on another card, then BIND KNOB to keep the assignment and preserve the existing curve. LEARN + RECORD also replaces the curve with your movement.
+
+### Four corners of a patch
+
+In a Modulator open **SCENES → PERFORM XY**. The first four lane names and assignment ranges become performance controls. Click **PIN** to leave a lane out. A lane set to **OUT** keeps its current driver. Lanes 5–16 remain independent.
+
+1. Drag the short faders. Shift-click the first corner button to store the fader positions. Right-click its name to rename it, for example *Breath*. Repeat for *Metal* and the other two corners. The stored positions are relative to each lane’s assignment ranges. The surface starts with X, Y and their inversions.
+2. Click a corner name to recall it, or move freely inside the pad. **PLAY** returns included lanes to their curve or live band. The Gallery transport and the audio cables stay where they are.
+3. Arm **RECORD**, draw for up to 15 seconds and release. The movement replaces the pinned lanes with looping curves. Ctrl+Z undoes the whole pass. Use **BACK** and close SCENES to edit points. Save the Modulator with its targets to keep the names, corners and curves in My Instruments.

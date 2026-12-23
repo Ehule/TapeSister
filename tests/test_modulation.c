@@ -62,6 +62,10 @@ static void codec_and_identity(void)
     m->lane[1].driver=TS_DRIVER_CONTRAST;m->lane[1].first_bin=10;m->lane[1].last_bin=20;
     float light[48]={0},previous=0;light[2]=1;light[11]=.75f;
     near(ts_mod_image(&m->lane[1],light,&previous),.75,1e-6);
+    strcpy(m->surface.title[0],"BREATH");m->surface.stored=1;m->surface.excluded=4;
+    m->surface.corner[0][0]=.8f;m->surface.x=.4f;m->surface.y=.7f;
+    near(ts_mod_blend(&m->surface,.5f,.5f,0),.7f,1e-6);
+    near(ts_mod_blend(&m->surface,0,0,0),.8f,1e-6);
     m->lane[3].response=1;m->lane[3].attack=.27f;m->lane[3].release=.82f;
     m->lane[3].band=3;m->lane[2].restart=TS_RESTART_CUE;
     ts_mod_shape(&m->lane[0],2,64);m->lane[1].mode=TS_MOD_ONESHOT;m->lane[1].timing=TS_MOD_TEMPO;m->lane[1].beats=7.5f;
