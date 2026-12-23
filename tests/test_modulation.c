@@ -518,6 +518,12 @@ static void program_check(int id)
         }
         TsActView view;
         assert(ts_matrix_act_view(&fx,0,v->id,&view) && view.id==v->id);
+        if(!mode && id==4)assert(view.position[0]>70 && view.position[0]<200 && view.position[1]>80);
+        if(!mode && id==113){
+            unsigned total=0;
+            for(int i=0;i<TS_ACT_PIXELS;i++)for(int j=0;j<TS_ACT_ROWS;j++)total+=view.history[i][j];
+            assert(total);
+        }
         if(!mode && energy<.001)fprintf(stderr,"Silent program %s\n",p->name);
         assert(mode || energy>.001);
         realtime=0;
@@ -559,7 +565,7 @@ static void ppooll(void)
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=108);
+    assert(count>=116);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

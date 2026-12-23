@@ -34,6 +34,7 @@ TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count)
 {return voice_bank(samples,count,0);}
 TsVoiceBank *ts_flop_bank_new(const TsSample *sample)
 {return voice_bank(&sample,1,1);}
+#include "ts_ppooll_fft.inc"
 typedef struct {double read,step;unsigned left,size;float pan;} VoiceGrain;
 typedef struct {
     unsigned rate,size,head,age,seed,until,cut[VOICE_CUTS],crossings;
@@ -51,6 +52,7 @@ typedef struct {
     float spectrum[2][8],state1[2][8][2],state2[2][8][2];
     unsigned start,length,repeat;
     VoiceGrain grain[VOICE_GRAINS];
+    PpSpectrum *spectral;
     TsVoiceBank *tiles;
     TsSisterMachine *kafka;
     uint8_t knob[K_COUNT],act,fire;
@@ -112,12 +114,13 @@ int ts_voice_snap_scale(TsMatrixEffectControls *c,unsigned mask,int root)
 }
 static size_t voice_bytes(const CanvasVoice *v)
 {return v?sizeof(*v)+v->size*sizeof(TsStereoFrame)+(v->tiles?v->tiles->bytes:0)+
+        (v->spectral?sizeof(PpSpectrum):0)+
         (v->kafka?sizeof(*v->kafka)+v->kafka->buffer.storage_frames*sizeof(TsStereoFrame):0):0;}
 static void voice_free(CanvasVoice *v)
 {
     if(!v)return;
     if(v->kafka){ts_sister_machine_free(v->kafka);free(v->kafka);}
-    free(v->tiles);free(v);
+    free(v->spectral);free(v->tiles);free(v);
 }
 static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 {
@@ -131,8 +134,13 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
     if(type==TS_MATRIX_FX_ROOM)size=3*rate+96;
     if(type==TS_MATRIX_FX_READER)size=2*rate+32;
     if(type==TS_MATRIX_FX_PAIRED)size=rate/8+16;
+    if(type==TS_MATRIX_FX_SPECTRA)size=0;
     CanvasVoice *v=calloc(1,sizeof(*v)+size*sizeof(TsStereoFrame));
     if(!v)return NULL;
+    if(type==TS_MATRIX_FX_SPECTRA){
+        v->spectral=pp_spectrum_new();
+        if(!v->spectral){free(v);return NULL;}
+    }
     if(type==TS_MATRIX_FX_KAFKA){
         v->kafka=calloc(1,sizeof *v->kafka);
         if(!v->kafka || !ts_kafka_init(v->kafka,rate)){free(v->kafka);free(v);return NULL;}
