@@ -226,7 +226,7 @@ static int eco_hear(SDL_AudioDeviceID device,AudioState *a,const TsInstrument *b
         if(ok){
             TsFxMixScratch *prior=ts_source_fx_bind(NULL);
             TsSample selection;
-            int tile=eco_browser.tile && p->kind==ECO_ACT && ts_act(p->index)->type==TS_MATRIX_FX_FLOP;
+            int tile=eco_browser.tile && p->kind==ECO_ACT && (ts_act(p->index)->type==TS_MATRIX_FX_FLOP || ts_act(p->index)->type==TS_MATRIX_FX_READER);
             ok=(!tile || fx_tile_selection(bank,&selection)) &&
                 eco_render(r,&clip->controls,track,tile?&selection:NULL);
             ts_source_fx_bind(prior);
@@ -376,7 +376,7 @@ static int eco_browser_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
         }else if(p->kind==ECO_ACT){
             int type=ts_act(p->index)->type;
             TsVoiceBank *tile=NULL;
-            if(type==TS_MATRIX_FX_FLOP && eco_browser.tile){
+            if((type==TS_MATRIX_FX_FLOP || type==TS_MATRIX_FX_READER) && eco_browser.tile){
                 TsSample selection;
                 if(!bank || !fx_tile_selection(bank,&selection) || !(tile=ts_flop_bank_new(&selection))){
                     strcpy(eco_browser.notice,"SELECT UP TO 10 MIN IN SAMPLE");matrix_window.dirty=1;return 1;
@@ -388,7 +388,7 @@ static int eco_browser_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
                 if(device)SDL_LockAudioDevice(device);
                 int ok=ts_matrix_voice_swap(&a->sister.matrix_effects,slot,matrix_window.effect_open,&tile);
                 if(device)SDL_UnlockAudioDevice(device);
-                strcpy(matrix_window.status,ok?"FLOP / TILE IN PERFORMANCE MEMORY / RELOAD AFTER OPENING PROJECT":"FLOP / CHOOSE LOAD TILE");
+                strcpy(matrix_window.status,ok?"TILE IN PERFORMANCE MEMORY / RELOAD AFTER OPENING PROJECT":"CHOOSE LOAD TILE");
             }
             free(tile);
         }

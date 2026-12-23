@@ -278,7 +278,8 @@ int ts_matrix_voice_swap(TsMatrixEffects *f,int slot,uint32_t id,TsVoiceBank **b
     const RackVoice *r=rack_voice(f,slot);
     TsMatrixEffectNode *n=r?r->node:slot<TS_MATRIX_EFFECT_CAPACITY?f->current[slot]:NULL;
     if(!n || n->id!=id || (n->type!=TS_MATRIX_FX_CHORD_GRAIN && n->type!=TS_MATRIX_FX_TILE_SCAN &&
-       n->type!=TS_MATRIX_FX_FLOP && n->type!=TS_MATRIX_FX_SHUTTLE && n->type!=TS_MATRIX_FX_BEAST && n->type!=TS_MATRIX_FX_WAVESET))return 0;
+       n->type!=TS_MATRIX_FX_FLOP && n->type!=TS_MATRIX_FX_READER &&
+       n->type!=TS_MATRIX_FX_SHUTTLE && n->type!=TS_MATRIX_FX_BEAST && n->type!=TS_MATRIX_FX_WAVESET))return 0;
     CanvasVoice *v=n->voice;
     if(n->type==TS_MATRIX_FX_BEAST){
         if(!*bank)return 0;
@@ -295,6 +296,14 @@ int ts_matrix_voice_swap(TsMatrixEffects *f,int slot,uint32_t id,TsVoiceBank **b
     TsVoiceBank *old=v->tiles;
     v->tiles=*bank;*bank=old;
     v->reader=0;
+    if(n->type==TS_MATRIX_FX_READER){
+        v->head=v->age=v->valid=v->length=v->start=v->repeat=v->hold=0;
+        v->written=0;v->cursor=0;v->fire=1;
+        memset(v->phase,0,sizeof v->phase);
+        memset(v->state1,0,sizeof v->state1);
+        memset(v->filter,0,sizeof v->filter);
+        memset(v->dc,0,sizeof v->dc);
+    }
     if(n->type==TS_MATRIX_FX_FLOP){
         v->cursor=0;v->window_frames=0;v->written=0;v->hold=0;
     }
@@ -319,7 +328,7 @@ int ts_matrix_voice_command(TsMatrixEffects *f,int slot,uint32_t id,int action,T
     if(ts_act_program(n->type)){
         if(action==TS_VOICE_STRIKE)v->fire=1;
         else if(action!=TS_VOICE_STATUS)return -1;
-        return 0;
+        return v->tiles?2:0;
     }
     if(n->type==TS_MATRIX_FX_KAFKA){
         if(action==TS_VOICE_HOLD_A){v->hold^=1;ts_sister_machine_set_hold(v->kafka,v->hold);}

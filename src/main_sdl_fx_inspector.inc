@@ -477,7 +477,9 @@ static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDevi
     const TsSample *samples[24];
     unsigned count=0;
     TsSample selection;
-    if(!live && bank && (c->type==TS_MATRIX_FX_FLOP || c->type==TS_MATRIX_FX_CHORD_GRAIN || c->type==TS_MATRIX_FX_WAVESET ||
+    int whole=c->type==TS_MATRIX_FX_FLOP || (c->type==TS_MATRIX_FX_READER &&
+        c->act!=109 && c->act!=160);
+    if(!live && bank && (whole || c->type==TS_MATRIX_FX_CHORD_GRAIN || c->type==TS_MATRIX_FX_WAVESET ||
                           c->type==TS_MATRIX_FX_SHUTTLE || c->type==TS_MATRIX_FX_BEAST)){
         if(fx_tile_selection(bank,&selection))samples[count++]=&selection;
     }else if(!live && bank && pages){
@@ -492,10 +494,10 @@ static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDevi
             }
         }
     }
-    if(!live && c->type==TS_MATRIX_FX_FLOP && count && selection.frames>600ull*selection.sample_rate){
-        strcpy(matrix_window.status,"FLOP / SELECT UP TO TEN MINUTES IN SAMPLE");return;
+    if(!live && whole && count && selection.frames>600ull*selection.sample_rate){
+        strcpy(matrix_window.status,"SELECT UP TO TEN MINUTES IN SAMPLE");return;
     }
-    TsVoiceBank *b=live?NULL:c->type==TS_MATRIX_FX_FLOP?(count?ts_flop_bank_new(&selection):NULL):ts_voice_bank_new(samples,count);
+    TsVoiceBank *b=live?NULL:whole?(count?ts_flop_bank_new(&selection):NULL):ts_voice_bank_new(samples,count);
     int ok=0;
     if(live || b){
         if(device)SDL_LockAudioDevice(device);
