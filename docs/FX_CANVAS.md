@@ -971,3 +971,24 @@ Leave it off Main for heads only.
   no direct writer or with two competing writers, LOCAL samples the mixed
   input into a private two-second history. Put a mixer before the writer to
   share a combined recording.
+
+## Ecology 17 · Module Browser
+
+Use **Ctrl+K** or **+ Effect → Explore**. Type words in any order. Results
+include the native effects and voices, all installed SunVox factory effects,
+starter instruments and your saved Canvas patches. For example, “sunvox echo”
+also finds a starter that uses Echo. Click SUNVOX to narrow the results to
+factory modules, and PIN to share a favorite with the SunVox shelf.
+
+Use arrows, Page Up / Down or the wheel to choose. **Tab** or double-click
+renders two seconds of the selected patch. **Shift+Tab** plays the source
+dry. Click PLUCKS to change the source to the Sample editor selection or
+the start of its current sample. The preview uses a separate graph with
+temporary connections to open inputs, keys and outputs. It goes to the main
+monitor and stays out of the recording taps. DSP must be running. A standalone
+Modulator drives a filter during the audition. Cards needing a live performance
+or an external service can be silent. Complex patches may take a moment to render.
+
+**Enter** adds the result as one undoable edit. Esc stops the audition and
+closes the browser. Previewing alone creates no cards, tiles or undo entries.
+Backspace erases a letter and Ctrl+Backspace clears the query.

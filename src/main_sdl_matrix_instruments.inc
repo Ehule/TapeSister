@@ -73,11 +73,11 @@ static int fx_instrument_read(FILE *f,FxClipboard *clip)
 }
 static int fx_library_order(const void *a,const void *b)
 {return *(const int *)b-*(const int *)a;}
-static void fx_library_scan(int first)
+static int *fx_library_ids(int *count)
 {
-    memset(fx_library.row,0,sizeof fx_library.row);fx_library.first=fx_library.total=0;
+    *count=0;
     DIR *d=*fx_library.root?opendir(fx_library.root):NULL;
-    if(!d){strcpy(fx_library.notice,"Cannot open the instrument folder.");return;}
+    if(!d){strcpy(fx_library.notice,"Cannot open the instrument folder.");return NULL;}
     struct dirent *entry;int *ids=NULL,n=0;
     while((entry=readdir(d))){
         const char *name=entry->d_name;
@@ -91,6 +91,13 @@ static void fx_library_scan(int first)
     }
     closedir(d);
     if(n)qsort(ids,n,sizeof *ids,fx_library_order);
+    *count=n;
+    return ids;
+}
+static void fx_library_scan(int first)
+{
+    memset(fx_library.row,0,sizeof fx_library.row);
+    int n=0,*ids=fx_library_ids(&n);
     fx_library.first=SDL_clamp(first,0,n?((n-1)/FX_LIBRARY_ROWS)*FX_LIBRARY_ROWS:0);
     fx_library.total=n;
     for(int i=0;i<FX_LIBRARY_ROWS && i+fx_library.first<n;i++){
