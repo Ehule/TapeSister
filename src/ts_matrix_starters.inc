@@ -1,10 +1,11 @@
-/* Three small, fully editable graphs. Keep the first three cards in audio
+/* Small, fully editable graphs. Keep the first three cards in audio
    order and the Modulator last. No device, performance or sample references. */
-static const char *const starter_names[]={"Snowstorm Choir","Three Five Seven","Iron Garden"};
+static const char *const starter_names[]={"Snowstorm Choir","Three Five Seven","Iron Garden","Afterimage"};
 static const char *const starter_notes[]={
     "Partial Choir / Chord Grain / Beauty",
     "Wavesets / Chord Grain / SunVox Echo",
-    "Tile Scan / Beast / Beauty"
+    "Tile Scan / Beast / Beauty",
+    "Send a key to Modulator / KEEP ALL to play the chord"
 };
 enum { TS_STARTER_COUNT=sizeof starter_names/sizeof *starter_names };
 static int starter_map(TsMatrixControls *c,int lane,int slot,unsigned field,float low,float high,const char *name)
@@ -21,7 +22,8 @@ static int starter_build(TsMatrixControls *c,int index)
     static const int types[TS_STARTER_COUNT][3]={
         {TS_MATRIX_FX_PARTIALS,TS_MATRIX_FX_CHORD_GRAIN,TS_MATRIX_FX_BEAUTY},
         {TS_MATRIX_FX_WAVESET,TS_MATRIX_FX_CHORD_GRAIN,TS_MATRIX_FX_SUNVOX},
-        {TS_MATRIX_FX_TILE_SCAN,TS_MATRIX_FX_BEAST,TS_MATRIX_FX_BEAUTY}
+        {TS_MATRIX_FX_TILE_SCAN,TS_MATRIX_FX_BEAST,TS_MATRIX_FX_BEAUTY},
+        {TS_MATRIX_FX_PARTIALS,TS_MATRIX_FX_DISPERSION,TS_MATRIX_FX_BEAUTY}
     };
     if((unsigned)index>=TS_STARTER_COUNT)return 0;
     ts_matrix_default(c);c->enabled=1;
@@ -62,7 +64,7 @@ static int starter_build(TsMatrixControls *c,int index)
            !starter_map(c,1,1,TS_MOD_B,.19f,.88f,"GRAINS") ||
            !starter_map(c,2,2,TS_MOD_SUNVOX+1,.04f,.53f,"ECHO WET") ||
            !starter_map(c,3,0,TS_MOD_C,.04f,.69f,"REPEATS"))return 0;
-    }else{
+    }else if(index==2){
         v[0].mix=.89f;v[0].c=.67f;
         v[1].mix=.56f;v[1].c=.46f;
         v[2].mix=.54f;v[2].b=.73f;
@@ -70,6 +72,24 @@ static int starter_build(TsMatrixControls *c,int index)
            !starter_map(c,1,1,TS_MOD_A,.21f,.55f,"READ") ||
            !starter_map(c,2,1,TS_MOD_B,.28f,.65f,"WRITE") ||
            !starter_map(c,3,2,TS_MOD_A,.32f,.53f,"BLOOM"))return 0;
+    }else{
+        static const char *const band[]={"LOW","BODY","EDGE","AIR"};
+        static const float rise[]={.48f,.32f,.21f,.12f};
+        static const float fall[]={.61f,.52f,.39f,.31f};
+        static const char *const title[]={"BREATH","METAL","DUSK","HALO"};
+        static const float tone[][4]={{.16f,.31f,.11f,.41f},{.08f,.22f,.52f,.62f},
+                                      {.71f,.46f,.12f,.02f},{.36f,.44f,.58f,.42f}};
+        v[0].mix=1;v[0].a=1.f/3;v[0].b=.25f;v[0].c=.73f;
+        v[0].tuning.custom=1;
+        v[1].mix=.42f;v[2].mix=.39f;v[2].b=.61f;
+        m->surface.stored=15;
+        for(int i=0;i<4;i++){
+            m->lane[i].band=i+1;m->lane[i].response=1;
+            m->lane[i].attack=rise[i];m->lane[i].release=fall[i];
+            strcpy(m->surface.title[i],title[i]);
+            memcpy(m->surface.corner[i],tone[i],sizeof(tone[i]));
+            if(!starter_map(c,i,0,TS_MOD_PAIR+i,0,1,band[i]))return 0;
+        }
     }
     return ts_matrix_connect(c,TS_MATRIX_EFFECT_BASE,TS_MATRIX_EFFECT_BASE+1,1000)==1 &&
         ts_matrix_connect(c,TS_MATRIX_EFFECT_BASE+1,TS_MATRIX_EFFECT_BASE+2,1000)==1 &&

@@ -47,6 +47,8 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
         if(c->type==TS_MATRIX_FX_PARTIALS && !k)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
         else if(c->type==TS_MATRIX_FX_BEAST && !k)snprintf(s,n,"READ %.1f HZ",28+252*amount*amount);
         else if(c->type==TS_MATRIX_FX_TILE_SCAN && k==1)snprintf(s,n,"SPEED %.2fX",exp2f(4*amount-2));
+        else if(c->type==TS_MATRIX_FX_CHORD_GRAIN && k==2 && c->tuning.custom)
+            snprintf(s,n,"SHIFT %+ld ST",lroundf(24*amount-12));
         else if(c->type==TS_MATRIX_FX_CHORD_GRAIN && k==2)
             snprintf(s,n,"%s",((const char*[]){"UNISON","FIFTH","MINOR","MAJOR","SUSPENDED"})[(int)(amount*4+.5f)]);
         else snprintf(s,n,"%s %.0f%%",ts_matrix_voice_label(c->type,k),100*amount);

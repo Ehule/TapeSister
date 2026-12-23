@@ -70,11 +70,27 @@ static void codec_and_identity(void)
     m->lane[3].band=3;m->lane[2].restart=TS_RESTART_CUE;
     ts_mod_shape(&m->lane[0],2,64);m->lane[1].mode=TS_MOD_ONESHOT;m->lane[1].timing=TS_MOD_TEMPO;m->lane[1].beats=7.5f;
     m->lane[2].unlinked=1;m->lane[2].frequency=.5f;ts_mod_shape(&m->lane[2],3,5);ts_mod_resize(&m->lane[2],2);
+    int choir=ts_matrix_effect_add(&c,TS_MATRIX_FX_PARTIALS);
+    assert(choir>=0);
+    TsMatrixEffectControls *v=&c.effect[choir];
+    v->tuning.custom=1;v->tuning.pitch[3]=-23;v->tuning.weight[7]=11;
+    for(int i=0;i<4;i++){
+        TsModMap pair={.target=v->id,.field=TS_MOD_PAIR+i,.type=v->type};
+        assert(ts_mod_bind(v,&pair) && ts_mod_apply(v,&pair,.37f));
+        near(ts_mod_parameter_normalized(v,&pair),.37,1e-6);
+    }
+    assert(!ts_mod_field_available(v,0,TS_MOD_PAIR+4));
     snprintf(m->lane[0].name,sizeof(m->lane[0].name),"SLOW WEATHER");
     FILE *f=tmpfile();assert(f && ts_matrix_write(f,&c));rewind(f);ts_matrix_default(&loaded);
     char line[4096];while(fgets(line,sizeof(line),f)) {line[strcspn(line,"\r\n")]=0;char *eq=strchr(line,'=');assert(eq);*eq++=0;assert(ts_matrix_read(&loaded,line,eq)==1);}
     fclose(f);assert(ts_matrix_valid(&loaded));
     assert(!memcmp(m,&loaded.effect[0].modulation,sizeof(*m)));
+    assert(!memcmp(&v->tuning,&loaded.effect[choir].tuning,sizeof(v->tuning)));
+    char key[32];snprintf(key,sizeof(key),"Matrix.Tuning%d",choir);
+    assert(ts_matrix_read(&loaded,key,"1,-25,100")==-1);
+    assert(ts_matrix_read(&loaded,key,"1,7,101")==-1);
+    ts_matrix_effect_remove(&loaded,choir);
+    ts_matrix_effect_remove(&c,choir);
     assert(ts_mod_target(&c,&m->map[0])==1);
     TsSisterFxSlotControls tmp=c.effect[1].board.slot[0];c.effect[1].board.slot[0]=c.effect[1].board.slot[2];c.effect[1].board.slot[2]=tmp;
     assert(ts_mod_target(&c,&m->map[0])==1);assert(ts_mod_apply(&c.effect[1],&m->map[0],0));near(c.effect[1].board.slot[2].gain_db,-12,1e-6);near(c.effect[1].board.slot[0].gain_db,0,1e-6);
@@ -231,9 +247,15 @@ static void live_voices(void)
         ts_matrix_default(&c);c.enabled=1;
         assert(ts_matrix_effect_add(&c,type)==0);
         c.effect[0].mix=1;
+        if(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_CHORD_GRAIN){
+            c.effect[0].tuning.custom=1;
+            c.effect[0].tuning.pair[0]=.65f;
+            for(int i=0;i<7;i++)c.effect[0].tuning.weight[i]=0;
+            c.effect[0].tuning.weight[7]=100;c.effect[0].tuning.pair[3]=.3f;
+        }
         assert(ts_matrix_effects_restore(&fx,&c,16000));
         for(int k=0;k<3;k++)assert(ts_mod_field_available(c.effect,0,k));
-        int reader=type==TS_MATRIX_FX_TILE_SCAN || type==TS_MATRIX_FX_CHORD_GRAIN;
+        int reader=type==TS_MATRIX_FX_WAVESET || type==TS_MATRIX_FX_TILE_SCAN || type==TS_MATRIX_FX_CHORD_GRAIN;
         if(reader){
             TsVoiceBank *b=ts_voice_bank_new(tiles,2);
             assert(b && ts_matrix_voice_swap(&fx,0,c.effect[0].id,&b) && !b);
@@ -241,7 +263,7 @@ static void live_voices(void)
         double energy=0;
         realtime=1;
         for(int j=0;j<32000;j++){
-            float x=reader?0:sample_data[j%1600];
+            float x=reader || type==TS_MATRIX_FX_PARTIALS?0:sample_data[j%1600];
             TsStereoFrame out=ts_matrix_effects_process(&fx,0,(TsStereoFrame){x,-x},(TsStereoFrame){0},1);
             assert(isfinite(out.l) && isfinite(out.r) && fabsf(out.l)<3 && fabsf(out.r)<3);
             energy+=fabsf(out.l)+fabsf(out.r);

@@ -199,6 +199,25 @@ static void edit_controls(void)
         assert(!fx_canvas.popup && w->selection_count==4 && w->history_cursor==undo+1);
         TsModControls *m=&w->controls.effect[8].modulation;
         assert(m->map_count==4 && ts_mod_target(&w->controls,m->map)==5);
+        if(index==0){
+            uint32_t prior=w->effect_open;w->effect_open=w->controls.effect[5].id;
+            int n=fx_inspector_build();
+            assert(n==11 && fx_inspector.control[6].kind==FX_CONTROL_TUNING);
+            fx_inspector_set(fx_inspector.control+6,1,0,0,0,&audio,&ui);
+            assert(fx_inspector_build()==27);
+            fx_inspector_set(fx_inspector.control+11,0,0,0,0,&audio,&ui);
+            assert(w->controls.effect[5].tuning.pitch[0]==-24);
+            w->effect_open=prior;
+            float data[32]={0};TsSample view;TsInstrument *cut=calloc(1,sizeof *cut);assert(cut);
+            cut->current=(TsSample){.frames=16,.channels=2,.sample_rate=48000,.data=data};
+            cut->has_selection=1;cut->selection_first=6;cut->selection_last=11;
+            assert(fx_tile_selection(cut,&view) && view.frames==5 && view.data==data+12);
+            cut->selection_last=17;assert(!fx_tile_selection(cut,&view));free(cut);
+        }
+        if(index==3){
+            assert(m->surface.stored==15 && !strcmp(m->surface.title[3],"HALO"));
+            for(int j=0;j<4;j++)assert(m->map[j].field==TS_MOD_PAIR+j && m->lane[j].band==j+1);
+        }
         if(index==1)assert(m->map[2].patch && ts_mod_target(&w->controls,m->map+2)==7);
         assert(w->controls.row[TS_MATRIX_EFFECT_BASE+5].matrix_gain[TS_MATRIX_EFFECT_BASE+6]==1000);
         assert(!w->controls.row[TS_MATRIX_EFFECT_BASE+7].matrix_gain[TS_MATRIX_MAIN]);

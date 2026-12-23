@@ -58,6 +58,7 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
     if(child && (i<0 || !type))return 0;
     if(field==TS_MOD_MIX)return 1;
     if(field==TS_MOD_GAIN)return child || c->type!=TS_MATRIX_FX_COMPRESSOR;
+    if(!child && c->type==TS_MATRIX_FX_PARTIALS && field>=TS_MOD_PAIR && field<TS_MOD_PAIR+4)return 1;
     if(!child && ts_matrix_voice(c->type))return field<3;
     if(!child && (c->type==TS_MATRIX_FX_ATTRACTION || c->type==TS_MATRIX_FX_NEGATIVE_SPACE))return field<3;
     if(!child && c->type==TS_MATRIX_FX_META)return field>=TS_MOD_MACRO && field<TS_MOD_MORPH;
@@ -163,6 +164,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
     }
     if(field==TS_MOD_MIX){snprintf(s,size,c->type==TS_MATRIX_FX_MODULATOR?"INFLUENCE":"MIX");return;}
     if(field==TS_MOD_GAIN){snprintf(s,size,"OUTPUT");return;}
+    if(!child && c->type==TS_MATRIX_FX_PARTIALS && field>=TS_MOD_PAIR && field<TS_MOD_PAIR+4){
+        snprintf(s,size,"SING PAIR %u",1+field-TS_MOD_PAIR);return;
+    }
     if(!child && ts_matrix_voice(c->type) && field<3){
         snprintf(s,size,"%s",ts_matrix_voice_label(c->type,field));return;
     }
@@ -208,6 +212,7 @@ float ts_mod_parameter_normalized(const TsMatrixEffectControls *c,const TsModMap
         if(f==TS_MOD_MIX)return s->mix;if(f==TS_MOD_GAIN)return (s->gain_db+12)/24;
         if(f>=TS_MOD_FILTER)return s->filter.value[f-TS_MOD_FILTER];return f==0?s->parameter_a:f==1?s->parameter_b:s->parameter_c;}
     if(f==TS_MOD_MIX)return c->mix;if(f==TS_MOD_GAIN)return (c->gain_db+12)/24;
+    if(f>=TS_MOD_PAIR && f<TS_MOD_PAIR+4)return c->tuning.pair[f-TS_MOD_PAIR];
     if(f>=TS_MOD_COMP)return ts_compressor_normalized(&c->compressor,f-TS_MOD_COMP);
     if(f==TS_MOD_MORPH)return c->meta.morph;
     if(f>=TS_MOD_MACRO){unsigned i=f-TS_MOD_MACRO;return c->meta.scene_mode && c->meta.captured==3?c->meta.scene[0][i]+(c->meta.scene[1][i]-c->meta.scene[0][i])*c->meta.morph:c->meta.macro[i];}
@@ -233,6 +238,7 @@ int ts_mod_apply(TsMatrixEffectControls *c,const TsModMap *m,float value)
             if(s->type==TS_SISTER_FX_GRAIN)s->grain_states.selected=0;}
     } else if(f==TS_MOD_MIX)c->mix=v;
     else if(f==TS_MOD_GAIN)c->gain_db=v*24-12;
+    else if(f>=TS_MOD_PAIR && f<TS_MOD_PAIR+4)c->tuning.pair[f-TS_MOD_PAIR]=v;
     else if(f>=TS_MOD_COMP)ts_compressor_set_normalized(&c->compressor,f-TS_MOD_COMP,v);
     else if(f==TS_MOD_MORPH){c->meta.morph=v;c->meta.scene_mode=1;}
     else if(f>=TS_MOD_MACRO)ts_meta_macro_set(&c->meta,f-TS_MOD_MACRO,v);

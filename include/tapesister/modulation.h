@@ -10,7 +10,7 @@ enum { TS_MOD_LOOP, TS_MOD_ONESHOT };
 enum { TS_MOD_FREE, TS_MOD_TEMPO };
 enum { TS_MOD_A, TS_MOD_B, TS_MOD_C, TS_MOD_MIX, TS_MOD_GAIN,
        TS_MOD_FILTER=16, TS_MOD_MACRO=64, TS_MOD_MORPH=68, TS_MOD_COMP=80,
-       TS_MOD_SUNVOX=128, TS_MOD_FIELDS=256 };
+       TS_MOD_PAIR=96, TS_MOD_SUNVOX=128, TS_MOD_FIELDS=256 };
 typedef struct { float x,y; } TsModPoint;
 typedef struct {
     char name[24];

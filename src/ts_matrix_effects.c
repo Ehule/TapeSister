@@ -62,6 +62,7 @@ void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
     memset(c,0,sizeof(*c));c->id=id;c->type=type;c->enabled=1;c->a=c->b=c->c=.5f;c->mix=1;
     c->transition=ts_sister_fx_transition_normalized(12);
     if(ts_matrix_voice(type)){c->a=.33f;c->b=.5f;c->c=.5f;c->mix=.8f;}
+    if(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_CHORD_GRAIN)c->tuning=ts_voice_tuning_default(type);
     if(type==TS_MATRIX_FX_TILE_SCAN){c->a=0;c->c=1;c->mix=1;}
     if(type==TS_MATRIX_FX_NEGATIVE_SPACE){c->a=1;c->b=.3f;c->c=0;c->negative=ts_negative_default();}
     if(type==TS_MATRIX_FX_ATTRACTION){c->a=1;c->b=.2f;c->c=0;c->attraction=ts_attraction_default();}
@@ -88,6 +89,12 @@ void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
 int ts_matrix_effect_valid(const TsMatrixEffectControls *c)
 {
     if(!c->id)return c->type==0;
+    if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
+        const TsVoiceTuning *t=&c->tuning;
+        if(t->custom>1)return 0;
+        for(int i=0;i<8;i++)if(t->weight[i]>100 || t->pitch[i]<-24 || t->pitch[i]>36)return 0;
+        for(int i=0;i<4;i++)if(!isfinite(t->pair[i]) || t->pair[i]<0 || t->pair[i]>1)return 0;
+    }
     return c->type>0 && c->type<TS_MATRIX_FX_TYPES && (c->enabled==0 || c->enabled==1) &&
         isfinite(c->a) && c->a>=0 && c->a<=1 && isfinite(c->b) && c->b>=0 && c->b<=1 &&
         isfinite(c->c) && c->c>=0 && c->c<=1 && isfinite(c->mix) && c->mix>=0 && c->mix<=1 &&
@@ -214,10 +221,15 @@ int ts_matrix_voice_swap(TsMatrixEffects *f,int slot,uint32_t id,TsVoiceBank **b
     if(!f || !bank || slot<0)return 0;
     const RackVoice *r=rack_voice(f,slot);
     TsMatrixEffectNode *n=r?r->node:slot<TS_MATRIX_EFFECT_CAPACITY?f->current[slot]:NULL;
-    if(!n || n->id!=id || (n->type!=TS_MATRIX_FX_CHORD_GRAIN && n->type!=TS_MATRIX_FX_TILE_SCAN))return 0;
+    if(!n || n->id!=id || (n->type!=TS_MATRIX_FX_CHORD_GRAIN && n->type!=TS_MATRIX_FX_TILE_SCAN && n->type!=TS_MATRIX_FX_WAVESET))return 0;
     CanvasVoice *v=n->voice;
     TsVoiceBank *old=v->tiles;
     v->tiles=*bank;*bank=old;
+    v->reader=0;
+    if(n->type==TS_MATRIX_FX_WAVESET){
+        v->crossings=v->length=v->repeat=v->age=0;
+        v->prev=0;
+    }
     v->pos=0;v->until=0;memset(v->grain,0,sizeof(v->grain));
     return 1;
 }

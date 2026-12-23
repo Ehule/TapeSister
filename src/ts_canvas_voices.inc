@@ -32,7 +32,10 @@ TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count)
 typedef struct {double read,step;unsigned left,size;float pan;} VoiceGrain;
 typedef struct {
     unsigned rate,size,head,age,seed,until,cut[VOICE_CUTS],crossings;
-    double pos,writer,phase[VOICE_PARTS];
+    double pos,writer,reader,phase[VOICE_PARTS];
+    TsVoiceTuning tuning;
+    unsigned weight_sum;
+    float ratio[8],level[8],pitch_target[8],level_target[8];
     float a,b,c,target[3],smooth,prev,filter[4],energy[VOICE_PARTS];
     float d1[VOICE_PARTS][2],d2[VOICE_PARTS][2],bp[VOICE_PARTS],p1[VOICE_PARTS],p2[VOICE_PARTS];
     float sine[2049];
@@ -72,6 +75,20 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 static void voice_set(CanvasVoice *v,const TsMatrixEffectControls *c,int cold)
 {
     v->target[0]=c->a;v->target[1]=c->b;v->target[2]=c->c;
+    if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
+        static const float ratio[]={1,1.5f,2,2.4f,3,4,4.5f,6};
+        const TsVoiceTuning *t=&c->tuning;
+        if(cold || memcmp(t,&v->tuning,sizeof(*t))){
+            v->weight_sum=0;
+            for(int i=0;i<8;i++){
+                v->weight_sum+=t->weight[i];
+                v->pitch_target[i]=t->custom?exp2f(t->pitch[i]/12.f):ratio[i];
+                v->level_target[i]=t->custom?t->weight[i]*.01f:1;
+                if(cold){v->ratio[i]=v->pitch_target[i];v->level[i]=v->level_target[i];}
+            }
+            v->tuning=*t;
+        }
+    }
     if(cold){v->a=c->a;v->b=c->b;v->c=c->c;}
 }
 static float voice_sine(const CanvasVoice *v,double phase)
@@ -91,7 +108,6 @@ static TsStereoFrame voice_lerp(const TsStereoFrame *ring,unsigned size,double p
 }
 static TsStereoFrame voice_partials(CanvasVoice *v,TsStereoFrame x)
 {
-    static const float ratio[]={1,1.5f,2,2.4f,3,4,4.5f,6};
     float root=55*exp2f(v->a*3),release=1.f/(v->rate*(.02f+2*v->b*v->b));
     float attack=1.f/(.005f*v->rate);
     TsStereoFrame y={0};
@@ -104,11 +120,14 @@ static TsStereoFrame voice_partials(CanvasVoice *v,TsStereoFrame x)
             if(fabsf(v->d1[i][c])+fabsf(v->d2[i][c])<1e-20f)v->d1[i][c]=v->d2[i][c]=0;
             env+=.5f*fabsf(s);
         }
+        env+=.09f*v->tuning.pair[i/2];
+        v->level[i]+=v->smooth*(v->level_target[i]-v->level[i]);
+        v->ratio[i]+=v->smooth*(v->pitch_target[i]-v->ratio[i]);
         v->energy[i]+=(env-v->energy[i])*(env>v->energy[i]?attack:release);
         if(v->energy[i]<1e-20f)v->energy[i]=0;
-        v->phase[i]+=fminf(.45f,root*ratio[i]/v->rate);
+        v->phase[i]+=fminf(.45f,root*v->ratio[i]/v->rate);
         v->phase[i]-=floor(v->phase[i]);
-        float t=voice_sine(v,v->phase[i])*v->energy[i]*.65f,pan=(i%2?1:-1)*v->c*.8f;
+        float t=voice_sine(v,v->phase[i])*v->energy[i]*.65f*v->level[i],pan=(i%2?1:-1)*v->c*.8f;
         y.l+=t*(1-pan);y.r+=t*(1+pan);
     }
     return y;
@@ -125,7 +144,13 @@ static TsStereoFrame voice_grain(CanvasVoice *v)
     if(!v->until){
         for(int j=0;j<VOICE_GRAINS;j++)if(!v->grain[j].left){
             VoiceGrain *g=v->grain+j;
-            int pitch=intervals[(int)(v->c*4+.5f)][voice_random(v)%8];
+            int pitch;
+            if(v->tuning.custom){
+                if(!v->weight_sum)break;
+                unsigned choice=voice_random(v)%v->weight_sum,i=0;
+                while(i<7 && choice>=v->tuning.weight[i])choice-=v->tuning.weight[i++];
+                pitch=v->tuning.pitch[i]+(int)lroundf(24*v->c-12);
+            }else pitch=intervals[(int)(v->c*4+.5f)][voice_random(v)%8];
             g->pan=voice_random(v)/16777216.f-.5f;
             g->size=g->left=v->rate*(.055f+.11f*(1-v->b));
             g->step=exp2(pitch/12.)*(b?b->rate[0]/(double)v->rate:1);
@@ -242,6 +267,12 @@ static TsStereoFrame voice_frame(CanvasVoice *v,int type,TsStereoFrame x)
         TsStereoFrame y=voice_beauty(v,x);
         v->head=(v->head+1)%(v->size/4);
         return y;
+    }
+    if(type==TS_MATRIX_FX_WAVESET && v->tiles){
+        const TsVoiceBank *b=v->tiles;
+        x=voice_lerp(b->frames,b->size[0],v->reader);
+        v->reader+=b->rate[0]/(double)v->rate;
+        if(v->reader>=b->size[0])v->reader-=b->size[0]*floor(v->reader/b->size[0]);
     }
     v->ring[v->head]=x;
     TsStereoFrame y=type==TS_MATRIX_FX_CHORD_GRAIN?voice_grain(v):
