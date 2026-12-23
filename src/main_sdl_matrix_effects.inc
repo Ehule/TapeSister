@@ -44,7 +44,14 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
     } else if(c->type==TS_MATRIX_FX_MODULATOR && k<3)snprintf(s,n,k==2?"AUDIO KEY %.0f%%":k==0?"KEY ATTACK %.1f MS":"KEY RELEASE %.1f MS",k==2?c->modulation.audio_amount*100:(k==0?1:10)*powf(1000,k==0?c->a:c->b));
     else if(ts_matrix_voice(c->type) && k<3){
         float amount=mx_effect_value(c,position);
-        if(c->type==TS_MATRIX_FX_BUFFER)snprintf(s,n,k==0?"INPUT %.0f%%":k==1?"RETURN %.0f%%":"PERIOD %.2f S",k==0?200*amount:k==1?98*amount:.05+59.95*amount*amount);
+        if(c->type==TS_MATRIX_FX_KAFKA)snprintf(s,n,k==0?"TIME 1 %.0f MS":k==1?"SCRUB 2 %.3f S":"SPAN 3 %.3f S",amount*(k==0?4000:k==1?40:8));
+        else if(c->type==TS_MATRIX_FX_FLOP && k==1 && c->knob[F_END])snprintf(s,n,"END %.2f%%",amount*100);
+        else if(c->type==TS_MATRIX_FX_FLOP && k==2)snprintf(s,n,"PITCH %+.2f ST",48*amount-24);
+        else if(c->type==TS_MATRIX_FX_PRDELAY && k<2)snprintf(s,n,"%s %.1f MS",k?"RIGHT":"LEFT",1+1950*amount*amount);
+        else if(c->type==TS_MATRIX_FX_DEGRADE && k<2)snprintf(s,n,k?"INTERVAL %d FRAMES":"BITS %d",k?1+(int)(amount*amount*99):(int)lroundf(15-14*amount));
+        else if(c->type==TS_MATRIX_FX_SVF && k==2)snprintf(s,n,"MODE %s",((const char*[]){"LOW","BAND","HIGH","NOTCH"})[(int)lroundf(amount*3)]);
+        else if(c->type==TS_MATRIX_FX_CHEBY && !k)snprintf(s,n,"HARMONIC %.2f",2+6*amount);
+        else if(c->type==TS_MATRIX_FX_BUFFER)snprintf(s,n,k==0?"INPUT %.0f%%":k==1?"RETURN %.0f%%":"PERIOD %.2f S",k==0?200*amount:k==1?98*amount:.05+59.95*amount*amount);
         else if(c->type==TS_MATRIX_FX_HEAD)snprintf(s,n,k==0?"BACK %.0f%%":k==1?"SPEED %+.2fX":"WINDOW %.3f S",k==0?100*amount:k==1?4*amount-2:.025+14.975*amount*amount);
         else if(c->type==TS_MATRIX_FX_PARTIALS && !k)snprintf(s,n,"ROOT %.1f HZ",55*exp2f(3*amount));
         else if(c->type==TS_MATRIX_FX_STRING && !k)snprintf(s,n,"PITCH %.1f HZ",30*exp2f(5*amount));
@@ -92,7 +99,7 @@ static void mx_effect_paint(void)
     }
     int slot=mx_effect_slot();if(slot<0){mx_text(32,703,"INSTANCE REMOVED - SELECT ANOTHER ROW",MX_DIM,2);return;}
     const TsMatrixEffectControls *c=&w->controls.effect[slot];
-    snprintf(text,sizeof(text),"%s #%u",ts_matrix_effect_name(c->type),(unsigned)c->id);mx_text(32,703,text,MX_GREEN,2);
+    snprintf(text,sizeof(text),"%s #%u",ts_matrix_effect_title(c),(unsigned)c->id);mx_text(32,703,text,MX_GREEN,2);
     mx_button(272,696,126,c->enabled?"ACTIVE":"BYPASS",c->enabled);
     if(c->type==TS_MATRIX_FX_COMPRESSOR) {
         mx_button(410,696,200,c->compressor.external?"SC: EXTERNAL":"SC: INTERNAL",c->compressor.external);
@@ -141,13 +148,19 @@ static void mx_append_port(TsMatrixLayout *l,int d)
     int at=0;while(at<TS_MATRIX_DESTINATIONS && l->column[at]!=d)++at;
     if(at<TS_MATRIX_DESTINATIONS){memmove(l->column+at,l->column+at+1,TS_MATRIX_DESTINATIONS-at-1);l->column[TS_MATRIX_DESTINATIONS-1]=(unsigned char)d;}
 }
-static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int type,const TsSunVoxControls *patch)
+static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int type,const TsSunVoxControls *patch,int act)
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable())return;
     if(!w->controls.enabled){snprintf(w->status,sizeof(w->status),"SELECT USE CANVAS IN ROUTING FIRST, THEN ADD AN EFFECT.");return;}
     TsMatrixControls next=w->controls;int slot=ts_matrix_port_add(&next,type);
     if(slot<0)slot=ts_rack_add(&next,type,patch);
     if(slot<0){snprintf(w->status,sizeof(w->status),"%s","COULD NOT RESERVE EFFECT STORAGE. MIX UNCHANGED.");return;}
+    if(act){
+        TsMatrixEffectControls v=*ts_matrix_effect_at(&next,slot);
+        if(!ts_act_setup(&v,act) || !ts_fx_set(&next,slot,&v)){
+            strcpy(w->status,"UNAVAILABLE ACT / CANVAS UNCHANGED");return;
+        }
+    }
     if(slot<TS_MATRIX_EFFECT_CAPACITY && patch && type==TS_MATRIX_FX_SUNVOX)next.effect[slot].sunvox=*patch;
     TsMatrixEffectPlan plan;if(!mx_stage_effects(device,audio,&next,&plan))return;
     if(device)SDL_LockAudioDevice(device);
@@ -177,10 +190,10 @@ static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiS
         snprintf(w->status,sizeof(w->status),"PATCH A TRACK TO HR SEND #%u. SELECT THIS SEND NUMBER IN HOSTILE RECALL.",(unsigned)w->effect_open);
         return;
     }
-    snprintf(w->status,sizeof(w->status),"ADDED %s #%u. PATCH ITS INPUT COLUMN AND OUTPUT ROW. CTRL+Z TO UNDO.",ts_matrix_effect_name(type),(unsigned)w->effect_open);
+    snprintf(w->status,sizeof(w->status),"ADDED %s #%u. PATCH ITS INPUT COLUMN AND OUTPUT ROW. CTRL+Z TO UNDO.",ts_matrix_effect_title(ts_matrix_effect_at(&next,slot)),(unsigned)w->effect_open);
 }
 static void mx_effect_add(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank,int type)
-{mx_effect_add_patch(device,audio,ui,pages,bank,type,NULL);}
+{mx_effect_add_patch(device,audio,ui,pages,bank,type,NULL,0);}
 static int mx_clear_effect_route(TsSourceRoute *r,int slot)
 {
     if(slot<0 || slot>=TS_MATRIX_EFFECT_CAPACITY)return 0;

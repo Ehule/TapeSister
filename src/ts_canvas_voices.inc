@@ -6,7 +6,7 @@ struct TsVoiceBank {
     size_t bytes;
     TsStereoFrame frames[];
 };
-TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count)
+static TsVoiceBank *voice_bank(const TsSample *const *samples,unsigned count,int whole)
 {
     if(!samples || !count || count>VOICE_TILES)return NULL;
     unsigned total=0,length[VOICE_TILES];
@@ -14,7 +14,8 @@ TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count)
         const TsSample *s=samples[j];
         if(!s || !s->data || !s->frames || s->sample_rate<1000 || s->sample_rate>384000 ||
            !ts_sample_valid_channels(s->channels))return NULL;
-        length[j]=s->frames>2*s->sample_rate?2*s->sample_rate:(unsigned)s->frames;
+        if(whole && s->frames>600u*s->sample_rate)return NULL;
+        length[j]=!whole && s->frames>2*s->sample_rate?2*s->sample_rate:(unsigned)s->frames;
         total+=length[j];
     }
     size_t bytes=sizeof(TsVoiceBank)+total*sizeof(TsStereoFrame);
@@ -29,6 +30,10 @@ TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count)
     }
     return b;
 }
+TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count)
+{return voice_bank(samples,count,0);}
+TsVoiceBank *ts_flop_bank_new(const TsSample *sample)
+{return voice_bank(&sample,1,1);}
 typedef struct {double read,step;unsigned left,size;float pan;} VoiceGrain;
 typedef struct {
     unsigned rate,size,head,age,seed,until,cut[VOICE_CUTS],crossings;
@@ -47,6 +52,9 @@ typedef struct {
     unsigned start,length,repeat;
     VoiceGrain grain[VOICE_GRAINS];
     TsVoiceBank *tiles;
+    TsSisterMachine *kafka;
+    uint8_t knob[K_COUNT];
+    float ramp[3];
     /* Only a writer owns long storage. Read heads carry a slot and identity,
        never a borrowed pointer into a previous program. */
     uint64_t written,epoch,prior_write,window_start;
@@ -65,7 +73,12 @@ const char *ts_matrix_voice_label(int type,unsigned field)
         {"READ HZ","WRITE RATIO","REWRITE"},{"TIME","RETURN","DAMPING"},
         {"CARRIER","EXTERNAL","TRIM"},{"PITCH","SUSTAIN","DAMPING"},
         {"SPEED A","SPEED B","EXCHANGE"},{"MORPH","RELEASE","ROOT"},
-        {"INPUT","RETURN","PERIOD"},{"BACK","SPEED","WINDOW"}
+        {"INPUT","RETURN","PERIOD"},{"BACK","SPEED","WINDOW"},
+        {"TIME 1","SCRUB 2","SPAN 3"},{"START","LENGTH","PITCH"},
+        {"RATE","DEPTH","FEEDBACK"},{"DRIVE","ASYMMETRY","TONE"},{"HARMONIC","DRIVE","AMOUNT"},
+        {"DURATION","OFFSET","VCA"},{"CLOCK","STEP","DC BLOCK"},{"CLOCK","CUTOFF","RESONANCE"},
+        {"DENSITY","INTENSITY","COLOR"},{"BITS","INTERVAL","CLIP"},{"LEFT","RIGHT","FEEDBACK"},
+        {"CUTOFF","RESONANCE","MODE"},{"THRESHOLD","RELEASE","OUTPUT"}
     };
     return ts_matrix_voice(type) && field<3?name[type-TS_MATRIX_FX_PARTIALS][field]:"";
 }
@@ -93,17 +106,31 @@ int ts_voice_snap_scale(TsMatrixEffectControls *c,unsigned mask,int root)
     return 1;
 }
 static size_t voice_bytes(const CanvasVoice *v)
-{return v?sizeof(*v)+v->size*sizeof(TsStereoFrame)+(v->tiles?v->tiles->bytes:0):0;}
+{return v?sizeof(*v)+v->size*sizeof(TsStereoFrame)+(v->tiles?v->tiles->bytes:0)+
+        (v->kafka?sizeof(*v->kafka)+v->kafka->buffer.storage_frames*sizeof(TsStereoFrame):0):0;}
 static void voice_free(CanvasVoice *v)
-{if(v){free(v->tiles);free(v);}}
+{
+    if(!v)return;
+    if(v->kafka){ts_sister_machine_free(v->kafka);free(v->kafka);}
+    free(v->tiles);free(v);
+}
 static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 {
     if(rate<1000 || rate>384000)return NULL;
     unsigned size=(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_RING || type==TS_MATRIX_FX_MORPH)?0:
                   type==TS_MATRIX_FX_BEAST?TS_VOICE_TABLE_SIZE:type==TS_MATRIX_FX_STRING?rate/20+8:
                   type==TS_MATRIX_FX_BUFFER?60*rate+TS_MATRIX_DELAY:2*rate;
+    if(type>=TS_MATRIX_FX_KAFKA && type!=TS_MATRIX_FX_FLOP && type!=TS_MATRIX_FX_PRDELAY)
+        size=type==TS_MATRIX_FX_CHORUS?rate/10+2:0;
     CanvasVoice *v=calloc(1,sizeof(*v)+size*sizeof(TsStereoFrame));
     if(!v)return NULL;
+    if(type==TS_MATRIX_FX_KAFKA){
+        v->kafka=calloc(1,sizeof *v->kafka);
+        if(!v->kafka || !ts_kafka_init(v->kafka,rate)){free(v->kafka);free(v);return NULL;}
+        ts_sister_machine_seed(v->kafka,id);
+        /* A private card has no external snapshot consumer. */
+        ts_sister_machine_begin_audio_block(v->kafka);
+    }
     v->buffer_slot=-1;v->epoch=UINT64_MAX;
     v->shuttle[1]=.5;v->size=size;v->rate=rate;v->seed=id*2654435761u;
     v->smooth=1-expf(-1.f/(rate*.018f));
@@ -117,6 +144,30 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 static void voice_set(CanvasVoice *v,const TsMatrixEffectControls *c,int cold)
 {
     v->target[0]=c->a;v->target[1]=c->b;v->target[2]=c->c;
+    if(c->type==TS_MATRIX_FX_KAFKA){
+        TsSisterParameters p;
+        ts_sister_parameters_kafka_start(&p,v->rate);
+        const uint8_t *k=c->knob;
+        p.buffer_seconds=40;
+        p.head1_time_ms=c->a*4000;p.head1_level=k[K_VOL1]*.01f;p.head1_feedback=k[K_FB1]*.01f;
+        p.head2_scrub=c->b;p.head2_level=k[K_VOL2]*.01f;p.head2_feedback=k[K_FB2]*.01f;
+        p.head2_rate_index=k[K_RATE2];p.head3_rate_index=k[K_RATE3];
+        p.head3_span=c->c;p.head3_level=k[K_VOL3]*.01f;
+        p.wow=k[K_WOW]*.1f;p.drop=k[K_DROP];p.decorrelation_enabled=k[K_STEREO];
+        p.duck_enabled=k[K_DUCK];p.duck_sensitivity=k[K_SENS]*.01f;
+        p.filter_type=(TsSisterFilterType)k[K_FILTER];
+        p.filter_cutoff_hz=20*exp2f(.1f*k[K_CUTOFF]);
+        p.filter_q=.1f+.05f*k[K_Q];p.filter_gain_db=(k[K_GAIN]-50)*.4f;
+        ts_sister_machine_set_parameters(v->kafka,&p);
+    }
+    if(c->type==TS_MATRIX_FX_FLOP){
+        if(!c->knob[F_ONCE])v->hold=0;
+        memcpy(v->knob,c->knob,F_COUNT);
+        for(int i=0;i<3;i++){
+            float seconds=c->knob[F_START_RAMP+i]*.01f;
+            v->ramp[i]=1-expf(-1.f/(v->rate*(.002f+seconds*seconds*2)));
+        }
+    }
     if(c->type==TS_MATRIX_FX_BEAUTY)for(int j=0;j<4;j++){
         v->time_target[j]=c->line_time[j]?c->line_time[j]*.01f:1;
         if(cold)v->time[j]=v->time_target[j];
@@ -310,12 +361,15 @@ static TsStereoFrame voice_beauty(CanvasVoice *v,TsStereoFrame in)
     return (TsStereoFrame){.66f*(path[0]+path[2]),.66f*(path[1]-path[3])};
 }
 #include "ts_canvas_resonance.inc"
+#include "ts_ppooll_voices.inc"
 static TsStereoFrame voice_frame(CanvasVoice *v,int type,TsStereoFrame x,TsStereoFrame key,unsigned hit)
 {
     v->a+=v->smooth*(v->target[0]-v->a);
     v->b+=v->smooth*(v->target[1]-v->b);
     v->c+=v->smooth*(v->target[2]-v->c);
     x.l=fmaxf(-4,fminf(4,x.l));x.r=fmaxf(-4,fminf(4,x.r));
+    if(type==TS_MATRIX_FX_KAFKA)return ts_sister_machine_process_frame(v->kafka,x,x).mix;
+    if(type>=TS_MATRIX_FX_CHORUS)return act_frame(v,type,x);
     if(type==TS_MATRIX_FX_RING)return voice_ring(v,x,key);
     if(type==TS_MATRIX_FX_STRING)return voice_string(v,x,hit);
     if(type==TS_MATRIX_FX_MORPH)return voice_morph(v,x,key);

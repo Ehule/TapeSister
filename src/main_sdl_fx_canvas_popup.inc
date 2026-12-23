@@ -79,10 +79,14 @@ static void fx_place_new_effect(FxCanvasNode *node)
 #include "main_sdl_matrix_instruments.inc"
 #include "main_sdl_ecology_surface.inc"
 #include "main_sdl_fx_canvas_context.inc"
-static void fx_popup_add(int,int,SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,TsInstrument *);
+static void fx_insert(int,int,int,SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,TsInstrument *);
+static void fx_popup_add(int type,int factory,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
+{fx_insert(type,factory,0,device,audio,ui,pages,bank);}
 #include "main_sdl_ecology_browser.inc"
+#include "main_sdl_act_panel.inc"
 static void fx_popup_paint(void)
 {
+    if(fx_act_visible()){fx_act_paint();return;}
     if(fx_canvas.popup==FX_ECO_SURFACE){eco_surface_paint();return;}
     if(fx_canvas.popup==FX_ECO_BROWSER){eco_browser_paint();return;}
     if(fx_canvas.popup==FX_INSTRUMENT_MENU){fx_library_paint();return;}
@@ -105,7 +109,7 @@ static void fx_popup_paint(void)
             "Multiply A and B / internal carrier","String with a noise exciter",
             "Two reversible readers","Hold and blend two spectral shapes",
             "60 seconds of shared stereo tape","Read a Living Buffer cable"};
-        for(int type=TS_MATRIX_FX_PARTIALS;type<TS_MATRIX_FX_TYPES;type++){
+        for(int type=TS_MATRIX_FX_PARTIALS;type<=TS_MATRIX_FX_HEAD;type++){
             int row=type-TS_MATRIX_FX_PARTIALS,yy=y+32+row*FX_POPUP_VOICE_H;
             mx_rect(col+12,yy+3,4,29,fx_color(1+row));
             fx_panel_text(col+26,yy,228,20,ts_matrix_effect_name(type),FX_TEXT,2,1);
@@ -115,7 +119,7 @@ static void fx_popup_paint(void)
         if(!fx_canvas.replace_id)fx_button(col+18,y+458,238,"MY INSTRUMENTS",0);
         if(!fx_canvas.replace_id)fx_button(col+18,y+550,238,"EXPLORE   CTRL+K",1);
         else fx_panel_text(col+24,y+550,232,36,"Feed any voice from a tile, live input or another card.",FX_DIM,1,2);
-        fx_panel_text(col+24,y+595,232,42,"Add a Modulator to play its controls from sound or gestures.",FX_DIM,1,2);
+        if(!fx_canvas.replace_id)fx_button(col+18,y+595,238,"PPOOLL ACTS",1);
         return;
     }
     int list[512],nc;const char *categories[32];int n=fx_popup_catalog(list,categories,&nc);char label[96];
@@ -146,7 +150,7 @@ static void fx_popup_paint(void)
     fx_panel_text(x+68,y+398,142,20,label,FX_DIM,1,1);
     fx_panel_text(x+216,y+398,44,20,"NEXT",FX_TEXT,1,1);
 }
-static void fx_popup_add(int type,int factory,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
+static void fx_insert(int type,int factory,int act,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
     MatrixWindow *w=&matrix_window;uint32_t before=w->controls.next_effect_id;
     TsSunVoxControls patch;
@@ -155,7 +159,7 @@ static void fx_popup_add(int type,int factory,SDL_AudioDeviceID device,AudioStat
         if(fx_replace_effect(type,factory>=0?&patch:NULL,device,audio,ui,pages,bank)){if(factory>=0)fx_shelf_remember(factory);fx_canvas.popup=0;fx_canvas.replace_id=0;}
         return;
     }
-    mx_effect_add_patch(device,audio,ui,pages,bank,type,factory>=0?&patch:NULL);
+    mx_effect_add_patch(device,audio,ui,pages,bank,type,factory>=0?&patch:NULL,act);
     if(w->controls.next_effect_id==before)return; /* Failed staging leaves the menu and graph intact. */
     if(factory>=0)fx_shelf_remember(factory);
     w->routing_panel=0;
@@ -229,11 +233,14 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
     if(fx_canvas.popup==1) {
         int type=1+(y-py-32)/30;
         if(x>=px+FX_POPUP_W){
+            if(!fx_canvas.replace_id && y>=py+595 && y<py+623){
+                eco_browser_open();eco_browser.kind=ECO_ACT;eco_filter();return 1;
+            }
             if(!fx_canvas.replace_id && y>=py+550 && y<py+578){eco_browser_open();return 1;}
             if(!fx_canvas.replace_id && y>=py+504 && y<py+535){fx_label_begin(-1);return 1;}
             if(!fx_canvas.replace_id && y>=py+458 && y<py+486){fx_library_open();return 1;}
             type=TS_MATRIX_FX_PARTIALS+(y-py-32)/FX_POPUP_VOICE_H;
-            if(type>=TS_MATRIX_FX_TYPES)return 1;
+            if(type>TS_MATRIX_FX_HEAD)return 1;
         }else if(type>=TS_MATRIX_FX_PARTIALS){fx_canvas.popup=0;return 1;}
         if(type==TS_MATRIX_FX_SUNVOX){fx_canvas.popup=2;fx_canvas.popup_scroll=fx_canvas.popup_selected=0;}
         else fx_popup_add(type,-1,device,audio,ui,pages,bank);

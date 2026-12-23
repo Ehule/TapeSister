@@ -10,6 +10,8 @@
 #include "ts_negative_space.inc"
 
 #include "ts_band_follower.inc"
+#include "tapesister/sister_machine.h"
+#include "ts_ppooll.inc"
 #include "ts_canvas_voices.inc"
 typedef struct TsMatrixModulation {
     TsMatrixEffectControls authored,modulated;
@@ -53,13 +55,14 @@ const char *ts_matrix_effect_name(int type)
 {
     if(ts_matrix_voice(type)){
         static const char *const names[]={"PARTIAL CHOIR","CHORD GRAIN","WAVESETS","TILE SCAN","BEAST","BEAUTY",
-            "RING MOD","PLUCKED STRING","SHUTTLE","SPECTRAL MORPH","LIVING BUFFER","BUFFER HEAD"};
+            "RING MOD","PLUCKED STRING","SHUTTLE","SPECTRAL MORPH","LIVING BUFFER","BUFFER HEAD","kafka2","flop","chorus@","overdrive@",
+            "chebyshev@","lpg@","brown","noize@","abl.crackle@","distort@","prdelay@","svf2@","limi"};
         return names[type-TS_MATRIX_FX_PARTIALS];
     }
     return type==TS_MATRIX_FX_NEGATIVE_SPACE?"NEGATIVE SPACE":type==TS_MATRIX_FX_ATTRACTION?"ATTRACTION":type==TS_MATRIX_FX_COUNTERWEIGHT?"COUNTERWEIGHT":type==TS_MATRIX_FX_SPECTRAL?"SPECTRAL RETURN":type==TS_MATRIX_FX_RECALL?"HOSTILE RECALL SEND":type==TS_MATRIX_FX_MODULATOR?"MODULATOR":type==TS_MATRIX_FX_PEDALBOARD?"PEDALBOARD":type==TS_MATRIX_FX_SUNVOX?"SUNVOX FX":type==TS_MATRIX_FX_META?"META FX":type==TS_MATRIX_FX_COMPRESSOR?"COMPRESSOR":ts_sister_fx_type_name(pedal_type(type));}
 const char *ts_matrix_effect_short_name(int type)
 {
-    static const char *names[]={"EMPTY","REV","DLY","DIST","GRAIN","TRANS","COMP","FILTER","DISP","RESON","META","SUNVOX","BOARD","MOD","PAN","EQ","HR SEND","FERRITE","SPECTRAL","WEIGHT","ATTRACT","NEG SPACE","CHOIR","CHORD","WAVES","SCAN","BEAST","BEAUTY","RING","STRING","SHUTTLE","MORPH","BUFFER","HEAD"};
+    static const char *names[]={"EMPTY","REV","DLY","DIST","GRAIN","TRANS","COMP","FILTER","DISP","RESON","META","SUNVOX","BOARD","MOD","PAN","EQ","HR SEND","FERRITE","SPECTRAL","WEIGHT","ATTRACT","NEG SPACE","CHOIR","CHORD","WAVES","SCAN","BEAST","BEAUTY","RING","STRING","SHUTTLE","MORPH","BUFFER","HEAD","KAFKA","FLOP","CHORUS","DRIVE","CHEBY","LPG","BROWN","NOIZE","CRACKLE","DISTORT","PRDELAY","SVF","LIMI"};
     return type>=0 && type<TS_MATRIX_FX_TYPES?names[type]:"FX";
 }
 void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
@@ -68,6 +71,7 @@ void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
     c->transition=ts_sister_fx_transition_normalized(12);
     if(ts_matrix_voice(type)){c->a=.33f;c->b=.5f;c->c=.5f;c->mix=.8f;}
     if(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_CHORD_GRAIN)c->tuning=ts_voice_tuning_default(type);
+    if(type>=TS_MATRIX_FX_KAFKA)act_defaults(c);
     if(type==TS_MATRIX_FX_BUFFER){c->a=.5f;c->b=0;c->c=.25f;c->mix=1;}
     if(type==TS_MATRIX_FX_HEAD){c->a=0;c->b=.75f;c->c=.31f;c->mix=1;}
     if(type==TS_MATRIX_FX_SHUTTLE){c->a=.72f;c->b=.37f;c->c=.5f;}
@@ -108,6 +112,8 @@ int ts_matrix_effect_valid(const TsMatrixEffectControls *c)
             t->pan[i]<-100 || t->pan[i]>100 || t->fade[i]>100)return 0;
         for(int i=0;i<4;i++)if(!isfinite(t->pair[i]) || t->pair[i]<0 || t->pair[i]>1)return 0;
     }
+    if(c->act && (!ts_act(c->act) || ts_act(c->act)->type!=c->type))return 0;
+    for(int i=0;i<ts_act_fields(c->type);i++)if(c->knob[i]>ts_act_steps(c->type,i))return 0;
     return c->type>0 && c->type<TS_MATRIX_FX_TYPES && (c->enabled==0 || c->enabled==1) &&
         isfinite(c->a) && c->a>=0 && c->a<=1 && isfinite(c->b) && c->b>=0 && c->b<=1 &&
         isfinite(c->c) && c->c>=0 && c->c<=1 && isfinite(c->mix) && c->mix>=0 && c->mix<=1 &&
@@ -268,7 +274,7 @@ int ts_matrix_voice_swap(TsMatrixEffects *f,int slot,uint32_t id,TsVoiceBank **b
     const RackVoice *r=rack_voice(f,slot);
     TsMatrixEffectNode *n=r?r->node:slot<TS_MATRIX_EFFECT_CAPACITY?f->current[slot]:NULL;
     if(!n || n->id!=id || (n->type!=TS_MATRIX_FX_CHORD_GRAIN && n->type!=TS_MATRIX_FX_TILE_SCAN &&
-       n->type!=TS_MATRIX_FX_SHUTTLE && n->type!=TS_MATRIX_FX_BEAST && n->type!=TS_MATRIX_FX_WAVESET))return 0;
+       n->type!=TS_MATRIX_FX_FLOP && n->type!=TS_MATRIX_FX_SHUTTLE && n->type!=TS_MATRIX_FX_BEAST && n->type!=TS_MATRIX_FX_WAVESET))return 0;
     CanvasVoice *v=n->voice;
     if(n->type==TS_MATRIX_FX_BEAST){
         if(!*bank)return 0;
@@ -285,6 +291,9 @@ int ts_matrix_voice_swap(TsMatrixEffects *f,int slot,uint32_t id,TsVoiceBank **b
     TsVoiceBank *old=v->tiles;
     v->tiles=*bank;*bank=old;
     v->reader=0;
+    if(n->type==TS_MATRIX_FX_FLOP){
+        v->cursor=0;v->window_frames=0;v->written=0;v->hold=0;
+    }
     if(n->type==TS_MATRIX_FX_SHUTTLE){
         v->head=v->age=v->cooldown=0;v->prev=0;
         v->shuttle[0]=0;v->shuttle[1]=.5;v->shuttle_flip=0;
@@ -303,6 +312,17 @@ int ts_matrix_voice_command(TsMatrixEffects *f,int slot,uint32_t id,int action,T
     TsMatrixEffectNode *n=r?r->node:slot<TS_MATRIX_EFFECT_CAPACITY?f->current[slot]:NULL;
     if(!n || n->id!=id || !n->voice)return -1;
     CanvasVoice *v=n->voice;
+    if(n->type==TS_MATRIX_FX_KAFKA){
+        if(action==TS_VOICE_HOLD_A){v->hold^=1;ts_sister_machine_set_hold(v->kafka,v->hold);}
+        else if(action==TS_VOICE_CLEAR)ts_kafka_clear(v->kafka);
+        else if(action!=TS_VOICE_STATUS)return -1;
+        return (int)v->hold;
+    }
+    if(n->type==TS_MATRIX_FX_FLOP){
+        if(action==TS_VOICE_STRIKE){v->cursor=0;v->hold=0;v->window_frames=0;}
+        else if(action!=TS_VOICE_STATUS)return -1;
+        return (int)v->hold|(v->tiles?2:v->buffer_id?4:0);
+    }
     if(n->type==TS_MATRIX_FX_BUFFER){
         if(action==TS_VOICE_HOLD_A)v->hold^=1;
         else if(action==TS_VOICE_CLEAR){v->written=v->prior_write=0;v->epoch=UINT64_MAX;}
@@ -601,7 +621,7 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
     if(n->remaining){--n->remaining;n->gate=n->start+(n->target-n->start)*(1-(double)n->remaining/n->total);}
     if(n->negative || n->voice){
         in=ts_stereo_frame_sanitize_inline(in);
-        TsStereoFrame wet=(n->type==TS_MATRIX_FX_BUFFER || n->type==TS_MATRIX_FX_HEAD)?
+        TsStereoFrame wet=(n->type==TS_MATRIX_FX_BUFFER || n->type==TS_MATRIX_FX_FLOP || n->type==TS_MATRIX_FX_HEAD)?
             buffer_process(f,n,in):n->voice?voice_frame(n->voice,n->type,in,ts_stereo_frame_sanitize_inline(key),f->hit_serial):negative_process(n->negative,in,ts_stereo_frame_sanitize_inline(key));
         n->gain+=(n->gain_target-n->gain)*n->smooth;
         n->mix+=(n->mix_target-n->mix)*n->smooth;

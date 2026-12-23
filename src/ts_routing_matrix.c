@@ -374,6 +374,12 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
             if(fputc('\n',f)==EOF)return 0;
         }
     }
+    int fields=ts_act_fields(v->type);
+    if(v->act || fields){
+        if(fprintf(f,"%sAct%d=%u",prefix,i,v->act)<0)return 0;
+        for(int j=0;j<fields;j++)if(fprintf(f,",%u",v->knob[j])<0)return 0;
+        if(fputc('\n',f)==EOF)return 0;
+    }
     if(v->type==TS_MATRIX_FX_BEAUTY && fprintf(f,"%sReturns%d=%u,%u,%u,%u\n",prefix,i,
        v->line_time[0],v->line_time[1],v->line_time[2],v->line_time[3])<0)return 0;
     if(v->type==TS_MATRIX_FX_STRING && fprintf(f,"%sExcite%d=%u\n",prefix,i,v->hit_exciter)<0)return 0;
@@ -460,6 +466,19 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(ts_mod_read(&effects[n].modulation,key+used,v)!=1)return -1;
     } else if(sscanf(key,"Meta%d.%n",&n,&used)==1 && used>0 && n>=0 && n<slots) {
         if(ts_meta_read(&effects[n].meta,key+used,v)!=1)return -1;
+    } else if(sscanf(key,"Act%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        int id,type=effects[n].type,fields=ts_act_fields(type);
+        if(!effects[n].id || !integer(&v,&id) || id<0 || id>TS_ACT_COUNT || (!id && !fields) ||
+           (id && ts_act(id)->type!=type))return -1;
+        uint8_t knob[K_COUNT]={0};
+        for(int j=0;j<fields;j++){
+            int t;
+            if(*v++!=',' || !integer(&v,&t) || t<0 || t>ts_act_steps(type,j))return -1;
+            knob[j]=(uint8_t)t;
+        }
+        if(*v)return -1;
+        effects[n].act=(uint8_t)id;
+        memcpy(effects[n].knob,knob,sizeof knob);
     } else if(sscanf(key,"Returns%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
         if(effects[n].type!=TS_MATRIX_FX_BEAUTY)return -1;
         uint8_t times[4];

@@ -54,12 +54,20 @@ int ts_matrix_attraction_meter(const TsMatrixEffects *,int slot,uint32_t id,TsAt
 /* Control-thread sample preparation, then exchange ownership under device exclusion. */
 typedef struct TsVoiceBank TsVoiceBank;
 TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count);
+TsVoiceBank *ts_flop_bank_new(const TsSample *sample);
 int ts_matrix_voice_swap(TsMatrixEffects *fx,int slot,uint32_t id,TsVoiceBank **bank);
 enum { TS_VOICE_STATUS, TS_VOICE_HOLD_A, TS_VOICE_HOLD_B, TS_VOICE_STRIKE,
        TS_VOICE_CLEAR, TS_VOICE_COPY_TABLE, TS_VOICE_TABLE_SIZE=4096 };
 /* UI only, under device exclusion. Returns the live hold mask or -1 on a
    stale target. COPY_TABLE takes TS_VOICE_TABLE_SIZE preallocated frames. */
 int ts_matrix_voice_command(TsMatrixEffects *fx,int slot,uint32_t id,int action,TsStereoFrame *copy);
+enum { TS_ACT_PIXELS=208 };
+typedef struct {
+    uint32_t id;
+    float seconds,position[3],peak[TS_ACT_PIXELS];
+} TsActView;
+/* Bounded display sample under device exclusion. No audio pointers escape. */
+int ts_matrix_act_view(TsMatrixEffects *fx,int slot,uint32_t id,TsActView *view);
 enum { TS_PANEL_TRACE=128 };
 /* Caller excludes the device. A first poll returns -1 to request one
    TS_PANEL_TRACE buffer prepared outside exclusion. A successful retry takes

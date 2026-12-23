@@ -872,8 +872,8 @@ static void reset_runtime_state(TsSisterMachine *machine, int clear_buffer,
     machine->applied_parameters = machine->parameters;
 }
 
-int ts_sister_machine_init(TsSisterMachine *machine, uint32_t sample_rate,
-                           uint8_t channels, double duration_seconds)
+static int machine_init(TsSisterMachine *machine, uint32_t sample_rate,
+                        uint8_t channels, double duration_seconds, int tape_only)
 {
     if (machine == NULL) return 0;
     memset(machine, 0, sizeof(*machine));
@@ -896,7 +896,7 @@ int ts_sister_machine_init(TsSisterMachine *machine, uint32_t sample_rate,
             return 0;
         }
     }
-    if (!ts_dark_matter_init(&machine->dark, sample_rate, (float)duration_seconds)) {
+    if (!tape_only && !ts_dark_matter_init(&machine->dark, sample_rate, (float)duration_seconds)) {
         ts_sister_machine_free(machine); return 0;
     }
     ts_sister_parameters_default(&machine->parameters, sample_rate);
@@ -906,6 +906,26 @@ int ts_sister_machine_init(TsSisterMachine *machine, uint32_t sample_rate,
     reset_runtime_state(machine, 1, 1);
     publish_snapshot(machine);
     return 1;
+}
+
+int ts_sister_machine_init(TsSisterMachine *machine, uint32_t sample_rate,
+                           uint8_t channels, double duration_seconds)
+{
+    return machine_init(machine,sample_rate,channels,duration_seconds,0);
+}
+
+int ts_kafka_init(TsSisterMachine *machine,uint32_t rate)
+{
+    return machine_init(machine,rate,2,40,1);
+}
+
+void ts_kafka_clear(TsSisterMachine *machine)
+{
+    if (!machine || machine->dark.storage || !machine->buffer.data) return;
+    /* Invalidate by age. All readers, including transport carry, honor this
+       horizon. Never clear 60 seconds of samples under the device lock. */
+    machine->buffer.valid_history_frames=0;
+    reset_runtime_state(machine,0,1);
 }
 
 void ts_sister_machine_free(TsSisterMachine *machine)

@@ -9,7 +9,7 @@ static TsSpectralRecipe sp_tuning_recipe(void);
 static TsUiRect fx_inspector_replace_rect(void)
 {return ts_ui_control_rect(fx_inspector_x()+(fx_inspector_width()<202?0:98),FX_TOP+62+(fx_inspector_width()<202?34:0),"REPLACE",2,0);}
 enum { FX_CONTROL_AUTOPAN,FX_CONTROL_EFFECT, FX_CONTROL_MACRO, FX_CONTROL_SUNVOX, FX_CONTROL_FILTER,
-    FX_CONTROL_POWER, FX_CONTROL_VOICE, FX_CONTROL_TUNING, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
+    FX_CONTROL_POWER, FX_CONTROL_VOICE, FX_CONTROL_TUNING, FX_CONTROL_ACT, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
     FX_CONTROL_LIMITER, FX_CONTROL_COMPRESSOR, FX_CONTROL_PARAMETER,
     FX_CONTROL_INTEGER, FX_CONTROL_BYTE, FX_CONTROL_HEADROOM, FX_CONTROL_BOARD_MODE,
     FX_CONTROL_EQ_MODE, FX_CONTROL_PROGRAM_DIAL };
@@ -75,6 +75,33 @@ static void fx_sunvox_label(char *label,size_t size,const TsSunVoxParameter *p,f
         snprintf(label,size,"%s: %.*s",p->name,(int)(end?end-option:strlen(option)),option);
     } else snprintf(label,size,"%s: %d %s",p->name,raw+p->offset,p->unit);
 }
+static int fx_act_visible(void)
+{return fx_canvas.popup==FX_ACT_PANEL;}
+static void fx_act_open(uint32_t id)
+{
+    matrix_window.effect_open=id;matrix_window.dirty=1;matrix_window.drag=0;
+    fx_canvas.popup=FX_ACT_PANEL;
+}
+static void fx_act_label(const TsMatrixEffectControls *c,int i,char *label,size_t size)
+{
+    int t=c->type,k=c->knob[i];
+    const char *name=ts_act_label(t,i);
+    if(ts_act_steps(t,i)==1)snprintf(label,size,"%s  %s",name,k?"ON":"OFF");
+    else if(t==TS_MATRIX_FX_KAFKA && (i==K_RATE2 || i==K_RATE3))
+        snprintf(label,size,"%s  %+.3fX",name,ts_sister_rate_value(k));
+    else if(t==TS_MATRIX_FX_KAFKA && i==K_FILTER)
+        snprintf(label,size,"%s  %s",name,ts_sister_filter_type_name((TsSisterFilterType)k));
+    else if(t==TS_MATRIX_FX_KAFKA && i==K_CUTOFF)
+        snprintf(label,size,"%s  %.0f HZ",name,20*exp2f(.1f*k));
+    else if(t==TS_MATRIX_FX_KAFKA && i==K_Q)snprintf(label,size,"Q  %.2f",.1+.05*k);
+    else if(t==TS_MATRIX_FX_KAFKA && i==K_GAIN)snprintf(label,size,"%s  %+.1f DB",name,(k-50)*.4);
+    else if(t==TS_MATRIX_FX_FLOP && i==F_LOOKUP)
+        snprintf(label,size,"LOOKUP  %s",((const char*[]){"TRI","SAW","ISA","COS","SACO","COSA","CO","ICO"})[k]);
+    else if(t==TS_MATRIX_FX_FLOP && i==F_MODE)
+        snprintf(label,size,"%s",((const char*[]){"LOP","FLOP SMOOTH","FLOP SM ENV0","FLOP QUICK","FLOP QU ENV0","LLOOPP SMOOTH","LLOOPP QUICK"})[k]);
+    else if(t==TS_MATRIX_FX_FLOP && i>=F_START_RAMP)snprintf(label,size,"%s  %.0f MS",name,2+.2*k*k);
+    else snprintf(label,size,"%s  %d%%",name,k);
+}
 static int fx_inspector_build(void)
 {
     MatrixWindow *w=&matrix_window;int slot=mx_effect_slot(),node=-1;char label[192];
@@ -111,6 +138,11 @@ static int fx_inspector_build(void)
         for(int i=first;i<mx_effect_controls(c);++i) {
             mx_effect_label(label,sizeof(label),c,i);
             fx_control(FX_CONTROL_EFFECT,slot,i,mx_effect_value(c,i),mx_effect_value(&defaults,i),c->type==TS_MATRIX_FX_SPECTRAL && i==2?1:0,label);
+        }
+        for(int i=0;i<ts_act_fields(c->type);i++){
+            int steps=ts_act_steps(c->type,i);
+            fx_act_label(c,i,label,sizeof label);
+            fx_control(FX_CONTROL_ACT,slot,i,c->knob[i]/(float)steps,defaults.knob[i]/(float)steps,steps,label);
         }
         if(c->type==TS_MATRIX_FX_BEAUTY)for(int i=0;i<4;i++){
             int percent=c->line_time[i]?c->line_time[i]:100;
@@ -239,7 +271,7 @@ static void fx_inspector_controls_paint(void)
     MatrixWindow *w=&matrix_window;char label[192];int slot=fx_inspector.slot;
     int x=fx_inspector_x(),width=fx_inspector_width();
     const TsMatrixEffectControls *c=slot>=0?ts_matrix_effect_at(&w->controls,slot):NULL;
-    const char *title=c?(c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):c->type==TS_MATRIX_FX_META?c->meta.name:ts_matrix_effect_name(c->type)):ts_matrix_node_name(fx_inspector.node);
+    const char *title=c?(c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):c->type==TS_MATRIX_FX_META?c->meta.name:ts_matrix_effect_title(c)):ts_matrix_node_name(fx_inspector.node);
     uint32_t color=c?fx_color(c->type):FX_CABLE;
     fx_panel_text(x,FX_TOP+9,width+5,47,title,FX_FOCUS,2,2);
     int enabled=fx_inspector_enabled();
@@ -262,7 +294,9 @@ static void fx_inspector_controls_paint(void)
         fx_panel_text(x+62,FX_INSPECT_PAGER+7,width-122,24,label,FX_DIM,1,1);
     }
     int flags=c && c->id==mx_voice_id?mx_voice_flags:0;
-    if(c && c->type==TS_MATRIX_FX_BUFFER){
+    if(c && ts_act_fields(c->type)){
+        fx_button(x,FX_INSPECT_ACTION,width,c->type==TS_MATRIX_FX_KAFKA?"OPEN KAFKA2":"OPEN FLOP",1);
+    }else if(c && c->type==TS_MATRIX_FX_BUFFER){
         int third=width/3;
         snprintf(label,sizeof label,"%s %dS",flags&1?"RUN":"HOLD",flags>>1);
         fx_button(x,FX_INSPECT_ACTION,third-2,label,flags&1);
@@ -320,6 +354,11 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
         else if(kind==FX_CONTROL_SUNVOX)c->sunvox.value[k]=reset?-1:(int)lroundf(v*32768);
         else if(kind==FX_CONTROL_AUTOPAN)c->autopan.value[k-3]=v;
         else if(kind==FX_CONTROL_FILTER)ts_character_filter_set(&c->filter,k,v);
+        else if(kind==FX_CONTROL_ACT && k>=0 && k<ts_act_fields(c->type)){
+            if(c->type==TS_MATRIX_FX_FLOP && k==F_END && c->knob[k]!=(v>=.5f))
+                c->b=c->knob[k]?fmaxf(0,c->b-c->a):fminf(1,c->a+c->b);
+            c->knob[k]=(uint8_t)lroundf(v*ts_act_steps(c->type,k));
+        }
         else if(kind==FX_CONTROL_VOICE){
             if(k==4 && c->type==TS_MATRIX_FX_STRING)c->hit_exciter=v>=.5f;
             else if(k>=0 && k<4 && c->type==TS_MATRIX_FX_BEAUTY)
@@ -436,7 +475,7 @@ static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDevi
     const TsSample *samples[24];
     unsigned count=0;
     TsSample selection;
-    if(!live && bank && (c->type==TS_MATRIX_FX_CHORD_GRAIN || c->type==TS_MATRIX_FX_WAVESET ||
+    if(!live && bank && (c->type==TS_MATRIX_FX_FLOP || c->type==TS_MATRIX_FX_CHORD_GRAIN || c->type==TS_MATRIX_FX_WAVESET ||
                           c->type==TS_MATRIX_FX_SHUTTLE || c->type==TS_MATRIX_FX_BEAST)){
         if(fx_tile_selection(bank,&selection))samples[count++]=&selection;
     }else if(!live && bank && pages){
@@ -451,7 +490,10 @@ static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDevi
             }
         }
     }
-    TsVoiceBank *b=live?NULL:ts_voice_bank_new(samples,count);
+    if(!live && c->type==TS_MATRIX_FX_FLOP && count && selection.frames>600ull*selection.sample_rate){
+        strcpy(matrix_window.status,"FLOP / SELECT UP TO TEN MINUTES IN SAMPLE");return;
+    }
+    TsVoiceBank *b=live?NULL:c->type==TS_MATRIX_FX_FLOP?(count?ts_flop_bank_new(&selection):NULL):ts_voice_bank_new(samples,count);
     int ok=0;
     if(live || b){
         if(device)SDL_LockAudioDevice(device);
@@ -508,6 +550,10 @@ static void fx_perform_voice(const TsMatrixEffectControls *c,int action,SDL_Audi
     mx_voice_flags=flags;mx_voice_id=c->id;
     matrix_window.dirty=1;
     if(!table){
+        if(c->type==TS_MATRIX_FX_FLOP){strcpy(matrix_window.status,"FLOP / TRIGGER");return;}
+        if(c->type==TS_MATRIX_FX_KAFKA){
+            strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"KAFKA / TAPE CLEARED":flags?"KAFKA / HELD":"KAFKA / CAPTURING");return;
+        }
         if(c->type==TS_MATRIX_FX_BUFFER){
             strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"TAPE CLEARED":(flags&1)?"BUFFER HELD / KEEP TO COPY TO A TILE":"RECORDING INTO BUFFER");
             return;
@@ -556,6 +602,7 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
         if(x<left_x || x>=left_x+width)return 1;
+        if(ts_act_fields(c->type)){fx_act_open(c->id);return 1;}
         if(c->type==TS_MATRIX_FX_BUFFER){
             if(!mx_editable())return 1;
             int dx=x-left_x;
@@ -595,6 +642,9 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     int row=(y-FX_INSPECT_FIRST)/TS_UI_PARAMETER_WRAPPED_HEIGHT,at=fx_canvas.inspector_page*FX_INSPECT_ROWS+row;
     if(x>=left_x && x<left_x+width && y>=FX_INSPECT_FIRST && row<FX_INSPECT_ROWS && at<count && (y-FX_INSPECT_FIRST)%TS_UI_PARAMETER_WRAPPED_HEIGHT<49) {
         FxInspectorControl c=fx_inspector.control[at];
+        if(left && c.kind==FX_CONTROL_ACT && c.steps==1){
+            fx_inspector_set(&c,1-c.value,0,0,device,audio,ui);return 1;
+        }
         if(c.kind==FX_CONTROL_TUNING && c.field==21){
             if(left)fx_inspector_set(&c,1,0,0,device,audio,ui);
             return 1;

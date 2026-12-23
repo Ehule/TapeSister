@@ -49,6 +49,16 @@ int ts_mod_matches(const TsMatrixEffectControls *v,const TsModMap *m)
     const TsSunVoxControls *s=mod_sun(v,m->child);
     return s && m->field<TS_MOD_FIELDS && m->patch && s->patch==m->patch;
 }
+/* Reserve 5..15 for continuous parameters. Binary performance commands
+   and discrete choices remain deliberate card edits. */
+static int act_knob(const TsMatrixEffectControls *c,unsigned field)
+{
+    static const int kafka[]={K_VOL1,K_FB1,K_VOL2,K_FB2,K_VOL3,K_WOW,K_DROP,K_SENS,K_CUTOFF,K_Q,K_GAIN};
+    if(!c || field<TS_MOD_ACT || field>=TS_MOD_FILTER)return -1;
+    if(c->type==TS_MATRIX_FX_KAFKA)return kafka[field-TS_MOD_ACT];
+    if(c->type==TS_MATRIX_FX_FLOP && field-TS_MOD_ACT<4)return F_FADE+field-TS_MOD_ACT;
+    return -1;
+}
 int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsigned field)
 {
     if(!c || !c->id)return 0;
@@ -61,7 +71,7 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
     if(field==TS_MOD_GAIN)return child || c->type!=TS_MATRIX_FX_COMPRESSOR;
     if(!child && c->type==TS_MATRIX_FX_PARTIALS && field>=TS_MOD_PAIR && field<TS_MOD_PART_FADE+8)
         return field<TS_MOD_PART_LEVEL || c->tuning.custom;
-    if(!child && ts_matrix_voice(c->type))return field<3;
+    if(!child && ts_matrix_voice(c->type))return field<3 || act_knob(c,field)>=0;
     if(!child && (c->type==TS_MATRIX_FX_ATTRACTION || c->type==TS_MATRIX_FX_NEGATIVE_SPACE))return field<3;
     if(!child && c->type==TS_MATRIX_FX_META)return field>=TS_MOD_MACRO && field<TS_MOD_MORPH;
     if(!child && c->type==TS_MATRIX_FX_COMPRESSOR)return field>=TS_MOD_COMP && field<TS_MOD_COMP+5;
@@ -158,6 +168,9 @@ int ts_mod_assignments_valid(const TsMatrixControls *c)
 }
 void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsigned field,char *s,size_t size)
 {
+    if(!child && act_knob(c,field)>=0){
+        snprintf(s,size,"%s",ts_act_label(c->type,act_knob(c,field)));return;
+    }
     if(field>=TS_MOD_SUNVOX){
         TsSunVoxParameter p;
         if(mod_sun_parameter(c,child,field,&p))snprintf(s,size,"%02u %.16s",field-TS_MOD_SUNVOX+1,p.name);
@@ -226,6 +239,7 @@ void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsig
 float ts_mod_parameter_normalized(const TsMatrixEffectControls *c,const TsModMap *m)
 {
     unsigned f=m->field;
+    if(!m->child && act_knob(c,f)>=0)return c->knob[act_knob(c,f)]*.01f;
     if(f>=TS_MOD_SUNVOX){
         const TsSunVoxControls *s=mod_sun(c,m->child);
         if(!s || f>=TS_MOD_FIELDS || s->patch!=m->patch)return 0;
@@ -249,6 +263,7 @@ int ts_mod_apply(TsMatrixEffectControls *c,const TsModMap *m,float value)
 {
     if(!ts_mod_matches(c,m))return 0;
     unsigned f=m->field;float v=fmaxf(0,fminf(1,value));
+    if(!m->child && act_knob(c,f)>=0){c->knob[act_knob(c,f)]=(uint8_t)lroundf(v*100);return 1;}
     if(c->type==TS_MATRIX_FX_MODULATOR && f>=TS_MOD_RATE && f<TS_MOD_RATE+TS_MOD_LANES){
         TsModLane *l=&c->modulation.lane[f-TS_MOD_RATE];
         float factor=exp2f(2-4*v);

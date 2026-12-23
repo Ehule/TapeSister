@@ -50,6 +50,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     MatrixWindow *w=&matrix_window;TsMatrixLayout *l=w->layout;
     if(fx_canvas.negative && fx_negative_event(e,x,y,wheel,device,audio,ui))return 1;
     if(fx_canvas.attraction && fx_attraction_event(e,x,y,wheel,device,audio,ui))return 1;
+    if(fx_act_visible())return fx_act_event(e,x,y,wheel,device,audio,ui,pages,bank);
     if(fx_canvas.popup==FX_ECO_SURFACE)return eco_surface_event(e,x,y,wheel,device,audio,ui);
     if(fx_canvas.popup==FX_INSTRUMENT_MENU)return fx_library_event(e,x,y,wheel,device,audio,ui,pages,bank);
     if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_event(e,x,y,wheel,pages,bank);return 1;}
@@ -358,6 +359,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         if(e->button.clicks>=2 && n->row.kind==2 && n->row.index==TS_MATRIX_BOARD){sister_board_open_from(0,e->button.windowID);return 1;}
         if(e->button.clicks>=2 && n->row.kind==4) {
             const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,ts_fx_slot(n->row.index));
+            if(ts_act_fields(c->type)){fx_act_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_PEDALBOARD){sister_board_open_from(c->id,e->button.windowID);return 1;}
             if(c->type==TS_MATRIX_FX_MODULATOR){modulation_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_SUNVOX){svfx_open(c->id);return 1;}

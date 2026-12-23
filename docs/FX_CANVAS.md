@@ -1028,3 +1028,11 @@ controls inside pedalboards remain available through Modulator assignments.
 4. To collect a fragment, add a Living Buffer after Beauty and connect a
    Buffer Head to Main. Hold a passage, run a head backwards and use KEEP
    on the writer to turn the recording into a reusable tile.
+
+
+## Ecology 19 · ppooll acts
+
+Open **Ctrl+K → PPOOLL** or **+ Effect → PPOOLL ACTS**. Preview with **Tab**,
+insert with **Enter**, and double-click **flop** or **kafka2** to open its
+performance controls. See the [act inventory and routing guide](PPOOLL_ACTS.md)
+for coverage, sample loading and shared tape playback.

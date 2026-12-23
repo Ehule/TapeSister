@@ -467,6 +467,104 @@ static void ecology_links(void)
     near(ts_matrix_modulation_phase(&fx,c.effect[0].id,0),.5,.005);
     ts_matrix_effects_free(&fx);
 }
+static void ppooll(void)
+{
+    int count=0;
+    assert(!ts_act(0) && !ts_act(TS_ACT_COUNT+1));
+    for(int id=1;id<=TS_ACT_COUNT;id++){
+        const TsAct *act=ts_act(id);
+        assert(act && act->name);
+        for(int i=1;i<id;i++)assert(strcmp(act->name,ts_act(i)->name));
+        ts_matrix_default(&c);c.enabled=1;
+        if(!act->type){assert(!ts_act_setup(c.effect,id));continue;}
+        count++;
+        assert(ts_matrix_effect_add(&c,act->type)==0 && ts_act_setup(c.effect,id));
+        TsMatrixEffectControls *v=c.effect;
+        assert(!strcmp(ts_matrix_effect_title(v),act->name) && ts_matrix_valid(&c));
+        for(int k=0;k<ts_act_fields(v->type);k++)v->knob[k]=ts_act_steps(v->type,k);
+        if(ts_act_fields(v->type)){
+            TsModMap m={.target=v->id,.type=v->type,.field=TS_MOD_ACT,.enabled=1,.high=1};
+            assert(ts_mod_bind(v,&m) && ts_mod_apply(v,&m,.73f));
+            near(ts_mod_parameter_normalized(v,&m),.73,1e-6);
+        }
+        FILE *out=tmpfile();assert(out && ts_matrix_write(out,&c));rewind(out);
+        char row[4096];ts_matrix_default(&loaded);
+        while(fgets(row,sizeof row,out)){
+            row[strcspn(row,"\r\n")]=0;
+            char *eq=strchr(row,'=');assert(eq);*eq++=0;
+            assert(ts_matrix_read(&loaded,row,eq)==1);
+        }
+        fclose(out);
+        assert(ts_matrix_valid(&loaded) && loaded.effect[0].act==id);
+        assert(!memcmp(v->knob,loaded.effect[0].knob,sizeof v->knob));
+        assert(ts_matrix_read(&loaded,"Matrix.Act0","256")==-1);
+        assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
+        assert(loaded.effect[0].act==id);
+    }
+    assert(count>=36);
+    TsStereoFrame z={0};
+    TsActView view;
+    ts_matrix_default(&c);c.enabled=1;
+    for(int j=0;j<2;j++)assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_KAFKA)==j);
+    c.effect[0].mix=c.effect[1].mix=1;
+    assert(ts_matrix_effects_restore(&fx,&c,16000));
+    uint32_t id=c.effect[0].id;
+    assert(ts_matrix_voice_command(&fx,0,id,TS_VOICE_HOLD_A,NULL)==1);
+    realtime=1;
+    double heard=0;
+    for(int j=0;j<12000;j++){
+        float a=.21f*sinf(.125f*j);TsStereoFrame x={a,-a};
+        TsStereoFrame y=ts_matrix_effects_process(&fx,0,x,z,1);
+        near(y.l,0,1e-6);
+        y=ts_matrix_effects_process(&fx,1,x,z,1);heard+=fabsf(y.l);
+    }
+    assert(heard>1 && ts_matrix_act_view(&fx,1,c.effect[1].id,&view));
+    near(view.seconds,40,1e-5);
+    assert(ts_matrix_voice_command(&fx,1,c.effect[1].id,TS_VOICE_CLEAR,NULL)==0);
+    for(int j=0;j<5000;j++)near(ts_matrix_effects_process(&fx,1,z,z,1).l,0,1e-6);
+    assert(ts_matrix_voice_command(&fx,0,id,TS_VOICE_STATUS,NULL)==1);
+    realtime=0;ts_matrix_effects_free(&fx);
+
+    /* A whole 3s tile at half the engine rate. The last quarter must be
+       readable even though the other voice banks cap tiles at 2s. */
+    static float data[24000];
+    for(int i=18000;i<24000;i++)data[i]=.25f;
+    TsSample tile={.data=data,.sample_rate=8000,.frames=24000,.channels=1};
+    TsVoiceBank *bank=ts_flop_bank_new(&tile);
+    ts_matrix_default(&c);c.enabled=1;
+    assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_FLOP)==0);
+    TsMatrixEffectControls *v=c.effect;
+    v->a=.75f;v->b=.25f;v->c=.75f;v->knob[F_ONCE]=1;v->knob[F_REVERSE]=1;v->knob[F_FADE]=0;
+    assert(ts_matrix_effects_restore(&fx,&c,16000));
+    assert(bank && ts_matrix_voice_swap(&fx,0,v->id,&bank) && !bank);
+    memset(data,0,sizeof data);
+    realtime=1;
+    heard=0;
+    for(int i=0;i<6000;i++)heard+=ts_matrix_effects_process(&fx,0,z,z,1).l;
+    assert(heard>1400 && ts_matrix_voice_command(&fx,0,v->id,TS_VOICE_STATUS,NULL)==3);
+    for(int i=0;i<200;i++)near(ts_matrix_effects_process(&fx,0,z,z,1).l,0,0);
+    assert(ts_matrix_voice_command(&fx,0,v->id,TS_VOICE_STRIKE,NULL)==2);
+    near(ts_matrix_effects_process(&fx,0,z,z,1).l,.25f,1e-5);
+    assert(ts_matrix_act_view(&fx,0,v->id,&view) && view.seconds==3);
+    realtime=0;
+    assert(ts_matrix_voice_swap(&fx,0,v->id,&bank) && bank);free(bank);
+    ts_matrix_effects_free(&fx);
+
+    ts_matrix_default(&c);c.enabled=1;
+    assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_BUFFER)==0);
+    assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_FLOP)==1);
+    c.effect[1].knob[F_FADE]=0;
+    c.row[TS_MATRIX_EFFECT_BASE].matrix_gain[TS_MATRIX_EFFECT_BASE+1]=1000;
+    assert(ts_matrix_effects_restore(&fx,&c,16000));
+    assert(ts_matrix_voice_command(&fx,1,c.effect[1].id,TS_VOICE_STATUS,NULL)==4);
+    for(int i=0;i<3200;i++)ts_matrix_effects_process(&fx,0,(TsStereoFrame){.36f,-.2f},z,1);
+    ts_matrix_effects_end_frame(&fx);
+    assert(ts_matrix_voice_command(&fx,0,c.effect[0].id,TS_VOICE_HOLD_A,NULL)==1);
+    near(ts_matrix_effects_process(&fx,1,z,z,1).l,.36f,1e-5);
+    assert(ts_matrix_voice_command(&fx,0,c.effect[0].id,TS_VOICE_CLEAR,NULL)==1);
+    near(ts_matrix_effects_process(&fx,1,z,z,1).l,0,1e-6);
+    ts_matrix_effects_free(&fx);
+}
 static void shared_buffer(void)
 {
     enum { RATE=8000, CAP=60*RATE, LENGTH=CAP+233 };
@@ -531,6 +629,6 @@ static void shared_buffer(void)
 }
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();ecology_links();audio_key();band_capture();rhythms();live_voices();shared_buffer();voice_commands();sun_maps();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();ecology_links();audio_key();band_capture();rhythms();live_voices();ppooll();shared_buffer();voice_commands();sun_maps();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }

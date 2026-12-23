@@ -67,7 +67,7 @@ static TsFxCanvasGroup *fx_arrange_group(TsMatrixLayout *layout,const FxArrangeC
         static const char *const kinds[]={"Tracks","Tiles","Buses","Mosaic cards","Effects","Outputs"};
         MatrixRow row=card->node->row;
         const char *title=sort==FX_SORT_NAME?card->title:row.kind==4?
-            ts_matrix_effect_name(ts_matrix_effect_at(&matrix_window.controls,ts_fx_slot(row.index))->type):kinds[row.kind];
+            ts_matrix_effect_title(ts_matrix_effect_at(&matrix_window.controls,ts_fx_slot(row.index))):kinds[row.kind];
         snprintf(group->name,sizeof(group->name),"%.47s",title);
     }
     return group;
