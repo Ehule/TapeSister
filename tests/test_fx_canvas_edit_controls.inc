@@ -172,7 +172,70 @@ static void edit_controls(void)
     w->controls.effect[3].meta.macro[0]=.23f;w->controls.effect[4].sunvox.value[0]=1234;
     mx_commit_controls(0,&audio,&ui);edit_settle();fx_build(&pages,&bank);fx_clear_selection();fx_clear_wires();
     for(int i=0;i<5;++i)fx_select(instance(id[i]),1);
-    key(SDLK_c,KMOD_CTRL);assert(fx_clipboard.count==5);undo=w->history_cursor;key(SDLK_v,KMOD_CTRL);
+    key(SDLK_c,KMOD_CTRL);assert(fx_clipboard.count==5);
+    /* Disk and clipboard must rebind the same five-card feedback network. */
+    FILE *patch=tmpfile();assert(patch);
+    assert(fx_instrument_write(patch,&fx_clipboard,"FEEDBACK FIVE",0));rewind(patch);
+    FxClipboard *restored=calloc(1,sizeof *restored);
+    assert(restored && fx_instrument_read(patch,restored));fclose(patch);
+    assert(restored->count==5 && !restored->controls.row[TS_MATRIX_MAIN].matrix_gain[TS_MATRIX_EFFECT_BASE]);
+    assert(!restored->controls.row[TS_MATRIX_EFFECT_BASE+2].matrix_gain[TS_MATRIX_NODES]);
+    assert(restored->controls.effect[4].sunvox.value[0]==1234);
+    patch=tmpfile();assert(patch);fputs("TSFX1 1 0\nTRUNCATED\nMatrix.IOVersion=1\n",patch);rewind(patch);
+    assert(!fx_instrument_read(patch,restored) && !restored->count);fclose(patch);
+    fx_release_clip(restored);free(restored);
+    fx_context_run(FX_CONTEXT_INSTRUMENTS,0,&audio,&ui,&pages,&bank);
+    assert(fx_canvas.popup==FX_INSTRUMENT_MENU && fx_library.selected==5);
+    key(SDLK_f,0);key(SDLK_x,0);key(SDLK_BACKSPACE,0);assert(!strcmp(fx_library.name,"F"));
+    fx_library.starters=1;
+    frame=rendered_frame();SDL_FreeSurface(frame);
+    if(getenv("TS_FX_PREVIEW")){
+        char path[1024];snprintf(path,sizeof path,"%s/instruments.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+    }
+    key(SDLK_ESCAPE,0);assert(!fx_canvas.popup && fx_clipboard.count==5);
+    for(int index=0;index<TS_STARTER_COUNT;index++){
+        fx_library_open();fx_library.starters=1;undo=w->history_cursor;
+        click(FX_LIBRARY_X+740,FX_LIBRARY_Y+126+index*76,1);
+        assert(!fx_canvas.popup && w->selection_count==4 && w->history_cursor==undo+1);
+        TsModControls *m=&w->controls.effect[8].modulation;
+        assert(m->map_count==4 && ts_mod_target(&w->controls,m->map)==5);
+        if(index==1)assert(m->map[2].patch && ts_mod_target(&w->controls,m->map+2)==7);
+        assert(w->controls.row[TS_MATRIX_EFFECT_BASE+5].matrix_gain[TS_MATRIX_EFFECT_BASE+6]==1000);
+        assert(!w->controls.row[TS_MATRIX_EFFECT_BASE+7].matrix_gain[TS_MATRIX_MAIN]);
+        if(index==1){
+            /* Use a new, private test directory. Never write to the user's library. */
+            char dir[100],path[180],err[128];
+            snprintf(dir,sizeof dir,"canvas-test-%llu",(unsigned long long)SDL_GetPerformanceCounter());
+            assert(!archive_mkdir(dir));fx_library_open();
+            snprintf(fx_library.root,sizeof fx_library.root,"%s/",dir);
+            strcpy(fx_library.name,"ECHO RETURN");
+            TsInstrument *source=calloc(1,sizeof *source);assert(source);
+            float samples[6400]={0};samples[800]=.25f;
+            source->current=(TsSample){.frames=6400,.sample_rate=16000,.channels=1,.data=samples};
+            source->has_selection=1;source->selection_first=800;source->selection_last=1600;
+            assert(fx_library_save(source,1));free(source);
+            assert(fx_library.total==1 && fx_library.row[0].tile && fx_library.row[0].cards==4);
+            assert(!strcmp(fx_library.row[0].name,"ECHO RETURN"));
+            snprintf(path,sizeof path,"%s/C00001/Reference.wav",dir);
+            TsSample ref={0};
+            assert(ts_sample_load_wav(&ref,path,err,sizeof err) && ref.frames==800 && fabs(ref.data[0]-.25)<1e-5);
+            ts_sample_free(&ref);assert(!remove(path));
+            if(getenv("TS_FX_PREVIEW")){
+                snprintf(path,sizeof path,"%s/recall.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+            }
+            edit_settle();click(FX_LIBRARY_X+650,FX_LIBRARY_Y+118,1);
+            assert(!fx_canvas.popup && w->selection_count==4 && w->history_cursor==undo+2);
+            m=&w->controls.effect[12].modulation;
+            assert(m->map_count==4 && ts_mod_target(&w->controls,m->map+2)==11);
+            assert(m->map[2].patch==w->controls.effect[11].sunvox.patch);
+            edit_settle();key(SDLK_z,KMOD_CTRL);edit_settle();
+            snprintf(path,sizeof path,"%s/C00001/Patch.tsfx",dir);assert(!remove(path));
+            snprintf(path,sizeof path,"%s/C00001",dir);assert(!archive_rmdir(path));assert(!archive_rmdir(dir));
+        }
+        edit_settle();key(SDLK_z,KMOD_CTRL);edit_settle();
+        assert(w->history_cursor==undo && !w->controls.effect[5].id && fx_clipboard.count==5);
+    }
+    undo=w->history_cursor;key(SDLK_v,KMOD_CTRL);
     uint32_t clone[5];for(int i=0;i<5;++i)clone[i]=w->controls.effect[5+i].id;
     assert(clone[0] && w->selection_count==5 && w->history_cursor==undo+1);
     assert(!pages.tracker.lanes[0].output_route.matrix_gain[TS_MATRIX_EFFECT_BASE+5]);

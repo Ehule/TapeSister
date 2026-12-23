@@ -262,7 +262,7 @@ int ts_mod_keep_bands(TsModControls *c,const TsBandHistory *h)
     int changed=0;
     for(unsigned j=0;j<c->count;j++){
         TsModLane *l=copy.lane+j;
-        if(!l->band)continue;
+        if(!l->enabled || l->driver!=TS_DRIVER_LANE || !l->band)continue;
         float v[TS_BAND_HISTORY];
         for(unsigned k=0;k<h->count;k++)
             v[k]=h->data[l->band-1][(h->cursor+TS_BAND_HISTORY-h->count+k)%TS_BAND_HISTORY];

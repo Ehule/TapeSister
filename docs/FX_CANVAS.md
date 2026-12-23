@@ -825,3 +825,44 @@ and brightest, and **CHANGE** follows changes in mean brightness with a
 short release. Each lane can watch a different region. If the picture is
 absent these assignments release their targets. The scene, region and mode
 are saved with the project. Live incoming pictures remain external.
+
+### Canvas instruments
+
+Choose **+ EFFECT → MY INSTRUMENTS → STARTERS**. Each **ADD** places three
+audio cards in a row with one Modulator above them. Feed a tile or a live input
+into the left card. Connect the right card to Main. Lower your source's direct
+send to Main if you want to hear just the processed path. The starting sounds
+are ordinary editable cards. Double-click the Modulator to explore its lanes.
+
+| Starter | Signal path | Try this |
+| --- | --- | --- |
+| Snowstorm Choir | Partial Choir → Chord Grain → Beauty | Feed it a breath, static or a Terra chord. Draw the width and grain density together on the XY pad. |
+| Three Five Seven | Wavesets → Chord Grain → SunVox Echo | A four-beat cycle ducks the input three times, raises grain density five times and opens Echo's Wet control seven times. Stretch one lane to eight beats. |
+| Iron Garden | Tile Scan → Beast → Beauty | Let the live input fill for two seconds or press LOAD TILES on the first card. Move the scan between two textures while the oscillators drift. |
+
+**To make your own**, Shift-click the added cards you want, including their
+Modulators. Right-click and choose **Canvas instruments**. Type a name and
+press **SAVE PATCH**. Each save creates a new entry under **MY PATCHES**.
+Open it in any project on this machine. **ADD** gives the whole selection
+new identities, with internal audio, key and modulation links, saved curves,
+card positions, names, colors and settings. The new cards stay selected.
+Press **G** to move them or **Ctrl+Z** to remove the addition in one step.
+Copy and paste keep their own clipboard.
+
+Only the chosen added cards travel. Fixed processors, groups, hardware
+routing, outside assignments and live DSP memory stay behind. For a feedback
+patch, enable feedback in the destination first. Check any HR Send settings
+before feeding the recalled patch. Save the destination project as usual.
+
+**SAVE + TILE** also writes the first 15 seconds or less of the active
+Sample tile or its current selection. To keep a performance alongside
+a patch, capture the take first and select that recording in Sample.
+**TO TILE** imports the reference into a free Sample slot independently
+of **ADD**. Use **LOAD TILE** or **LOAD TILES** to supply the sample
+readers again. Each reference holds a single sound.
+
+Files live in the TapeSister **Instruments** preferences folder in a
+numbered C folder for each revision. To move a patch between Linux
+and Windows, copy its whole folder under an unused C number with five
+digits. Each folder has a Patch.tsfx and optionally a Reference.wav.
+Use a build with the new card types on both machines.

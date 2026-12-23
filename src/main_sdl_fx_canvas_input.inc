@@ -50,6 +50,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     MatrixWindow *w=&matrix_window;TsMatrixLayout *l=w->layout;
     if(fx_canvas.negative && fx_negative_event(e,x,y,wheel,device,audio,ui))return 1;
     if(fx_canvas.attraction && fx_attraction_event(e,x,y,wheel,device,audio,ui))return 1;
+    if(fx_canvas.popup==FX_INSTRUMENT_MENU)return fx_library_event(e,x,y,wheel,device,audio,ui,pages,bank);
     if(fx_canvas.popup==FX_ARRANGE_MENU){fx_arrange_event(e,x,y,wheel,pages,bank);return 1;}
     if(fx_group_drag(e,x,y))return 1;
     if(fx_canvas.label_editing)return fx_label_edit_event(e);
