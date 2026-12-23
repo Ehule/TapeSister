@@ -48,6 +48,12 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
         if(source->mod->state.retrigger!=c->retrigger) {
             memset(source->mod->state.phase,0,sizeof(source->mod->state.phase));source->mod->state.retrigger=c->retrigger;
         }
+        TsMatrixModulation *mod=source->mod;
+        unsigned restart[]={0,mod->key_edge,mod->hit!=f->hit_serial,
+                            mod->cue!=f->cue_serial,mod->home!=f->transport_serial};
+        mod->key_edge=0;mod->hit=f->hit_serial;mod->cue=f->cue_serial;mod->home=f->transport_serial;
+        if(mod->authored.enabled)for(unsigned lane=0;lane<c->count;lane++)
+            if(restart[c->lane[lane].restart])mod->state.phase[lane]=0;
         if(source->bands && source->bands->active)bands_tick(source->bands,mod_suspended(f,i));
         if(!source->mod->authored.enabled || !source->mod->active)continue;
         float values[TS_MOD_LANES];unsigned evaluated=0;

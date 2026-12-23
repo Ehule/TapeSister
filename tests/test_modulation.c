@@ -59,7 +59,7 @@ static void setup(int board)
 static void codec_and_identity(void)
 {
     setup(1);TsModControls *m=&c.effect[0].modulation;
-    m->lane[3].band=3;
+    m->lane[3].band=3;m->lane[2].restart=TS_RESTART_CUE;
     ts_mod_shape(&m->lane[0],2,64);m->lane[1].mode=TS_MOD_ONESHOT;m->lane[1].timing=TS_MOD_TEMPO;m->lane[1].beats=7.5f;
     m->lane[2].unlinked=1;m->lane[2].frequency=.5f;ts_mod_shape(&m->lane[2],3,5);ts_mod_resize(&m->lane[2],2);
     snprintf(m->lane[0].name,sizeof(m->lane[0].name),"SLOW WEATHER");
@@ -175,6 +175,27 @@ static void audio_key(void)
     }
     near(last.l,.2,2e-5);ts_matrix_effects_free(&fx);ts_matrix_effects_free(&span);
 }
+static void rhythms(void)
+{
+    setup(0);
+    TsModControls *m=&c.effect[0].modulation;
+    for(unsigned k=0;k<3;k++)for(unsigned n=1;n<=16;n++)for(unsigned h=1;h<=n;h++){
+        TsModLane *a=m->lane;
+        assert(ts_mod_rhythm(a,k,n,h,5,100) && ts_mod_valid(m));
+        if(!k){
+            unsigned count=0;
+            for(unsigned i=0;i<n;i++)count+=ts_mod_value(a,(i+.1)/n)>.5f;
+            assert(count==h);
+        }
+    }
+    m->lane[0].restart=TS_RESTART_HIT;
+    assert(ts_matrix_effects_restore(&fx,&c,48000));
+    for(int i=0;i<3200;i++)sample(&fx,1);
+    assert(ts_matrix_modulation_phase(&fx,c.effect[0].id,0)>.01);
+    ts_matrix_recall_note(&fx,&c.row[0]);sample(&fx,1);
+    assert(ts_matrix_modulation_phase(&fx,c.effect[0].id,0)<.001);
+    ts_matrix_effects_free(&fx);
+}
 static void band_capture(void)
 {
     static TsBandHistory h;
@@ -216,6 +237,6 @@ static void benchmark(void)
 #include "test_behavior_playback.inc"
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }

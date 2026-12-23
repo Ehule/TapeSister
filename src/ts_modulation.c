@@ -71,7 +71,7 @@ int ts_mod_valid(const TsModControls *c)
     if(!c || c->initialized!=1 || !c->count || c->count>TS_MOD_LANES || c->map_count>TS_MOD_MAPS || !unit(c->audio_amount))return 0;
     for(unsigned i=0;i<c->count;++i) {
         const TsModLane *l=&c->lane[i];
-        if(l->band>TS_BANDS || l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
+        if(l->restart>TS_RESTART_HOME || l->band>TS_BANDS || l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
            l->count<2 || l->count>TS_MOD_POINTS || !unit(l->smooth) ||
            l->unlinked>1 || !isfinite(l->frequency) || l->frequency<1.f/14400 || l->frequency>20 ||
            !isfinite(l->cycles) || l->cycles<.000001f || l->cycles>288000 ||
@@ -144,6 +144,7 @@ int ts_mod_write(FILE *f,const char *prefix,const TsModControls *c)
         const TsModLane *l=&c->lane[i];
         if(fprintf(f,"%s.Lane%u=%u,%u,%u,%u,%.9g,%.9g,%.9g,%" PRIu32 "\n%s.Name%u=%s\n",
             prefix,i,l->enabled,l->mode,l->timing,l->count,l->seconds,l->beats,l->smooth,l->seed,prefix,i,l->name)<0)return 0;
+        if(l->restart && fprintf(f,"%s.Restart%u=%u\n",prefix,i,l->restart)<0)return 0;
         if(l->band && fprintf(f,"%s.Band%u=%u\n",prefix,i,l->band)<0)return 0;
         if(fprintf(f,"%s.Timing%u=%u,%.9g,%.9g\n",prefix,i,l->unlinked,l->frequency,l->cycles)<0)return 0;
         for(unsigned j=0;j<l->count;++j)if(fprintf(f,"%s.Point%u.%u=%.9g,%.9g\n",prefix,i,j,l->point[j].x,l->point[j].y)<0)return 0;
@@ -172,6 +173,10 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
         if(n.initialized!=2)return -1;
         if(!strcmp(key,"End")) {n.initialized=1;if(strcmp(v,"1") || !ts_mod_valid(&n))return -1;}
         else if(!strcmp(key,"AudioKey")){if(!numbers(v,x,1) || !unit(x[0]))return -1;n.audio_amount=x[0];}
+        else if(sscanf(key,"Restart%u%n",&i,&used)==1 && used && !key[used] && i<n.count) {
+            if(!numbers(v,x,1) || !whole(x[0],0,TS_RESTART_HOME))return -1;
+            n.lane[i].restart=(uint8_t)x[0];
+        }
         else if(sscanf(key,"Band%u%n",&i,&used)==1 && used && !key[used] && i<n.count) {
             if(!numbers(v,x,1) || !whole(x[0],0,TS_BANDS))return -1;
             n.lane[i].band=(unsigned)x[0];
@@ -250,4 +255,38 @@ int ts_mod_keep_bands(TsModControls *c,const TsBandHistory *h)
     }
     if(changed){copy.retrigger++;*c=copy;}
     return changed;
+}
+
+/* Generate editable, tempo-locked events. Probability is rolled on creation,
+   so an interesting accident survives save, transport changes and rendering. */
+int ts_mod_rhythm(TsModLane *l,unsigned kind,unsigned steps,unsigned hits,unsigned rotation,unsigned chance)
+{
+    if(!l || !steps || steps>16 || hits>steps || kind>TS_RHYTHM_HOLD || chance>100)return 0;
+    ts_mod_curve_changed(l);
+    l->band=l->mode=l->unlinked=0;l->cycles=1;l->timing=TS_MOD_TEMPO;
+    l->count=0;l->smooth=0;
+    memset(l->point,0,sizeof(l->point));
+    float last=.5f;
+    for(unsigned i=0;i<steps;i++){
+        unsigned step=(i+steps-rotation%steps)%steps;
+        int hit=(step*hits)%steps<hits && (chance==100 || random_next(&l->seed)%100<chance);
+        float x=i/(float)steps;
+        if(kind==TS_RHYTHM_EUCLID){
+            l->point[l->count++]=(TsModPoint){x,hit?1.f:0.f};
+            if(hit){
+                l->point[l->count++]=(TsModPoint){x+.18f/steps,1};
+                l->point[l->count++]=(TsModPoint){x+.48f/steps,0};
+            }
+            if(i+1<steps)l->point[l->count++]=(TsModPoint){x+.999f/steps,0};
+        }else{
+            if(hit){
+                float r=(random_next(&l->seed)>>8)*(1.f/16777215.f);
+                last=kind==TS_RHYTHM_HOLD?r:fminf(1,fmaxf(0,last+(r-.5f)*.6f));
+            }
+            l->point[l->count++]=(TsModPoint){x,last};
+            if(kind==TS_RHYTHM_HOLD)l->point[l->count++]=(TsModPoint){x+.999f/steps,last};
+        }
+    }
+    l->point[l->count++]=(TsModPoint){1,l->point[0].y};
+    return 1;
 }

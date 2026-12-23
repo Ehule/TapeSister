@@ -769,3 +769,17 @@ different FX Canvas editor and press **KEEP KNOB**. The first supported
 change selects the destination. Pedal identities survive reordering.
 A recorded gesture and its new assignment undo together. Edits to the
 original knob itself keep their usual history.
+
+### Rhythm and independent restarts
+
+Open **RHYTHM**. Wheel or left/right click the hit count, step count,
+rotation and chance, then stamp **EUCLID**, a bounded **WALK**, or a
+sample-and-**HOLD** pattern into the selected lane. The dice roll when you
+stamp. The saved points repeat exactly. Set Beats to change the cycle length.
+**3:5:7** fills the first three visible lanes with three, five and seven
+even pulses over four beats. Try a descending output range, pan and grain density.
+
+**TRIG** cycles through free play, a lower-input attack (Key), a tracker note
+or Mosaic hit (Hit), an explicit Mosaic marker launch (Cue), and transport
+restart (Home). A trigger restarts that lane at the next control tick.
+Use Key to isolate one track by cabling it to the lower input.

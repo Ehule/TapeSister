@@ -1,5 +1,7 @@
 static TsMatrixEffectControls mod_edit;
 static int behavior_open;
+static int rhythm_panel;
+static int rhythm_steps=12,rhythm_hits=5,rhythm_turn,rhythm_chance=100;
 static struct {
     int pad,dub,armed,axis,lane;
     Uint32 start;
@@ -53,7 +55,7 @@ static void modulation_history_finish(SDL_AudioDeviceID device,AudioState *audio
 }
 static void modulation_hide(void)
 {
-    gesture.pad=gesture.armed=gesture.dub=0;
+    rhythm_panel=gesture.pad=gesture.armed=gesture.dub=0;
     behavior_open=0;
     modulation_window.visible=0;modulation_window.drag=-1;modulation_window.edit=modulation_window.menu=0;
     SDL_CaptureMouse(SDL_FALSE);SDL_StopTextInput();
@@ -73,7 +75,7 @@ static void modulation_open(uint32_t id)
         SDL_SetWindowMinimumSize(modulation_window.window,960,600);
         modulation_window.id=SDL_GetWindowID(modulation_window.window);
     }
-    gesture.pad=gesture.armed=gesture.dub=0;
+    rhythm_panel=gesture.pad=gesture.armed=gesture.dub=0;
     behavior_open=0;
     modulation_window.node=id;modulation_window.visible=1;modulation_window.lane=modulation_window.first=modulation_window.page=0;
     modulation_window.menu=modulation_window.edit=0;modulation_window.drag=-1;modulation_window.painted=SDL_GetTicks()-40;
@@ -301,7 +303,16 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     int cursor=MOD_GX+(int)(phase[modulation_window.lane]*MOD_GW);mod_line(cursor,MOD_GY,cursor,MOD_GY+MOD_GH,0xfff0e9dfu);
     mod_text(MOD_GX,MOD_GY+MOD_GH+12,"START",MOD_DIM,1);mod_text(MOD_GX+MOD_GW-18,MOD_GY+MOD_GH+12,"END",MOD_DIM,1);
     }
-    if(gesture.pad){
+    if(rhythm_panel){
+        snprintf(s,sizeof(s),"HITS %d",rhythm_hits);mod_button(276,460,112,s,0);
+        snprintf(s,sizeof(s),"OF %d",rhythm_steps);mod_button(392,460,94,s,0);
+        snprintf(s,sizeof(s),"ROT %d",rhythm_turn);mod_button(490,460,102,s,0);
+        snprintf(s,sizeof(s),"%d%%",rhythm_chance);mod_button(596,460,86,s,0);
+        mod_button(686,460,114,"EUCLID",0);mod_button(804,460,100,"WALK",0);
+        mod_button(908,460,96,"HOLD",0);mod_button(1008,460,100,"3:5:7",0);
+        static const char *const trigger[]={"FREE","KEY","HIT","CUE","HOME"};
+        snprintf(s,sizeof(s),"TRIG %s",trigger[l->restart]);mod_button(1112,460,144,s,l->restart!=0);
+    }else if(gesture.pad){
         mod_button(276,460,156,"XY RECORD",!gesture.dub);
         mod_button(440,460,142,"OVERDUB",gesture.dub);
         mod_button(590,460,156,"REVERSE",0);
@@ -318,6 +329,7 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     mod_strip(676,104,"4 BANDS",0,color);
     mod_strip(784,112,"KEEP ALL",0,color);
     mod_strip(900,142,"GESTURE",gesture.pad,mod_ink[1]);
+    mod_strip(1046,118,"RHYTHM",rhythm_panel,mod_ink[2]);
     mod_text(278,540,"PARAMETER ASSIGNMENTS",color,2);
     mod_button(610,530,260,"SAMPLE BEHAVIOR",0);
     mod_button(900,530,44,"<",0);snprintf(s,sizeof(s),"%d/%d",modulation_window.page+1,SDL_max(1,(mod_map_count(c)+MOD_ROWS-1)/MOD_ROWS));mod_text(958,540,s,MOD_DIM,2);mod_button(1020,530,44,">",0);
@@ -509,8 +521,40 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
         mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;return 1;
     }
     if(!mx_editable())return 1;
+    if(left && x>=1046 && x<1164 && y>=497 && y<523){
+        rhythm_panel=!rhythm_panel;gesture.armed=gesture.pad=0;
+        snprintf(modulation_window.status,sizeof(modulation_window.status),
+            "WHEEL OR CLICK SETTINGS / CHOOSE EUCLID, WALK OR HOLD / 3:5:7 WRITES THE FIRST THREE VISIBLE LANES");
+        return 1;
+    }
+    if(rhythm_panel && (click || e->type==SDL_MOUSEWHEEL) && y>=460 && y<490 && x>=276 && x<1256){
+        int step=e->type==SDL_MOUSEWHEEL?e->wheel.y:left?1:-1;
+        if(x<686){
+            if(x<392)rhythm_hits=SDL_clamp(rhythm_hits+step,1,rhythm_steps);
+            else if(x<490)rhythm_steps=SDL_clamp(rhythm_steps+step,1,16);
+            else if(x<596)rhythm_turn=(rhythm_turn+step%rhythm_steps+rhythm_steps)%rhythm_steps;
+            else rhythm_chance=SDL_clamp(rhythm_chance+5*step,0,100);
+            rhythm_turn%=rhythm_steps;rhythm_hits=SDL_min(rhythm_hits,rhythm_steps);return 1;
+        }
+        if(!left)return 1;
+        modulation_window.before=mx_snapshot(device,audio,pages,bank);
+        if(!modulation_window.before)return 1;
+        if(x>=1112)l->restart=(l->restart+1)%(TS_RESTART_HOME+1);
+        else if(x>=1008){
+            for(unsigned j=0;j<3;j++){
+                unsigned lane=modulation_window.first+j;
+                if(lane>=c->count){ts_mod_lane_default(c->lane+c->count,c->count);c->count++;}
+                TsModLane *a=c->lane+lane;
+                a->beats=4;ts_mod_rhythm(a,TS_RHYTHM_EUCLID,3+2*j,3+2*j,0,100);
+            }
+            ++c->retrigger;
+        }else ts_mod_rhythm(l,x<804?TS_RHYTHM_EUCLID:x<908?TS_RHYTHM_WALK:TS_RHYTHM_HOLD,
+                           rhythm_steps,rhythm_hits,rhythm_turn,rhythm_chance);
+        mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;
+        return 1;
+    }
     if(left && x>=900 && x<1042 && y>=497 && y<523){
-        gesture.pad=!gesture.pad;gesture.armed=0;return 1;
+        rhythm_panel=0;gesture.pad=!gesture.pad;gesture.armed=0;return 1;
     }
     if(left && gesture.pad && y>=460 && y<490 && x>=276 && x<1256){
         if(x<590){gesture.dub=x>=440;return 1;}
@@ -597,7 +641,7 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
     int changed=0;
     if(left) {
         if(y>=497 && y<523 && x>=276 && x<896){
-            gesture.pad=gesture.armed=0;
+            rhythm_panel=gesture.pad=gesture.armed=0;
             if(x<676){l->band=(x-276)/80;changed=1;}
             else if(x<784){
                 unsigned first=modulation_window.first;

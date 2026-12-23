@@ -22,7 +22,7 @@ typedef struct TsMatrixEffects {
     unsigned recall_mask;
     unsigned mod_mask,mod_remaining,mod_targets;
     unsigned char mod_order[TS_MATRIX_EFFECT_CAPACITY];unsigned mod_count;
-    double mod_quarter;uint32_t transport_serial;
+    double mod_quarter;uint32_t transport_serial,hit_serial,cue_serial;
     TsEqSpectrum *eq_spectrum;
     uint32_t eq_spectrum_node,eq_spectrum_child;
 } TsMatrixEffects;
