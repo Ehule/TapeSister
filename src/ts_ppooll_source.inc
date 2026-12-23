@@ -96,7 +96,7 @@ static TsStereoFrame pp_source(CanvasVoice *v,TsStereoFrame x,TsStereoFrame key,
                 double z=t<pivot?.5*t/pivot:.5+.5*(t-pivot)/(1-pivot);
                 value=voice_sine(v,z*(1+roundf(7*b)));
             }else{
-                value=pp_lerp(voice_sine(v,t),1-4*fabsf(t-.5f),b);
+                value=pp_lerp(voice_sine(v,t),1-4*fabs(t-.5),b);
                 value=tanhf(value*(1+14*c*c));
             }
             value*=pp_lerp(.62f,j?x.r:x.l,e);

@@ -25,12 +25,14 @@ static int pp_trigger(CanvasVoice *v,unsigned hit,float hz)
     return edge;
 }
 #include "ts_ppooll_source.inc"
+#include "ts_ppooll_sculpt.inc"
 static TsStereoFrame program_frame(CanvasVoice *v,int type,TsStereoFrame x,TsStereoFrame key,unsigned hit)
 {
     for(int i=0;i<3;i++)v->aux[i]+=(v->aux_target[i]-v->aux[i])*v->smooth;
     TsStereoFrame y={0};
     switch(type){
     case TS_MATRIX_FX_SOURCE:y=pp_source(v,x,key,hit);break;
+    case TS_MATRIX_FX_SCULPT:y=pp_sculpt(v,x,key,hit);break;
     default:break; /* act family */
     }
     y=ts_stereo_frame_sanitize_inline(y);

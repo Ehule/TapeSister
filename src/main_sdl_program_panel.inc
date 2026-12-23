@@ -4,6 +4,7 @@ static const char *fx_program_group(int type)
 {
     switch(type){
     case TS_MATRIX_FX_SOURCE:return "SOURCE";
+    case TS_MATRIX_FX_SCULPT:return "TONE";
     default:return "";
     }
 }
