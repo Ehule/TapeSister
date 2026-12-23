@@ -247,7 +247,7 @@ static void mx_rows(TsSamplePages *pages,TsInstrument *bank)
         if(slot>=0) {
             const TsMatrixEffectControls *e=ts_matrix_effect_at(&w->controls,slot);if(!e || !e->id)continue;
             MatrixRow *r=&w->rows[w->count++];*r=(MatrixRow){.kind=4,.index=i,.tile=e->id};
-            snprintf(r->name,sizeof(r->name),"%s #%u",e->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&e->sunvox):ts_matrix_effect_name(e->type),(unsigned)e->id);continue;
+            snprintf(r->name,sizeof(r->name),"%s #%u",e->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&e->sunvox):ts_matrix_effect_title(e),(unsigned)e->id);continue;
         }
         MatrixRow *r=&w->rows[w->count++];*r=(MatrixRow){.kind=2,.index=i};
         snprintf(r->name,sizeof(r->name),"%s%s",ts_matrix_node_name(i),i==TS_MATRIX_BOARD?((w->controls.serial_mask&(1u<<i)) || w->controls.board_insert?" INSERT":" SEND"):i>=1 && i<=4?(w->controls.serial_mask&(1u<<i)?" MIX":" WET"):"");
@@ -434,7 +434,7 @@ static void mx_destination(char *name,size_t size,int d,int full)
     if(d==TS_MATRIX_DESTINATIONS){snprintf(name,size,"MOSAIC BUS");return;}
     if(d>=TS_FX_FIRST_PORT){
         const TsMatrixEffectControls *e=ts_matrix_effect_at(&matrix_window.controls,ts_fx_slot(d));
-        snprintf(name,size,"%s %u%s",e?ts_matrix_effect_name(e->type):"FX",e?e->id:0,ts_fx_is_key(d)?" SC":"");
+        snprintf(name,size,"%s %u%s",e?ts_matrix_effect_title(e):"FX",e?e->id:0,ts_fx_is_key(d)?" SC":"");
     }
     else if(d==TS_MATRIX_AMBISONICS)snprintf(name,size,"%s",full?"AMBISONICS BUS":"AMBISONIC");
     else if(d>=TS_MATRIX_SPEAKER_BASE && d<TS_MATRIX_EXTRA_OUTPUT_BASE) {
@@ -445,7 +445,7 @@ static void mx_destination(char *name,size_t size,int d,int full)
     else if(d>=TS_MATRIX_EFFECT_BASE && d<TS_MATRIX_INSTANCE_DESTINATIONS) {
         int sc=d>=TS_MATRIX_EFFECT_SC_BASE,i=sc?d-TS_MATRIX_EFFECT_SC_BASE:d-TS_MATRIX_EFFECT_BASE;
         const TsMatrixEffectControls *e=&matrix_window.controls.effect[i];
-        snprintf(name,size,"%s %u%s",full?ts_matrix_effect_name(e->type):ts_matrix_effect_short_name(e->type),(unsigned)e->id,sc?" SC":"");
+        snprintf(name,size,"%s %u%s",(full || e->act)?ts_matrix_effect_title(e):ts_matrix_effect_short_name(e->type),(unsigned)e->id,sc?" SC":"");
     }
     else if(d==TS_MATRIX_COMPRESSOR || d==TS_MATRIX_SIDECHAIN)snprintf(name,size,"%s",full?ts_matrix_node_name(d):d==TS_MATRIX_COMPRESSOR?"COMP IN":"COMP SC");
     else if(d<TS_MATRIX_NODES)snprintf(name,size,"%s",full?ts_matrix_node_name(d):shorts[d]);
@@ -962,6 +962,9 @@ static void matrix_audio_publish(AudioState *audio)
 }
 /* Passive refresh owns no output lock. Only the stopped/offline fallback uses
    exclusion, since there is then no callback to fulfill the request. */
+enum { FX_ACT_PANEL=8, FX_ACT_DRAG=167 };
+static TsActView mx_act_view;
+static int fx_act_visible(void);
 static int mx_voice_flags;
 static uint32_t mx_voice_id;
 static void eco_surface_capture(SDL_AudioDeviceID,AudioState *);
@@ -977,11 +980,13 @@ static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSam
     int voice_slot=mx_effect_slot();
     if(voice_slot>=0){
         int type=ts_matrix_effect_at(&w->controls,voice_slot)->type;
-        if(type==TS_MATRIX_FX_MORPH || type==TS_MATRIX_FX_BEAST || type==TS_MATRIX_FX_BUFFER || type==TS_MATRIX_FX_HEAD){
+        if(type==TS_MATRIX_FX_MORPH || type==TS_MATRIX_FX_BEAST || type==TS_MATRIX_FX_BUFFER || type==TS_MATRIX_FX_HEAD || ts_act_fields(type)){
             if(device)SDL_LockAudioDevice(device);
             int mask=ts_matrix_voice_command(&audio->sister.matrix_effects,voice_slot,mx_voice_id,TS_VOICE_STATUS,NULL);
-            if(device)SDL_UnlockAudioDevice(device);
             if(mask>0)mx_voice_flags=mask;
+            if(ts_act_fields(type) && fx_act_visible())
+                ts_matrix_act_view(&audio->sister.matrix_effects,voice_slot,mx_voice_id,&mx_act_view);
+            if(device)SDL_UnlockAudioDevice(device);
         }
     }
     int offline=!device || !ts_audio_output_is_running();
@@ -1134,6 +1139,7 @@ static int mx_paint_changed(TsSamplePages *pages,TsInstrument *bank)
     }
     /* Only visible cables carrying sound request animation frames between
        snapshot changes. The usual 20 Hz window poll bounds presentation. */
+    if(w->canvas && fx_act_visible())changed=1;
     if(w->canvas && !fx_canvas.meta && w->layout->canvas_flow && fx_flow_visible)changed=1;
     return changed || w->dirty || w->rename>=0;
 }

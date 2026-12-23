@@ -58,6 +58,8 @@ static void inspector_controls(const char *directory)
     assert(found>0 && found<count && !strcmp(fx_shelf.query,"del"));
     char shelf_path[128];snprintf(shelf_path,sizeof shelf_path,"test-shelf-%llu.txt",(unsigned long long)SDL_GetPerformanceCounter());
     fx_shelf_start(shelf_path);strcpy(fx_shelf.query,"del");
+    assert(!strcmp(ts_act(33)->name,"flop") && !strcmp(ts_act(164)->name,"kafka2"));
+    fx_shelf.act[33]=fx_shelf.act[164]=1;
     key(SDLK_TAB,0);assert(fx_shelf.pin[list[0]]);
     int pinned=list[0];assert(!fx_shelf.save_failed);
     for(int i=0;i<10;i++)fx_shelf_remember(i);
@@ -65,6 +67,7 @@ static void inspector_controls(const char *directory)
     FILE *shelf_file=fopen(shelf_path,"ab");assert(shelf_file);
     fputs("P broken\nR 0000000000000000\n",shelf_file);fclose(shelf_file);
     fx_shelf_start(shelf_path);assert(!remove(shelf_path));
+    assert(fx_shelf.act[33] && fx_shelf.act[164]);
     assert(fx_shelf.pin[pinned] && fx_shelf.count==6 && fx_shelf.recent[0]==7 && fx_shelf.recent[1]==9);
     int menu[512];sunvox_editor.category=0;sunvox_editor.filter[0]=0;
     fx_shelf.mode=1;assert(svfx_catalog(menu,categories,&nc)==1 && menu[0]==pinned);

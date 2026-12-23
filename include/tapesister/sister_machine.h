@@ -312,6 +312,9 @@ TsStereoFrame ts_sister_buffer_read(const TsSisterBuffer *buffer,
 int ts_sister_buffer_write(TsSisterBuffer *buffer, size_t frame,
                            TsStereoFrame value);
 
+/* Fixed-duration tape-only instance for independent Kafka canvas cards. */
+int ts_kafka_init(TsSisterMachine *machine,uint32_t rate);
+void ts_kafka_clear(TsSisterMachine *machine);
 int ts_sister_machine_init(TsSisterMachine *machine, uint32_t sample_rate,
                            uint8_t channels, double duration_seconds);
 void ts_sister_machine_free(TsSisterMachine *machine);

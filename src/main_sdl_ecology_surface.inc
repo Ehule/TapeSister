@@ -145,7 +145,7 @@ static void eco_cell_draw(const TsPanelControl *a,int i)
     if(!a->kind || !v){
         fx_panel_text(x+36,y+84,180,28,a->kind?"UNLINKED":eco_surface.edit?"+ SELECT":"-",FX_DIM,2,1);return;
     }
-    snprintf(s,sizeof s,"%s  #%u",ts_matrix_effect_name(v->type),v->id);
+    snprintf(s,sizeof s,"%s  #%u",ts_matrix_effect_title(v),v->id);
     fx_panel_text(x+15,y+28,212,22,s,FX_TEXT,1,1);
     if(a->kind==TS_PANEL_SWITCH){
         mx_rect(x+60,y+73,120,48,v->enabled?ink:FX_EDGE);
@@ -198,7 +198,7 @@ static void eco_surface_paint(void)
             if(!a->kind || (i && a->kind!=TS_PANEL_XY && (i>1 || a->kind!=TS_PANEL_KNOB)))break;
             int px=x+20+330*i;
             char name[80]="RELINK";
-            if(v && !i)snprintf(name,sizeof name,"%s #%u",ts_matrix_effect_name(v->type),v->id);
+            if(v && !i)snprintf(name,sizeof name,"%s #%u",ts_matrix_effect_title(v),v->id);
             else if(v)ts_mod_parameter_name(v,0,i==1?a->x:a->y,name,sizeof name);
             snprintf(label,sizeof label,"%s   %s",labels[i],name);
             fx_button(px,y+516,38,"<",0);fx_panel_text(px+47,y+522,228,22,label,FX_TEXT,1,1);

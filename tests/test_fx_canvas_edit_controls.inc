@@ -256,6 +256,87 @@ static void edit_controls(void)
         assert(!audio.eco_playing && !eco_browser.item && w->history_cursor==before &&
                ts_matrix_effect_count(&w->controls)==total);
     }
+    {
+        int before=w->history_cursor,total=ts_matrix_effect_count(&w->controls);
+        fx_popup_open(400,250);
+        click(fx_canvas.popup_x+FX_POPUP_W+65,fx_canvas.popup_y+605,1);
+        assert(fx_canvas.popup==FX_ECO_BROWSER && eco_browser.kind==ECO_ACT);
+        int playable=eco_browser.hits;
+        if(getenv("TS_FX_PREVIEW")){
+            char path[1024];snprintf(path,sizeof path,"%s/acts.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
+        }
+        assert(playable==eco_browser.ready && playable>=36);
+        click(ECO_X+680,ECO_Y+24,1);
+        assert(eco_browser.hits==TS_ACT_COUNT);
+        assert(eco_pending(eco_selected()));
+        key(SDLK_TAB,0);key(SDLK_RETURN,0);
+        assert(!audio.eco_playing && fx_canvas.popup==FX_ECO_BROWSER && w->history_cursor==before);
+        click(ECO_X+590,ECO_Y+24,1);
+        assert(eco_browser.hits==playable);
+        int heard=0;
+        for(int i=0;i<playable;i++){
+            eco_browser.selected=i;
+            const EcoItem *item=eco_selected();
+            assert(item && item->kind==ECO_ACT && !eco_pending(item));
+            if(!eco_hear(0,&audio,&bank,0)){
+                fprintf(stderr,"Preview failed %s %s\n",eco_name(item),eco_browser.notice);
+            }else heard++;
+            eco_stop(0,&audio);
+        }
+        assert(heard==playable && w->history_cursor==before && ts_matrix_effect_count(&w->controls)==total);
+        key(SDLK_ESCAPE,0);
+        for(int n=0;n<2;n++){
+            const char *name=n?"flop":"kafka";
+            key(SDLK_k,KMOD_CTRL);
+            click(ECO_X+30+107*ECO_ACT,ECO_Y+120,1);
+            for(const char *s=name;*s;s++)key(*s,0);
+            TsSample prior=bank.current;int selection=bank.has_selection;
+            static float input[16000];
+            if(n){
+                for(int i=0;i<16000;i++)input[i]=.35f*sinf(i*.4f)*cosf(i*.001f);
+                bank.current=(TsSample){.sample_rate=8000,.data=input,.channels=1,.frames=16000};
+                bank.has_selection=0;
+                click(ECO_X+624,ECO_Y+396,1);assert(eco_browser.tile);
+            }
+            assert(eco_browser.hits==1 && !strcmp(eco_name(eco_selected()),n?"flop":"kafka2"));
+            key(SDLK_TAB,0);assert(audio.eco_playing);
+            if(getenv("TS_FX_PREVIEW")){
+                char path[1024];snprintf(path,sizeof path,"%s/%s.bmp",getenv("TS_FX_PREVIEW"),name);screenshot(path);
+            }
+            key(SDLK_RETURN,0);edit_settle();
+            assert(!fx_canvas.popup && !audio.eco_playing && w->history_cursor==before+1);
+            const TsMatrixEffectControls *card=ts_matrix_effect_at(&w->controls,mx_effect_slot());
+            assert(card && card->act && card->type==(n?TS_MATRIX_FX_FLOP:TS_MATRIX_FX_KAFKA));
+            fx_inspector_build();
+            click(fx_inspector_x()+50,FX_INSPECT_ACTION+10,1);
+            assert(fx_act_visible() && fx_act_card());
+            if(n)assert(ts_matrix_voice_command(&audio.sister.matrix_effects,mx_effect_slot(),card->id,TS_VOICE_STATUS,NULL)==2);
+            bank.current=prior;bank.has_selection=selection;
+            if(getenv("TS_FX_PREVIEW")){
+                int slot=mx_effect_slot();
+                if(!n)for(unsigned i=0;i<48000;i++){
+                    TsStereoFrame x=eco_tracks[audio.eco_track][i%ECO_FRAMES];
+                    ts_matrix_effects_process(&audio.sister.matrix_effects,slot,x,x,1);
+                }
+                assert(ts_matrix_act_view(&audio.sister.matrix_effects,slot,card->id,&mx_act_view));
+                mx_voice_id=card->id;mx_voice_flags=n?2:0;
+                char path[1024];snprintf(path,sizeof path,"%s/%s-panel.bmp",getenv("TS_FX_PREVIEW"),name);screenshot(path);
+            }
+            if(n){
+                click(ACT_X+64,ACT_Y+380,1);
+                assert(fx_act_card()->knob[F_ONCE]==1);
+                click(ACT_X+607,ACT_Y+24,1);
+            }else{
+                click(ACT_X+460,ACT_Y+25,1);assert(mx_voice_flags==1);
+                click(ACT_X+586,ACT_Y+25,1);
+                click(ACT_X+64,ACT_Y+249,1);
+                assert(fx_act_card()->knob[K_VOL1]<20);
+            }
+            key(SDLK_ESCAPE,0);assert(!fx_canvas.popup);
+            while(w->history_cursor>before){int prior=w->history_cursor;key(SDLK_z,KMOD_CTRL);edit_settle();assert(w->history_cursor<prior);}
+            assert(ts_matrix_effect_count(&w->controls)==total);
+        }
+    }
     for(int index=0;index<TS_STARTER_COUNT;index++){
         fx_library_open();fx_library.starters=1;undo=w->history_cursor;
         if(index==3){

@@ -1,0 +1,269 @@
+/* Inventory of the supplied ppooll 9.0.3 acts and v9 contributions.
+   Persistent project and favorite IDs. Never renumber or reuse a row.
+   An unimplemented act is informational and cannot produce a card. */
+static const TsAct acts[TS_ACT_COUNT+1]={
+    [1]={"2Dsliders",NULL,0},
+    [2]={"_act_overview",NULL,0},
+    [3]={"amxd@",NULL,0},
+    [4]={"analyze@",NULL,0},
+    [5]={"animator@",NULL,0},
+    [6]={"arpanner","Stereo auto pan / motion rate and depth.",TS_MATRIX_FX_AUTOPAN},
+    [7]={"autocount@",NULL,0},
+    [8]={"bandfollower","Four independent band envelopes / connect a key and map the lanes.",TS_MATRIX_FX_MODULATOR},
+    [9]={"banger",NULL,0},
+    [10]={"beast","Rewriting oscillator / seed it from a tile or a cable.",TS_MATRIX_FX_BEAST},
+    [11]={"beauty","Four coupled delays / tune each return separately.",TS_MATRIX_FX_BEAUTY},
+    [12]={"benjolino",NULL,0},
+    [13]={"bildsynthi",NULL,0},
+    [14]={"brown","Brownian noise / clock, step size and DC rejection.",TS_MATRIX_FX_BROWN},
+    [15]={"buffer_host","Living Buffer / shared rolling tape. Add independent readers.",TS_MATRIX_FX_BUFFER},
+    [16]={"buffub",NULL,0},
+    [17]={"chaos","Lorenz attractor / three related modulation paths.",TS_MATRIX_FX_MODULATOR},
+    [18]={"chebyshev@","Harmonic waveshaper / blend neighboring polynomial orders.",TS_MATRIX_FX_CHEBY},
+    [19]={"chorus@","Stereo modulated delay / rate, depth and feedback.",TS_MATRIX_FX_CHORUS},
+    [20]={"cll_cltl@",NULL,0},
+    [21]={"clocker@",NULL,0},
+    [22]={"cloud",NULL,0},
+    [23]={"control@",NULL,0},
+    [24]={"delayloops",NULL,0},
+    [25]={"demosound@",NULL,0},
+    [26]={"distort@","Bit reduction, sample hold and hard clipping.",TS_MATRIX_FX_DEGRADE},
+    [27]={"envM",NULL,0},
+    [28]={"eq@","Editable stereo EQ / open the equalizer for band controls.",TS_MATRIX_FX_EQ},
+    [29]={"equalAmp",NULL,0},
+    [30]={"euclid","Four Euclidean pulse lanes. Preview drives a filter.",TS_MATRIX_FX_MODULATOR},
+    [31]={"feedbacker",NULL,0},
+    [32]={"fffb@",NULL,0},
+    [33]={"flop","Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region.",TS_MATRIX_FX_FLOP},
+    [34]={"fmrm",NULL,0},
+    [35]={"forbiddenP",NULL,0},
+    [36]={"frack","X/Y gesture lanes / open Surface to play and record.",TS_MATRIX_FX_MODULATOR},
+    [37]={"freeverb@",NULL,0},
+    [38]={"frequenzteiler",NULL,0},
+    [39]={"gamepad@",NULL,0},
+    [40]={"gg.rainer","Grain cloud / single pitch, dense overlapping grains.",TS_MATRIX_FX_CHORD_GRAIN},
+    [41]={"gizmo@",NULL,0},
+    [42]={"gverb@",NULL,0},
+    [43]={"hardplay",NULL,0},
+    [44]={"INmulti",NULL,0},
+    [45]={"jit.2oscbank",NULL,0},
+    [46]={"jit.3m@",NULL,0},
+    [47]={"jit.blobs",NULL,0},
+    [48]={"jit.brcosa@",NULL,0},
+    [49]={"jit.buf",NULL,0},
+    [50]={"jit.buffer@",NULL,0},
+    [51]={"jit.copyprot.act",NULL,0},
+    [52]={"jit.display@",NULL,0},
+    [53]={"jit.grab@",NULL,0},
+    [54]={"jit.lcd@",NULL,0},
+    [55]={"jit.op@",NULL,0},
+    [56]={"jit.player",NULL,0},
+    [57]={"jit.slide@",NULL,0},
+    [58]={"jit.videoplanes",NULL,0},
+    [59]={"jit.videoplanesP",NULL,0},
+    [60]={"jit.world@",NULL,0},
+    [61]={"kaos@",NULL,0},
+    [62]={"karma@",NULL,0},
+    [63]={"kk.rainer","Grain cloud / scattered octaves and variable position.",TS_MATRIX_FX_CHORD_GRAIN},
+    [64]={"kompressor","Stereo compressor with sidechain and editable dynamics.",TS_MATRIX_FX_COMPRESSOR},
+    [65]={"LFFO",NULL,0},
+    [66]={"limi","Stereo peak limiter / threshold, release and makeup.",TS_MATRIX_FX_LIMI},
+    [67]={"link@",NULL,0},
+    [68]={"matriarch@",NULL,0},
+    [69]={"matrix@",NULL,0},
+    [70]={"mc.mod",NULL,0},
+    [71]={"mc.random@",NULL,0},
+    [72]={"mcpanner",NULL,0},
+    [73]={"midikeys",NULL,0},
+    [74]={"mixer@",NULL,0},
+    [75]={"modul.ator","Draw a looping curve and map its range to another card.",TS_MATRIX_FX_MODULATOR},
+    [76]={"morph","Two spectral inputs / hold either side and blend.",TS_MATRIX_FX_MORPH},
+    [77]={"mubugrain@",NULL,0},
+    [78]={"multitap",NULL,0},
+    [79]={"munger@",NULL,0},
+    [80]={"nodes@",NULL,0},
+    [81]={"noize@","Interpolated noise / clock, cutoff and resonance.",TS_MATRIX_FX_NOIZE},
+    [82]={"normalize",NULL,0},
+    [83]={"notepad@",NULL,0},
+    [84]={"op@",NULL,0},
+    [85]={"oscbank@",NULL,0},
+    [86]={"overdrive@","Soft drive with asymmetry and a tone filter.",TS_MATRIX_FX_DRIVE},
+    [87]={"paf@",NULL,0},
+    [88]={"peakfinder",NULL,0},
+    [89]={"peakfollow@",NULL,0},
+    [90]={"period",NULL,0},
+    [91]={"pHARM4@",NULL,0},
+    [92]={"pr.6groov",NULL,0},
+    [93]={"pr.spectfreeze",NULL,0},
+    [94]={"pr.spectplay",NULL,0},
+    [95]={"prdelay@","Independent left and right delays with crossed feedback.",TS_MATRIX_FX_PRDELAY},
+    [96]={"pulse@","Tempo pulse lanes with different periods.",TS_MATRIX_FX_MODULATOR},
+    [97]={"pulsegen",NULL,0},
+    [98]={"quant",NULL,0},
+    [99]={"random0_1-",NULL,0},
+    [100]={"random@","Stepped sample and hold / four independent patterns.",TS_MATRIX_FX_MODULATOR},
+    [101]={"rec@",NULL,0},
+    [102]={"rec_events",NULL,0},
+    [103]={"rez@",NULL,0},
+    [104]={"rm@","Ring mod / internal oscillator or external carrier on B.",TS_MATRIX_FX_RING},
+    [105]={"scope@",NULL,0},
+    [106]={"SDIFter",NULL,0},
+    [107]={"selector@",NULL,0},
+    [108]={"signaltocontrol",NULL,0},
+    [109]={"simproov",NULL,0},
+    [110]={"sinsE",NULL,0},
+    [111]={"sinus",NULL,0},
+    [112]={"snap@",NULL,0},
+    [113]={"sonogram@",NULL,0},
+    [114]={"spat.abba@",NULL,0},
+    [115]={"spat.ambicontrol@",NULL,0},
+    [116]={"spat.ambidecode@",NULL,0},
+    [117]={"spat.ambiencode@",NULL,0},
+    [118]={"spat.ambimonitor@",NULL,0},
+    [119]={"spat.ambipanning@",NULL,0},
+    [120]={"spat.ambitransform@",NULL,0},
+    [121]={"spat.uhj2b@",NULL,0},
+    [122]={"spectral_sins","Partial Choir / eight resonating bands with tuning and decay.",TS_MATRIX_FX_PARTIALS},
+    [123]={"svf2@","State-variable filter / low, band, high and notch.",TS_MATRIX_FX_SVF},
+    [124]={"tetris@",NULL,0},
+    [125]={"TFF",NULL,0},
+    [126]={"threekomp",NULL,0},
+    [127]={"timeline@",NULL,0},
+    [128]={"trackpad_faders@",NULL,0},
+    [129]={"transientshaper","Transient processor / reshape the attack and body.",TS_SISTER_FX_TRANSIENT},
+    [130]={"TSSSF",NULL,0},
+    [131]={"vbap@",NULL,0},
+    [132]={"vst@",NULL,0},
+    [133]={"w_filter",NULL,0},
+    [134]={"walk","Four seeded step walks. Preview drives a filter.",TS_MATRIX_FX_MODULATOR},
+    [135]={"wavelets",NULL,0},
+    [136]={"waveshapers@",NULL,0},
+    [137]={"wrapfilter",NULL,0},
+    [138]={"www",NULL,0},
+    [139]={"x_filter",NULL,0},
+    [140]={"xgroove@",NULL,0},
+    /* Community contributions */
+    [141]={"abl.crackle@","Sparse impulses / density, intensity and color.",TS_MATRIX_FX_CRACKLE},
+    [142]={"abl.modalres@",NULL,0},
+    [143]={"abl.wander@","Smooth random movement / map lanes to any card.",TS_MATRIX_FX_MODULATOR},
+    [144]={"avdog@",NULL,0},
+    [145]={"choppa@","Wavesets / repeat slices between positive zero crossings.",TS_MATRIX_FX_WAVESET},
+    [146]={"chucker@",NULL,0},
+    [147]={"colloquial",NULL,0},
+    [148]={"cstone@",NULL,0},
+    [149]={"djrone",NULL,0},
+    [150]={"djrone_buff",NULL,0},
+    [151]={"efx.stap@",NULL,0},
+    [152]={"efx.step@",NULL,0},
+    [153]={"efx.stnp@",NULL,0},
+    [154]={"efx.sttp@",NULL,0},
+    [155]={"efx.stxp@",NULL,0},
+    [156]={"ellipsis@",NULL,0},
+    [157]={"erbe@",NULL,0},
+    [158]={"feedbliss",NULL,0},
+    [159]={"fNw",NULL,0},
+    [160]={"frantz@",NULL,0},
+    [161]={"gongue@",NULL,0},
+    [162]={"gutterSynth",NULL,0},
+    [163]={"jit.ndi@",NULL,0},
+    [164]={"kafka2","Independent 40 s tape / delay, scrub and span. Double-click for all three heads.",TS_MATRIX_FX_KAFKA},
+    [165]={"kocyu@",NULL,0},
+    [166]={"lk.stutz@",NULL,0},
+    [167]={"lpg@","Low-pass gate / follow transients, decay and VCA balance.",TS_MATRIX_FX_LPG},
+    [168]={"oer_prcs",NULL,0},
+    [169]={"r_seqh",NULL,0},
+    [170]={"rc_cocolase","Shuttle / two reversible readers. Load a tile or connect live audio.",TS_MATRIX_FX_SHUTTLE},
+    [171]={"rndloop",NULL,0},
+    [172]={"romb",NULL,0},
+    [173]={"sev@",NULL,0},
+    [174]={"snare@",NULL,0},
+    [175]={"tst_ingp",NULL,0},
+    [176]={"ultrasound@",NULL,0},
+    [177]={"velour@",NULL,0},
+};
+const TsAct *ts_act(int id)
+{return id>0 && id<=TS_ACT_COUNT?&acts[id]:NULL;}
+const char *ts_matrix_effect_title(const TsMatrixEffectControls *c)
+{
+    const TsAct *p=ts_act(c->act);
+    return p && p->type==c->type?p->name:ts_matrix_effect_name(c->type);
+}
+int ts_act_fields(int type)
+{return type==TS_MATRIX_FX_KAFKA?K_COUNT:type==TS_MATRIX_FX_FLOP?F_COUNT:0;}
+int ts_act_steps(int type,int field)
+{
+    static const int kafka[]={100,100,100,100,9,100,9,100,100,1,1,100,7,100,100,100};
+    static const int flop[]={1,1,7,100,100,100,100,6,1,1};
+    if(field<0 || field>=ts_act_fields(type))return 0;
+    return type==TS_MATRIX_FX_KAFKA?kafka[field]:flop[field];
+}
+const char *ts_act_label(int type,int field)
+{
+    static const char *const kafka[]={"LEVEL 1","FEEDBACK 1","LEVEL 2","FEEDBACK 2","PITCH 2","LEVEL 3",
+        "PITCH 3","WOW","DROP","STEREO","DUCK","SENSITIVITY","FILTER","CUTOFF","Q","FILTER GAIN"};
+    static const char *const flop[]={"ONE SHOT","REVERSE","LOOKUP","ENV SCALE","START RAMP","LENGTH RAMP","PITCH RAMP",
+                                     "MODE","EDIT END","KEEP TIME"};
+    if(field<0 || field>=ts_act_fields(type))return "";
+    return type==TS_MATRIX_FX_KAFKA?kafka[field]:flop[field];
+}
+static void act_defaults(TsMatrixEffectControls *c)
+{
+    c->mix=1;
+    switch(c->type){
+    case TS_MATRIX_FX_KAFKA:{
+        static const uint8_t start[K_COUNT]={65,25,34,15,7,22,5,8,5,1,0,50,1,89,16,55};
+        memcpy(c->knob,start,sizeof start);
+        c->a=.035f;c->b=.009f;c->c=.085f;c->mix=.72f;
+        break;
+    }
+    case TS_MATRIX_FX_FLOP:c->a=0;c->b=1;c->c=.5f;c->knob[F_FADE]=10;c->knob[F_MODE]=3;c->knob[F_LOOKUP]=1;break;
+    case TS_MATRIX_FX_CHORUS:c->a=.32f;c->b=.4f;c->c=.21f;c->mix=.52f;break;
+    case TS_MATRIX_FX_DRIVE:c->b=.5f;c->c=.8f;break;
+    case TS_MATRIX_FX_CHEBY:c->a=.2f;c->b=.6f;c->c=.55f;break;
+    case TS_MATRIX_FX_LPG:c->a=.35f;c->b=.35f;c->c=.6f;break;
+    case TS_MATRIX_FX_BROWN:case TS_MATRIX_FX_NOIZE:case TS_MATRIX_FX_CRACKLE:
+        c->a=.55f;c->b=.4f;c->c=.45f;break;
+    case TS_MATRIX_FX_DEGRADE:c->a=.38f;c->b=.16f;c->c=.44f;break;
+    case TS_MATRIX_FX_PRDELAY:c->a=.21f;c->b=.28f;c->c=.35f;c->mix=.6f;break;
+    case TS_MATRIX_FX_SVF:c->a=.58f;c->b=.32f;c->c=0;break;
+    case TS_MATRIX_FX_LIMI:c->a=.55f;c->b=.42f;c->c=.5f;break;
+    }
+}
+int ts_act_setup(TsMatrixEffectControls *c,int id)
+{
+    const TsAct *p=ts_act(id);
+    if(!c || !p || !p->type || c->type!=p->type || !c->id)return 0;
+    c->act=(uint8_t)id;
+    const char *name=p->name;
+    switch(c->type){
+    case TS_MATRIX_FX_RING:c->a=.26f;c->b=0;c->c=.26f;break;
+    case TS_MATRIX_FX_CHORD_GRAIN:
+        c->b=.68f;c->c=!strcmp(name,"gg.rainer")?0:.25f;break;
+    case TS_MATRIX_FX_WAVESET:c->a=.06f;c->b=.45f;c->c=.24f;break;
+    case TS_MATRIX_FX_SHUTTLE:c->a=.75f;c->b=.25f;c->c=.68f;break;
+    case TS_MATRIX_FX_MODULATOR:{
+        TsModControls *m=&c->modulation;
+        if(!strcmp(name,"chaos"))return ts_mod_attractor(m,0,0,c->id);
+        for(unsigned j=0;j<m->count;j++){
+            TsModLane *l=m->lane+j;
+            snprintf(l->name,sizeof l->name,"%s %u",name,j+1);
+            l->seconds=2.f+j;l->frequency=1/l->seconds;
+            if(!strcmp(name,"bandfollower")){
+                l->band=j+1;l->response=1;l->attack=.09f;l->release=.36f;
+            }else if(!strcmp(name,"euclid") || !strcmp(name,"walk") || !strcmp(name,"random@")){
+                int kind=!strcmp(name,"euclid")?TS_RHYTHM_EUCLID:!strcmp(name,"walk")?TS_RHYTHM_WALK:TS_RHYTHM_HOLD;
+                if(!ts_mod_rhythm(l,kind,16,3+2*j,j,100))return 0;
+            }else if(!strcmp(name,"pulse@")){
+                l->timing=TS_MOD_TEMPO;l->beats=1+j;ts_mod_shape(l,3,9);
+            }else if(!strcmp(name,"abl.wander@")){
+                l->seconds=9+4*j;l->frequency=1/l->seconds;ts_mod_shape(l,2,17);l->smooth=.96f;
+            }else if(!strcmp(name,"frack")){
+                l->driver=TS_DRIVER_FADER;l->manual=.5f;
+                snprintf(l->name,sizeof l->name,"%s%s",j>=2?"INV ":"",j%2?"Y":"X");
+            }else ts_mod_shape(l,j,17);
+        }
+        break;
+    }
+    }
+    return ts_matrix_effect_valid(c);
+}

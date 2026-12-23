@@ -2,7 +2,7 @@
    Save factory IDs, never row numbers, parameter data or local sample paths. */
 static struct {
     char query[32],path[1024];
-    unsigned char pin[512];
+    unsigned char pin[512],act[TS_ACT_COUNT+1];
     uint64_t patch[512];
     int only_pins,recent[6],count,mode,loaded,save_failed;
 } fx_shelf;
@@ -25,6 +25,10 @@ static void fx_shelf_start(const char *path)
     for(int row=0;row<1024 && fgets(line,sizeof line,f);row++){
         if(!strchr(line,'\n') && !feof(f))break;
         line[strcspn(line,"\r\n")]=0;
+        if(line[0]=='A' && line[1]==' '){
+            for(int j=1;j<=TS_ACT_COUNT;j++)if(!strcmp(line+2,ts_act(j)->name))fx_shelf.act[j]=1;
+            continue;
+        }
         if(strlen(line)!=18 || line[1]!=' ' || (line[0]!='P' && line[0]!='R') ||
            strspn(line+2,"0123456789abcdefABCDEF")!=16)continue;
         uint64_t key=strtoull(line+2,NULL,16);
@@ -56,6 +60,7 @@ static void fx_shelf_save(void)
     snprintf(temp,sizeof temp,"%s-%llu.tmp",fx_shelf.path,(unsigned long long)SDL_GetPerformanceCounter());
     fx_shelf.save_failed=1;
     FILE *f=fopen(temp,"wb");if(!f)return;
+    for(int j=1;j<=TS_ACT_COUNT;j++)if(fx_shelf.act[j])fprintf(f,"A %s\n",ts_act(j)->name);
     for(int i=0;i<512;i++)if(fx_shelf.pin[i])
         fprintf(f,"P %016llx\n",(unsigned long long)fx_shelf.patch[i]);
     for(int i=0;i<fx_shelf.count;i++)

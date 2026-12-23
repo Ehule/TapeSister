@@ -918,7 +918,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             if(c && c->type==TS_MATRIX_FX_RECALL)detail="HIT + LEVEL / OSC";
             if(c && slot>=TS_MATRIX_EFFECT_CAPACITY && w->controls.rack->card[slot-TS_MATRIX_EFFECT_CAPACITY].insert>=0)
                 detail="INLINE / ROUTING TO UNLINK";
-            if(c)snprintf(compact,sizeof(compact),"%s %u",ts_matrix_effect_short_name(c->type),(unsigned)c->id);
+            if(c)snprintf(compact,sizeof(compact),"%s %u",c->act?ts_matrix_effect_title(c):ts_matrix_effect_short_name(c->type),(unsigned)c->id);
             else if(n->row.kind==2 && n->row.index==TS_MATRIX_TRACKER)snprintf(compact,sizeof(compact),"TRK BUS");
             else if(n->row.kind==2 && n->row.index==TS_MATRIX_LINK)snprintf(compact,sizeof(compact),"LIVE LINK");
             else snprintf(compact,sizeof(compact),"%s",title);
