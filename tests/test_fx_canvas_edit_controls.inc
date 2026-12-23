@@ -219,6 +219,18 @@ static void edit_controls(void)
             assert(fx_tile_selection(cut,&view) && view.frames==5 && view.data==data+12);
             cut->selection_last=17;assert(!fx_tile_selection(cut,&view));free(cut);
         }
+        if(index==2){
+            uint32_t prior=w->effect_open;w->effect_open=w->controls.effect[6].id;
+            assert(fx_inspector_build()==6);
+            click(fx_inspector_x()+fx_inspector_width()/2,FX_INSPECT_ACTION+10,1);
+            assert(mx_voice_flags==1);
+            click(fx_inspector_x()+fx_inspector_width()/2,FX_INSPECT_ACTION+10,1);
+            assert(!mx_voice_flags);
+            w->effect_open=w->controls.effect[7].id;
+            assert(fx_inspector_build()==10);
+            fx_inspector_set(fx_inspector.control+8,1,0,0,0,&audio,&ui);
+            assert(w->controls.effect[7].line_time[2]==124);w->effect_open=prior;
+        }
         if(index==3){
             assert(m->surface.stored==15 && !strcmp(m->surface.title[3],"HALO"));
             for(int j=0;j<4;j++)assert(m->map[j].field==TS_MOD_PAIR+j && m->lane[j].band==j+1);

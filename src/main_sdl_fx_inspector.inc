@@ -9,7 +9,7 @@ static TsSpectralRecipe sp_tuning_recipe(void);
 static TsUiRect fx_inspector_replace_rect(void)
 {return ts_ui_control_rect(fx_inspector_x()+(fx_inspector_width()<202?0:98),FX_TOP+62+(fx_inspector_width()<202?34:0),"REPLACE",2,0);}
 enum { FX_CONTROL_AUTOPAN,FX_CONTROL_EFFECT, FX_CONTROL_MACRO, FX_CONTROL_SUNVOX, FX_CONTROL_FILTER,
-    FX_CONTROL_POWER, FX_CONTROL_TUNING, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
+    FX_CONTROL_POWER, FX_CONTROL_VOICE, FX_CONTROL_TUNING, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
     FX_CONTROL_LIMITER, FX_CONTROL_COMPRESSOR, FX_CONTROL_PARAMETER,
     FX_CONTROL_INTEGER, FX_CONTROL_BYTE, FX_CONTROL_HEADROOM, FX_CONTROL_BOARD_MODE,
     FX_CONTROL_EQ_MODE, FX_CONTROL_PROGRAM_DIAL };
@@ -112,6 +112,14 @@ static int fx_inspector_build(void)
             mx_effect_label(label,sizeof(label),c,i);
             fx_control(FX_CONTROL_EFFECT,slot,i,mx_effect_value(c,i),mx_effect_value(&defaults,i),c->type==TS_MATRIX_FX_SPECTRAL && i==2?1:0,label);
         }
+        if(c->type==TS_MATRIX_FX_BEAUTY)for(int i=0;i<4;i++){
+            int percent=c->line_time[i]?c->line_time[i]:100;
+            float ms=((float[]){53,89,127,193})[i]*(.3f+1.7f*c->a)*percent*.01f;
+            snprintf(label,sizeof label,"LOOP %d   %.1f MS",i+1,ms);
+            fx_control(FX_CONTROL_VOICE,slot,i,(percent-50)/74.f,50.f/74,74,label);
+        }
+        if(c->type==TS_MATRIX_FX_STRING)
+            fx_control(FX_CONTROL_VOICE,slot,4,c->hit_exciter,0,1,c->hit_exciter?"FOLLOW HITS ON":"FOLLOW HITS OFF");
         if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
             const TsVoiceTuning *t=&c->tuning,*d=&defaults.tuning;
             fx_control(FX_CONTROL_TUNING,slot,0,t->custom,0,1,t->custom?"TUNING CUSTOM":"TUNING PRESET");
@@ -253,7 +261,18 @@ static void fx_inspector_controls_paint(void)
         snprintf(label,sizeof(label),"%d / %d",fx_canvas.inspector_page+1,(fx_inspector.count+FX_INSPECT_ROWS-1)/FX_INSPECT_ROWS);
         fx_panel_text(x+62,FX_INSPECT_PAGER+7,width-122,24,label,FX_DIM,1,1);
     }
-    if(c && (c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_WAVESET || c->type==TS_MATRIX_FX_CHORD_GRAIN)){
+    int flags=c && c->id==mx_voice_id?mx_voice_flags:0;
+    if(c && c->type==TS_MATRIX_FX_MORPH){
+        fx_button(x,FX_INSPECT_ACTION,width/2-2,"HOLD A",flags&1);
+        fx_button(x+width/2+2,FX_INSPECT_ACTION,width/2-2,"HOLD B",flags&2);
+    }else if(c && c->type==TS_MATRIX_FX_BEAST){
+        int third=width/3;
+        fx_button(x,FX_INSPECT_ACTION,third-2,"LOAD",0);
+        fx_button(x+third,FX_INSPECT_ACTION,third-2,"HOLD",flags&1);
+        fx_button(x+2*third,FX_INSPECT_ACTION,third,"KEEP",0);
+    }else if(c && (c->type==TS_MATRIX_FX_STRING || c->type==TS_MATRIX_FX_BEAUTY)){
+        fx_button(x,FX_INSPECT_ACTION,width,c->type==TS_MATRIX_FX_STRING?"PLUCK":"CLEAR TAIL",0);
+    }else if(c && (c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_SHUTTLE || c->type==TS_MATRIX_FX_WAVESET || c->type==TS_MATRIX_FX_CHORD_GRAIN)){
         fx_button(x,FX_INSPECT_ACTION,width-78,c->type==TS_MATRIX_FX_TILE_SCAN?"LOAD TILES":"LOAD TILE",0);
         fx_button(x+width-74,FX_INSPECT_ACTION,74,"LIVE",0);
     }else if(c && c->type==TS_MATRIX_FX_SUNVOX)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("BROWSE SUNVOX",2,0)),"BROWSE SUNVOX",0);
@@ -293,6 +312,12 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
         else if(kind==FX_CONTROL_SUNVOX)c->sunvox.value[k]=reset?-1:(int)lroundf(v*32768);
         else if(kind==FX_CONTROL_AUTOPAN)c->autopan.value[k-3]=v;
         else if(kind==FX_CONTROL_FILTER)ts_character_filter_set(&c->filter,k,v);
+        else if(kind==FX_CONTROL_VOICE){
+            if(k==4 && c->type==TS_MATRIX_FX_STRING)c->hit_exciter=v>=.5f;
+            else if(k>=0 && k<4 && c->type==TS_MATRIX_FX_BEAUTY)
+                c->line_time[k]=reset?0:(uint8_t)(50+lroundf(74*v));
+            else return;
+        }
         else if(kind==FX_CONTROL_TUNING){
             if(c->type!=TS_MATRIX_FX_PARTIALS && c->type!=TS_MATRIX_FX_CHORD_GRAIN)return;
             if(!k)c->tuning.custom=v>=.5f;
@@ -403,7 +428,8 @@ static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDevi
     const TsSample *samples[24];
     unsigned count=0;
     TsSample selection;
-    if(!live && bank && (c->type==TS_MATRIX_FX_CHORD_GRAIN || c->type==TS_MATRIX_FX_WAVESET)){
+    if(!live && bank && (c->type==TS_MATRIX_FX_CHORD_GRAIN || c->type==TS_MATRIX_FX_WAVESET ||
+                          c->type==TS_MATRIX_FX_SHUTTLE || c->type==TS_MATRIX_FX_BEAST)){
         if(fx_tile_selection(bank,&selection))samples[count++]=&selection;
     }else if(!live && bank && pages){
         size_t n=ts_sample_pages_count(pages),active=ts_sample_pages_active(pages);
@@ -427,6 +453,41 @@ static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDevi
     }
     snprintf(matrix_window.status,sizeof(matrix_window.status),!ok?"NO USABLE TILES / SOURCE UNCHANGED":
              live?"LISTENING TO LIVE INPUT":"%u TILES IN PERFORMANCE MEMORY / CAP TO KEEP AUDIO / RELOAD AFTER OPENING PROJECT",count);
+}
+static int keep_place(SDL_AudioDeviceID,TsUiState *,TsSamplePages *,TsInstrument *,TsInstrument **);
+static void fx_perform_voice(const TsMatrixEffectControls *c,int action,SDL_AudioDeviceID device,AudioState *audio,
+                             TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
+{
+    TsStereoFrame *table=NULL;
+    if(action==TS_VOICE_COPY_TABLE){
+        table=malloc(TS_VOICE_TABLE_SIZE*sizeof *table);
+        if(!table){strcpy(matrix_window.status,"UNABLE TO ALLOCATE TABLE");return;}
+    }
+    if(device)SDL_LockAudioDevice(device);
+    int flags=ts_matrix_voice_command(&audio->sister.matrix_effects,fx_inspector.slot,c->id,action,table);
+    if(device)SDL_UnlockAudioDevice(device);
+    if(flags<0){free(table);strcpy(matrix_window.status,"VOICE NO LONGER AVAILABLE");return;}
+    mx_voice_flags=flags;mx_voice_id=c->id;
+    matrix_window.dirty=1;
+    if(!table){
+        strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"DELAY TAIL CLEARED":
+               action==TS_VOICE_STRIKE?"STRING EXCITED":flags?"HELD IN PERFORMANCE MEMORY / CAP TO KEEP":"FOLLOWING LIVE INPUT");
+        return;
+    }
+    TsSample s={.channels=2,.frames=TS_VOICE_TABLE_SIZE,.sample_rate=audio->output_rate};
+    s.data=malloc(2*s.frames*sizeof(float));
+    if(s.data)for(size_t i=0;i<s.frames;i++){s.data[i*2]=table[i].l;s.data[i*2+1]=table[i].r;}
+    free(table);
+    strcpy(s.name,"Beast table");
+    TsInstrument *tile=malloc(sizeof *tile);
+    if(tile)ts_instrument_init(tile);
+    char err[160];
+    int ok=s.data && tile && ts_instrument_import_sample(tile,&s,0,0,0,TS_LOOP_FORWARD,err,sizeof err) &&
+           keep_place(device,ui,pages,bank,&tile);
+    if(tile){ts_instrument_free(tile);free(tile);}
+    ts_sample_free(&s);
+    if(ok)ui->project_modified=1;
+    strcpy(matrix_window.status,ok?"BEAST TABLE COPIED TO TILE / SAVE THE PROJECT":"UNABLE TO KEEP TABLE / CHECK FREE TILE SPACE");
 }
 static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
@@ -452,7 +513,23 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     }
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
-        if(c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_WAVESET || c->type==TS_MATRIX_FX_CHORD_GRAIN){
+        if(x<left_x || x>=left_x+width)return 1;
+        if(c->type==TS_MATRIX_FX_BEAST || c->type==TS_MATRIX_FX_MORPH ||
+           c->type==TS_MATRIX_FX_STRING || c->type==TS_MATRIX_FX_BEAUTY){
+            if(!mx_editable())return 1;
+            int dx=x-left_x;
+            if(c->type==TS_MATRIX_FX_BEAST && dx<width/3)fx_load_tiles(c,0,device,audio,pages,bank);
+            else{
+                int action=c->type==TS_MATRIX_FX_STRING?TS_VOICE_STRIKE:
+                           c->type==TS_MATRIX_FX_BEAUTY?TS_VOICE_CLEAR:
+                           c->type==TS_MATRIX_FX_MORPH?(dx<width/2?TS_VOICE_HOLD_A:TS_VOICE_HOLD_B):
+                           dx<2*(width/3)?TS_VOICE_HOLD_A:TS_VOICE_COPY_TABLE;
+                fx_perform_voice(c,action,device,audio,ui,pages,bank);
+            }
+            return 1;
+        }
+        if(c->type==TS_MATRIX_FX_TILE_SCAN || c->type==TS_MATRIX_FX_SHUTTLE ||
+           c->type==TS_MATRIX_FX_WAVESET || c->type==TS_MATRIX_FX_CHORD_GRAIN){
             if(x>=left_x && x<left_x+width && mx_editable())fx_load_tiles(c,x>=left_x+width-74,device,audio,pages,bank);
             return 1;
         }

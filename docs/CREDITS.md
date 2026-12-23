@@ -45,7 +45,7 @@ portable Windows packaging checks it as a required asset.
 
 The [ppooll](https://ppooll.klingt.org/) project and community inspired the
 FX Canvas work on multiband following, gesture looping, rhythmic control,
-selective morphing, partials, wavesets, granular chords, scanning and
-feedback instruments. These are native TapeSister designs. They use no
+selective morphing, partials, wavesets, granular chords, linked readers,
+ring modulation, plucked strings and feedback instruments. These are native TapeSister designs. They use no
 Max runtime or bundled ppooll patches. The Three Five Seven starter uses
 the existing SunVox Echo module.

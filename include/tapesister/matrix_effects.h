@@ -54,6 +54,11 @@ int ts_matrix_attraction_meter(const TsMatrixEffects *,int slot,uint32_t id,TsAt
 typedef struct TsVoiceBank TsVoiceBank;
 TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count);
 int ts_matrix_voice_swap(TsMatrixEffects *fx,int slot,uint32_t id,TsVoiceBank **bank);
+enum { TS_VOICE_STATUS, TS_VOICE_HOLD_A, TS_VOICE_HOLD_B, TS_VOICE_STRIKE,
+       TS_VOICE_CLEAR, TS_VOICE_COPY_TABLE, TS_VOICE_TABLE_SIZE=4096 };
+/* UI only, under device exclusion. Returns the live hold mask or -1 on a
+   stale target. COPY_TABLE takes TS_VOICE_TABLE_SIZE preallocated frames. */
+int ts_matrix_voice_command(TsMatrixEffects *fx,int slot,uint32_t id,int action,TsStereoFrame *copy);
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);
 /* Prepare on the control thread, before acquiring the device lock. The

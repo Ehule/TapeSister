@@ -960,6 +960,8 @@ static void matrix_audio_publish(AudioState *audio)
 }
 /* Passive refresh owns no output lock. Only the stopped/offline fallback uses
    exclusion, since there is then no callback to fulfill the request. */
+static int mx_voice_flags;
+static uint32_t mx_voice_id;
 static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSamplePages *pages,TsInstrument *bank,Uint32 elapsed)
 {
     unsigned previous_inputs=matrix_window.inputs;
@@ -967,6 +969,17 @@ static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSam
     MatrixRow old_rows[MATRIX_VISIBLE];float old_source[MATRIX_VISIBLE],old_send[MATRIX_VISIBLE];
     memcpy(old_rows,w->activity_rows,sizeof(old_rows));memcpy(old_source,w->row_source,sizeof(old_source));memcpy(old_send,w->row_send,sizeof(old_send));
     MatrixActivityMailbox *box=&audio->matrix_activity;
+    mx_voice_flags=0;mx_voice_id=w->effect_open;
+    int voice_slot=mx_effect_slot();
+    if(voice_slot>=0){
+        int type=ts_matrix_effect_at(&w->controls,voice_slot)->type;
+        if(type==TS_MATRIX_FX_MORPH || type==TS_MATRIX_FX_BEAST){
+            if(device)SDL_LockAudioDevice(device);
+            int mask=ts_matrix_voice_command(&audio->sister.matrix_effects,voice_slot,mx_voice_id,TS_VOICE_STATUS,NULL);
+            if(device)SDL_UnlockAudioDevice(device);
+            if(mask>0)mx_voice_flags=mask;
+        }
+    }
     int offline=!device || !ts_audio_output_is_running();
     if(offline) {
         if(device)SDL_LockAudioDevice(device);
