@@ -362,6 +362,33 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
     if(fprintf(f,"%sEffect%d=%" PRIu32 ",%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g\n",
         prefix,i,v->id,v->type,v->enabled,v->a,v->b,v->c,v->mix,v->gain_db,v->transition,
         k->enabled,k->external,k->threshold_db,k->ratio,k->attack_ms,k->release_ms,k->output_db)<0)return 0;
+    if(v->type==TS_MATRIX_FX_PARTIALS || v->type==TS_MATRIX_FX_CHORD_GRAIN){
+        const TsVoiceTuning *t=&v->tuning;
+        if(fprintf(f,"%sTuning%d=%u",prefix,i,t->custom)<0)return 0;
+        for(int j=0;j<8;j++)if(fprintf(f,",%d,%u",t->pitch[j],t->weight[j])<0)return 0;
+        for(int j=0;j<4;j++)if(fprintf(f,",%.9g",t->pair[j])<0)return 0;
+        if(fputc('\n',f)==EOF)return 0;
+        if(v->type==TS_MATRIX_FX_PARTIALS){
+            if(fprintf(f,"%sPartial%d=",prefix,i)<0)return 0;
+            for(int j=0;j<8;j++)if(fprintf(f,"%s%d,%u",j?",":"",t->pan[j],t->fade[j])<0)return 0;
+            if(fputc('\n',f)==EOF)return 0;
+        }
+    }
+    int fields=ts_act_fields(v->type);
+    if(v->act || fields){
+        if(fprintf(f,"%sAct%d=%u",prefix,i,v->act)<0)return 0;
+        for(int j=0;j<fields;j++)if(fprintf(f,",%u",v->knob[j])<0)return 0;
+        if(fputc('\n',f)==EOF)return 0;
+    }
+    if(v->act==83 && v->note[0]){
+        if(fprintf(f,"%sNote%d=",prefix,i)<0)return 0;
+        for(size_t j=0;j<sizeof v->note && v->note[j];j++)
+            if(fprintf(f,"%02x",(unsigned char)v->note[j])<0)return 0;
+        if(fputc('\n',f)==EOF)return 0;
+    }
+    if(v->type==TS_MATRIX_FX_BEAUTY && fprintf(f,"%sReturns%d=%u,%u,%u,%u\n",prefix,i,
+       v->line_time[0],v->line_time[1],v->line_time[2],v->line_time[3])<0)return 0;
+    if(v->type==TS_MATRIX_FX_STRING && fprintf(f,"%sExcite%d=%u\n",prefix,i,v->hit_exciter)<0)return 0;
     char key[40];snprintf(key,sizeof(key),"%sTransient%d",prefix,i);
     if(!ts_transient_states_write(f,key,v->transient_power,&v->transient_states))return 0;
     if(v->type==TS_MATRIX_FX_SUNVOX){snprintf(key,sizeof(key),"%sSunVox%d",prefix,i);if(!ts_sunvox_write(f,key,&v->sunvox))return 0;}
@@ -445,6 +472,77 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(ts_mod_read(&effects[n].modulation,key+used,v)!=1)return -1;
     } else if(sscanf(key,"Meta%d.%n",&n,&used)==1 && used>0 && n>=0 && n<slots) {
         if(ts_meta_read(&effects[n].meta,key+used,v)!=1)return -1;
+    } else if(sscanf(key,"Note%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        char note[sizeof effects[n].note]={0};
+        size_t len=strlen(v);
+        if(effects[n].act!=83 || (len&1) || len>=2*sizeof note)return -1;
+        for(size_t j=0;j<len;j+=2){
+            static const char hex[]="0123456789abcdef";
+            const char *hi=strchr(hex,v[j]),*lo=strchr(hex,v[j+1]);
+            if(!hi || !lo)return -1;
+            int code=(int)((hi-hex)*16+(lo-hex));
+            if((code<32 && code!='\n') || code>126)return -1;
+            note[j/2]=(char)code;
+        }
+        memcpy(effects[n].note,note,sizeof note);
+    } else if(sscanf(key,"Act%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        int id,type=effects[n].type,fields=ts_act_fields(type);
+        if(!effects[n].id || !integer(&v,&id) || id<0 || id>TS_ACT_COUNT || (!id && (!fields || ts_act_program(type))) ||
+           (id && ts_act(id)->type!=type))return -1;
+        uint8_t knob[K_COUNT]={0};
+        for(int j=0;j<fields;j++){
+            int t;
+            if(*v++!=',' || !integer(&v,&t) || t<0 || t>ts_act_steps(type,j))return -1;
+            knob[j]=(uint8_t)t;
+        }
+        if(*v)return -1;
+        effects[n].act=(uint8_t)id;
+        memcpy(effects[n].knob,knob,sizeof knob);
+    } else if(sscanf(key,"Returns%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        if(effects[n].type!=TS_MATRIX_FX_BEAUTY)return -1;
+        uint8_t times[4];
+        for(int j=0;j<4;j++){
+            int t;
+            if((j && *v++!=',') || !integer(&v,&t) || (t && (t<50 || t>124)))return -1;
+            times[j]=t;
+        }
+        if(*v)return -1;
+        memcpy(effects[n].line_time,times,sizeof times);
+    } else if(sscanf(key,"Excite%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        int on;
+        if(effects[n].type!=TS_MATRIX_FX_STRING || !integer(&v,&on) || on<0 || on>1 || *v)return -1;
+        effects[n].hit_exciter=on;
+    } else if(sscanf(key,"Partial%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        if(effects[n].type!=TS_MATRIX_FX_PARTIALS)return -1;
+        TsVoiceTuning t=effects[n].tuning;
+        for(int j=0;j<8;j++){
+            int p,d;
+            if((j && *v++!=',') || !integer(&v,&p) || p<-100 || p>100 ||
+               *v++!=',' || !integer(&v,&d) || d<0 || d>100)return -1;
+            t.pan[j]=p;t.fade[j]=d;
+        }
+        if(*v)return -1;
+        effects[n].tuning=t;
+    } else if(sscanf(key,"Tuning%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots){
+        if(effects[n].type!=TS_MATRIX_FX_PARTIALS && effects[n].type!=TS_MATRIX_FX_CHORD_GRAIN)return -1;
+        TsVoiceTuning t=effects[n].tuning;
+        int mode;
+        if(!integer(&v,&mode) || mode<0 || mode>1)return -1;
+        t.custom=mode;
+        for(int j=0;j<8;j++){
+            int p,w;
+            if(*v++!=',' || !integer(&v,&p) || p<-24 || p>36 ||
+               *v++!=',' || !integer(&v,&w) || w<0 || w>100)return -1;
+            t.pitch[j]=p;t.weight[j]=w;
+        }
+        for(int j=0;j<4;j++){
+            if(*v++!=',')return -1;
+            char *end;double x=strtod(v,&end);
+            if(end==v || !isfinite(x) || x<0 || x>1)return -1;
+            t.pair[j]=x;v=end;
+        }
+        if(*v)return -1;
+        effects[n].tuning=t;
     } else if(sscanf(key,"NegativeSpace%d%n",&n,&used)==1 && used && !key[used] && n>=0 && n<slots) {
         if(effects[n].type!=TS_MATRIX_FX_NEGATIVE_SPACE)return -1;
         int x[9+TS_NS_POINTS];
@@ -509,6 +607,8 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         const int ints[]={1,2,9,10};
         for(int i=0;i<4;++i)if(x[ints[i]]<0 || x[ints[i]]>TS_MATRIX_FX_TYPES || floor(x[ints[i]])!=x[ints[i]])return -1;
         TsMatrixEffectControls e={0};e.id=(uint32_t)x[0];e.type=(int)x[1];e.enabled=(int)x[2];
+        if(ts_act_default_id(e.type))e.act=(uint8_t)ts_act_default_id(e.type);
+        if(e.type==TS_MATRIX_FX_PARTIALS || e.type==TS_MATRIX_FX_CHORD_GRAIN)e.tuning=ts_voice_tuning_default(e.type);
         e.a=x[3];e.b=x[4];e.c=x[5];e.mix=x[6];e.gain_db=x[7];e.transition=x[8];
         e.compressor=(TsCompressorControls){(int)x[9],(int)x[10],x[11],x[12],x[13],x[14],x[15]};
         e.sunvox=effects[n].sunvox;int pending_sunvox=e.type==TS_MATRIX_FX_SUNVOX && !e.sunvox.patch;

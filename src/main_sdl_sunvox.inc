@@ -93,6 +93,7 @@ static int svfx_contains(const char *text,const char *find)
 }
 static int svfx_catalog(int *matches,const char **categories,int *category_count)
 {
+    fx_shelf_ensure();
     int n=0,nc=1;categories[0]="All categories";
     for(int i=0;i<ts_sunvox_factory_count();++i) {
         const char *cat=ts_sunvox_factory_category(i);int j=1;
@@ -100,9 +101,12 @@ static int svfx_catalog(int *matches,const char **categories,int *category_count
         if(j==nc && nc<32)categories[nc++]=cat;
     }
     sunvox_editor.category=SDL_clamp(sunvox_editor.category,0,nc-1);
-    for(int i=0;i<ts_sunvox_factory_count() && n<512;++i)
-        if((!sunvox_editor.category || !strcmp(ts_sunvox_factory_category(i),categories[sunvox_editor.category])) &&
+    int total=fx_shelf.mode==2?fx_shelf.count:SDL_min(512,ts_sunvox_factory_count());
+    for(int j=0;j<total;++j){
+        int i=fx_shelf.mode==2?fx_shelf.recent[j]:j;
+        if((fx_shelf.mode!=1 || fx_shelf.pin[i]) && (!sunvox_editor.category || !strcmp(ts_sunvox_factory_category(i),categories[sunvox_editor.category])) &&
            (svfx_contains(ts_sunvox_factory_name(i),sunvox_editor.filter) || svfx_contains(ts_sunvox_factory_category(i),sunvox_editor.filter)))matches[n++]=i;
+    }
     sunvox_editor.scroll=SDL_clamp(sunvox_editor.scroll,0,SDL_max(0,n-14));
     *category_count=nc;return n;
 }
@@ -127,15 +131,18 @@ static void svfx_paint(const TsUiState *ui)
     mx_text(24,24,"SUNVOX / EFFECTS + FACTORY PATCHES",MX_GREEN,2);
     mx_button(1032,18,224,sunvox_editor.child?"BACK TO BOARD":"BACK TO ROUTES",0);
     mx_rect(16,64,580,648,MX_PANEL);mx_rect(608,64,656,648,MX_PANEL);
-    mx_text(28,78,"SEARCH NAME / CATEGORY",MX_DIM,1);
+    mx_text(28,78,"SEARCH / RIGHT-CLICK TO PIN",MX_DIM,1);
+    mx_button(344,67,112,"PINNED",fx_shelf.mode==1);
+    mx_button(464,67,116,"RECENT",fx_shelf.mode==2);
+    if(!n)fx_panel_text(30,197,538,48,fx_shelf.mode==1?"Right-click any factory row to pin it. Click PINNED again for all.":"No matches. Clear search or return to all categories.",MX_DIM,1,3);
     mx_rect(28,100,552,30,sunvox_editor.focus==1?MX_DIM:MX_BG);
     fx_panel_text(34,105,538,23,*sunvox_editor.filter?sunvox_editor.filter:"Click to search...",MX_TEXT,2,1);
     mx_button(28,140,552,categories[sunvox_editor.category],0);
     for(int row=0;row<14 && row+sunvox_editor.scroll<n;++row) {
         int i=list[row+sunvox_editor.scroll],y=180+row*34;
-        TsSunVoxControls selected;ts_sunvox_select(&selected,i);
-        if(c->patch==selected.patch)mx_rect(24,y-3,564,31,MX_BG);
-        fx_panel_text(30,y,546,28,ts_sunvox_factory_name(i),c->patch==selected.patch?MX_GREEN:MX_TEXT,2,1);
+        if(c->patch==fx_shelf.patch[i])mx_rect(24,y-3,564,31,MX_BG);
+        if(fx_shelf.pin[i])mx_rect(26,y,4,23,MX_GREEN);
+        fx_panel_text(36,y,540,28,ts_sunvox_factory_name(i),c->patch==fx_shelf.patch[i]?MX_GREEN:MX_TEXT,2,1);
     }
     mx_button(28,672,110,"PREV",0);mx_button(464,672,116,"NEXT",0);
     snprintf(label,sizeof(label),"%d-%d / %d",n?sunvox_editor.scroll+1:0,SDL_min(n,sunvox_editor.scroll+14),n);
@@ -194,6 +201,7 @@ static void svfx_load(int factory,SDL_AudioDeviceID device,AudioState *audio,TsU
     *c=patch;
     svfx_commit(device,audio,ui);mx_rows(pages,bank);sunvox_editor.page=0;
     c=svfx_controls();int loaded=c && c->patch==patch.patch;
+    if(loaded && factory>=0)fx_shelf_remember(factory);
     if(loaded)ts_browser_close(&sunvox_files);
     snprintf(sunvox_editor.status,sizeof(sunvox_editor.status),"%s",loaded?
         "Patch loaded. Existing routes retained.":"Patch could not be staged; previous effect retained.");
@@ -311,7 +319,20 @@ static int svfx_event(SDL_Event *e,SDL_AudioDeviceID device,AudioState *audio,Ts
     if(x<600) {
         if(wheel && y>=180 && y<706)sunvox_editor.scroll=SDL_clamp(sunvox_editor.scroll-wheel*3,0,SDL_max(0,n-14));
         if(left && y>=140 && y<168){sunvox_editor.category=(sunvox_editor.category+1)%nc;sunvox_editor.scroll=0;}
-        if(left && y>=180 && y<656 && x>=24){int at=sunvox_editor.scroll+(y-180)/34;if(at<n)svfx_load(list[at],device,audio,ui,pages,bank);}
+        if(left && y>=67 && y<96 && x>=344 && x<580){
+            int mode=x<460?1:2;
+            fx_shelf.mode=fx_shelf.mode==mode?0:mode;
+            sunvox_editor.category=sunvox_editor.scroll=0;sunvox_editor.filter[0]=0;
+            return 1;
+        }
+        if(click && y>=180 && y<656 && x>=24){
+            int at=sunvox_editor.scroll+(y-180)/34;
+            if(at<n && e->button.button==SDL_BUTTON_RIGHT){
+                fx_shelf_toggle(list[at]);
+                snprintf(sunvox_editor.status,sizeof sunvox_editor.status,"%s%s",
+                    fx_shelf.pin[list[at]]?"Pinned":"Unpinned",fx_shelf.save_failed?" for this session.":" in FX Canvas and pedalboards.");
+            }else if(at<n && left)svfx_load(list[at],device,audio,ui,pages,bank);
+        }
         if(left && y>=672 && y<700){if(x<138)sunvox_editor.scroll-=14;else if(x>=464)sunvox_editor.scroll+=14;}
     }
     if(left && y>=747 && y<775) {

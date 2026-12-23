@@ -12,7 +12,12 @@ TsFxCanvasGroup *ts_matrix_layout_group(TsMatrixLayout *l,uint32_t id)
 {if(id && l)for(int i=0;i<l->group_count;++i)if(l->groups[i].id==id)return &l->groups[i];return NULL;}
 static int group_valid(const TsFxCanvasGroup *p)
 {
-    if(!p->id || (p->color>>24)!=255 || !isfinite(p->x) || !isfinite(p->y) || fabsf(p->x)>1000000 || fabsf(p->y)>1000000 ||
+    for(int j=0;j<TS_PANEL_SLOTS;j++){
+        const TsPanelControl *a=p->panel+j;
+        if(a->kind>=TS_PANEL_KINDS || (a->kind && (!a->target || !a->type || a->type>=TS_MATRIX_FX_TYPES)) ||
+           (a->kind==TS_PANEL_XY && a->x==a->y))return 0;
+    }
+    if(p->folded>1 || !p->id || (p->color>>24)!=255 || !isfinite(p->x) || !isfinite(p->y) || fabsf(p->x)>1000000 || fabsf(p->y)>1000000 ||
        !isfinite(p->w) || !isfinite(p->h) || p->w<32 || p->h<32 || p->w>2000000 || p->h>2000000 ||
        !isfinite(p->opacity) || p->opacity<0 || p->opacity>1 || !memchr(p->name,0,sizeof(p->name)))return 0;
     for(const unsigned char *s=(const unsigned char*)p->name;*s;++s)if(*s<32 || *s>126)return 0;return 1;
@@ -111,7 +116,14 @@ int ts_matrix_layout_write(FILE *f,const TsMatrixLayout *l)
     for(int i=0;i<l->group_count;++i){const TsFxCanvasGroup *p=&l->groups[i];
         if(fprintf(f,"FxCanvas.Group%d=%u,%u,%.9g,%.9g,%.9g,%.9g,%.9g,",i,p->id,p->color,p->x,p->y,p->w,p->h,p->opacity)<0)return 0;
         for(const unsigned char *s=(const unsigned char*)p->name;*s;++s)if(fprintf(f,"%02x",*s)<0)return 0;
-        if(fputc('\n',f)==EOF)return 0;}
+        if(fputc('\n',f)==EOF)return 0;
+        if(p->folded && fprintf(f,"FxCanvas.Fold%d=1\n",i)<0)return 0;
+        for(int j=0;j<TS_PANEL_SLOTS;j++){
+            const TsPanelControl *a=p->panel+j;
+            if(a->kind && fprintf(f,"FxCanvas.Panel%d.%d=%u,%u,%u,%u,%u,%" PRIu64 "\n",
+                i,j,a->kind,a->target,a->type,a->x,a->y,a->patch)<0)return 0;
+        }
+    }
 
     for(int i=0;i<l->cable_count;++i) {
         const TsFxCableStyle *p=&l->cables[i];
@@ -170,6 +182,27 @@ static int layout_number(const char **cursor,uint64_t maximum,uint64_t *number)
 int ts_matrix_layout_read(TsMatrixLayout *l,const char *key,const char *value)
 {
     uint64_t i,d,kind,id;const char *s;
+    if(!strncmp(key,"FxCanvas.Panel",14)){
+        s=key+14;
+        uint64_t v[6],slot;
+        if(!layout_number(&s,TS_FX_GROUP_LIMIT-1,&i) || i>=(uint64_t)l->group_count ||
+           *s++!='.' || !layout_number(&s,TS_PANEL_SLOTS-1,&slot) || *s || l->groups[i].panel[slot].kind)return -1;
+        for(int j=0;j<6;j++){
+            if(!layout_number(&value,j==5?UINT64_MAX:j==1?UINT32_MAX:255,&v[j]) ||
+               (j==5?*value!=0:*value++!=','))return -1;
+        }
+        if(!v[0] || v[0]>=TS_PANEL_KINDS || !v[1] || !v[2] || v[2]>=TS_MATRIX_FX_TYPES ||
+           (v[0]==TS_PANEL_XY && v[3]==v[4]))return -1;
+        l->groups[i].panel[slot]=(TsPanelControl){v[5],(uint32_t)v[1],(uint8_t)v[2],
+                                                  (uint8_t)v[0],(uint8_t)v[3],(uint8_t)v[4]};
+        return 1;
+    }
+    if(!strncmp(key,"FxCanvas.Fold",13)){
+        s=key+13;
+        if(!layout_number(&s,TS_FX_GROUP_LIMIT-1,&i) || *s || i>=(uint64_t)l->group_count ||
+           l->groups[i].folded || strcmp(value,"1"))return -1;
+        l->groups[i].folded=1;return 1;
+    }
     if(!strncmp(key,"FxCanvas.Group",14)){
         s=key+14;TsFxCanvasGroup p={0};uint64_t color;int end=0;
         if(!layout_number(&s,TS_FX_GROUP_LIMIT-1,&i) || *s || i!=(uint64_t)l->group_count ||

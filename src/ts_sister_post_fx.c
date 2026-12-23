@@ -2137,8 +2137,8 @@ TsStereoFrame ts_sister_single_fx_process(TsSisterSingleFx *f,TsStereoFrame inpu
     if(!f)return input;float direct=1;
     switch(f->controls.type) {
     case TS_SISTER_FX_FERRITE:ts_ferrite_process(&f->state.ferrite,&f->controls.ferrite,&input.l,&input.r,f->controls.mix,f->controls.gain_db,gate,&direct);return input;
-    case TS_SISTER_FX_EQ:return ts_effect_eq_process(&f->state.eq,&f->controls.eq,input,f->controls.mix,f->controls.gain_db,gate,&direct);
-    case TS_SISTER_FX_AUTOPAN:return ts_autopan_process(&f->state.autopan,input,gate,&direct);
+    case TS_SISTER_FX_EQ:return ts_effect_eq_process(&f->state.eq,&f->controls.eq,ts_stereo_frame_sanitize_inline(input),f->controls.mix,f->controls.gain_db,gate,&direct);
+    case TS_SISTER_FX_AUTOPAN:return ts_autopan_process(&f->state.autopan,ts_stereo_frame_sanitize_inline(input),gate,&direct);
     case TS_SISTER_FX_REVERB:return reverb_process(&f->timing,&f->state.reverb,&f->controls,input,gate,&direct,1);
     case TS_SISTER_FX_DELAY:return delay_process(&f->timing,&f->state.delay,&f->controls,input,gate,&direct,1);
     case TS_SISTER_FX_DISTORTION:return distortion_process(&f->timing,&f->state.distortion,&f->controls,input,gate,&direct);
@@ -2157,7 +2157,7 @@ void ts_sister_single_fx_process_span(TsSisterSingleFx *f,const TsStereoFrame *i
     switch(f->controls.type) {
     case TS_SISTER_FX_FERRITE:
     case TS_SISTER_FX_EQ:for(unsigned j=0;j<frames;++j)output[j]=ts_sister_single_fx_process(f,input[j],gate[j]);break;
-    case TS_SISTER_FX_AUTOPAN:for(unsigned j=0;j<frames;++j)output[j]=ts_autopan_process(&f->state.autopan,input[j],gate[j],NULL);break;
+    case TS_SISTER_FX_AUTOPAN:for(unsigned j=0;j<frames;++j)output[j]=ts_autopan_process(&f->state.autopan,ts_stereo_frame_sanitize_inline(input[j]),gate[j],NULL);break;
     case TS_SISTER_FX_REVERB:for(unsigned j=0;j<frames;++j){float direct=1;output[j]=reverb_process(&f->timing,&f->state.reverb,&f->controls,input[j],gate[j],&direct,1);}break;
     case TS_SISTER_FX_DELAY:for(unsigned j=0;j<frames;++j){float direct=1;output[j]=delay_process(&f->timing,&f->state.delay,&f->controls,input[j],gate[j],&direct,1);}break;
     case TS_SISTER_FX_DISTORTION:for(unsigned j=0;j<frames;++j){float direct=1;output[j]=distortion_process(&f->timing,&f->state.distortion,&f->controls,input[j],gate[j],&direct);}break;

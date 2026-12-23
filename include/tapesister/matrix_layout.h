@@ -24,8 +24,14 @@ typedef struct {uint64_t canvas;TsFxCanvasLabel label;} TsFxCanvasHeading;
 /* Presentation-only endpoint for the inherited Mosaic bus, never an audio port. */
 enum { TS_FX_MOSAIC_BUS=TS_MATRIX_DESTINATIONS, TS_FX_DESTINATIONS, TS_FX_CABLE_STYLES=2048 };
 typedef struct {uint64_t source,canvas;int kind,destination;uint32_t target,color;} TsFxCableStyle;
-enum { TS_FX_GROUP_LIMIT=64 };
-typedef struct {uint32_t id,color;float x,y,w,h,opacity;char name[48];} TsFxCanvasGroup;
+enum { TS_FX_GROUP_LIMIT=64, TS_PANEL_SLOTS=8 };
+enum { TS_PANEL_EMPTY,TS_PANEL_KNOB,TS_PANEL_XY,TS_PANEL_SWITCH,TS_PANEL_METER,TS_PANEL_WAVE,TS_PANEL_KINDS };
+typedef struct {
+    uint64_t patch;
+    uint32_t target;
+    uint8_t type,kind,x,y;
+} TsPanelControl;
+typedef struct {uint32_t id,color;float x,y,w,h,opacity;char name[48];unsigned char folded;TsPanelControl panel[TS_PANEL_SLOTS];} TsFxCanvasGroup;
 typedef struct {
     int group_count;TsFxCanvasGroup groups[TS_FX_GROUP_LIMIT];
     uint64_t row_id[TS_MATRIX_LAYOUT_ROWS];

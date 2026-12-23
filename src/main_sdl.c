@@ -1034,6 +1034,9 @@ typedef struct {
     size_t live_link_buffer_frames;
     int live_link_available;
     TsStereoFrame last_output;
+    unsigned eco_track;
+    double eco_position;
+    int eco_playing;
     TsStereoFrame topology_crossfade_from;
     uint32_t topology_crossfade_remaining;
     uint32_t topology_crossfade_total;
@@ -1301,6 +1304,19 @@ static void audio_engine_stopped_block(AudioState *a,float *out,unsigned frames,
         a->last_output=a->mixer.buses.output=v;
     }
 }
+/* The browser renders an inactive track off the audio thread. Only the
+   monitor sees previews. Never feed them into projects, inserts or exports. */
+enum { ECO_RATE=44100, ECO_FRAMES=ECO_RATE*2 };
+static TsStereoFrame eco_tracks[2][ECO_FRAMES];
+static TsStereoFrame eco_monitor_frame(AudioState *a)
+{
+    if(!a->eco_playing || !a->output_rate || a->offline_stereo)return (TsStereoFrame){0};
+    unsigned i=(unsigned)a->eco_position;
+    TsStereoFrame s=eco_tracks[a->eco_track][i];
+    a->eco_position+=(double)ECO_RATE/a->output_rate;
+    if(a->eco_position>=ECO_FRAMES)a->eco_playing=0;
+    return s;
+}
 static void audio_callback(void *userdata, Uint8 *stream, int bytes)
 {
     /* Subnormal tails are far below the output's noise floor but can make
@@ -1379,6 +1395,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     if(autopan_players & ~audio->autopan_players)++audio->sister.master_clock.reset_serial;
     audio->autopan_players=autopan_players;
     if(audio->engine_stopped) {
+        audio->eco_playing=0;
         if(audio->sister.insert.duplex)audio->sister.insert.duplex_position=(unsigned)frames;
         else {
             ts_input_monitor_discard(&audio->sister.insert.return_monitor);
@@ -1414,7 +1431,8 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     double master_source_quarter=0;
     double master_arp_interval=master_controls->enabled?60.0/master_controls->bpm/(1u<<master_controls->arp_division):0;
     int matrix=audio->sister.matrix.controls.enabled;
-    audio->tracker.recall=matrix && (audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
+    audio->sister.matrix_effects.cue_serial=audio->mosaic?audio->mosaic->cue_serial:0;
+    audio->tracker.recall=matrix && (audio->sister.matrix_effects.mod_count || audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
     const int matrix_tile_audition=matrix && audio->audition_route_tile;
     int matrix_was=atomic_exchange_explicit(&audio->sister.insert.matrix_active,matrix,memory_order_acq_rel);
     if(matrix!=matrix_was && audio->sister.insert.matrix_input)
@@ -1838,6 +1856,12 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         if(audio->offline_stereo){audio->offline_stereo[i]=output.l;audio->offline_stereo[i+1]=output.r;}
         audio->last_output = output;
         audio->mixer.buses.output = output;
+        if(audio->eco_playing){
+            TsStereoFrame s=eco_monitor_frame(audio);
+            float level=audio->sister.master_output_gain.current;
+            main_output.l=SDL_clamp(main_output.l+level*s.l,-.98f,.98f);
+            main_output.r=SDL_clamp(main_output.r+level*s.r,-.98f,.98f);
+        }
         if(matrix) {
             float *hardware=out+(i/2)*device_channels;
             float gain=audio->sister.master_output_gain.current;

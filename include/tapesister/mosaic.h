@@ -209,6 +209,7 @@ typedef struct TsMosaic {
     float layer_curve[TS_FORM_POINTS];
     int section_transport; /* Gallery runtime owns the endpoint; never saved. */
     double section_end;
+    unsigned cue_serial; /* Runtime marker command, including repeated cues. */
     int marker_loop, marker_active; /* Performance state; active is a 1-based cue, not saved. */
     float gain;
     TsStereoFrame last_output, transition_from;

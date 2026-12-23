@@ -739,3 +739,300 @@ Open **HR NETWORK** at the bottom of FX Canvas or press **Ctrl+Alt+N**. The defa
 In the vvvv Hostile Recall Network Link dialog, select the local interface and the TapeSister sender IP (example `192.168.50.1`). Set Input to TapeSister or Both. Allow scoped inbound UDP on the Hostile Recall PC. **Send test** transmits a zero-numbered OSC send that should illuminate Hostile Recall's receiver without triggering a visual event, even when the transport is stopped or no send cards are loaded. Test always uses the applied destination.
 
 The TX lamp and packet/error counts report local UDP submission, **not** confirmation of reception. Active send IDs and matrix state distinguish missing routes from transport errors. The ordinary audio callback continues collecting hits and levels; socket work stays on the interface thread. Startup prints the Network Link revision and destination. The existing numbered OSC packet layout and receive protocol are unchanged.
+
+### Live bands and KEEP ALL
+
+Cable a sound to the lower Modulator input. Choose **4 BANDS** to put Low,
+Body, Edge and Air on the four visible lanes, or select one band for one lane.
+The original points remain available under **CURVE**. Assign the lanes to
+parameters as usual. Try Low on Negative Space decay and Air on resolution
+with a descending range. Start with Audio Key at zero. That separate full-band
+control scales the influence of the entire card.
+
+The stereo followers have centers near 76, 285, 1080 and 4170 Hz. The A and R
+knobs set the response. **KEEP ALL** converts the rolling history (up to 15 s)
+of all live band lanes on this card to editable curves and retriggers playback.
+Undo restores the lane settings. The rolling audio analysis is temporary.
+Save the project after keeping a phrase to preserve it without its source.
+
+### Play and record a gesture
+
+Choose **GESTURE** in a Modulator. Drag the XY field. The selected lane
+follows X and the next lane follows Y, so assign them first to hear the move.
+Shift-drag for one lane on the vertical axis. Release to loop up to 15 seconds.
+Escape during a stroke cancels it. **OVERDUB** blends the prior shape at
+equal weight over the new duration. **REVERSE** flips the selected curve.
+Change Seconds or Beats afterwards to stretch playback.
+
+For a knob, select **LEARN + RECORD**, move an unassigned control in a
+different FX Canvas editor and press **KEEP KNOB**. The first supported
+change selects the destination. Pedal identities survive reordering.
+A recorded gesture and its new assignment undo together. Edits to the
+original knob itself keep their usual history.
+
+### Rhythm and independent restarts
+
+Open **RHYTHM**. Wheel or left/right click the hit count, step count,
+rotation and chance, then stamp **EUCLID**, a bounded **WALK**, or a
+sample-and-**HOLD** pattern into the selected lane. The dice roll when you
+stamp. The saved points repeat exactly. Set Beats to change the cycle length.
+**3:5:7** fills the first three visible lanes with three, five and seven
+even pulses over four beats. Try a descending output range, pan and grain density.
+
+**TRIG** cycles through free play, a lower-input attack (Key), a tracker note
+or Mosaic hit (Hit), an explicit Mosaic marker launch (Cue), and transport
+restart (Home). A trigger restarts that lane at the next control tick.
+Use Key to isolate one track by cabling it to the lower input.
+
+### Ten live instruments
+
+Open **+ EFFECT** and look in the right column. Each voice uses the normal
+inspector, Modulator assignments, Mix, Output and Bypass Fade. These are
+new native algorithms inspired by ppooll. They require no Max runtime.
+
+| Card | A starting point |
+| --- | --- |
+| Partial Choir | Feed a microphone or Terra. Eight stereo band envelopes sing an open minor chord. Sweep Root and move Release with a gesture. |
+| Chord Grain | Move the read position in a two-second live buffer. Each grain draws from a weighted chord. Unison, fifth, minor, major and suspended are available. |
+| Wavesets | Select groups of cycles between rising left-channel zero crossings. Stereo reads stay paired. Try unequal rhythms on Repeats and History. |
+| Tile Scan | Scan 24 slices of the last two seconds or switch to a bank of tiles. Speed and window set the loop. Adjacent sounds crossfade as the index moves. |
+| Beast | A reading oscillator bends the speed of a second head rewriting a filtered wavetable. Feed short pulses. Increase Rewrite slowly. |
+| Beauty | Four delay loops exchange two pairs of damped feedback signals. Try one impact and move Time while the tail decays. |
+| Ring Mod | Feed the upper and lower ports with two sounds. External sets the blend between an internal sine carrier and the lower input. Try a drone against a drum loop. |
+| Plucked String | Tap PLUCK or feed the card a short sound. Turn FOLLOW HITS on to excite the string from tracker notes and Mosaic hit events. Sustain and damping shape the decay. |
+| Shuttle | Feed two seconds of live audio or load a tile. Set one speed below zero. The two read heads exchange their signed speeds on rising crossings. Exchange sets how often swaps are allowed. |
+| Spectral Morph | Feed two sounds. HOLD A and HOLD B independently sustain their eight-band envelopes. Morph blends those shapes onto a harmonic oscillator bank. Sweep Root or map it to a gesture. |
+
+For **Chord Grain**, **Shuttle** or **Wavesets**, press **LOAD TILE** to snapshot the current Sample selection or the beginning of the tile if nothing is selected.
+For **Tile Scan**, press **LOAD TILES** to read up to 24 occupied slots
+starting with the current page, continuing across pages in slot order.
+Each sound contributes its first two seconds at most. The source tiles
+are untouched. Route the card to an output. **LIVE** returns to the
+rolling input. These temporary sample copies and delay memories last for
+the engine's lifetime. Reload them after reopening a project and use CAP
+to keep a take. Card controls and modulation are saved in the project.
+
+**Beast** has a 4,096-frame stereo table. **LOAD** seeds it from the start of the active selection and repeats short material. **HOLD** stops the write head. **KEEP** copies the current table to a free Sample tile. Save the tile with the project or use SAVE + TILE on a selected patch. Load it into Beast again to recover that shape. The table stores one cycle, so the reading pitch sets its playback speed.
+
+In **Beauty** the four Loop controls adjust the four base times separately. The return coefficient tops out at 0.97. **CLEAR TAIL** discards the delay history of only this card. It leaves the incoming signal and every other tail running. The buttons that hold live sound operate in performance memory. CAP OUT keeps an exact take.
+
+### Selective scenes and image control
+
+Assign several knobs across cards to one lane. Open **SCENES**. Turn
+Influence down to hear the underlying controls. Dial in a texture in the
+individual editors and click **SET A**. Change the knobs and click **SET B**.
+Each button reads the authored values of enabled assignments on this lane
+into its Low or High endpoints. Bring Influence back up and drag the top
+fader between the two sounds. **PLAY** returns control to the original
+curve or band. Assignments on other lanes and other cards keep playing.
+
+Load a picture in Spectral or use its Hostile Recall link. Drag across the
+lower display to select part of the current 48-column scan. **LIGHT** uses
+the average brightness, **CONTRAST** uses the difference between darkest
+and brightest, and **CHANGE** follows changes in mean brightness with a
+short release. Each lane can watch a different region. If the picture is
+absent these assignments release their targets. The scene, region and mode
+are saved with the project. Live incoming pictures remain external.
+
+### Canvas instruments
+
+Choose **+ EFFECT → MY INSTRUMENTS → STARTERS**. Each **ADD** places three
+audio cards in a row with one Modulator above them. Feed a tile or a live input
+into the left card, except in Afterimage where it feeds the Modulator’s lower input. Connect the right card to Main. Lower your source's direct
+send to Main if you want to hear just the processed path. The starting sounds
+are ordinary editable cards. Double-click the Modulator to explore its lanes.
+
+| Starter | Signal path | Try this |
+| --- | --- | --- |
+| Snowstorm Choir | Partial Choir → Chord Grain → Beauty | Feed it a breath, static or a Terra chord. Draw the width and grain density together on the XY pad. |
+| Three Five Seven | Wavesets → Chord Grain → SunVox Echo | A four-beat cycle ducks the input three times, raises grain density five times and opens Echo's Wet control seven times. Stretch one lane to eight beats. |
+| Afterimage | Partial Choir → Dispersion → Beauty | Feed the lower input of its Modulator. Press KEEP ALL after playing, then explore the four corners under SCENES → PERFORM XY. |
+| Iron Garden | Tile Scan → Beast → Beauty | Let the live input fill for two seconds or press LOAD TILES on the first card. Move the scan between two textures while the oscillators drift. |
+
+**To make your own**, Shift-click the added cards you want, including their
+Modulators. Right-click and choose **Canvas instruments**. Type a name and
+press **SAVE PATCH**. Each save creates a new entry under **MY PATCHES**.
+Open it in any project on this machine. **ADD** gives the whole selection
+new identities, with internal audio, key and modulation links, saved curves,
+card positions, names, colors and settings. The new cards stay selected.
+Press **G** to move them or **Ctrl+Z** to remove the addition in one step.
+Copy and paste keep their own clipboard.
+
+Only the chosen added cards travel. Fixed processors, groups, hardware
+routing, outside assignments and live DSP memory stay behind. For a feedback
+patch, enable feedback in the destination first. Check any HR Send settings
+before feeding the recalled patch. Save the destination project as usual.
+
+**SAVE + TILE** also writes the first 15 seconds or less of the active
+Sample tile or its current selection. To keep a performance alongside
+a patch, capture the take first and select that recording in Sample.
+**TO TILE** imports the reference into a free Sample slot independently
+of **ADD**. Use **LOAD TILE** or **LOAD TILES** to supply the sample
+readers again. Each reference holds a single sound.
+
+Files live in the TapeSister **Instruments** preferences folder in a
+numbered C folder for each revision. To move a patch between Linux
+and Windows, copy its whole folder under an unused C number with five
+digits. Each folder has a Patch.tsfx and optionally a Reference.wav.
+Use a build with the new card types on both machines.
+
+### One input, many speeds
+
+On any live frequency lane drag ATTACK or RELEASE to give just that lane its own response. Shift makes a fine adjustment. LINK TO CARD A/R rejoins the common pair. Several lanes can listen to one band. Silence releases a live assignment to the authored knob position. A kept curve still plays through silence.
+
+Use GESTURE → LEARN ONLY, move a free knob on another card, then BIND KNOB to keep the assignment and preserve the existing curve. LEARN + RECORD also replaces the curve with your movement.
+
+### Four corners of a patch
+
+In a Modulator open **SCENES → PERFORM XY**. The first four lane names and assignment ranges become performance controls. Click **PIN** to leave a lane out. A lane set to **OUT** keeps its current driver. Lanes 5–16 remain independent.
+
+1. Drag the short faders. Shift-click the first corner button to store the fader positions. Right-click its name to rename it, for example *Breath*. Repeat for *Metal* and the other two corners. The stored positions are relative to each lane’s assignment ranges. The surface starts with X, Y and their inversions.
+2. Click a corner name to recall it, or move freely inside the pad. **PLAY** returns included lanes to their curve or live band. The Gallery transport and the audio cables stay where they are.
+3. Arm **RECORD**, draw for up to 15 seconds and release. The movement replaces the pinned lanes with looping curves. Ctrl+Z undoes the whole pass. Use **BACK** and close SCENES to edit points. Save the Modulator with its targets to keep the names, corners and curves in My Instruments.
+
+### Afterimage
+
+In **+ EFFECT → MY INSTRUMENTS → STARTERS**, add **Afterimage**. Route the rightmost Beauty card to Main. Connect the sound you want to follow to the **lower input of the Modulator**. Leave Partial Choir’s audio input free. Play a phrase and press **KEEP ALL** in the Modulator. You can now unplug the source. The four held curves play the **SING PAIR** controls of Partial Choir, two tones per band. Open **SCENES → PERFORM XY** to move between Breath, Metal, Dusk and Halo. **PLAY** returns to the captured movement.
+
+Partial Choir and Chord Grain now have a **TUNING** slider in the inspector. Move it right for CUSTOM, then use the inspector page arrows. Each of eight notes can be placed from 24 semitones below to 36 above the root. The wheel moves one step at a time. Right-click resets individual entries. The project and MY INSTRUMENTS retain both the table and the switch.
+
+- **Partial Choir** gives each partial a level. SING PAIR adds a sustained excitation on top of the normal band response. Leave all four at zero to follow only the audio. Set a sustained level and listen with no source, or assign each level to a captured gesture.
+- **Chord Grain** chooses from relative weights each time a new grain begins. Zero removes a note. Setting all eight to zero lets current grains die away. The chord selector shifts the entire custom set by up to one octave either way.
+- **Wavesets** accepts the same two-second Sample snapshot as Chord Grain. The reader converts the tile’s rate, then finds rising crossings and repeats short groups of waves. **LIVE** returns to the input. Keep a take before closing a project if the exact recording matters.
+
+### Three related movements
+
+Open **RHYTHM** and click **LORENZ XYZ** or **ROSSLER XYZ** above the graph. The first three lanes on the current page receive a linked, bounded trajectory. They start together using the first lane’s duration. Map them to pan, release and grain position. Shift-click to use the displayed seed again. Click normally to choose a new one. Edit any point or change a lane’s timing afterwards.
+
+### Tune a patch to a picture
+
+Choose a scale or a custom mask in Spectral. Select **Partial Choir** or **Chord Grain** in FX Canvas and click **SNAP TO SPECTRAL** in its inspector. It takes a copy of the pitch choices now. Partial Choir uses the closest octave of that root and snaps the eight intervals to permitted pitches. Chord Grain assumes the source plays the selected root and centers Shift. Its result depends on the tuning of the source. The default pad uses G minor pentatonic.
+
+In **CUSTOM**, each partial has a **LEVEL**, **PAN** and **FADE** assignment. Spread scales the pans together. Fade scales the common release from one quarter to four times its duration. A Modulator can move these values independently.
+
+## Ecology 14 · Instrument cards
+
+Select added processors and their Modulators. Press **Ctrl+I** or right-click
+**Fold as instrument**. A single compact card lists the signal paths. Click
+a row to use its inspector, double-click a processor to open its own editor,
+or patch the exposed input, key and output ports. Internal wires are hidden.
+Drag the title to move the complete patch. Click the title then F2 to name it.
+Double-click the title to open or fold the wiring. Alt+G ungroups the patch.
+
+Folding is an undoable layout change. It retains the running instances, their
+parallel branches, feedback delays and project positions. Fixed sources and
+outputs stay outside. Right-click a folded title and choose **Canvas instruments**
+to save its members together. The project remembers the fold. A library copy
+gets fresh identities and its original internal layout. It opens for editing
+unless it carries a performance surface, which also preserves the fold.
+
+## Ecology 15 · Control links
+
+To play several cards from one knob, choose a Modulator lane, open **GESTURE**
+and press **FOLLOW**. Move a continuous knob in another card or pedal, then
+press **LINK**. Return with **GESTURE**. Add destinations with **+ ASSIGN**.
+Each destination has its own range. Try reversing one. **CURVE** restores the
+original points. Instrument cards can be open or folded.
+
+A link reads the effective value from the previous control tick. This lets a
+second instrument respond to an already moving knob. Missing or bypassed sources
+release their targets. A replaced SunVox patch has its own identity. Copy the
+source together with the Modulator to retain the link in a new instrument.
+An omitted source stays unbound until you learn a new one.
+
+Assign **RATE 01** through **RATE 16** on a second Modulator to vary individual
+lanes from quarter speed to four times speed. The center retains their authored
+duration. The lane picker lists the lanes that exist on that card.
+
+**RHYTHM → STEP HIT** advances one point in the existing shape per TrackSister
+note or Mosaic hit. **STEP CUE** advances on explicit Mosaic marker launches.
+Each holds the selected value between events. Retrigger to start at point one.
+Click the active button again to resume timed playback.
+
+## Ecology 16 · Living Buffers
+
+Add **Living Buffer** in the right column of + Effect. Wire a live input, a
+tile or a submix into it. Add two **Buffer Head** cards, draw a direct
+audio cable from the buffer to each and send each head to Main. Try +1x and
+−0.5x with different WINDOW sizes. The writer also has a through output.
+Leave it off Main for heads only.
+
+* INPUT sets the write gain. RETURN layers up to 98% of a previous pass
+  at PERIOD (50 ms to 60 s). With zero return this is a rolling recorder.
+  Each writer reserves a minute of stereo audio, about 22 MiB at 48 kHz.
+* HOLD stops writing while all heads keep playing. RUN resumes. CLEAR
+  drops all recorded frames. KEEP on a held buffer copies the available
+  history, oldest first, into a forward-looping stereo tile. Save the project
+  to preserve that tile. Live tape and head positions reset on reopen.
+* Each head selects a slice with BACK and WINDOW (25 ms to 15 s), refreshed
+  on each wrap, and plays at SPEED (−2x to +2x). BACK at 100% reaches the
+  oldest usable window, with space to finish a pass while recording.
+* SHARED follows one direct, nonzero, non-feedback writer cable. Its level
+  scales playback. Additional sources contribute to the dry mix only. With
+  no direct writer or with two competing writers, LOCAL samples the mixed
+  input into a private two-second history. Put a mixer before the writer to
+  share a combined recording.
+
+## Ecology 17 · Module Browser
+
+Use **Ctrl+K** or **+ Effect → Explore**. Type words in any order. Results
+include the native effects and voices, all installed SunVox factory effects,
+starter instruments and your saved Canvas patches. For example, “sunvox echo”
+also finds a starter that uses Echo. Click SUNVOX to narrow the results to
+factory modules, and PIN to share a favorite with the SunVox shelf.
+
+Use arrows, Page Up / Down or the wheel to choose. **Tab** or double-click
+renders two seconds of the selected patch. **Shift+Tab** plays the source
+dry. Click PLUCKS to change the source to the Sample editor selection or
+the start of its current sample. The preview uses a separate graph with
+temporary connections to open inputs, keys and outputs. It goes to the main
+monitor and stays out of the recording taps. DSP must be running. A standalone
+Modulator drives a filter during the audition. Cards needing a live performance
+or an external service can be silent. Complex patches may take a moment to render.
+
+**Enter** adds the result as one undoable edit. Esc stops the audition and
+closes the browser. Previewing alone creates no cards, tiles or undo entries.
+Backspace erases a letter and Ctrl+Backspace clears the query.
+
+## Ecology 18 · Performance surfaces
+
+Right-click an instrument title or the background of a group containing FX
+cards and choose **Performance surface**. A surface has eight positions.
+With **Design** selected, choose a position and a control. The arrows below
+select the card and, where applicable, its X and Y parameters. A knob edits
+one continuous card parameter. An XY pad edits two different parameters on
+one card. A switch changes its bypass state. Meter and Wave show its stereo
+output. Use Empty to remove one control or Quick Set to fill unused slots.
+
+**Tab** switches between Design and Play. Drag a knob vertically or turn
+the wheel over it. Click and drag anywhere on an XY pad. Changes go through
+the normal Canvas live edit path. **Esc** goes back to the Canvas, where
+Ctrl+Z can undo the last gesture.
+
+The layout belongs to the group and saves with the project. To reuse it in a
+different project, right-click the title, choose Canvas instruments and save
+the complete group. Recalling it creates a new instrument with its own
+assignments. A missing or replaced card displays UNLINKED. Choose a new
+card in Design to reconnect it. Relative modulation speed multipliers and
+controls inside pedalboards remain available through Modulator assignments.
+
+### First performance
+
+1. Open FX Canvas, press Ctrl+K and type **Afterimage**. Use Tab to hear
+   the patch and Shift+Tab to compare the plucked source. Press Enter to add.
+2. With the four cards still selected, press Ctrl+I. Connect a tile or live
+   input to the Modulator key and the Beauty output to Main.
+3. Right-click the instrument title, choose Performance surface, then Quick
+   Set and Play. Move the first XY pad while feeding the key. Try switching
+   out one card while its downstream effects keep playing.
+4. To collect a fragment, add a Living Buffer after Beauty and connect a
+   Buffer Head to Main. Hold a passage, run a head backwards and use KEEP
+   on the writer to turn the recording into a reusable tile.
+
+
+## Ecology 19 · ppooll acts
+
+Open **Ctrl+K → PPOOLL** or **+ Effect → PPOOLL ACTS**. Preview with **Tab**,
+insert with **Enter**, and double-click **flop** or **kafka2** to open its
+performance controls. See the [act inventory and routing guide](PPOOLL_ACTS.md)
+for coverage, sample loading and shared tape playback.

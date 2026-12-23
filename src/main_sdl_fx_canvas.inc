@@ -4,7 +4,7 @@ static void begin_mosaic_layout(TsUiState *);
 /* A spatial view of the Matrix's exact routes. Only the existing Matrix
    transactions may change audio; positions, pan and zoom are view metadata. */
 enum { FX_GRID=16, FX_NODE_W=210, FX_NODE_H=86, FX_RIGHT=1000, FX_DRAG_NODE=100, FX_DRAG_WIRE, FX_DRAG_PAN, FX_DRAG_BOX, FX_DRAG_GRAB, FX_DRAG_SCALE, FX_DRAG_SHIFT_NODE, FX_DRAG_WIRE_BOX, FX_DRAG_DIVIDER, FX_DRAG_CONTROL=120, FX_DRAG_MACRO=140, FX_DRAG_LABEL=151, FX_DRAG_LABEL_GRAB, FX_DRAG_LABEL_SCALE, FX_DRAG_GROUP };
-typedef struct { MatrixRow row; int at,destination,rank,outside_filter; float x,y,scale,level; int grid_sized; } FxCanvasNode;
+typedef struct { MatrixRow row; int at,destination,rank,outside_filter; float x,y,scale,level; int grid_sized; uint32_t folded; } FxCanvasNode;
 typedef struct { MatrixRow source; int destination; uint32_t target_id; } FxCanvasWire;
 typedef struct { FxCanvasWire *items; int count,capacity; } FxWireList;
 static struct {
@@ -228,6 +228,35 @@ static int fx_movement_destinations(TsSamplePages *pages,TsInstrument *bank,unsi
 }
 #include "main_sdl_fx_canvas_headings.inc"
 #include "main_sdl_fx_canvas_cache.inc"
+/* A folded patch projects live nodes onto one panel. Node IDs, ports,
+   sends and all stored positions stay in the outer graph. */
+enum { ECO_CARD_W=268, ECO_ROW_H=42, ECO_TITLE_H=42 };
+static void fx_instrument_rows(void)
+{
+    TsMatrixLayout *l=matrix_window.layout;
+    if(!l->group_count)return;
+    int count[TS_FX_GROUP_LIMIT]={0};
+    for(int i=0;i<fx_canvas.count;i++){
+        FxCanvasNode *n=fx_canvas.node+i;
+        if(n->row.kind!=4)continue;
+        TsFxCanvasPosition *p=fx_position(n->row,0);
+        TsFxCanvasGroup *g=p?ts_matrix_layout_group(l,p->group):NULL;
+        if(!g || !g->folded)continue;
+        n->folded=g->id;n->x=g->x+10;
+        n->y=g->y+ECO_TITLE_H+count[g-l->groups]++*ECO_ROW_H;
+    }
+}
+static float fx_instrument_height(uint32_t id)
+{
+    int rows=0;
+    for(int i=0;i<fx_canvas.count;i++)rows+=fx_canvas.node[i].folded==id;
+    return ECO_TITLE_H+rows*ECO_ROW_H+10;
+}
+static int fx_internal_port(const FxCanvasNode *n,int dest)
+{
+    return n->folded && dest>=0 && dest<fx_canvas.ports && fx_canvas.dest[dest]>=0 &&
+           fx_canvas.node[fx_canvas.dest[dest]].folded==n->folded;
+}
 static void fx_build(TsSamplePages *pages,TsInstrument *bank)
 {
     MatrixWindow *w=&matrix_window;int wanted[TS_MATRIX_DESTINATIONS]={0};
@@ -365,6 +394,7 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         }
     }
     for(int i=0;i<fx_canvas.count;++i)if(fx_canvas.node[i].row.kind==2 && fx_canvas.node[i].row.index==TS_MATRIX_MOSAIC)fx_canvas.dest[TS_FX_MOSAIC_BUS]=i;
+    fx_instrument_rows();
     /* Initial placement can create saved positions during this build. */
     memcpy(&fx_graph_cache.layout,w->layout,offsetof(TsMatrixLayout,canvas)+(size_t)w->layout->canvas_count*sizeof(w->layout->canvas[0]));
     fx_graph_cache.layout.heading_count=w->layout->heading_count;
@@ -396,13 +426,14 @@ static void fx_select(FxCanvasNode *n,int add)
     else if(add)w->selection[i]=w->selection[--w->selection_count];
     w->selected=n->at;
 }
-static float fx_node_w(const FxCanvasNode *n){return fx_card_width(n->scale,n->grid_sized);}
-static float fx_node_h(const FxCanvasNode *n){return fx_card_height(n->scale,n->grid_sized);}
+static float fx_node_w(const FxCanvasNode *n){return n->folded?ECO_CARD_W-20:fx_card_width(n->scale,n->grid_sized);}
+static float fx_node_h(const FxCanvasNode *n){return n->folded?ECO_ROW_H-4:fx_card_height(n->scale,n->grid_sized);}
 
 static float fx_port_y(const FxCanvasNode *n,int sidechain)
 {
     float h=fx_node_h(n);
     if(!sidechain)return n->y+h*.5f;
+    if(n->folded)return n->y+h-4;
     return n->y+(n->grid_sized?fmaxf(h*.5f+FX_GRID,fx_snap(h*.8f)):h*.8f);
 }
 static int fx_split(void){return SDL_max(360,MATRIX_W-MATRIX_BASE_W+SDL_clamp(matrix_window.layout->canvas_split,TS_FX_CANVAS_SPLIT_MIN,TS_FX_CANVAS_SPLIT_MAX));}
@@ -427,7 +458,7 @@ static void fx_fit_selection(int selected)
     }
     for(int i=0;i<matrix_window.layout->group_count;++i){const TsFxCanvasGroup *g=&matrix_window.layout->groups[i];
         if((selected && g->id!=fx_canvas.group_selected) || !fx_group_visible(g->id))continue;
-        left=fminf(left,g->x);top=fminf(top,g->y);right=fmaxf(right,g->x+g->w);bottom=fmaxf(bottom,g->y+g->h);++count;}
+        left=fminf(left,g->x);top=fminf(top,g->y);right=fmaxf(right,g->x+(g->folded?ECO_CARD_W:g->w));bottom=fmaxf(bottom,g->y+(g->folded?fx_instrument_height(g->id):g->h));++count;}
     fx_canvas.fit=0;if(!count)return;
     TsMatrixLayout *l=matrix_window.layout;float width=fx_outer_right()-20,height=FX_BOTTOM-FX_TOP;
     l->canvas_zoom=SDL_clamp(fminf((width-48)/(right-left),(height-48)/(bottom-top)),.001f,selected?2.f:1.f);
@@ -801,7 +832,7 @@ static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
             for(int d=0;d<fx_canvas.ports;++d) {
                 if(d==TS_FX_MOSAIC_BUS || fx_canvas.dest[d]<0)continue;
                 int level_gain=d<TS_MATRIX_DESTINATIONS?r.matrix_gain[d]:fx_canvas_route_gain(n->row,d,&raw,&r);
-                if(!level_gain)continue;
+                if(!level_gain || fx_internal_port(n,d))continue;
                 FxCanvasNode *to=&fx_canvas.node[fx_canvas.dest[d]];int sc=d!=to->destination;
                 int delayed=(n->row.kind==2 || n->row.kind==4) && (ts_fx_delayed(&w->controls,n->row.index,d));
                 int selected=fx_wire_selected(n->row,d)>=0;
@@ -826,12 +857,14 @@ static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
         FxCanvasNode *n=&fx_canvas.node[i];int slot=n->row.kind==4?ts_fx_slot(n->row.index):-1;
         if(slot<0 || ts_matrix_effect_at(&w->controls,slot)->type!=TS_MATRIX_FX_MODULATOR)continue;
         const TsMatrixEffectControls *source=ts_matrix_effect_at(&w->controls,slot);const TsModControls *c=&source->modulation;
-        unsigned drawn=0;
+        int prior[sizeof(c->map)/sizeof(c->map[0])];unsigned used=0;
         for(unsigned m=0;m<c->map_count;++m) {
             const TsModMap *map=&c->map[m];int target=ts_mod_target(&w->controls,map);
-            if(target<0 || (drawn&(1u<<target)))continue;
+            if(target<0 || fx_internal_port(n,ts_fx_port(target)))continue;
+            unsigned j=0;while(j<used && prior[j]!=target)j++;
+            if(j<used)continue;
             int node=fx_canvas.dest[ts_fx_port(target)];if(node<0)continue;
-            drawn|=1u<<target;FxCanvasNode *to=&fx_canvas.node[node];
+            prior[used++]=target;FxCanvasNode *to=&fx_canvas.node[node];
             int active=0;
             for(unsigned k=0;k<c->map_count;++k)if(c->map[k].target==map->target && ts_mod_target(&w->controls,&c->map[k])==target)
                 active|=source->enabled && c->map[k].enabled && c->lane[c->map[k].lane].enabled;
@@ -875,6 +908,12 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             const char *detail=n->at<0?(mx_destination_available(n->destination)?"OUTPUT / RECEIVER":"N/A / PORT NOT OPEN"):c?(c->enabled?(c->type==TS_MATRIX_FX_META?"DOUBLE-CLICK TO ENTER":"ACTIVE / SELECT TO EDIT"):"BYPASS"):"BUS / PATCH ENDPOINT";
             if(n->outside_filter)detail="OUTSIDE MOVEMENT / EDITING";
             if(c && c->type==TS_MATRIX_FX_MODULATOR)detail="CONTROL / DOUBLE-CLICK TO EDIT";
+            char excerpt[56];
+            if(c && c->act==83){
+                int n=(int)strcspn(c->note,"\n");
+                snprintf(excerpt,sizeof excerpt,"%.*s",SDL_min(n,52),c->note);
+                detail=*excerpt?excerpt:"DOUBLE-CLICK TO WRITE A NOTE";
+            }else if(c && c->act==2)detail="DOUBLE-CLICK TO BROWSE ACTS";
             const char *title=c && c->type==TS_MATRIX_FX_SUNVOX?ts_sunvox_name(&c->sunvox):c && c->type==TS_MATRIX_FX_META?c->meta.name:n->row.name;
             char compact[48];
             if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)detail="OPEN BOARD / PLAY";
@@ -885,7 +924,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             if(c && c->type==TS_MATRIX_FX_RECALL)detail="HIT + LEVEL / OSC";
             if(c && slot>=TS_MATRIX_EFFECT_CAPACITY && w->controls.rack->card[slot-TS_MATRIX_EFFECT_CAPACITY].insert>=0)
                 detail="INLINE / ROUTING TO UNLINK";
-            if(c)snprintf(compact,sizeof(compact),"%s %u",ts_matrix_effect_short_name(c->type),(unsigned)c->id);
+            if(c)snprintf(compact,sizeof(compact),"%s %u",c->act?ts_matrix_effect_title(c):ts_matrix_effect_short_name(c->type),(unsigned)c->id);
             else if(n->row.kind==2 && n->row.index==TS_MATRIX_TRACKER)snprintf(compact,sizeof(compact),"TRK BUS");
             else if(n->row.kind==2 && n->row.index==TS_MATRIX_LINK)snprintf(compact,sizeof(compact),"LIVE LINK");
             else snprintf(compact,sizeof(compact),"%s",title);
@@ -906,7 +945,8 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
                 detail="PLAYING";
             }
             color=fx_focus_color(color,n,n);
-            fx_node_rect(l,t,r,b,title,compact,detail,color,fx_chosen(n->row),n->scale);
+            if(n->folded)fx_instrument_row(n,l,t,r,b,title,color);
+            else fx_node_rect(l,t,r,b,title,compact,detail,color,fx_chosen(n->row),n->scale);
             float middle=fx_yf(n->y+fx_node_h(n)*.5f);
             int modulation=c && c->type==TS_MATRIX_FX_MODULATOR;
             if(n->destination>=0 && !modulation)fx_draw_port(l,middle,color,FX_PORT_AUDIO);

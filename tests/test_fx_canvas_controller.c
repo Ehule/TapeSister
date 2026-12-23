@@ -618,6 +618,8 @@ int main(int argc,char **argv)
 {
     SDL_SetMainReady();SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);
     assert(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER));
+    /* Never write the user's real favorites from a controller test. */
+    fx_shelf_start("");
     main_window=SDL_CreateWindow("Mosaic",0,0,1280,800,0);assert(main_window);
     ts_ui_init(&ui);ts_instrument_init(&bank);char error[256];assert(ts_sample_pages_init(&pages,error,sizeof(error)));
     TsMosaic *root=ts_mosaic_create();assert(root);

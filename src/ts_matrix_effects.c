@@ -9,8 +9,17 @@
 #include "ts_attraction.inc"
 #include "ts_negative_space.inc"
 
+#include "ts_band_follower.inc"
+#include "tapesister/sister_machine.h"
+#include "ts_ppooll.inc"
+#include "ts_canvas_voices.inc"
 typedef struct TsMatrixModulation {
     TsMatrixEffectControls authored,modulated;
+    float light[TS_MOD_LANES],change[TS_MOD_LANES];
+    float tap[TS_MOD_LANES];
+    unsigned step_index[TS_MOD_LANES];
+    uint32_t hit,cue,home;
+    unsigned key_trigger,key_high,key_edge;
     TsModState state; double step[TS_MOD_LANES];
     unsigned running,owned,elapsed,active,previous;float envelope,attack,release;
 } TsMatrixModulation;
@@ -31,6 +40,10 @@ struct TsMatrixEffectNode {
     unsigned recall_cooldown;int recall_latched;
     float transition,mix_target;
     float gate,target,start,mix;unsigned remaining,total;
+    TsStereoFrame *trace;
+    uint32_t trace_serial,trace_left;
+    CanvasVoice *voice;
+    BandFollower *bands;
     TsMatrixModulation *mod;
 };
 /* Engine construction happens on control/offline threads, never in process.
@@ -39,16 +52,35 @@ static atomic_uint_least64_t profile_generation;
 static TsSisterFxType pedal_type(int type)
 {return type==TS_MATRIX_FX_FERRITE?TS_SISTER_FX_FERRITE:type==TS_MATRIX_FX_EQ?TS_SISTER_FX_EQ:type==TS_MATRIX_FX_AUTOPAN?TS_SISTER_FX_AUTOPAN:type==TS_MATRIX_FX_FILTER?TS_SISTER_FX_FILTER:type==TS_MATRIX_FX_DISPERSION?TS_SISTER_FX_DISPERSION:type==TS_MATRIX_FX_RESONATOR?TS_SISTER_FX_RESONATOR:(TsSisterFxType)type;}
 const char *ts_matrix_effect_name(int type)
-{return type==TS_MATRIX_FX_NEGATIVE_SPACE?"NEGATIVE SPACE":type==TS_MATRIX_FX_ATTRACTION?"ATTRACTION":type==TS_MATRIX_FX_COUNTERWEIGHT?"COUNTERWEIGHT":type==TS_MATRIX_FX_SPECTRAL?"SPECTRAL RETURN":type==TS_MATRIX_FX_RECALL?"HOSTILE RECALL SEND":type==TS_MATRIX_FX_MODULATOR?"MODULATOR":type==TS_MATRIX_FX_PEDALBOARD?"PEDALBOARD":type==TS_MATRIX_FX_SUNVOX?"SUNVOX FX":type==TS_MATRIX_FX_META?"META FX":type==TS_MATRIX_FX_COMPRESSOR?"COMPRESSOR":ts_sister_fx_type_name(pedal_type(type));}
+{
+    if(ts_act_default_id(type))return ts_act(ts_act_default_id(type))->name;
+    if(ts_matrix_voice(type)){
+        static const char *const names[]={"PARTIAL CHOIR","CHORD GRAIN","WAVESETS","TILE SCAN","BEAST","BEAUTY",
+            "RING MOD","PLUCKED STRING","SHUTTLE","SPECTRAL MORPH","LIVING BUFFER","BUFFER HEAD","kafka2","flop","chorus@","overdrive@",
+            "chebyshev@","lpg@","brown","noize@","abl.crackle@","distort@","prdelay@","svf2@","limi"};
+        return names[type-TS_MATRIX_FX_PARTIALS];
+    }
+    return type==TS_MATRIX_FX_NEGATIVE_SPACE?"NEGATIVE SPACE":type==TS_MATRIX_FX_ATTRACTION?"ATTRACTION":type==TS_MATRIX_FX_COUNTERWEIGHT?"COUNTERWEIGHT":type==TS_MATRIX_FX_SPECTRAL?"SPECTRAL RETURN":type==TS_MATRIX_FX_RECALL?"HOSTILE RECALL SEND":type==TS_MATRIX_FX_MODULATOR?"MODULATOR":type==TS_MATRIX_FX_PEDALBOARD?"PEDALBOARD":type==TS_MATRIX_FX_SUNVOX?"SUNVOX FX":type==TS_MATRIX_FX_META?"META FX":type==TS_MATRIX_FX_COMPRESSOR?"COMPRESSOR":ts_sister_fx_type_name(pedal_type(type));}
 const char *ts_matrix_effect_short_name(int type)
 {
-    static const char *names[]={"EMPTY","REV","DLY","DIST","GRAIN","TRANS","COMP","FILTER","DISP","RESON","META","SUNVOX","BOARD","MOD","PAN","EQ","HR SEND","FERRITE","SPECTRAL","WEIGHT","ATTRACT","NEG SPACE"};
+    static const char *names[]={"EMPTY","REV","DLY","DIST","GRAIN","TRANS","COMP","FILTER","DISP","RESON","META","SUNVOX","BOARD","MOD","PAN","EQ","HR SEND","FERRITE","SPECTRAL","WEIGHT","ATTRACT","NEG SPACE","CHOIR","CHORD","WAVES","SCAN","BEAST","BEAUTY","RING","STRING","SHUTTLE","MORPH","BUFFER","HEAD","KAFKA","FLOP","CHORUS","DRIVE","CHEBY","LPG","BROWN","NOIZE","CRACKLE","DISTORT","PRDELAY","SVF","LIMI"};
+    if(ts_act_default_id(type))return ts_matrix_effect_name(type);
     return type>=0 && type<TS_MATRIX_FX_TYPES?names[type]:"FX";
 }
 void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
 {
     memset(c,0,sizeof(*c));c->id=id;c->type=type;c->enabled=1;c->a=c->b=c->c=.5f;c->mix=1;
     c->transition=ts_sister_fx_transition_normalized(12);
+    if(ts_matrix_voice(type)){c->a=.33f;c->b=.5f;c->c=.5f;c->mix=.8f;}
+    if(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_CHORD_GRAIN)c->tuning=ts_voice_tuning_default(type);
+    if(ts_act_default_id(type))ts_act_setup(c,ts_act_default_id(type));
+    else if(type>=TS_MATRIX_FX_KAFKA)act_defaults(c);
+    if(type==TS_MATRIX_FX_BUFFER){c->a=.5f;c->b=0;c->c=.25f;c->mix=1;}
+    if(type==TS_MATRIX_FX_HEAD){c->a=0;c->b=.75f;c->c=.31f;c->mix=1;}
+    if(type==TS_MATRIX_FX_SHUTTLE){c->a=.72f;c->b=.37f;c->c=.5f;}
+    if(type==TS_MATRIX_FX_RING){c->a=.4f;c->b=1;c->c=.25f;}
+    if(type==TS_MATRIX_FX_MORPH){c->a=.5f;c->b=.2f;c->c=.33f;}
+    if(type==TS_MATRIX_FX_TILE_SCAN){c->a=0;c->c=1;c->mix=1;}
     if(type==TS_MATRIX_FX_NEGATIVE_SPACE){c->a=1;c->b=.3f;c->c=0;c->negative=ts_negative_default();}
     if(type==TS_MATRIX_FX_ATTRACTION){c->a=1;c->b=.2f;c->c=0;c->attraction=ts_attraction_default();}
     if(type==TS_MATRIX_FX_COUNTERWEIGHT)ts_cw_patch_default(&c->counterweight);
@@ -74,6 +106,19 @@ void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
 int ts_matrix_effect_valid(const TsMatrixEffectControls *c)
 {
     if(!c->id)return c->type==0;
+    if(c->hit_exciter>1)return 0;
+    for(int j=0;j<4;j++)if(c->line_time[j] && (c->line_time[j]<50 || c->line_time[j]>124))return 0;
+    if(c->type==TS_MATRIX_FX_PARTIALS || c->type==TS_MATRIX_FX_CHORD_GRAIN){
+        const TsVoiceTuning *t=&c->tuning;
+        if(t->custom>1)return 0;
+        for(int i=0;i<8;i++)if(t->weight[i]>100 || t->pitch[i]<-24 || t->pitch[i]>36 ||
+            t->pan[i]<-100 || t->pan[i]>100 || t->fade[i]>100)return 0;
+        for(int i=0;i<4;i++)if(!isfinite(t->pair[i]) || t->pair[i]<0 || t->pair[i]>1)return 0;
+    }
+    if(ts_act_default_id(c->type) && !c->act)return 0;
+    if(c->act==83 && !memchr(c->note,0,sizeof c->note))return 0;
+    if(c->act && (!ts_act(c->act) || ts_act(c->act)->type!=c->type))return 0;
+    for(int i=0;i<ts_act_fields(c->type);i++)if(c->knob[i]>ts_act_steps(c->type,i))return 0;
     return c->type>0 && c->type<TS_MATRIX_FX_TYPES && (c->enabled==0 || c->enabled==1) &&
         isfinite(c->a) && c->a>=0 && c->a<=1 && isfinite(c->b) && c->b>=0 && c->b<=1 &&
         isfinite(c->c) && c->c>=0 && c->c<=1 && isfinite(c->mix) && c->mix>=0 && c->mix<=1 &&
@@ -93,7 +138,7 @@ int ts_matrix_effect_valid(const TsMatrixEffectControls *c)
         (c->type!=TS_MATRIX_FX_SUNVOX || ts_sunvox_valid(&c->sunvox));
 }
 static void node_free(TsMatrixEffectNode *n)
-{if(n){ts_sister_single_fx_free(n->pedal);ts_pedalboard_free(n->board);ts_meta_free(n->meta);ts_sunvox_free(n->sunvox);free(n->photo);free(n->attraction);free(n->negative);free(n->mod);free(n);}}
+{if(n){ts_sister_single_fx_free(n->pedal);ts_pedalboard_free(n->board);ts_meta_free(n->meta);ts_sunvox_free(n->sunvox);free(n->photo);free(n->attraction);free(n->negative);voice_free(n->voice);free(n->bands);free(n->mod);free(n->trace);free(n);}}
 static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int cold)
 {
     if(!n)return;
@@ -103,6 +148,7 @@ static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int c
         n->target=(float)c->enabled;n->remaining=n->total=frames;n->start=n->gate;
     }
     n->transition=c->transition;n->mix_target=c->mix;
+    if(n->voice){voice_set(n->voice,c,cold);n->gain_target=powf(10,c->gain_db*.05f);return;}
     if(n->type==TS_MATRIX_FX_COUNTERWEIGHT){n->gain_target=powf(10,c->gain_db*.05f);return;}
     if(n->negative){negative_set(n->negative,c);n->gain_target=powf(10,c->gain_db*.05f);return;}
     if(n->attraction){attraction_set(n->attraction,c);n->gain_target=powf(10,c->gain_db*.05f);return;}
@@ -118,7 +164,15 @@ static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int c
         if(!c->enabled){n->recall_peak=0;n->recall_hits=0;n->recall_fast=n->recall_slow=0;n->recall_cooldown=0;n->recall_latched=0;}
         return;
     }
-    if(n->type==TS_MATRIX_FX_MODULATOR){if(n->mod){n->mod->attack=1-expf(-1.f/(n->rate*.001f*powf(1000,c->a)));n->mod->release=1-expf(-1.f/(n->rate*.01f*powf(1000,c->b)));}return;}
+    if(n->type==TS_MATRIX_FX_MODULATOR){
+        if(n->mod){
+            n->mod->key_trigger=0;
+            for(unsigned i=0;i<c->modulation.count;i++)
+                n->mod->key_trigger|=c->modulation.lane[i].restart==TS_RESTART_KEY;
+            if(!n->mod->key_trigger || !c->enabled)n->mod->key_edge=n->mod->key_high=0;
+        }
+        if(n->bands)bands_configure(n->bands,c,n->rate);
+        if(n->mod){n->mod->attack=1-expf(-1.f/(n->rate*.001f*powf(1000,c->a)));n->mod->release=1-expf(-1.f/(n->rate*.01f*powf(1000,c->b)));}return;}
     if(n->sunvox){ts_sunvox_set(n->sunvox,&c->sunvox);n->gain_target=powf(10,c->gain_db*.05f);}
     else if(n->board){ts_pedalboard_set(n->board,&c->board);n->gain_target=powf(10,c->gain_db*.05f);}
     else if(n->type==TS_MATRIX_FX_META){ts_meta_set(n->meta,&c->meta);n->gain_target=powf(10,c->gain_db*.05f);}
@@ -143,6 +197,8 @@ static int modulation_needed(const TsMatrixControls *c,int slot)
     for(int i=0;i<ts_fx_limit(c);++i){
         const TsMatrixEffectControls *src=ts_matrix_effect_at(c,i);
         if(!src->id || src->type!=TS_MATRIX_FX_MODULATOR)continue;
+        for(unsigned k=0;k<src->modulation.count;k++)if(src->modulation.lane[k].driver==TS_DRIVER_KNOB &&
+            src->modulation.lane[k].read_id==v->id)return 1;
         for(unsigned m=0;m<src->modulation.map_count;++m)if(src->modulation.map[m].target==v->id)return 1;
     }
     return 0;
@@ -158,6 +214,10 @@ static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rat
     else if(c->type==TS_MATRIX_FX_PEDALBOARD){if(!(n->board=ts_pedalboard_new(&c->board,rate,c->id))){free(n);return NULL;}}
     else if(c->type==TS_MATRIX_FX_META){if(!(n->meta=ts_meta_new(&c->meta,rate,c->id))){free(n);return NULL;}}
     else if(c->type==TS_MATRIX_FX_COMPRESSOR){ts_compressor_init(&n->compressor);ts_compressor_prepare(&n->compressor,rate);}
+    else if(ts_matrix_voice(c->type)){
+        n->voice=voice_new(c->type,rate,c->id);
+        if(!n->voice){free(n);return NULL;}
+    }
     else if(c->type==TS_MATRIX_FX_NEGATIVE_SPACE){
         n->negative=negative_new(rate,c->id);
         if(!n->negative){free(n);return NULL;}
@@ -174,13 +234,134 @@ static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rat
     n->profile = (TsProfileEffectIdentity){
         .generation=atomic_fetch_add_explicit(&profile_generation,1,memory_order_relaxed)+1,
         .patch=n->sunvox_patch,.id=c->id,.type=(uint32_t)c->type,.quantum=n->sunvox_quantum};
+    if(c->type==TS_MATRIX_FX_MODULATOR && !(n->bands=bands_new(rate))){node_free(n);return NULL;}
     if(modulation) {
         n->mod=calloc(1,sizeof(*n->mod));if(!n->mod){node_free(n);return NULL;}
         n->mod->authored=n->mod->modulated=*c;
     }
     node_set(n,c,1);return n;
 }
+static inline void trace_push(TsMatrixEffectNode *n,TsStereoFrame sample)
+{
+    if(!n || !n->trace_left)return;
+    --n->trace_left;
+    uint32_t at=n->trace_serial++;
+    TsStereoFrame *peak=n->trace+((at/16)%TS_PANEL_TRACE);
+    if(!(at%16))*peak=sample;
+    else{
+        if(fabsf(sample.l)>fabsf(peak->l))peak->l=sample.l;
+        if(fabsf(sample.r)>fabsf(peak->r))peak->r=sample.r;
+    }
+}
 #include "ts_fx_rack_dsp.inc"
+#include "ts_ecology_buffer.inc"
+int ts_matrix_trace(TsMatrixEffects *f,int slot,uint32_t id,TsStereoFrame trace[TS_PANEL_TRACE],
+                    uint32_t *serial,TsStereoFrame **spare)
+{
+    TsMatrixEffectNode *n=f?buffer_node(f,slot):NULL;
+    if(!n || !id || n->id!=id || !trace || !serial)return 0;
+    if(!n->trace){
+        if(!spare || !*spare)return -1;
+        n->trace=*spare;*spare=NULL;
+    }
+    if(!n->trace_left)memset(n->trace,0,TS_PANEL_TRACE*sizeof *n->trace);
+    n->trace_left=n->rate/4;
+    unsigned first=((n->trace_serial+15u)/16)%TS_PANEL_TRACE;
+    unsigned part=TS_PANEL_TRACE-first;
+    memcpy(trace,n->trace+first,part*sizeof *trace);
+    memcpy(trace+part,n->trace,first*sizeof *trace);
+    *serial=n->trace_serial;
+    return 1;
+}
+int ts_matrix_voice_swap(TsMatrixEffects *f,int slot,uint32_t id,TsVoiceBank **bank)
+{
+    if(!f || !bank || slot<0)return 0;
+    const RackVoice *r=rack_voice(f,slot);
+    TsMatrixEffectNode *n=r?r->node:slot<TS_MATRIX_EFFECT_CAPACITY?f->current[slot]:NULL;
+    if(!n || n->id!=id || (n->type!=TS_MATRIX_FX_CHORD_GRAIN && n->type!=TS_MATRIX_FX_TILE_SCAN &&
+       n->type!=TS_MATRIX_FX_FLOP && n->type!=TS_MATRIX_FX_READER &&
+       n->type!=TS_MATRIX_FX_SHUTTLE && n->type!=TS_MATRIX_FX_BEAST && n->type!=TS_MATRIX_FX_WAVESET))return 0;
+    CanvasVoice *v=n->voice;
+    if(n->type==TS_MATRIX_FX_BEAST){
+        if(!*bank)return 0;
+        unsigned count=(*bank)->size[0];
+        if(count>v->size)count=v->size;
+        memcpy(v->ring,(*bank)->frames,count*sizeof(*v->ring));
+        while(count<v->size){
+            unsigned fill=count<v->size-count?count:v->size-count;
+            memcpy(v->ring+count,v->ring,fill*sizeof(*v->ring));count+=fill;
+        }
+        v->pos=v->writer=0;v->filter[0]=v->filter[1]=0;
+        return 1; /* Caller retains the bank. The write head now owns its copy. */
+    }
+    TsVoiceBank *old=v->tiles;
+    v->tiles=*bank;*bank=old;
+    v->reader=0;
+    if(n->type==TS_MATRIX_FX_READER){
+        v->head=v->age=v->valid=v->length=v->start=v->repeat=v->hold=0;
+        v->written=0;v->cursor=0;v->fire=1;
+        memset(v->phase,0,sizeof v->phase);
+        memset(v->state1,0,sizeof v->state1);
+        memset(v->filter,0,sizeof v->filter);
+        memset(v->dc,0,sizeof v->dc);
+    }
+    if(n->type==TS_MATRIX_FX_FLOP){
+        v->cursor=0;v->window_frames=0;v->written=0;v->hold=0;
+    }
+    if(n->type==TS_MATRIX_FX_SHUTTLE){
+        v->head=v->age=v->cooldown=0;v->prev=0;
+        v->shuttle[0]=0;v->shuttle[1]=.5;v->shuttle_flip=0;
+    }
+    if(n->type==TS_MATRIX_FX_WAVESET){
+        v->crossings=v->length=v->repeat=v->age=0;
+        v->prev=0;
+    }
+    v->pos=0;v->until=0;memset(v->grain,0,sizeof(v->grain));
+    return 1;
+}
+int ts_matrix_voice_command(TsMatrixEffects *f,int slot,uint32_t id,int action,TsStereoFrame *copy)
+{
+    if(!f || slot<0 || !id)return -1;
+    const RackVoice *r=rack_voice(f,slot);
+    TsMatrixEffectNode *n=r?r->node:slot<TS_MATRIX_EFFECT_CAPACITY?f->current[slot]:NULL;
+    if(!n || n->id!=id || !n->voice)return -1;
+    CanvasVoice *v=n->voice;
+    if(ts_act_program(n->type)){
+        if(action==TS_VOICE_STRIKE)v->fire=1;
+        else if(action!=TS_VOICE_STATUS)return -1;
+        return v->tiles?2:0;
+    }
+    if(n->type==TS_MATRIX_FX_KAFKA){
+        if(action==TS_VOICE_HOLD_A){v->hold^=1;ts_sister_machine_set_hold(v->kafka,v->hold);}
+        else if(action==TS_VOICE_CLEAR)ts_kafka_clear(v->kafka);
+        else if(action!=TS_VOICE_STATUS)return -1;
+        return (int)v->hold;
+    }
+    if(n->type==TS_MATRIX_FX_FLOP){
+        if(action==TS_VOICE_STRIKE){v->cursor=0;v->hold=0;v->window_frames=0;}
+        else if(action!=TS_VOICE_STATUS)return -1;
+        return (int)v->hold|(v->tiles?2:v->buffer_id?4:0);
+    }
+    if(n->type==TS_MATRIX_FX_BUFFER){
+        if(action==TS_VOICE_HOLD_A){
+            if(v->act==101 && v->hold && v->written>=v->size-TS_MATRIX_DELAY)return 121;
+            v->hold^=1;
+        }
+        else if(action==TS_VOICE_CLEAR){v->written=v->prior_write=0;v->epoch=UINT64_MAX;}
+        else if(action!=TS_VOICE_STATUS)return -1;
+        return (int)v->hold|((int)(buffer_available(v)/v->rate)<<1);
+    }
+    if(n->type==TS_MATRIX_FX_HEAD && action==TS_VOICE_STATUS)return v->buffer_id?1:0;
+    if(action==TS_VOICE_HOLD_A && (n->type==TS_MATRIX_FX_MORPH || n->type==TS_MATRIX_FX_BEAST))v->hold^=1;
+    else if(action==TS_VOICE_HOLD_B && n->type==TS_MATRIX_FX_MORPH)v->hold^=2;
+    else if(action==TS_VOICE_STRIKE && n->type==TS_MATRIX_FX_STRING)v->burst=v->rate/180;
+    else if(action==TS_VOICE_CLEAR && n->type==TS_MATRIX_FX_BEAUTY){
+        v->valid=0;memset(v->filter,0,sizeof v->filter);
+    }else if(action==TS_VOICE_COPY_TABLE && n->type==TS_MATRIX_FX_BEAST && copy){
+        memcpy(copy,v->ring,v->size*sizeof(*copy));
+    }else if(action!=TS_VOICE_STATUS)return -1;
+    return (int)v->hold;
+}
 int ts_matrix_negative_meter(const TsMatrixEffects *fx,int slot,uint32_t id,TsNegativeMeter *out)
 {
     if(!fx || !out || slot<0 || !id)return 0;
@@ -304,6 +485,7 @@ void ts_matrix_effects_commit(TsMatrixEffects *f,const TsMatrixControls *c,unsig
             if(c->effect[i].type==TS_MATRIX_FX_MODULATOR)f->mod_mask|=1u<<i;
         }
     }
+    buffer_links(f,c);
     f->mod_count=f->rack?f->rack->mod_count:(unsigned)ts_mod_order(c,f->mod_order);p->changed=0;f->rate=rate;
 }
 void ts_matrix_effects_collect(TsMatrixEffects *f,TsMatrixEffectPlan *p)
@@ -351,6 +533,7 @@ int ts_matrix_effects_restore(TsMatrixEffects *f,const TsMatrixControls *c,unsig
     f->recall_mask=0;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
         if(c->effect[i].type==TS_MATRIX_FX_RECALL && c->effect[i].enabled)f->recall_mask|=1u<<i;
+    buffer_links(f,c);
     f->mod_count=f->rack?f->rack->mod_count:(unsigned)ts_mod_order(c,f->mod_order);return 1;
 }
 void ts_matrix_effects_tick(TsMatrixEffects *f)
@@ -396,7 +579,7 @@ static void recall_track(TsMatrixEffects *f,const TsSourceRoute *route,float pea
     }
 }
 void ts_matrix_recall_note(TsMatrixEffects *f,const TsSourceRoute *route)
-{recall_track(f,route,0,1);}
+{if(f)++f->hit_serial;recall_track(f,route,0,1);}
 void ts_matrix_recall_tracker_level(TsMatrixEffects *f,const TsSourceRoute *route,float peak)
 {recall_track(f,route,peak,0);}
 TsRecallReading ts_matrix_recall_take(TsMatrixEffects *f,int i)
@@ -447,13 +630,28 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
     }
     node_transport(f,n);
     if(n->type==TS_MATRIX_FX_MODULATOR){TsMatrixModulation *m=n->mod;
+        if(m && m->key_trigger && m->authored.enabled){
+            float p=fmaxf(fabsf(key.l),fabsf(key.r));
+            if(!m->key_high && p>.12f)m->key_edge=1;
+            if(p>.12f)m->key_high=n->rate/25;
+            else if(m->key_high)--m->key_high;
+        }
+        if(m && n->bands && n->bands->active)bands_frame(n->bands,key);
         if(m && m->authored.modulation.audio_amount>0){float peak=fminf(1,fmaxf(fabsf(key.l),fabsf(key.r)));if(!isfinite(peak))peak=0;
             m->envelope+=(peak-m->envelope)*(peak>m->envelope?m->attack:m->release);if(m->envelope<1e-20f)m->envelope=0;}
         return (TsStereoFrame){0,0};}
     if(n->remaining){--n->remaining;n->gate=n->start+(n->target-n->start)*(1-(double)n->remaining/n->total);}
-    if(n->negative){
+    if(n->negative || n->voice){
         in=ts_stereo_frame_sanitize_inline(in);
-        TsStereoFrame wet=negative_process(n->negative,in,ts_stereo_frame_sanitize_inline(key));
+        if(n->voice && n->voice->act==13){
+            PpSpectrum *s=n->voice->spectral;
+            if((s->cursor+1)%PP_HOP==0){
+                s->has_photo=f->photo_valid;
+                if(s->has_photo)memcpy(s->photo,f->photo_row,sizeof s->photo);
+            }
+        }
+        TsStereoFrame wet=(n->type==TS_MATRIX_FX_BUFFER || n->type==TS_MATRIX_FX_FLOP || n->type==TS_MATRIX_FX_HEAD)?
+            buffer_process(f,n,in):n->voice?voice_frame(n->voice,n->type,in,ts_stereo_frame_sanitize_inline(key),f->hit_serial):negative_process(n->negative,in,ts_stereo_frame_sanitize_inline(key));
         n->gain+=(n->gain_target-n->gain)*n->smooth;
         n->mix+=(n->mix_target-n->mix)*n->smooth;
         if(fabsf(n->mix-n->mix_target)<.00025f)n->mix=n->mix_target;
@@ -507,6 +705,9 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
         n->mix+=(n->mix_target-n->mix)*k;float amount=n->gate*n->mix;
         return ts_stereo_frame_sanitize_inline((TsStereoFrame){dry.l+(wet.l*n->gain-dry.l)*amount,dry.r+(wet.r*n->gain-dry.r)*amount});
     }
+    /* Keep the detector and the parallel dry path clean after an invalid cable frame. */
+    in=ts_stereo_frame_sanitize_inline(in);
+    key=ts_stereo_frame_sanitize_inline(key);
     TsStereoFrame wet=ts_compressor_process(&n->compressor,in,key);
     n->mix+=(n->mix_target-n->mix)*n->compressor.smooth;
     float amount=n->gate*n->mix;
@@ -534,6 +735,7 @@ TsStereoFrame ts_matrix_effects_process(TsMatrixEffects *f,int i,TsStereoFrame i
     }
     float activity=effect_activity(f,i);if(activity!=1){next.l*=activity;next.r*=activity;}
     TsMatrixEffectNode *n=f->current[i];
+    trace_push(n,next);
     if(!f->eq_spectrum_child && n && n->type==TS_MATRIX_FX_EQ && node_spectrum(f,n))
         ts_eq_spectrum_push(f->eq_spectrum,next,f->rate);
     return next;
@@ -571,7 +773,7 @@ void ts_matrix_effects_process_span(TsMatrixEffects *f,int i,
     connected=connected || rack_feeds_output(f->rack,i);
     if(frames)f->rendered|=1u<<i;
     if(f->activity[i]<1 || (f->suspended&(1u<<i))) {
-        for(unsigned j=0;j<frames;++j)out[j]=ts_matrix_effects_process(f,i,in[j],key[j],connected);
+        for(unsigned j=0;j<frames;++j)out[j]=ts_matrix_effects_process(f,i,in[j],key?key[j]:(TsStereoFrame){0},connected);
         return;
     }
     uint64_t started=ts_profile_effect_begin(i);
@@ -612,13 +814,15 @@ void ts_matrix_effects_process_span(TsMatrixEffects *f,int i,
             gate[j]=n->gate;
         }
         ts_sister_single_fx_process_span(n->pedal,in,gate,out,frames);
-    } else for(unsigned j=0;j<frames;++j)out[j]=node_process(f,i,n,in[j],key[j],connected,0);
+    } else for(unsigned j=0;j<frames;++j)out[j]=node_process(f,i,n,in[j],key?key[j]:(TsStereoFrame){0},connected,0);
+    if(n && n->trace_left)for(unsigned j=0;j<frames;j++)trace_push(n,out[j]);
     if(!f->eq_spectrum_child && n && n->type==TS_MATRIX_FX_EQ && node_spectrum(f,n))
         for(unsigned j=0;j<frames;++j)ts_eq_spectrum_push(f->eq_spectrum,out[j],f->rate);
     if(started && n)ts_profile_effect_end(i,&n->profile,started,0);
 }
 void ts_matrix_effects_end_frame(TsMatrixEffects *f)
 {
+    ++f->buffer_epoch;
     if(f->worker && f->jobs_count) {
         TsSunVoxJob jobs[2*TS_MATRIX_EFFECT_CAPACITY];
         for(unsigned j=0;j<f->jobs_count;++j)
@@ -658,6 +862,8 @@ float ts_matrix_effects_progress(const TsMatrixEffects *f,int i)
     const TsMatrixEffectNode *n=i>=0 && i<TS_MATRIX_EFFECT_CAPACITY?f->current[i]:NULL;
     return n && n->remaining && n->total?1-(float)n->remaining/n->total:1;
 }
+static size_t trace_bytes(const TsMatrixEffectNode *n)
+{return n->trace?TS_PANEL_TRACE*sizeof *n->trace:0;}
 size_t ts_matrix_effects_memory(const TsMatrixEffects *f)
 {
     size_t bytes=0;
@@ -668,13 +874,13 @@ size_t ts_matrix_effects_memory(const TsMatrixEffects *f)
         for(int j=0;j<g->links;++j)if(f->rack->send[j].history)bytes+=TS_MATRIX_DELAY*sizeof(TsStereoFrame);
         for(int i=0;i<g->count;++i) {
             TsMatrixEffectNode *n=f->rack->voice[i].node;
-            bytes+=sizeof(*n)+(n->mod?sizeof(TsMatrixModulation):0)+(n->photo?sizeof(SpFilter):0)+(n->negative?sizeof(NegativeSpace):0)+(n->attraction?attraction_bytes(n->rate):0)+ts_sister_single_fx_memory(n->pedal)+
+            bytes+=sizeof(*n)+trace_bytes(n)+voice_bytes(n->voice)+(n->bands?sizeof(BandFollower):0)+(n->mod?sizeof(TsMatrixModulation):0)+(n->photo?sizeof(SpFilter):0)+(n->negative?sizeof(NegativeSpace):0)+(n->attraction?attraction_bytes(n->rate):0)+ts_sister_single_fx_memory(n->pedal)+
                    ts_pedalboard_memory(n->board)+ts_meta_memory(n->meta)+ts_sunvox_memory(n->sunvox);
         }
     }
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
-        if(f->current[i])bytes+=sizeof(TsMatrixEffectNode)+(f->current[i]->photo?sizeof(SpFilter):0)+(f->current[i]->negative?sizeof(NegativeSpace):0)+(f->current[i]->attraction?attraction_bytes(f->current[i]->rate):0)+(f->current[i]->mod?sizeof(TsMatrixModulation):0)+ts_sister_single_fx_memory(f->current[i]->pedal)+ts_pedalboard_memory(f->current[i]->board)+ts_meta_memory(f->current[i]->meta)+ts_sunvox_memory(f->current[i]->sunvox);
-        if(f->previous[i])bytes+=sizeof(TsMatrixEffectNode)+(f->previous[i]->photo?sizeof(SpFilter):0)+(f->previous[i]->negative?sizeof(NegativeSpace):0)+(f->previous[i]->attraction?attraction_bytes(f->previous[i]->rate):0)+(f->previous[i]->mod?sizeof(TsMatrixModulation):0)+ts_sister_single_fx_memory(f->previous[i]->pedal)+ts_pedalboard_memory(f->previous[i]->board)+ts_meta_memory(f->previous[i]->meta)+ts_sunvox_memory(f->previous[i]->sunvox);
+        if(f->current[i])bytes+=sizeof(TsMatrixEffectNode)+trace_bytes(f->current[i])+(f->current[i]->photo?sizeof(SpFilter):0)+(f->current[i]->negative?sizeof(NegativeSpace):0)+(f->current[i]->attraction?attraction_bytes(f->current[i]->rate):0)+voice_bytes(f->current[i]->voice)+(f->current[i]->bands?sizeof(BandFollower):0)+(f->current[i]->mod?sizeof(TsMatrixModulation):0)+ts_sister_single_fx_memory(f->current[i]->pedal)+ts_pedalboard_memory(f->current[i]->board)+ts_meta_memory(f->current[i]->meta)+ts_sunvox_memory(f->current[i]->sunvox);
+        if(f->previous[i])bytes+=sizeof(TsMatrixEffectNode)+trace_bytes(f->previous[i])+(f->previous[i]->photo?sizeof(SpFilter):0)+(f->previous[i]->negative?sizeof(NegativeSpace):0)+(f->previous[i]->attraction?attraction_bytes(f->previous[i]->rate):0)+voice_bytes(f->previous[i]->voice)+(f->previous[i]->bands?sizeof(BandFollower):0)+(f->previous[i]->mod?sizeof(TsMatrixModulation):0)+ts_sister_single_fx_memory(f->previous[i]->pedal)+ts_pedalboard_memory(f->previous[i]->board)+ts_meta_memory(f->previous[i]->meta)+ts_sunvox_memory(f->previous[i]->sunvox);
     }
     return bytes;
 }

@@ -42,3 +42,10 @@ The screen uses `assets/tapesister_credits.png`, the user-approved artwork.
 Missing or corrupt artwork falls back to the same readable list rendered with
 the native bitmap font. Builds stage the artwork alongside the executable;
 portable Windows packaging checks it as a required asset.
+
+The [ppooll](https://ppooll.klingt.org/) project and community inspired the
+FX Canvas work on multiband following, gesture looping, rhythmic control,
+selective morphing, partials, wavesets, granular chords, linked readers,
+ring modulation, plucked strings and feedback instruments. These are native TapeSister designs. They use no
+Max runtime or bundled ppooll patches. The Three Five Seven starter uses
+the existing SunVox Echo module.

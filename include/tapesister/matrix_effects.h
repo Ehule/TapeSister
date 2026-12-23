@@ -10,6 +10,7 @@ typedef struct TsMatrixEffects {
     atomic_uint remaining[TS_MATRIX_EFFECT_CAPACITY];
     unsigned total[TS_MATRIX_EFFECT_CAPACITY],fading,rate;
     unsigned suspended, rendered;
+    uint64_t buffer_epoch;
     float activity[TS_MATRIX_EFFECT_CAPACITY];
     /* At most current + retiring engine per slot. No callback allocation. */
     struct {TsMatrixEffectNode *node;int slot,transitioning;} jobs[2*TS_MATRIX_EFFECT_CAPACITY];
@@ -19,10 +20,11 @@ typedef struct TsMatrixEffects {
     /* Publish the unmasked strip under device exclusion. Zero mask = no photo. */
     unsigned photo_mask;
     float photo_row[48];
+    int photo_valid;
     unsigned recall_mask;
     unsigned mod_mask,mod_remaining,mod_targets;
     unsigned char mod_order[TS_MATRIX_EFFECT_CAPACITY];unsigned mod_count;
-    double mod_quarter;uint32_t transport_serial;
+    double mod_quarter;uint32_t transport_serial,hit_serial,cue_serial;
     TsEqSpectrum *eq_spectrum;
     uint32_t eq_spectrum_node,eq_spectrum_child;
 } TsMatrixEffects;
@@ -49,6 +51,34 @@ typedef struct {
 /* Read a single selected card under device exclusion. */
 int ts_matrix_negative_meter(const TsMatrixEffects *,int slot,uint32_t id,TsNegativeMeter *);
 int ts_matrix_attraction_meter(const TsMatrixEffects *,int slot,uint32_t id,TsAttractionMeter *);
+/* Control-thread sample preparation, then exchange ownership under device exclusion. */
+typedef struct TsVoiceBank TsVoiceBank;
+TsVoiceBank *ts_voice_bank_new(const TsSample *const *samples,unsigned count);
+TsVoiceBank *ts_flop_bank_new(const TsSample *sample);
+int ts_matrix_voice_swap(TsMatrixEffects *fx,int slot,uint32_t id,TsVoiceBank **bank);
+enum { TS_VOICE_STATUS, TS_VOICE_HOLD_A, TS_VOICE_HOLD_B, TS_VOICE_STRIKE,
+       TS_VOICE_CLEAR, TS_VOICE_COPY_TABLE, TS_VOICE_TABLE_SIZE=4096 };
+/* UI only, under device exclusion. Returns the live hold mask or -1 on a
+   stale target. COPY_TABLE takes TS_VOICE_TABLE_SIZE preallocated frames. */
+int ts_matrix_voice_command(TsMatrixEffects *fx,int slot,uint32_t id,int action,TsStereoFrame *copy);
+enum { TS_ACT_PIXELS=208, TS_ACT_ROWS=32 };
+typedef struct {
+    uint32_t id;
+    float seconds,position[3],peak[TS_ACT_PIXELS];
+    uint8_t history[TS_ACT_PIXELS][TS_ACT_ROWS];
+} TsActView;
+/* Bounded display sample under device exclusion. No audio pointers escape. */
+int ts_matrix_act_view(TsMatrixEffects *fx,int slot,uint32_t id,TsActView *view);
+enum { TS_PANEL_TRACE=128 };
+/* Caller excludes the device. A first poll returns -1 to request one
+   TS_PANEL_TRACE buffer prepared outside exclusion. A successful retry takes
+   ownership, clears *spare and arms a short, bounded display capture. */
+int ts_matrix_trace(TsMatrixEffects *,int slot,uint32_t id,TsStereoFrame trace[TS_PANEL_TRACE],
+                    uint32_t *serial,TsStereoFrame **spare);
+/* Held history, oldest sample first. A NULL destination queries frame count.
+   Commands and bounded copies must be made under device exclusion. */
+unsigned ts_matrix_buffer_copy(TsMatrixEffects *,int slot,uint32_t id,unsigned first,
+                               unsigned frames,float *stereo);
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);
 /* Prepare on the control thread, before acquiring the device lock. The
@@ -68,6 +98,7 @@ void ts_matrix_effects_tick(TsMatrixEffects *fx);
    processor runs, so control links cannot introduce audio graph cycles. */
 void ts_matrix_modulation_begin(TsMatrixEffects *fx);
 void ts_matrix_modulation_end(TsMatrixEffects *fx,unsigned frames);
+int ts_matrix_band_history(const TsMatrixEffects *fx,uint32_t id,TsBandHistory *out);
 double ts_matrix_modulation_phase(const TsMatrixEffects *fx,uint32_t id,unsigned lane);
 /* Runtime ownership, independent of bypass/mix. Five-ms output ramps; settled
    suspended slots retain history without advancing their DSP engines. */

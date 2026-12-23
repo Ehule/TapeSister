@@ -3,7 +3,7 @@
 static TsFxCanvasGroup *fx_group(uint32_t id)
 {return ts_matrix_layout_group(matrix_window.layout,id);}
 static SDL_Rect fx_group_rect(const TsFxCanvasGroup *g)
-{return (SDL_Rect){fx_x(g->x),fx_y(g->y),(int)ceilf(g->w*matrix_window.layout->canvas_zoom),(int)ceilf(g->h*matrix_window.layout->canvas_zoom)};}
+{return (SDL_Rect){fx_x(g->x),fx_y(g->y),(int)ceilf((g->folded?ECO_CARD_W:g->w)*matrix_window.layout->canvas_zoom),(int)ceilf((g->folded?fx_instrument_height(g->id):g->h)*matrix_window.layout->canvas_zoom)};}
 static int fx_group_visible(uint32_t id)
 {
     if(!fx_canvas.movement && !fx_canvas.active_view)return 1;
@@ -18,6 +18,7 @@ static uint32_t fx_group_hit(int x,int y,int border)
         SDL_Rect r=fx_group_rect(g);if(x<r.x || y<r.y || x>=r.x+r.w || y>=r.y+r.h)continue;
         if(!best || g->w*g->h<=best->w*best->h)best=g;}
     if(!best)return 0;SDL_Rect r=fx_group_rect(best);
+    if(border && best->folded)return y<fx_y(best->y+ECO_TITLE_H)?best->id:0;
     if(border && x>=r.x+7 && x<r.x+r.w-7 && y>=r.y+24 && y<r.y+r.h-7)return 0;
     return best->id;
 }
@@ -37,6 +38,7 @@ static void fx_groups_paint(void)
     for(int i=0;i<l->group_count;++i){order[i]=i;for(int j=i;j>0 && l->groups[order[j-1]].w*l->groups[order[j-1]].h<l->groups[order[j]].w*l->groups[order[j]].h;--j){int t=order[j];order[j]=order[j-1];order[j-1]=t;}}
     for(int i=0;i<l->group_count;++i){TsFxCanvasGroup *g=&l->groups[order[i]];if(!fx_group_visible(g->id))continue;
         SDL_Rect r=fx_group_rect(g);if(r.x+r.w<20 || r.x>fx_right() || r.y+r.h<FX_TOP || r.y>FX_BOTTOM)continue;
+        if(g->folded)fx_rect(r.x,r.y,r.w,r.h,FX_BG);
         fx_group_blend(r,g->color,g->opacity);uint32_t ink=g->id==fx_canvas.group_selected?FX_FOCUS:g->color;
         fx_rect(r.x,r.y,r.w,2,ink);fx_rect(r.x,r.y+r.h-2,r.w,2,ink);fx_rect(r.x,r.y,2,r.h,ink);fx_rect(r.x+r.w-2,r.y,2,r.h,ink);
     }
@@ -61,6 +63,13 @@ static void fx_groups_titles(void)
     TsMatrixLayout *l=matrix_window.layout;
     for(int i=0;i<l->group_count;++i){TsFxCanvasGroup *g=&l->groups[i];if(!fx_group_visible(g->id))continue;
         SDL_Rect r=fx_group_rect(g);if(fx_group_hit(r.x+8,r.y+12,0)!=g->id)continue;
+        if(g->folded){
+            SDL_Rect clip={20,FX_TOP,fx_right()-20,FX_BOTTOM-FX_TOP};
+            int line=fx_line_height(fx_font_scaled(1,l->canvas_zoom)),h=(int)(ECO_TITLE_H*l->canvas_zoom);
+            if(r.w>=50 && h>=line)fx_text_box_scaled((SDL_Rect){r.x+12,r.y+(h-line)/2,r.w-24,line},
+                clip,g->name[0]?g->name:"INSTRUMENT",g->id==fx_canvas.group_selected?FX_FOCUS:g->color,1,1,l->canvas_zoom);
+            continue;
+        }
         const char *name=g->name[0]?g->name:"GROUP";int width=SDL_min(r.w-16,(int)strlen(name)*12+12);if(width<16)continue;
         fx_rect(r.x+5,r.y+3,width+6,22,FX_PANEL);
         SDL_Rect title={r.x+8,r.y+6,width,18},clip={20,FX_TOP,fx_right()-20,FX_BOTTOM-FX_TOP};
@@ -73,6 +82,9 @@ static void fx_group_create(void)
 {
     MatrixWindow *w=&matrix_window;TsMatrixLayout *l=w->layout;if(!mx_editable() || !w->pending)return;
     if(l->group_count>=TS_FX_GROUP_LIMIT){snprintf(w->status,sizeof(w->status),"GROUP LIMIT REACHED (64).");return;}
+    for(int i=0;i<fx_canvas.count;i++)if(fx_canvas.node[i].folded && fx_chosen(fx_canvas.node[i].row)){
+        snprintf(w->status,sizeof(w->status),"OPEN THE INSTRUMENT BEFORE REGROUPING ITS MEMBERS.");return;
+    }
     float left=1e9f,top=1e9f,right=-1e9f,bottom=-1e9f;int members=0;uint32_t id=1;
     for(int i=0;i<l->group_count;++i)if(l->groups[i].id>=id)id=l->groups[i].id+1;if(!id)return;
     for(int i=0;i<fx_canvas.count;++i){FxCanvasNode *n=&fx_canvas.node[i];if(!fx_chosen(n->row))continue;
@@ -162,4 +174,48 @@ static int fx_group_drag(SDL_Event *e,int x,int y)
         if(e->type==SDL_MOUSEBUTTONUP){w->drag=0;SDL_CaptureMouse(SDL_FALSE);}return 1;
     }
     return 1;
+}
+
+static void fx_instrument_row(const FxCanvasNode *n,float x,float y,float right,float bottom,const char *title,uint32_t ink)
+{
+    SDL_Rect row={(int)x,(int)y,(int)(right-x),(int)(bottom-y)};
+    if(row.w<4 || row.h<2)return;
+    int chosen=fx_chosen(n->row);
+    fx_rect(row.x,row.y,row.w,row.h,chosen?fx_tint(FX_PANEL,ink):FX_PANEL);
+    fx_rect(row.x+3,row.y+1,3,row.h-2,ink);
+    int line=fx_line_height(fx_font_scaled(1,matrix_window.layout->canvas_zoom));
+    if(row.w>=48 && row.h>=line)
+        fx_text_box_scaled((SDL_Rect){row.x+16,row.y+(row.h-line)/2,row.w-27,line},
+            (SDL_Rect){20,FX_TOP,fx_right()-20,FX_BOTTOM-FX_TOP},title,
+            chosen?FX_FOCUS:FX_TEXT,1,1,matrix_window.layout->canvas_zoom);
+}
+static void fx_instrument_fold(uint32_t id)
+{
+    MatrixWindow *w=&matrix_window;
+    if(!mx_editable() || !w->pending)return;
+    TsFxCanvasGroup *g=fx_group(id);
+    if(!g){
+        if(id || !w->selection_count)return;
+        for(int i=0;i<w->selection_count;i++)if(w->selection[i].kind!=4)goto invalid;
+        for(int i=0;i<fx_label_limit();i++)if(fx_label_chosen(i))goto invalid;
+        fx_group_create();g=fx_group(fx_canvas.group_selected);
+        if(!g)return;
+        snprintf(g->name,sizeof g->name,"ECOLOGY %02u",g->id);g->color=0xff7cc8bau;
+    }
+    if(!g->folded){
+        int count=0;
+        for(int i=0;i<w->layout->canvas_count;i++)if(w->layout->canvas[i].group==g->id){
+            if(w->layout->canvas[i].kind!=4)goto invalid;
+            count++;
+        }
+        if(!count)goto invalid;
+        for(int i=0;i<fx_label_limit();i++)if(fx_label_at(i) && fx_label_at(i)->group==g->id)goto invalid;
+    }
+    g->folded=!g->folded;fx_clear_selection();fx_clear_wires();fx_canvas.group_selected=g->id;
+    w->effect_open=w->compressor_open=0;fx_graph_cache.valid=0;w->dirty=1;
+    snprintf(w->status,sizeof w->status,"%s / DOUBLE-CLICK TITLE TO %s / F2 TO NAME / DRAG TITLE TO MOVE",
+        g->name,g->folded?"OPEN":"FOLD");
+    return;
+invalid:
+    snprintf(w->status,sizeof w->status,"SELECT ADDED FX AND MODULATORS ONLY. LEAVE SOURCES AND HARDWARE OUTSIDE.");
 }

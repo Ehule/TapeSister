@@ -6,7 +6,7 @@ enum { FX_CONTEXT_MENU=3,FX_ARRANGE_MENU,FX_CONTEXT_W=438,FX_CONTEXT_ROW=22,FX_C
     FX_CONTEXT_GROUP,FX_CONTEXT_UNGROUP,FX_CONTEXT_ARRANGE,FX_CONTEXT_IN_CABLES,FX_CONTEXT_OUT_CABLES,
     FX_CONTEXT_PROPERTIES,FX_CONTEXT_PALETTE,FX_CONTEXT_COPY,FX_CONTEXT_PASTE,
     FX_CONTEXT_NETWORK,FX_CONTEXT_FOCUS,FX_CONTEXT_BUNDLE,
-    FX_CONTEXT_MUTE,FX_CONTEXT_SOLO,FX_CONTEXT_DELETE,FX_CONTEXT_FIT,FX_CONTEXT_UNDO,FX_CONTEXT_REDO,FX_CONTEXT_FLOW_COLOR };
+    FX_CONTEXT_MUTE,FX_CONTEXT_SOLO,FX_CONTEXT_DELETE,FX_CONTEXT_FIT,FX_CONTEXT_UNDO,FX_CONTEXT_REDO,FX_CONTEXT_FLOW_COLOR,FX_CONTEXT_INSTRUMENTS,FX_CONTEXT_FOLD,FX_CONTEXT_SURFACE };
 typedef struct { int action,enabled;const char *name,*shortcut; } FxContextItem;
 static int fx_context_items(FxContextItem items[FX_CONTEXT_CAPACITY])
 {
@@ -31,6 +31,10 @@ static int fx_context_items(FxContextItem items[FX_CONTEXT_CAPACITY])
     ITEM(FX_CONTEXT_FOCUS,fx_canvas.focus_count || w->selection_count,fx_canvas.focus_count?"Show all paths":"Focus selection","");
     ITEM(FX_CONTEXT_BUNDLE,1,fx_canvas.bundles?"Expand all cables":"Bundle source cables","");
     ITEM(FX_CONTEXT_CONSOLIDATE,edit && effects>=2,"Consolidate...","Ctrl+Shift+P");
+    TsFxCanvasGroup *eco=fx_group(fx_canvas.group_selected);
+    if(eco || (effects && effects==objects && !labels))
+        ITEM(FX_CONTEXT_FOLD,edit,eco && eco->folded?"Open instrument":"Fold as instrument","Ctrl+I");
+    if(eco)ITEM(FX_CONTEXT_SURFACE,edit,"Performance surface...","");
     ITEM(FX_CONTEXT_GROUP,edit && (w->selection_count || labels),"Group selection","Ctrl+G");
     ITEM(FX_CONTEXT_UNGROUP,edit && grouped,"Ungroup","Alt+G");
     ITEM(FX_CONTEXT_ARRANGE,edit && objects>1,"Arrange cards...","");
@@ -40,6 +44,7 @@ static int fx_context_items(FxContextItem items[FX_CONTEXT_CAPACITY])
     int sources=0;for(int i=0;i<w->selection_count;++i)sources|=w->selection[i].kind==3;
     if(sources){ITEM(FX_CONTEXT_MUTE,edit,"Mute source cards","M");ITEM(FX_CONTEXT_SOLO,edit,"Solo source cards","Alt+S");}
     ITEM(FX_CONTEXT_PALETTE,1,"Palette editor...","Ctrl+Alt+P");
+    ITEM(FX_CONTEXT_INSTRUMENTS,edit && w->controls.enabled,"Canvas instruments...","");
     ITEM(FX_CONTEXT_COPY,fx_selected_effects(),"Copy effects","Ctrl+C");
     ITEM(FX_CONTEXT_PASTE,edit && fx_clipboard.count && w->controls.enabled,"Paste effects","Ctrl+V");
     ITEM(FX_CONTEXT_DELETE,edit && (fx_selected_effects() || labels || fx_canvas.wires.count),"Delete selection...","Delete");
@@ -254,6 +259,8 @@ static void fx_context_run(int action,SDL_AudioDeviceID device,AudioState *audio
         fx_context_trace_wires(action==FX_CONTEXT_WIRE_DESTINATIONS || action==FX_CONTEXT_WIRE_DOWNSTREAM,
             action==FX_CONTEXT_WIRE_UPSTREAM || action==FX_CONTEXT_WIRE_DOWNSTREAM,pages,bank);break;
     case FX_CONTEXT_CONSOLIDATE:fx_consolidate_choose(device,audio,ui,pages,bank);break;
+    case FX_CONTEXT_SURFACE:eco_surface_open(fx_canvas.group_selected);break;
+    case FX_CONTEXT_FOLD:fx_instrument_fold(fx_canvas.group_selected);break;
     case FX_CONTEXT_GROUP:fx_group_create();break;
     case FX_CONTEXT_UNGROUP:fx_group_ungroup();break;
     case FX_CONTEXT_ARRANGE:
@@ -273,6 +280,16 @@ static void fx_context_run(int action,SDL_AudioDeviceID device,AudioState *audio
     case FX_CONTEXT_MUTE:case FX_CONTEXT_SOLO:fx_source_toggle(device,ui,action==FX_CONTEXT_SOLO,0);break;
     case FX_CONTEXT_PALETTE:palette_window_show(ui);break;
     case FX_CONTEXT_FLOW_COLOR:fx_properties_begin_flow();break;
+    case FX_CONTEXT_INSTRUMENTS:{
+        uint32_t id=fx_canvas.group_selected;
+        if(id && fx_group(id)){
+            fx_clear_selection();
+            for(int i=0;i<fx_canvas.count;i++){
+                TsFxCanvasPosition *pos=fx_position(fx_canvas.node[i].row,0);
+                if(pos && pos->group==id && pos->kind==4)fx_select(&fx_canvas.node[i],1);
+            }
+        }
+        fx_library_open();break;}
     case FX_CONTEXT_COPY:fx_copy();break;
     case FX_CONTEXT_PASTE:fx_paste(device,audio,ui,pages,bank);break;
     case FX_CONTEXT_DELETE:if(fx_selected_effects())fx_delete_request(-1);else fx_edit_selection(1,0,device,audio,ui,pages,bank);break;

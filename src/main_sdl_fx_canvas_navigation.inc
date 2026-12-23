@@ -29,7 +29,7 @@ static void fx_navigation_prepare(TsSamplePages *pages,TsInstrument *bank)
     fx_navigation.count=0;if(!fx_canvas.bundles)return;
     for(int i=0;i<fx_canvas.count;++i) {
         FxCanvasNode *n=&fx_canvas.node[i];if(!fx_navigation_source(n))continue;
-        for(int d=0;d<fx_canvas.ports;++d)if(fx_canvas.dest[d]>=0 && fx_visible_gain(n->row,d,pages,bank)) {
+        for(int d=0;d<fx_canvas.ports;++d)if(fx_canvas.dest[d]>=0 && !fx_internal_port(n,d) && fx_visible_gain(n->row,d,pages,bank)) {
             FxNavigationBundle *b=fx_navigation_bundle(n,d);
             if(!b) {
                 if(fx_navigation.count==fx_navigation.capacity) {
