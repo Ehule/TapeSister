@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **66 insertable
-cards**, including 57 audio and monitoring entries and 9 control setups. The
-remaining 111 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **81 insertable
+cards**, including 72 audio and monitoring entries and 9 control setups. The
+remaining 96 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -78,6 +78,15 @@ bounded internal return. Start with Return low and raise it slowly.
 **fffb@** and **rez@** each use eight bands in this version. **TFF** has
 four harmonic filters. **waveshapers@** morphs between six curves.
 
+## Echoes, loops and rooms
+
+In **delayloops**, each pair of time and feedback controls owns its
+own line. Set a feedback to 100% to hold that line. **freeverb@** and
+**multitap** freeze above 50%. Feed them some sound first.
+**ellipsis@** has two heads, with reverse below center and unity at 75%.
+**erbe@** can reverse the lead-in to the room. The five **efx.st** cards
+each have their own signal path and share the card's stereo memory.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -104,6 +113,7 @@ audition uses a temporary filter so you can hear the motion.
 | `chebyshev@` | Core | Audio | Harmonic waveshaper / blend neighboring polynomial orders. |
 | `chorus@` | Core | Audio | Stereo modulated delay / rate, depth and feedback. |
 | `cloud` | Core | Source | Eight moving sine voices wander between stereo pitch and amplitude distributions. |
+| `delayloops` | Core | Delay or reverb | Three panned delay lines. Push one feedback fully up to close its input and loop. |
 | `distort@` | Core | Audio | Bit reduction, sample hold and hard clipping. |
 | `eq@` | Core | Audio | Editable stereo EQ / open the equalizer for band controls. |
 | `euclid` | Core | Modulator setup | Four Euclidean pulse lanes. Preview drives a filter. |
@@ -112,8 +122,10 @@ audition uses a temporary filter so you can hear the motion.
 | `flop` | Core | Loop player | Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region. |
 | `fmrm` | Core | Source | FM carrier and modulator. Raise Ring to multiply the incoming sound. |
 | `frack` | Core | Modulator setup | X/Y gesture lanes / open Surface to play and record. |
+| `freeverb@` | Core | Delay or reverb | Eight damped combs and four diffusers per side. Raise Freeze past halfway to hold. |
 | `frequenzteiler` | Core | Source | Four saw subharmonics. External follows positive input crossings. |
 | `gg.rainer` | Core | Audio | Grain cloud / single pitch, dense overlapping grains. |
+| `gverb@` | Core | Delay or reverb | A four-line stereo room with early reflections and adjustable predelay. |
 | `kk.rainer` | Core | Audio | Grain cloud / scattered octaves and variable position. |
 | `kompressor` | Core | Audio | Stereo compressor with sidechain and editable dynamics. |
 | `LFFO` | Core | Source | Shaped oscillator with smooth drift and clipping. External multiplies a cable. |
@@ -121,6 +133,7 @@ audition uses a temporary filter so you can hear the motion.
 | `mc.mod` | Core | Source | Stereo oscillator with phase tilt, per-cycle jitter and folding. Raise Ring for AM. |
 | `modul.ator` | Core | Modulator setup | Draw a looping curve and map its range to another card. |
 | `morph` | Core | Audio | Two spectral inputs / hold either side and blend. |
+| `multitap` | Core | Delay or reverb | Eight taps. Spread the echoes unevenly or freeze the feedback loop. |
 | `noize@` | Core | Audio | Interpolated noise / clock, cutoff and resonance. |
 | `normalize` | Core | Filter or dynamics | Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence. |
 | `oscbank@` | Core | Source | Eight weighted partials with variable harmonic stretch and frequency scatter. |
@@ -151,10 +164,21 @@ audition uses a temporary filter so you can hear the motion.
 | `avdog@` | Community | Source | Swept struck resonator with coupled excitation and saturation. |
 | `choppa@` | Community | Audio | Wavesets / repeat slices between positive zero crossings. |
 | `colloquial` | Community | Filter or dynamics | Saturate and flutter a narrow-band signal. LoFi lowers sample rate and bit depth. |
+| `efx.stap@` | Community | Delay or reverb | Trace a moving fragment of a clipped, sine-shaped recording at reduced resolution. |
+| `efx.step@` | Community | Delay or reverb | Scale-quantized resonant comb, short diffuser and level compensation. |
+| `efx.stnp@` | Community | Delay or reverb | Randomly retune resonant, overdriven echoes and filter the repeat path. |
+| `efx.sttp@` | Community | Delay or reverb | Resonate the input before a stepped, all-pass diffused delay. |
+| `efx.stxp@` | Community | Delay or reverb | Read a resonant recording through overdrive, sine folding and decimation. |
+| `ellipsis@` | Community | Delay or reverb | Two moving heads read one filtered loop. Spread the heads apart with Pan. |
+| `erbe@` | Community | Delay or reverb | Modulated reverb. Crossfade the predelay between forward and reversing windows. |
+| `feedbliss` | Community | Delay or reverb | Filtered random motion bends the feedback delay around Offset. |
+| `fNw` | Community | Delay or reverb | Four resonant paths shuffle their tuning as they feed each other. |
 | `gongue@` | Community | Source | Metallic gong modes. Excite with a strike or a live cable. |
 | `kafka2` | Community | Three-head tape | Independent 40 s tape / delay, scrub and span. Double-click for all three heads. |
+| `kocyu@` | Community | Delay or reverb | Two coordinate pairs steer a cross-coupled pair of filtered, stepped delays. |
 | `lpg@` | Community | Audio | Low-pass gate / follow transients, decay and VCA balance. |
 | `rc_cocolase` | Community | Audio | Shuttle / two reversible readers. Load a tile or connect live audio. |
+| `romb` | Community | Delay or reverb | Cut lows and highs inside a modulated four-line room. Trail stretches the tail. |
 | `snare@` | Community | Source | Tuned snare body with a filtered noise tail and a short click. |
 | `ultrasound@` | Community | Filter or dynamics | Excite a capped high resonance with signal and noise. Track follows input level. |
 | `velour@` | Community | Filter or dynamics | Transient-triggered sine and sinc clusters over a stepped input texture. |
