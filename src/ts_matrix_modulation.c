@@ -20,9 +20,39 @@ static int filter_field(unsigned f)
         f==TS_CF_SPREAD_AMOUNT || f==TS_CF_LFO_RATE || f==TS_CF_LFO_DEPTH || f==TS_CF_LFO_PHASE ||
         f==TS_CF_ENV_AMOUNT || f==TS_CF_ENV_ATTACK || f==TS_CF_ENV_RELEASE;
 }
+static const TsSunVoxControls *mod_sun(const TsMatrixEffectControls *v,uint32_t child)
+{
+    if(!child)return v->type==TS_MATRIX_FX_SUNVOX?&v->sunvox:NULL;
+    int i=child_at(v,child);
+    return i>=0 && v->board.slot[i].type==TS_SISTER_FX_SUNVOX?&v->board.slot[i].sunvox:NULL;
+}
+static int mod_sun_parameter(const TsMatrixEffectControls *v,uint32_t child,unsigned field,TsSunVoxParameter *p)
+{
+    const TsSunVoxControls *s=mod_sun(v,child);
+    return s && field>=TS_MOD_SUNVOX && field<TS_MOD_FIELDS &&
+        ts_sunvox_parameter(s,field-TS_MOD_SUNVOX,p) && p->maximum>p->minimum && !p->discrete;
+}
+int ts_mod_bind(const TsMatrixEffectControls *v,TsModMap *m)
+{
+    m->initial=0;m->patch=0;
+    if(m->field<TS_MOD_SUNVOX)return ts_mod_field_available(v,m->child,m->field);
+    TsSunVoxParameter p;
+    if(!mod_sun_parameter(v,m->child,m->field,&p))return 0;
+    m->patch=mod_sun(v,m->child)->patch;
+    m->initial=fmin(1,fmax(0,((double)p.initial-p.minimum)/((double)p.maximum-p.minimum)));
+    return 1;
+}
+int ts_mod_matches(const TsMatrixEffectControls *v,const TsModMap *m)
+{
+    if(!v || v->id!=m->target || ts_mod_target_type(v,m->child)!=m->type)return 0;
+    if(m->field<TS_MOD_SUNVOX)return ts_mod_field_available(v,m->child,m->field);
+    const TsSunVoxControls *s=mod_sun(v,m->child);
+    return s && m->field<TS_MOD_FIELDS && m->patch && s->patch==m->patch;
+}
 int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsigned field)
 {
     if(!c || !c->id)return 0;
+    if(field>=TS_MOD_SUNVOX){TsSunVoxParameter p;return mod_sun_parameter(c,child,field,&p);}
     if(c->type==TS_MATRIX_FX_MODULATOR)return !child && field==TS_MOD_MIX;
     int i=child_at(c,child),type=child?(i<0?0:c->board.slot[i].type):native_type(c->type);
     if(child && (i<0 || !type))return 0;
@@ -40,7 +70,7 @@ int ts_mod_target(const TsMatrixControls *c,const TsModMap *m)
 {
     int slot=ts_fx_find(c,m->target);
     const TsMatrixEffectControls *v=ts_matrix_effect_at(c,slot);
-    if(v && ts_mod_target_type(v,m->child)==m->type && ts_mod_field_available(v,m->child,m->field))return slot;
+    if(ts_mod_matches(v,m))return slot;
     return -1;
 }
 /* Control links form a DAG, including bypassed assignments. Audio-key
@@ -118,13 +148,19 @@ int ts_mod_assignments_valid(const TsMatrixControls *c)
         for(unsigned m=0;m<a->map_count;++m)for(int j=0;j<i;++j)if(ts_matrix_effect_at(c,j)->type==TS_MATRIX_FX_MODULATOR && ts_matrix_effect_at(c,j)->id) {
             const TsModControls *b=&ts_matrix_effect_at(c,j)->modulation;
             for(unsigned n=0;n<b->map_count;++n)if(a->map[m].target==b->map[n].target && a->map[m].child==b->map[n].child &&
-                a->map[m].type==b->map[n].type && a->map[m].field==b->map[n].field)return 0;
+                a->map[m].type==b->map[n].type && a->map[m].field==b->map[n].field && a->map[m].patch==b->map[n].patch)return 0;
         }
     }
     return 1;
 }
 void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsigned field,char *s,size_t size)
 {
+    if(field>=TS_MOD_SUNVOX){
+        TsSunVoxParameter p;
+        if(mod_sun_parameter(c,child,field,&p))snprintf(s,size,"%02u %.16s",field-TS_MOD_SUNVOX+1,p.name);
+        else snprintf(s,size,"UNAVAILABLE");
+        return;
+    }
     if(field==TS_MOD_MIX){snprintf(s,size,c->type==TS_MATRIX_FX_MODULATOR?"INFLUENCE":"MIX");return;}
     if(field==TS_MOD_GAIN){snprintf(s,size,"OUTPUT");return;}
     if(!child && ts_matrix_voice(c->type) && field<3){
@@ -163,6 +199,11 @@ void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsig
 float ts_mod_parameter_normalized(const TsMatrixEffectControls *c,const TsModMap *m)
 {
     unsigned f=m->field;
+    if(f>=TS_MOD_SUNVOX){
+        const TsSunVoxControls *s=mod_sun(c,m->child);
+        if(!s || f>=TS_MOD_FIELDS || s->patch!=m->patch)return 0;
+        int x=s->value[f-TS_MOD_SUNVOX];return x<0?m->initial:x/32768.f;
+    }
     if(m->child){int at=child_at(c,m->child);if(at<0)return 0;const TsSisterFxSlotControls *s=&c->board.slot[at];
         if(f==TS_MOD_MIX)return s->mix;if(f==TS_MOD_GAIN)return (s->gain_db+12)/24;
         if(f>=TS_MOD_FILTER)return s->filter.value[f-TS_MOD_FILTER];return f==0?s->parameter_a:f==1?s->parameter_b:s->parameter_c;}
@@ -174,8 +215,13 @@ float ts_mod_parameter_normalized(const TsMatrixEffectControls *c,const TsModMap
 }
 int ts_mod_apply(TsMatrixEffectControls *c,const TsModMap *m,float value)
 {
-    if(c->id!=m->target || ts_mod_target_type(c,m->child)!=m->type || !ts_mod_field_available(c,m->child,m->field))return 0;
+    if(!ts_mod_matches(c,m))return 0;
     unsigned f=m->field;float v=fmaxf(0,fminf(1,value));
+    if(f>=TS_MOD_SUNVOX){
+        TsSunVoxControls *s=m->child?&c->board.slot[child_at(c,m->child)].sunvox:&c->sunvox;
+        s->value[f-TS_MOD_SUNVOX]=(int)lroundf(v*32768);
+        return 1;
+    }
     if(m->child) {
         TsSisterFxSlotControls *s=&c->board.slot[child_at(c,m->child)];
         if(f==TS_MOD_MIX)s->mix=v;else if(f==TS_MOD_GAIN)s->gain_db=v*24-12;

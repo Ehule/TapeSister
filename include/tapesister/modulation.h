@@ -9,7 +9,8 @@ enum { TS_MOD_LANES=16, TS_MOD_POINTS=64, TS_MOD_MAPS=64, TS_MOD_VISIBLE=4 };
 enum { TS_MOD_LOOP, TS_MOD_ONESHOT };
 enum { TS_MOD_FREE, TS_MOD_TEMPO };
 enum { TS_MOD_A, TS_MOD_B, TS_MOD_C, TS_MOD_MIX, TS_MOD_GAIN,
-       TS_MOD_FILTER=16, TS_MOD_MACRO=64, TS_MOD_MORPH=68, TS_MOD_COMP=80 };
+       TS_MOD_FILTER=16, TS_MOD_MACRO=64, TS_MOD_MORPH=68, TS_MOD_COMP=80,
+       TS_MOD_SUNVOX=128, TS_MOD_FIELDS=256 };
 typedef struct { float x,y; } TsModPoint;
 typedef struct {
     char name[24];
@@ -26,6 +27,8 @@ typedef struct {
     uint32_t target,child; /* Stable Matrix and pedal identities, never row indices. */
     unsigned type,field,lane,enabled;
     float low,high;
+    uint64_t patch; /* SunVox identity. Zero for host controls. */
+    float initial;  /* Normalized factory baseline, captured off the audio thread. */
 } TsModMap;
 typedef struct {
     unsigned initialized,count,map_count;float audio_amount;

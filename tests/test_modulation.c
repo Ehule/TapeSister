@@ -175,6 +175,44 @@ static void audio_key(void)
     }
     near(last.l,.2,2e-5);ts_matrix_effects_free(&fx);ts_matrix_effects_free(&span);
 }
+static void sun_maps(void)
+{
+    setup(0);
+    ts_matrix_effect_default(&c.effect[1],TS_MATRIX_FX_SUNVOX,c.effect[1].id);
+    TsMatrixEffectControls *d=c.effect+1;
+    assert(ts_sunvox_select(&d->sunvox,235));
+    TsSunVoxEngine *engine=ts_sunvox_new(&d->sunvox,48000);assert(engine);
+    TsModMap *map=c.effect[0].modulation.map;
+    map->type=d->type;
+    for(map->field=TS_MOD_SUNVOX;map->field<TS_MOD_FIELDS;map->field++)if(ts_mod_bind(d,map))break;
+    assert(map->field<TS_MOD_FIELDS && map->patch && ts_matrix_valid(&c));
+    assert(ts_matrix_effects_restore(&fx,&c,48000));
+    realtime=1;
+    ts_matrix_modulation_begin(&fx);
+    ts_matrix_modulation_end(&fx,1);
+    assert(ts_mod_apply(d,map,.25f) && d->sunvox.value[map->field-TS_MOD_SUNVOX]==8192);
+    realtime=0;
+    ts_matrix_effects_free(&fx);ts_sunvox_free(engine);
+    FILE *file=tmpfile();assert(file && ts_matrix_write(file,&c));rewind(file);
+    ts_matrix_default(&loaded);
+    char line[8192];while(fgets(line,sizeof(line),file)){
+        line[strcspn(line,"\r\n")]=0;char *eq=strchr(line,'=');assert(eq);*eq++=0;
+        assert(ts_matrix_read(&loaded,line,eq)==1);
+    }
+    fclose(file);
+    assert(ts_matrix_valid(&loaded));
+    TsModMap *saved=loaded.effect[0].modulation.map;
+    assert(map->patch==saved->patch && ts_mod_matches(loaded.effect+1,saved));
+    assert(ts_sunvox_select(&d->sunvox,236));
+    assert(!ts_mod_apply(d,map,.8f) && ts_mod_target(&c,map)<0);
+    setup(1);
+    d=c.effect+1;
+    d->board.slot[0].type=TS_SISTER_FX_SUNVOX;
+    assert(ts_sunvox_select(&d->board.slot[0].sunvox,235));
+    map->type=TS_SISTER_FX_SUNVOX;map->field=saved->field;
+    assert(ts_mod_bind(d,map) && ts_mod_apply(d,map,.5f));
+    assert(d->board.slot[0].sunvox.value[map->field-TS_MOD_SUNVOX]==16384);
+}
 static void live_voices(void)
 {
     static float sample_data[1600];
@@ -270,6 +308,6 @@ static void benchmark(void)
 #include "test_behavior_playback.inc"
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();live_voices();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();live_voices();sun_maps();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }

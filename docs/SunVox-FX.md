@@ -89,3 +89,24 @@ same per-instance controls, buffering, project recall and MIDI paths as factory
 patches. Synthesizers and miscellaneous note/control modules are not effects in
 this catalog. In a pedalboard, selecting SUNVOX leaves the board visible; click
 **EDIT SUNVOX** to select the module or patch.
+
+## Working in FX Canvas
+
+Choose **+ EFFECT → SUNVOX FX**. Type a few letters to filter all 235
+factory patches and 20 standard modules by name or category. Click the
+search box to clear it. Up/Down selects, Tab pins the highlighted item
+and Enter adds it. **PINNED** and the six most recent items stay available
+for this session. Selecting a recent item inserts it at the chosen position.
+Browsing does not build engines as you move between results.
+
+In a Modulator choose **+ ASSIGN**, a SunVox card or a SunVox pedal,
+then one of the numbered continuous controls. **GESTURE → LEARN + RECORD**
+can also pick up a moving controller in the inspector. Discrete selectors
+stay in the editor. The host's Mix and Output remain available independently.
+
+Assignments record the actual patch identity and the controller's initial
+value when you bind them. Replacing the patch leaves its old mappings
+dormant so the same index never starts moving an unrelated control. Select
+a fresh destination or remove a stale assignment. Returning to the
+original patch restores its links. The audio callback publishes normalized
+values to the existing quantum scheduler without looking up metadata.

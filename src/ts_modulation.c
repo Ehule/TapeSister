@@ -87,10 +87,11 @@ int ts_mod_valid(const TsModControls *c)
     }
     for(unsigned i=0;i<c->map_count;++i) {
         const TsModMap *m=&c->map[i];
+        if((m->field>=TS_MOD_SUNVOX)!=!!m->patch || !unit(m->initial))return 0;
         if(!m->target || !m->type || m->type>255 || m->field>255 || m->lane>=c->count || m->enabled>1 || !unit(m->low) || !unit(m->high))return 0;
         for(unsigned j=0;j<i;++j) {
             const TsModMap *p=&c->map[j];
-            if(p->target==m->target && p->child==m->child && p->type==m->type && p->field==m->field)return 0;
+            if(p->target==m->target && p->child==m->child && p->type==m->type && p->field==m->field && p->patch==m->patch)return 0;
         }
     }
     return 1;
@@ -154,6 +155,8 @@ int ts_mod_write(FILE *f,const char *prefix,const TsModControls *c)
     for(unsigned i=0;i<c->map_count;++i) {
         const TsModMap *m=&c->map[i];
         if(fprintf(f,"%s.Map%u=%" PRIu32 ",%" PRIu32 ",%u,%u,%u,%u,%.9g,%.9g\n",prefix,i,m->target,m->child,m->type,m->field,m->lane,m->enabled,m->low,m->high)<0)return 0;
+        if(m->patch && fprintf(f,"%s.Sun%u=%u,%u,%.9g\n",prefix,i,
+            (unsigned)(m->patch>>32),(unsigned)m->patch,m->initial)<0)return 0;
     }
     return fprintf(f,"%s.End=1\n",prefix)>=0;
 }
@@ -199,10 +202,15 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
         } else if(sscanf(key,"Point%u.%u%n",&i,&j,&used)==2 && used && !key[used] && i<n.count && j<n.lane[i].count) {
             if(!numbers(v,x,2) || !unit(x[0]) || !unit(x[1]))return -1;
             n.lane[i].point[j]=(TsModPoint){x[0],x[1]};
+        } else if(sscanf(key,"Sun%u%n",&i,&used)==1 && used && !key[used] && i<n.map_count){
+            if(!numbers(v,x,3) || !whole(x[0],0,UINT32_MAX) || !whole(x[1],0,UINT32_MAX) || !unit(x[2]) ||
+               n.map[i].field<TS_MOD_SUNVOX)return -1;
+            n.map[i].patch=((uint64_t)x[0]<<32)|(uint32_t)x[1];
+            n.map[i].initial=x[2];
         } else if(sscanf(key,"Map%u%n",&i,&used)==1 && used && !key[used] && i<n.map_count) {
             if(!numbers(v,x,8) || !whole(x[0],1,UINT32_MAX) || !whole(x[1],0,UINT32_MAX) || !whole(x[2],1,255) ||
                !whole(x[3],0,255) || !whole(x[4],0,n.count-1) || !whole(x[5],0,1) || !unit(x[6]) || !unit(x[7]))return -1;
-            n.map[i]=(TsModMap){x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7]};
+            n.map[i]=(TsModMap){x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],0,0};
         } else return -1;
     }
     *c=n;return 1;

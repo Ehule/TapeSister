@@ -138,6 +138,7 @@ static void mod_effect_label(const TsMatrixEffectControls *v,char *s,size_t n)
         const TsFxCanvasPosition *p=&matrix_window.layout->canvas[i];
         if(p->kind==4 && p->id==v->id && p->name[0]){snprintf(s,n,"%s",p->name);return;}
     }
+    if(v->type==TS_MATRIX_FX_SUNVOX){snprintf(s,n,"%.20s #%u",ts_sunvox_name(&v->sunvox),v->id);return;}
     snprintf(s,n,"%s #%u",ts_matrix_effect_name(v->type),v->id);
 }
 static void mod_target_label(const TsMatrixEffectControls *v,uint32_t child,char *s,size_t n)
@@ -159,6 +160,7 @@ static ModChoice *mod_choice_storage(int *capacity)
     int n=ts_fx_limit(&matrix_window.controls);
     if(n>INT_MAX/(TS_SISTER_FX_SLOT_COUNT+1))return NULL;
     int need=n*(TS_SISTER_FX_SLOT_COUNT+1);
+    if(need<TS_MOD_FIELDS)need=TS_MOD_FIELDS;
     if(need>allocated){
         ModChoice *grown=realloc(list,(size_t)need*sizeof(*grown));if(!grown)return NULL;
         list=grown;allocated=need;
@@ -173,7 +175,7 @@ static int mod_owned(const TsModMap *map,int skip)
         for(unsigned j=0;j<v->modulation.map_count;++j) {
             const TsModMap *m=&v->modulation.map[j];
             if(v->id==modulation_window.node && (int)j==skip)continue;
-            if(m->target==map->target && m->child==map->child && m->type==map->type && m->field==map->field)return 1;
+            if(m->target==map->target && m->child==map->child && m->type==map->type && m->field==map->field && m->patch==map->patch)return 1;
         }
     }
     return 0;
@@ -181,10 +183,10 @@ static int mod_owned(const TsModMap *map,int skip)
 static int mod_first_field(const TsMatrixEffectControls *v,uint32_t child,int skip)
 {
     /* Mix is a useful default for every eligible effect. */
-    for(unsigned j=0;j<85;++j) {
+    for(unsigned j=0;j<TS_MOD_FIELDS;++j) {
         unsigned field=j<5?(j+3)%5:j;
         TsModMap m={.target=v->id,.child=child,.type=ts_mod_target_type(v,child),.field=field};
-        if(ts_mod_field_available(v,child,field) && !mod_owned(&m,skip))return (int)field;
+        if(ts_mod_bind(v,&m) && !mod_owned(&m,skip))return (int)field;
     }
     return -1;
 }
@@ -195,8 +197,8 @@ static int mod_choices(ModChoice *out,int capacity,const TsModControls *c)
         const TsModMap *m=&c->map[at];int target=ts_mod_target(&matrix_window.controls,m);
         if(target<0)return 0;
         const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,target);
-        for(unsigned f=0;f<85 && n<capacity;++f)if(ts_mod_field_available(v,m->child,f)) {
-            TsModMap next=*m;next.field=f;if(mod_owned(&next,at))continue;
+        for(unsigned f=0;f<TS_MOD_FIELDS && n<capacity;++f)if(ts_mod_field_available(v,m->child,f)) {
+            TsModMap next=*m;next.field=f;if(!ts_mod_bind(v,&next) || mod_owned(&next,at))continue;
             out[n]=(ModChoice){.target=v->id,.child=m->child,.field=f};
             ts_mod_parameter_name(v,m->child,f,out[n].name,sizeof(out[n].name));++n;
         }
@@ -516,7 +518,10 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
         int at=modulation_window.menu_row;
         if(at<0){if(c->map_count>=TS_MOD_MAPS)return 1;at=c->map_count++;c->map[at]=(TsModMap){.enabled=1,.lane=modulation_window.lane,.low=0,.high=1};}
         TsModMap *m=&c->map[at];m->target=choices[selected].target;m->child=choices[selected].child;m->field=choices[selected].field;
-        for(int i=0;i<ts_fx_limit(&matrix_window.controls);++i)if(ts_matrix_effect_at(&matrix_window.controls,i)->id==m->target)m->type=ts_mod_target_type(ts_matrix_effect_at(&matrix_window.controls,i),m->child);
+        int dest=ts_fx_find(&matrix_window.controls,m->target);
+        const TsMatrixEffectControls *owner=ts_matrix_effect_at(&matrix_window.controls,dest);
+        m->type=ts_mod_target_type(owner,m->child);
+        ts_mod_bind(owner,m);
         int menu=modulation_window.menu;modulation_window.menu=menu==1?2:0;modulation_window.menu_row=at;modulation_window.menu_first=0;
         mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;return 1;
     }
@@ -758,6 +763,7 @@ static int modulation_connect(uint32_t id,int destination,SDL_AudioDeviceID devi
     if(field<0 || c->map_count>=TS_MOD_MAPS){free(before);return 1;}
     int at=c->map_count++;
     c->map[at]=(TsModMap){.target=target->id,.type=(unsigned)target->type,.field=(unsigned)field,.lane=0,.enabled=1,.low=0,.high=1};
+    ts_mod_bind(target,c->map+at);
     mx_editor_commit(id,source,device,audio,ui);ui->project_modified=1;
     if(before)mx_push(before);
     snprintf(matrix_window.status,sizeof(matrix_window.status),"MODULATION CONNECTED / DOUBLE-CLICK MODULATOR TO EDIT ASSIGNMENTS / CTRL+Z: UNDO");

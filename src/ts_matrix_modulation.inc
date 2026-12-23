@@ -33,8 +33,7 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
             for(int j=0;j<limit;++j){
                 TsMatrixEffectNode *dest=mod_node(f,j);
                 if(dest && dest->mod && dest->mod->active && dest->id==c->map[m].target &&
-                   ts_mod_target_type(&dest->mod->authored,c->map[m].child)==c->map[m].type &&
-                   ts_mod_field_available(&dest->mod->authored,c->map[m].child,c->map[m].field))source->mod->active=1;
+                   ts_mod_matches(&dest->mod->authored,c->map+m))source->mod->active=1;
             }
     }
     for(unsigned order=0;order<f->mod_count;++order){
@@ -63,8 +62,7 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
             for(int j=0;j<limit;++j) {
                 TsMatrixEffectNode *dest=mod_node(f,j);
                 if(!dest || !dest->mod || dest->id!=map->target || !dest->mod->active || !dest->mod->authored.enabled ||
-                   ts_mod_target_type(&dest->mod->authored,map->child)!=map->type ||
-                   !ts_mod_field_available(&dest->mod->authored,map->child,map->field))continue;
+                   !ts_mod_matches(&dest->mod->authored,map))continue;
                 if(map->child) {
                     int enabled=0;
                     for(int k=0;k<dest->mod->authored.board.count;++k)if(dest->mod->authored.board.slot[k].id==map->child)
