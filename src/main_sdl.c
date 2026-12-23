@@ -14674,6 +14674,7 @@ static int keyboard_note_key_event(const SDL_Event *event, SDL_Window *window,
 #include "main_sdl_offline_engine.inc"
 
 #include "main_sdl_recall_send.inc"
+#include "main_sdl_duet_network.inc"
 #include "main_sdl_spectral.inc"
 
 /* MIDI Learn owns Escape before any individual workspace. */
@@ -15329,6 +15330,7 @@ int main(int argc, char **argv)
     RecallSender recall_sender={0};
     recall_network_sender=&recall_sender;
     recall_sender_init(&recall_sender);
+    du_restore();
     int recall_last_indicator=0;
     while (running) {
         recall_send_poll(&recall_sender,device,&audio);
@@ -15337,6 +15339,7 @@ int main(int argc, char **argv)
             recall_last_indicator=recall_indicator;matrix_window.dirty=1;
         }
         recall_network_draw();
+        du_net_draw();
         spectral_poll(device,&audio,&recall_sender);
         ts_profile_lane_begin(0);
         uint64_t profile_ui = ts_profile_begin(TS_PROF_UI);
@@ -15441,6 +15444,7 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
+            if(du_net_event(window,&event))continue;
             if(du_event(window,&event))continue;
             if(ns_text_event(&event))continue;
             if(keep_shortcut(&event,device,&audio,&ui))continue;
@@ -19761,12 +19765,12 @@ int main(int argc, char **argv)
             ts_audio_health_drawable() ||
             (mandala_editor.visible && window_drawable(mandala_editor.window)) ||
             (palette_window.visible && window_drawable(palette_window.window)) ||
-            window_drawable(spatial_window.window) || window_drawable(recall_net.window);
+            window_drawable(spatial_window.window) || window_drawable(recall_net.window) || window_drawable(du_net.window);
         unsigned service_ms = ts_ui_refresh_ms(any_visible, editing, animated);
         if ((recall_sender.socket || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
         service_ms=cw_service_interval(service_ms);
         if ((sp.window || sp.run || sp.filter) && service_ms>32u) service_ms=32u;
-        if (window_drawable(recall_net.window) && service_ms>200u) service_ms=200u;
+        if ((window_drawable(recall_net.window) || window_drawable(du_net.window)) && service_ms>200u) service_ms=200u;
         if (eq_editor.visible && window_drawable(eq_editor.window) && service_ms>33u) service_ms=33u;
         if (sister_window.model.visible && window_drawable(sister_window.window) && service_ms>33u)
             service_ms=33u;
@@ -19831,6 +19835,7 @@ int main(int argc, char **argv)
     audio.live_link_buffer = NULL;
     browser_audition_stop(device,&audio,&ui,&browser_audition,1);
     if (device) SDL_CloseAudioDevice(device);
+    du_net_close();
     du_shutdown();
     keep_shutdown(&audio,&ui);
     portal_free(&portal);

@@ -372,7 +372,7 @@ Drop the private .tessalink file on that panel if needed. Confirm LOCAL
 or LAN in the status. TEST uses a sweep. For a real design enter a short
 prompt, GENERATE and wait for READY. USE SHAPE applies it, resets Mix to
 full wet and releases freeze. RECALL retrieves the stored design. This
-pairing is separate from Live's .tessaduet file. Keep both private.
+pairing is separate from Live's IP setup. Keep pairing files private.
 
 Spectral. Ctrl+Alt+K opens the pads. Choose Drone, a root and a mask.
 Click a pad to start and again to release. Lock protects its seed. Freeze
@@ -449,10 +449,13 @@ pair. A playing Mosaic card does not automatically feed the physical tap.
    the input to Main as needed. For a mono source in the left channel of
    a pair, select the pair > Routing > Mono and center pan. If monitoring
    through that path, keep Duet Direct and hardware monitoring off.
-2. Drop the current private .tessaduet onto the main TapeSister window.
-   Keep its contents out of notes. Ctrl+Alt+T opens Tessa Duet. Check
-   Pair +, input activity and Connected. Done closes the dialog. Reopen
-   to refresh status. If already paired, avoid reloading the file.
+2. Open Ctrl+Alt+T. In Tessa Live > Session enter the Windows wired
+   IP and click Connect. Enter the Tessa IP shown there in TapeSister
+   and click Connect. If the Windows IP is unknown, connect to the
+   wired Tessa IP first and read THIS TAPESISTER IP. Use the direct
+   link, not the NAS adapter. No file transfer. Check INPUT with Pair +.
+   LOOKING means check both IPs and UDP 48722. LINKED means check
+   ASIO capture. CONNECTED confirms signed replies to live input.
 3. Start in Listen only. Ctrl+Alt+A arms once input and link are ready.
    Verify Armed. Ctrl+Alt+L returns to listening, Ctrl+Alt+M mutes and
    disarms. With permission to share the dry input, Ctrl+Alt+H toggles
@@ -473,7 +476,7 @@ pair. A playing Mosaic card does not automatically feed the physical tap.
    Check the actual files even when the recorder reads idle.
 6. On dropout check input, Waiting for Tessa, missed events, overruns and
    mute states. Reconnect before re-arming. Stop recording before changing
-   pair or device. A different pairing requires a fresh app session.
+   pair or device. Use Disconnect to forget a saved address.
    Preserve the project first. See TESSA_DUET.md and ASIO_AUDIO.md.
 
 S15  Visuals and Counterweight

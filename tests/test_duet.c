@@ -31,6 +31,12 @@ int main(int argc,char **argv){
         return 0;
     }
     if(argc==1){
+        assert(du_private_ip("192.168.0.26") && du_private_ip("172.31.1.2"));
+        assert(!du_private_ip("8.8.8.8") && !du_private_ip("10.0.0.256"));
+        assert(!du_private_ip("10.1.02.3") && !du_private_ip("10.0.0.1x"));
+#if defined(_WIN32) || defined(DU_OPENSSL)
+        DuPair pair={0};assert(du_pair_init(&pair));du_pair_free(&pair);
+#endif
         atomic_store(&duet.enabled,1);atomic_store(&duet.cap,85);atomic_store(&duet.online,1);
         atomic_store(&duet.monitor,1);atomic_store(&duet.armed,1);
         DuNote e={.id=1,.start=256,.expire=350,.duration=60000,.hz=22000,.peak=1300,.ratio=200,.depth=45,.rise=10};
@@ -104,7 +110,13 @@ int main(int argc,char **argv){
         puts("Frame timing, cap, local return and dry monitor passed");return 0;
     }
     if(argc<3)return 2;
-    assert(du_load(argv[1]));du_action(4);
+    if(!strcmp(argv[1],"--ip")){
+        assert(du_connect_ip("127.0.0.1",48722));
+        for(int i=0;i<500&&!atomic_load(&duet.linked);i++)SDL_Delay(10);
+        assert(atomic_load(&duet.linked) && !atomic_load(&duet.armed));
+        assert(!atomic_load(&duet.online));
+    }else assert(du_load(argv[1]));
+    du_action(4);
     unsigned blocks=atoi(argv[2])*48000/256,start=SDL_GetTicks(),heard=0;
     int was_online=0,armed=0;
     for(unsigned n=0;n<blocks;n++){
