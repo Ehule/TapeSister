@@ -3,7 +3,7 @@
    An unimplemented act is informational and cannot produce a card. */
 static const TsAct acts[TS_ACT_COUNT+1]={
     [1]={"2Dsliders","Drag a surface for X and Y plus both inversions. Assign each lane to a parameter.",TS_MATRIX_FX_MODULATOR},
-    [2]={"_act_overview",NULL,0},
+    [2]={"_act_overview","Double-click to browse all 177 acts, filter by family and insert a card.",TS_MATRIX_FX_UTILITY},
     [3]={"amxd@",NULL,0},
     [4]={"analyze@","Monitor the loudest bin, spectral centroid and flatness. Audio passes unchanged.",TS_MATRIX_FX_SPECTRA,
         {"GAIN","SMOOTH","LOW","HIGH","CONTRAST","CHANNEL"},{40,53,0,96,49,50,100}},
@@ -17,7 +17,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [11]={"beauty","Four coupled delays / tune each return separately.",TS_MATRIX_FX_BEAUTY},
     [12]={"benjolino","Two oscillators clock a shift register through a resonant low-pass filter.",TS_MATRIX_FX_SOURCE,
         {"OSC A","OSC B","RUNGLER","CUTOFF","RESONANCE","FEEDBACK"},{31,18,53,58,45,31,100}},
-    [13]={"bildsynthi",NULL,0},
+    [13]={"bildsynthi","Filter with the active Spectral image. Open Spectral to load a picture and scan it.",TS_MATRIX_FX_SPECTRA,
+        {"POSITION","RANGE","THRESHOLD","SMOOTH","INVERT","DEPTH"},{50,50,12,46,0,91,100}},
     [14]={"brown","Brownian noise / clock, step size and DC rejection.",TS_MATRIX_FX_BROWN},
     [15]={"buffer_host","Living Buffer / shared rolling tape. Add independent readers.",TS_MATRIX_FX_BUFFER},
     [16]={"buffub","Overdub live input onto a private copy of a region. Write at zero protects the recording.",TS_MATRIX_FX_READER,
@@ -113,7 +114,7 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [81]={"noize@","Interpolated noise / clock, cutoff and resonance.",TS_MATRIX_FX_NOIZE},
     [82]={"normalize","Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence.",TS_MATRIX_FX_SCULPT,
         {"BREAKPOINT","THRESHOLD","AVERAGE","RISE","FALL","LINK"},{54,20,34,26,46,100,100}},
-    [83]={"notepad@",NULL,0},
+    [83]={"notepad@","Double-click to write a short patch note. The first line appears on the card.",TS_MATRIX_FX_UTILITY},
     [84]={"op@","Add, subtract, multiply, divide, minimum, maximum or difference. Rescale and clip.",TS_MATRIX_FX_PAIRED,
         {"OPERATION","SCALE A","SCALE B","BIAS","SYMMETRY","CLIP"},{0,50,50,50,50,56,100}},
     [85]={"oscbank@","Eight weighted partials with variable harmonic stretch and frequency scatter.",TS_MATRIX_FX_SOURCE,
@@ -290,6 +291,7 @@ int ts_act_default_id(int type)
     case TS_MATRIX_FX_PAIRED:return 107;
     case TS_MATRIX_FX_SPECTRA:return 35;
     case TS_MATRIX_FX_FIELD:return 119;
+    case TS_MATRIX_FX_UTILITY:return 83;
     default:return 0; /* act family */
     }
 }
@@ -468,6 +470,7 @@ int ts_act_setup(TsMatrixEffectControls *c,int id)
     }
     const char *name=p->name;
     switch(c->type){
+    case TS_MATRIX_FX_UTILITY:c->a=c->b=c->c=.5f;c->mix=1;break;
     case TS_MATRIX_FX_RING:c->a=.26f;c->b=0;c->c=.26f;break;
     case TS_MATRIX_FX_CHORD_GRAIN:
         c->b=.68f;c->c=!strcmp(name,"gg.rainer")?0:.25f;break;

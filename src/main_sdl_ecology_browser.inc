@@ -6,7 +6,7 @@ static const char *const eco_kind[]={"ALL","EFFECTS","VOICES","SUNVOX","PPOOLL",
 typedef struct { int kind,index;FxInstrumentEntry patch; } EcoItem;
 static struct {
     EcoItem *item;int *list;
-    int count,hits,first,selected,kind,tile,inventory,ready;
+    int count,hits,first,selected,kind,tile,inventory,ready,family;
     char query[60],notice[112];
     float shape[260];
 } eco_browser;
@@ -23,6 +23,32 @@ static int eco_pending(const EcoItem *p)
 {return p && p->kind==ECO_ACT && !ts_act(p->index)->type;}
 static EcoItem *eco_selected(void)
 {return eco_browser.hits?&eco_browser.item[eco_browser.list[eco_browser.selected]]:NULL;}
+enum { ECO_ANY,ECO_SOURCES,ECO_TONE,ECO_ECHOES,ECO_SAMPLES,ECO_PAIRS,ECO_SPECTRA,
+       ECO_SPACE,ECO_CONTROL,ECO_TOOLS,ECO_FAMILIES };
+static const char *const eco_family_name[]={"ALL FAMILIES","SOURCES","TONE","ECHOES","SAMPLES",
+                                          "TWO INPUTS","SPECTRAL","SPATIAL","CONTROL","TOOLS"};
+static int eco_family(int id)
+{
+    if(id==115)return ECO_SPACE;
+    if(id==162 || id==173)return ECO_SOURCES;
+    switch(ts_act(id)->type){
+    case TS_MATRIX_FX_MODULATOR:return ECO_CONTROL;
+    case TS_MATRIX_FX_PARTIALS:case TS_MATRIX_FX_STRING:case TS_MATRIX_FX_BEAST:
+    case TS_MATRIX_FX_BROWN:case TS_MATRIX_FX_CRACKLE:case TS_MATRIX_FX_NOIZE:
+    case TS_MATRIX_FX_SOURCE:return ECO_SOURCES;
+    case TS_MATRIX_FX_ROOM:case TS_MATRIX_FX_CHORUS:case TS_MATRIX_FX_PRDELAY:
+    case TS_MATRIX_FX_BEAUTY:case TS_MATRIX_FX_KAFKA:return ECO_ECHOES;
+    case TS_MATRIX_FX_CHORD_GRAIN:case TS_MATRIX_FX_WAVESET:case TS_MATRIX_FX_SHUTTLE:
+    case TS_MATRIX_FX_TILE_SCAN:case TS_MATRIX_FX_FLOP:case TS_MATRIX_FX_READER:
+    case TS_MATRIX_FX_BUFFER:case TS_MATRIX_FX_HEAD:return ECO_SAMPLES;
+    case TS_MATRIX_FX_MORPH:case TS_MATRIX_FX_PAIRED:case TS_MATRIX_FX_RING:return ECO_PAIRS;
+    case TS_MATRIX_FX_SPECTRA:return ECO_SPECTRA;
+    case TS_MATRIX_FX_FIELD:return ECO_SPACE;
+    case TS_MATRIX_FX_UTILITY:return ECO_TOOLS;
+    case 0:return ECO_ANY;
+    default:return ECO_TONE;
+    }
+}
 static void eco_filter(void)
 {
     eco_browser.first=eco_browser.selected=eco_browser.hits=0;
@@ -31,12 +57,18 @@ static void eco_filter(void)
         if(eco_browser.kind && eco_browser.kind!=p->kind &&
            !(eco_browser.kind==ECO_PIN && eco_pinned(*p)))continue;
         if(eco_pending(p) && !(eco_browser.kind==ECO_ACT && eco_browser.inventory))continue;
-        char label[280];
+        if(eco_browser.kind==ECO_ACT && eco_browser.family &&
+           eco_browser.family!=eco_family(p->index))continue;
+        char label[320];
         snprintf(label,sizeof label,"%s %s %s %s",eco_kind[p->kind],eco_name(p),
                  p->kind==ECO_ACT?(p->index>TS_ACT_CORE?"community":"core"):"",
                  p->kind==ECO_ACT?(eco_pending(p)?"pending":ts_act(p->index)->detail):
                  p->kind==ECO_SUN?ts_sunvox_factory_category(p->index):
                  p->kind==ECO_STARTER?starter_notes[p->index]:"");
+        if(p->kind==ECO_ACT && !eco_pending(p)){
+            size_t end=strlen(label);
+            snprintf(label+end,sizeof label-end," %s",eco_family_name[eco_family(p->index)]);
+        }
         if(p->kind==ECO_ACT && ts_act_program(ts_act(p->index)->type)){
             const TsAct *act=ts_act(p->index);
             size_t used=strlen(label);
@@ -53,6 +85,22 @@ static void eco_filter(void)
             s+=n;
         }
         if(ok)eco_browser.list[eco_browser.hits++]=i;
+    }
+    /* A short name such as op@ may also occur in a longer name. Prefer
+       the exact name, then prefixes, while preserving the remaining order. */
+    if(*eco_browser.query && eco_browser.kind==ECO_ACT){
+        int first=0;
+        for(int rank=0;rank<2;rank++){
+            for(int j=first;j<eco_browser.hits;j++){
+                int row=eco_browser.list[j];
+                const char *name=eco_name(eco_browser.item+row);
+                size_t n=strlen(eco_browser.query);
+                int priority=SDL_strncasecmp(name,eco_browser.query,n)?2:strlen(name)==n?0:1;
+                if(priority!=rank)continue;
+                memmove(eco_browser.list+first+1,eco_browser.list+first,(j-first)*sizeof(int));
+                eco_browser.list[first++]=row;
+            }
+        }
     }
 }
 static void eco_browser_dispose(void)
@@ -92,6 +140,16 @@ static void eco_index(void)
 static void eco_browser_open(void)
 {fx_library_open();eco_index();}
 
+static void fx_utility_open(const TsMatrixEffectControls *c)
+{
+    if(c->act==2){
+        eco_browser_open();
+        eco_browser.kind=ECO_ACT;eco_browser.inventory=1;eco_filter();
+    }else if(c->act==83){
+        snprintf(fx_note_draft,sizeof fx_note_draft,"%s",c->note);
+        fx_act_open(c->id);SDL_StartTextInput();
+    }
+}
 static int eco_patch(FxClipboard *clip,const EcoItem *p)
 {
     TsMatrixControls *c=&clip->controls;
@@ -261,8 +319,11 @@ static void eco_browser_paint(void)
 {
     int x=ECO_X,y=ECO_Y,r=x+580;char s[156];
     mx_rect(x,y,900,578,FX_CABLE);mx_rect(x+2,y+2,896,574,FX_PANEL);
-    fx_panel_text(x+24,y+17,560,25,"ECOLOGY    /    MODULE BROWSER",FX_FOCUS,2,1);
+    fx_panel_text(x+24,y+17,510,25,eco_browser.kind==ECO_ACT?"ECOLOGY / PPOOLL":"ECOLOGY    /    MODULE BROWSER",FX_FOCUS,2,1);
     if(eco_browser.kind==ECO_ACT){
+        fx_button(x+249,y+12,42,"<",0);
+        fx_button(x+297,y+12,184,eco_family_name[eco_browser.family],eco_browser.family!=0);
+        fx_button(x+487,y+12,42,">",0);
         snprintf(s,sizeof s,"%d READY",eco_browser.ready);
         fx_button(x+542,y+12,118,s,!eco_browser.inventory);
         snprintf(s,sizeof s,"ALL %d",TS_ACT_COUNT);
@@ -283,13 +344,18 @@ static void eco_browser_paint(void)
         if(hot)mx_rect(x+22,py,534,35,FX_PANEL);
         mx_rect(x+23,py+2,4,31,hot?FX_FOCUS:fx_color(p->kind+1));
         fx_panel_text(x+38,py+6,378,27,eco_name(p),hot?FX_FOCUS:eco_pending(p)?FX_DIM:FX_TEXT,2,1);
-        const char *group=p->kind==ECO_ACT?(p->index>TS_ACT_CORE?"COMMUNITY":"CORE"):eco_kind[p->kind];
+        const char *group=p->kind==ECO_ACT?(eco_pending(p)?"PENDING":eco_family_name[eco_family(p->index)]):eco_kind[p->kind];
         snprintf(s,sizeof s,"%s%s",eco_pending(p)?"- ":eco_pinned(*p)?"* ":"",group);
         fx_panel_text(x+424,py+10,126,22,s,p->kind==ECO_ACT && !eco_pending(p)?FX_CABLE:FX_DIM,1,1);
     }
     const EcoItem *p=eco_selected();
     if(p){
         fx_panel_text(r,y+154,300,53,eco_name(p),FX_TEXT,2,2);
+        if(p->kind==ECO_ACT){
+            snprintf(s,sizeof s,"%s   /   %s",p->index>TS_ACT_CORE?"COMMUNITY":"CORE",
+                     eco_pending(p)?"PENDING":eco_family_name[eco_family(p->index)]);
+            fx_panel_text(r,y+183,292,21,s,FX_DIM,1,1);
+        }
         if(p->kind==ECO_ACT)snprintf(s,sizeof s,"%s",eco_pending(p)?"Original ppooll act / port pending":ts_act(p->index)->detail);
         else if(p->kind==ECO_SAVED)snprintf(s,sizeof s,"%d cards in this saved patch",p->patch.cards);
         else snprintf(s,sizeof s,"%s",p->kind==ECO_STARTER?starter_notes[p->index]:p->kind==ECO_SUN?
@@ -313,7 +379,8 @@ static void eco_browser_paint(void)
         fx_button(r+97,y+475,195,"+ ADD",1);
         }
     }
-    snprintf(s,sizeof s,"%d / %d     ARROWS SELECT     TAB HEAR     SHIFT+TAB DRY     ENTER ADD     ESC CLOSE",
+    if(eco_browser.kind==ECO_ACT)snprintf(s,sizeof s,"LEFT / RIGHT   FAMILY     UP / DOWN   ACT     TAB   HEAR     SHIFT+TAB   DRY     ENTER   ADD");
+    else snprintf(s,sizeof s,"%d / %d     ARROWS SELECT     TAB HEAR     SHIFT+TAB DRY     ENTER ADD     ESC CLOSE",
              eco_browser.hits?eco_browser.selected+1:0,eco_browser.hits);
     fx_panel_text(x+26,y+537,842,28,s,FX_DIM,1,1);
 }
@@ -327,6 +394,10 @@ static int eco_browser_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
         SDL_Keycode key=e->key.keysym.sym;int mod=e->key.keysym.mod;
         size_t len=strlen(eco_browser.query);
         if(key==SDLK_ESCAPE)close=1;
+        else if(eco_browser.kind==ECO_ACT && (key==SDLK_LEFT || key==SDLK_RIGHT)){
+            eco_browser.family=(eco_browser.family+(key==SDLK_LEFT?-1:1)+ECO_FAMILIES)%ECO_FAMILIES;
+            filter=1;
+        }
         else if(key==SDLK_TAB){hear=!e->key.repeat;dry=mod&KMOD_SHIFT;}
         else if(key==SDLK_RETURN || key==SDLK_KP_ENTER)add=!e->key.repeat;
         else if(key==SDLK_BACKSPACE && len){eco_browser.query[(mod&KMOD_CTRL)?0:len-1]=0;filter=1;}
@@ -339,8 +410,13 @@ static int eco_browser_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceI
     }else if(e->type==SDL_MOUSEWHEEL)step=-wheel;
     else if(e->type==SDL_MOUSEBUTTONDOWN && e->button.button==SDL_BUTTON_LEFT){
         if(x<0 || y<0 || x>=900 || y>=578 || (x>=806 && y<44))close=1;
+        else if(eco_browser.kind==ECO_ACT && y>=12 && y<40 && x>=249 && x<529){
+            eco_browser.family=x>=297 && x<481?0:
+                (eco_browser.family+(x<297?-1:1)+ECO_FAMILIES)%ECO_FAMILIES;
+            filter=1;
+        }
         else if(eco_browser.kind==ECO_ACT && y>=12 && y<40 && x>=542 && x<792){
-            eco_browser.inventory=x>=666;filter=1;
+            eco_browser.inventory=x>=666;eco_browser.family=0;filter=1;
         }
         else if(y>=108 && y<136 && x>=22 && x<876){eco_browser.kind=(x-22)/107;filter=1;}
         else if(y>=153 && y<513 && x>=22 && x<556){

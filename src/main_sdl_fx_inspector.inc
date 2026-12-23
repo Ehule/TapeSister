@@ -75,6 +75,7 @@ static void fx_sunvox_label(char *label,size_t size,const TsSunVoxParameter *p,f
         snprintf(label,size,"%s: %.*s",p->name,(int)(end?end-option:strlen(option)),option);
     } else snprintf(label,size,"%s: %d %s",p->name,raw+p->offset,p->unit);
 }
+static void fx_utility_open(const TsMatrixEffectControls *c);
 static int fx_act_visible(void)
 {return fx_canvas.popup==FX_ACT_PANEL;}
 static void fx_act_open(uint32_t id)
@@ -296,7 +297,9 @@ static void fx_inspector_controls_paint(void)
         fx_panel_text(x+62,FX_INSPECT_PAGER+7,width-122,24,label,FX_DIM,1,1);
     }
     int flags=c && c->id==mx_voice_id?mx_voice_flags:0;
-    if(c && ts_act_fields(c->type)){
+    if(c && c->type==TS_MATRIX_FX_UTILITY){
+        fx_button(x,FX_INSPECT_ACTION,width,c->act==83?"EDIT NOTE":"BROWSE ACTS",1);
+    }else if(c && ts_act_fields(c->type)){
         fx_button(x,FX_INSPECT_ACTION,width,ts_act_program(c->type)?"OPEN ACT":c->type==TS_MATRIX_FX_KAFKA?"OPEN KAFKA2":"OPEN FLOP",1);
     }else if(c && c->type==TS_MATRIX_FX_BUFFER){
         int third=width/3;
@@ -614,6 +617,7 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
         if(x<left_x || x>=left_x+width)return 1;
+        if(c->type==TS_MATRIX_FX_UTILITY){fx_utility_open(c);return 1;}
         if(ts_act_fields(c->type)){fx_act_open(c->id);return 1;}
         if(c->type==TS_MATRIX_FX_BUFFER){
             if(!mx_editable())return 1;

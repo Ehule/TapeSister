@@ -27,6 +27,7 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
     snprintf(text,sizeof text,"ppooll  /  %s  #%u",p->name,c->id);
     fx_panel_text(x+24,y+18,363,26,text,FX_TEXT,2,1);
     if(c->type==TS_MATRIX_FX_SOURCE || c->act==162 || c->act==173)fx_button(x+510,y+13,142,"TRIGGER",0);
+    if(c->act==13)fx_button(x+432,y+13,220,"OPEN SPECTRAL",0);
     if(c->type==TS_MATRIX_FX_READER){
         int tile=mx_act_view.id==c->id && mx_act_view.seconds>0;
         fx_button(x+366,y+13,124,c->act==109 || c->act==160?"LOAD BANK":"LOAD TILE",tile);
@@ -108,6 +109,7 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
 static void fx_program_action(const TsMatrixEffectControls *c,int dx,SDL_AudioDeviceID device,AudioState *audio,
                               TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
+    if(c->act==13 && dx>=432 && dx<652)spectral_show(matrix_window.window);
     if(c->type==TS_MATRIX_FX_READER && dx>=366 && dx<568)
         fx_load_tiles(c,dx>=496,device,audio,pages,bank);
     if(((c->type==TS_MATRIX_FX_SOURCE || c->act==162 || c->act==173) && dx>=510 && dx<652) ||

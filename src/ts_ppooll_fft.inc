@@ -4,6 +4,7 @@
 enum { PP_FFT=512, PP_HALF=PP_FFT/2, PP_HOP=PP_FFT/4, PP_HISTORY=128 };
 typedef struct {float magnitude,advance;} PpPeak;
 typedef struct {
+    float photo[48];int has_photo;
     float window[PP_FFT],phase[2][PP_HALF],prior[2][PP_HALF];
     float mask[2][PP_HALF],plot[PP_HALF],meter[3];
     uint16_t reverse[PP_FFT];

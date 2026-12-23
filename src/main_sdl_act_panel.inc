@@ -7,6 +7,7 @@ static const TsMatrixEffectControls *fx_act_card(void)
 {
     int slot=mx_effect_slot();
     const TsMatrixEffectControls *c=slot<0?NULL:ts_matrix_effect_at(&matrix_window.controls,slot);
+    if(c && c->act==83)return c;
     return c && ts_act_fields(c->type) && fx_inspector_build()>=6+ts_act_fields(c->type)?c:NULL;
 }
 static int fx_act_cell(int kafka,int j,SDL_Rect *r)
@@ -27,9 +28,49 @@ static int fx_act_cell(int kafka,int j,SDL_Rect *r)
     return shared[j];
 }
 #include "main_sdl_program_panel.inc"
+static char fx_note_draft[sizeof(((TsMatrixEffectControls *)0)->note)];
+static void fx_note_append(const char *s)
+{
+    size_t n=strlen(fx_note_draft);
+    for(;s && *s && n+1<sizeof fx_note_draft;s++)
+        if((*s>=32 && *s<=126) || *s=='\n')fx_note_draft[n++]=*s;
+    fx_note_draft[n]=0;
+}
+static void fx_note_paint(void)
+{
+    int x=ACT_X,y=ACT_Y;
+    mx_rect(x,y,880,598,FX_CABLE);mx_rect(x+2,y+2,876,594,FX_PANEL);
+    fx_panel_text(x+24,y+18,480,28,"ppooll  /  notepad@",FX_FOCUS,2,1);
+    fx_button(x+636,y+13,106,"SAVE",1);fx_button(x+752,y+13,104,"CANCEL",0);
+    mx_rect(x+24,y+70,832,428,FX_BG);
+    char row[67];int line=0,col=0;
+    for(size_t i=0;;i++){
+        char ch=fx_note_draft[i];
+        if(!ch || ch=='\n' || col==65){
+            row[col]=0;line++;col=0;if(!ch)break;
+        }
+        if(ch!='\n')row[col++]=ch;
+    }
+    int skip=SDL_max(0,line-14);col=line=0;
+    for(size_t i=0;;i++){
+        char ch=fx_note_draft[i];
+        if(!ch || ch=='\n' || col==65){
+            if(!ch)row[col++]='_';
+            row[col]=0;
+            if(line>=skip)fx_panel_text(x+45,y+88+28*(line-skip),800,26,row,FX_TEXT,2,1);
+            line++;col=0;if(!ch)break;
+        }
+        if(ch!='\n')row[col++]=ch;
+    }
+    char hint[112];
+    snprintf(hint,sizeof hint,"%u / 256   ASCII      CTRL+V   Paste      CTRL+ENTER   Save      ESC   Cancel",
+             (unsigned)strlen(fx_note_draft));
+    fx_panel_text(x+24,y+532,832,30,hint,FX_CABLE,1,1);
+}
 static void fx_act_paint(void)
 {
     const TsMatrixEffectControls *c=fx_act_card();if(!c)return;
+    if(c->act==83){fx_note_paint();return;}
     if(ts_act_program(c->type)){fx_program_paint(c);return;}
     int kafka=c->type==TS_MATRIX_FX_KAFKA,x=ACT_X,y=ACT_Y;
     const TsActView *view=&mx_act_view;
@@ -99,6 +140,25 @@ static int fx_act_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID dev
     int click=e->type==SDL_MOUSEBUTTONDOWN,left=click && e->button.button==SDL_BUTTON_LEFT;
     int dx=x-ACT_X,dy=y-ACT_Y;
     w->dirty=1;
+    if(c && c->act==83){
+        int key=e->type==SDL_KEYDOWN?e->key.keysym.sym:0;
+        int ctrl=key && (e->key.keysym.mod&KMOD_CTRL);
+        int bar=left && dy>=13 && dy<41;
+        int save=(bar && dx>=636 && dx<742) || (ctrl && key==SDLK_RETURN);
+        if(save && mx_editable()){
+            TsMatrixEffectControls next=*c;
+            snprintf(next.note,sizeof next.note,"%s",fx_note_draft);
+            if(!ts_fx_set(&w->controls,mx_effect_slot(),&next))return 1;
+            mx_commit_controls(device,audio,ui);
+        }
+        if(save || key==SDLK_ESCAPE || (bar && dx>=752 && dx<856)){
+            SDL_StopTextInput();fx_canvas.popup=0;
+        }else if(e->type==SDL_TEXTINPUT)fx_note_append(e->text.text);
+        else if(key==SDLK_RETURN)fx_note_append("\n");
+        else if(key==SDLK_BACKSPACE && *fx_note_draft)fx_note_draft[strlen(fx_note_draft)-1]=0;
+        else if(ctrl && key==SDLK_v){char *t=SDL_GetClipboardText();fx_note_append(t);SDL_free(t);}
+        return 1;
+    }
     if(!c || (e->type==SDL_KEYDOWN && e->key.keysym.sym==SDLK_ESCAPE) ||
        (left && (dx<0 || dy<0 || dx>=880 || dy>=598 || (dy>=13 && dy<41 && dx>=786)))){
         w->drag=0;SDL_CaptureMouse(SDL_FALSE);fx_canvas.popup=0;return 1;

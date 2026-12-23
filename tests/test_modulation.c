@@ -522,6 +522,18 @@ static void program_check(int id)
         }
         TsActView view;
         assert(ts_matrix_act_view(&fx,0,v->id,&view) && view.id==v->id);
+        if(!mode && id==13){
+            fx.photo_valid=1;
+            memset(fx.photo_row,0,sizeof fx.photo_row);
+            double dark=0,bright=0;
+            for(int i=0;i<8192;i++){
+                if(i==4096)for(int j=0;j<48;j++)fx.photo_row[j]=1;
+                float amplitude=fabsf(ts_matrix_effects_process(&fx,0,(TsStereoFrame){.1f*sinf(.09f*i),0},(TsStereoFrame){0},1).l);
+                if(i>=2048 && i<4096)dark+=amplitude;
+                if(i>=6144)bright+=amplitude;
+            }
+            assert(bright>dark*4);
+        }
         if(!mode && id==4)assert(view.position[0]>70 && view.position[0]<200 && view.position[1]>80);
         if(!mode && id==113){
             unsigned total=0;
@@ -564,7 +576,7 @@ static void ppooll(void)
     uint32_t rec_id=c.effect->id;
     assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_STATUS,NULL)==1);
     assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_HOLD_A,NULL)==0);
-    for(unsigned j=0;j<480015;j++)sample(&fx,.14f);
+    for(unsigned j=0;j<480015;j++)sample(&fx,0);
     assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_STATUS,NULL)==121);
     assert(ts_matrix_buffer_copy(&fx,0,rec_id,0,0,NULL)==480000);
     assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_CLEAR,NULL)==1);
@@ -581,6 +593,7 @@ static void ppooll(void)
         assert(ts_matrix_effect_add(&c,act->type)==0 && ts_act_setup(c.effect,id));
         TsMatrixEffectControls *v=c.effect;
         assert(!strcmp(ts_matrix_effect_title(v),act->name) && ts_matrix_valid(&c));
+        if(id==83)strcpy(v->note,"to PA = A + B\nmerge below 200 Hz");
         const TsModControls *motion=&v->modulation;
         if(id==1)near(ts_mod_blend(&motion->surface,.3f,.9f,2),.7,1e-6);
         if(id==80)for(int i=0;i<4;i++)near(ts_mod_blend(&motion->surface,1,0,i),i==1,1e-6);
@@ -605,11 +618,16 @@ static void ppooll(void)
         fclose(out);
         assert(ts_matrix_valid(&loaded) && loaded.effect[0].act==id);
         assert(!memcmp(v->knob,loaded.effect[0].knob,sizeof v->knob));
+        if(id==83){
+            assert(!strcmp(v->note,loaded.effect[0].note));
+            assert(ts_matrix_read(&loaded,"Matrix.Note0","4142ff")==-1);
+            assert(!strcmp(v->note,loaded.effect[0].note));
+        }
         assert(ts_matrix_read(&loaded,"Matrix.Act0","256")==-1);
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=147);
+    assert(count>=150);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

@@ -73,6 +73,10 @@ typedef struct {
 } CanvasVoice;
 const char *ts_matrix_voice_label(int type,unsigned field)
 {
+    if(type==TS_MATRIX_FX_UTILITY){
+        static const char *const label[]={"BALANCE","WIDTH","LEVEL"};
+        return field<3?label[field]:"";
+    }
     if(ts_act_program(type))return field<3?ts_act(ts_act_default_id(type))->control[field]:"";
     static const char *const name[][3]={
         {"ROOT","RELEASE","SPREAD"},{"POSITION","DENSITY","CHORD"},
@@ -396,6 +400,11 @@ static TsStereoFrame voice_frame(CanvasVoice *v,int type,TsStereoFrame x,TsStere
     v->b+=v->smooth*(v->target[1]-v->b);
     v->c+=v->smooth*(v->target[2]-v->c);
     x.l=fmaxf(-4,fminf(4,x.l));x.r=fmaxf(-4,fminf(4,x.r));
+    if(type==TS_MATRIX_FX_UTILITY){
+        TsStereoFrame y=pp_spread(x.l,x.r,2*v->b);
+        y.l*=2*v->c*fminf(1,2-2*v->a);y.r*=2*v->c*fminf(1,2*v->a);
+        return y;
+    }
     if(ts_act_program(type))return program_frame(v,type,x,key,hit);
     if(type==TS_MATRIX_FX_KAFKA)return ts_sister_machine_process_frame(v->kafka,x,x).mix;
     if(type>=TS_MATRIX_FX_CHORUS)return act_frame(v,type,x);

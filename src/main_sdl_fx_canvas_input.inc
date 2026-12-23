@@ -359,6 +359,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
         if(e->button.clicks>=2 && n->row.kind==2 && n->row.index==TS_MATRIX_BOARD){sister_board_open_from(0,e->button.windowID);return 1;}
         if(e->button.clicks>=2 && n->row.kind==4) {
             const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,ts_fx_slot(n->row.index));
+            if(c->type==TS_MATRIX_FX_UTILITY){fx_utility_open(c);return 1;}
             if(ts_act_fields(c->type)){fx_act_open(c->id);return 1;}
             if(c->type==TS_MATRIX_FX_PEDALBOARD){sister_board_open_from(c->id,e->button.windowID);return 1;}
             if(c->type==TS_MATRIX_FX_MODULATOR){modulation_open(c->id);return 1;}
