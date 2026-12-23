@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **51 insertable
-cards**, including 42 audio and monitoring entries and 9 control setups. The
-remaining 126 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **66 insertable
+cards**, including 57 audio and monitoring entries and 9 control setups. The
+remaining 111 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -69,6 +69,15 @@ for multiplication or pitch tracking. In **snare@**, **gongue@** and the
 other clocked percussion cards, set Rate to zero for manual strikes.
 Use Trigger on the panel or send hit events. No sequence is required.
 
+## Tone and dynamics
+
+Try **snare@ → abl.modalres@ → threekomp**. Raise decay, then sweep the
+material control to pull the upper modes out of tune. The compressor uses
+linked stereo detection in each of three bands. **feedbacker** has a
+bounded internal return. Start with Return low and raise it slowly.
+**fffb@** and **rez@** each use eight bands in this version. **TFF** has
+four harmonic filters. **waveshapers@** morphs between six curves.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -83,6 +92,7 @@ audition uses a temporary filter so you can hear the motion.
 
 | Act | Collection | Card | What to try |
 | --- | --- | --- | --- |
+| `animator@` | Core | Filter or dynamics | Four moving band levels. Sweep the phase spacing or offset the right channel. |
 | `arpanner` | Core | Audio | Stereo auto pan / motion rate and depth. |
 | `bandfollower` | Core | Modulator setup | Four independent band envelopes / connect a key and map the lanes. |
 | `beast` | Core | Audio | Rewriting oscillator / seed it from a tile or a cable. |
@@ -97,6 +107,8 @@ audition uses a temporary filter so you can hear the motion.
 | `distort@` | Core | Audio | Bit reduction, sample hold and hard clipping. |
 | `eq@` | Core | Audio | Editable stereo EQ / open the equalizer for band controls. |
 | `euclid` | Core | Modulator setup | Four Euclidean pulse lanes. Preview drives a filter. |
+| `feedbacker` | Core | Filter or dynamics | A level follower drives a filtered feedback loop. Return pushes it toward a howl. |
+| `fffb@` | Core | Filter or dynamics | Eight parallel band-pass filters with variable spacing, alternating pan and gain. |
 | `flop` | Core | Loop player | Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region. |
 | `fmrm` | Core | Source | FM carrier and modulator. Raise Ring to multiply the incoming sound. |
 | `frack` | Core | Modulator setup | X/Y gesture lanes / open Surface to play and record. |
@@ -110,6 +122,7 @@ audition uses a temporary filter so you can hear the motion.
 | `modul.ator` | Core | Modulator setup | Draw a looping curve and map its range to another card. |
 | `morph` | Core | Audio | Two spectral inputs / hold either side and blend. |
 | `noize@` | Core | Audio | Interpolated noise / clock, cutoff and resonance. |
+| `normalize` | Core | Filter or dynamics | Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence. |
 | `oscbank@` | Core | Source | Eight weighted partials with variable harmonic stretch and frequency scatter. |
 | `overdrive@` | Core | Audio | Soft drive with asymmetry and a tone filter. |
 | `paf@` | Core | Source | Phase-aligned formant synthesis with variable bandwidth and vibrato. |
@@ -117,20 +130,31 @@ audition uses a temporary filter so you can hear the motion.
 | `pulse@` | Core | Modulator setup | Tempo pulse lanes with different periods. |
 | `pulsegen` | Core | Source | Trigger a decaying resonant impulse. Set Rate to zero for manual strikes. |
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
+| `rez@` | Core | Filter or dynamics | Eight tuned resonators. Scatter moves individual partials away from the harmonic series. |
 | `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
 | `sinsE` | Core | Source | Staggered sine envelopes. Strike to restart all partials. |
 | `sinus` | Core | Source | Stereo sine pair with an adjustable octave grid, fine tuning and tremolo. |
 | `spectral_sins` | Core | Audio | Partial Choir / eight resonating bands with tuning and decay. |
 | `svf2@` | Core | Audio | State-variable filter / low, band, high and notch. |
+| `TFF` | Core | Filter or dynamics | Four harmonic resonances with independent band levels and a common tuning. |
+| `threekomp` | Core | Filter or dynamics | Three linked stereo compressors with separate thresholds below 200 Hz and above 2 kHz. |
 | `transientshaper` | Core | Audio | Transient processor / reshape the attack and body. |
+| `w_filter` | Core | Filter or dynamics | Cascade up to four low, band, bell, notch or high filters. Gain centers at unity. |
 | `walk` | Core | Modulator setup | Four seeded step walks. Preview drives a filter. |
 | `wavelets` | Core | Source | Windowed wave trains with a resonant high-pass. Trigger from the panel or hits. |
+| `waveshapers@` | Core | Filter or dynamics | Morph between soft clipping, sine, fold, polynomial, rectifier and hard clipping. |
+| `wrapfilter` | Core | Filter or dynamics | Wrap loud excursions before a resonant cascade. Flavour sweeps low to high. |
+| `x_filter` | Core | Filter or dynamics | Input level moves a cascaded low or high cut. Raise Ripple for a resonant edge. |
 | `abl.crackle@` | Community | Audio | Sparse impulses / density, intensity and color. |
+| `abl.modalres@` | Community | Filter or dynamics | Excite eight damped modes. Morph from a harmonic string toward an inharmonic plate. |
 | `abl.wander@` | Community | Modulator setup | Smooth random movement / map lanes to any card. |
 | `avdog@` | Community | Source | Swept struck resonator with coupled excitation and saturation. |
 | `choppa@` | Community | Audio | Wavesets / repeat slices between positive zero crossings. |
+| `colloquial` | Community | Filter or dynamics | Saturate and flutter a narrow-band signal. LoFi lowers sample rate and bit depth. |
 | `gongue@` | Community | Source | Metallic gong modes. Excite with a strike or a live cable. |
 | `kafka2` | Community | Three-head tape | Independent 40 s tape / delay, scrub and span. Double-click for all three heads. |
 | `lpg@` | Community | Audio | Low-pass gate / follow transients, decay and VCA balance. |
 | `rc_cocolase` | Community | Audio | Shuttle / two reversible readers. Load a tile or connect live audio. |
 | `snare@` | Community | Source | Tuned snare body with a filtered noise tail and a short click. |
+| `ultrasound@` | Community | Filter or dynamics | Excite a capped high resonance with signal and noise. Track follows input level. |
+| `velour@` | Community | Filter or dynamics | Transient-triggered sine and sinc clusters over a stepped input texture. |
