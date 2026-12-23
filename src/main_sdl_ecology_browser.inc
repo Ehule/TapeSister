@@ -37,6 +37,13 @@ static void eco_filter(void)
                  p->kind==ECO_ACT?(eco_pending(p)?"pending":ts_act(p->index)->detail):
                  p->kind==ECO_SUN?ts_sunvox_factory_category(p->index):
                  p->kind==ECO_STARTER?starter_notes[p->index]:"");
+        if(p->kind==ECO_ACT && ts_act_program(ts_act(p->index)->type)){
+            const TsAct *act=ts_act(p->index);
+            size_t used=strlen(label);
+            snprintf(label+used,sizeof label-used," %s %s %s %s %s %s %s",
+                     fx_program_group(act->type),act->control[0],act->control[1],act->control[2],
+                     act->control[3],act->control[4],act->control[5]);
+        }
         int ok=1;
         for(const char *s=eco_browser.query;*s;){
             if(*s==' '){s++;continue;}

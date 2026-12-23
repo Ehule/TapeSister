@@ -10,12 +10,11 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. The 36
-playable native adaptations comprise 13 new audio card types, 14 entries
-using existing audio engines, and 9 Modulator setups. The last two groups
-share engines, so the browser count measures available names. These are
-TapeSister implementations with their own controls and sound. They do not
-load Max, read Max presets or promise sample-identical output.
+utilities and visual acts. It excludes in-progress and fix folders. There are **51 insertable
+cards**, including 42 audio and monitoring entries and 9 control setups. The
+remaining 126 are listed for reference. Counts refer to named acts. Some
+share a TapeSister engine. These native adaptations have their own parameter
+ranges and sound. They do not load Max or Max presets.
 
 ## Play a region with flop
 
@@ -56,6 +55,20 @@ history. The engine uses a fixed backing store of about 22 MiB at 48 kHz
 per card, plus working memory. There is no connection to global Sister
 Machine transport or memory.
 
+## Sources and percussion
+
+Search for **source** in the ppooll tab and audition with Tab. A source can
+play directly into a bus. Start at low monitor gain. Double-click to see
+its output trace. The first six controls can be mapped independently. Use
+the bottom row for mix, gain and bypass time. Right-click to reset a slider
+to that specific act’s default.
+
+For external processing, feed **fmrm** or **mc.mod** and raise Ring. The
+External controls on **LFFO** and **frequenzteiler** use the incoming signal
+for multiplication or pitch tracking. In **snare@**, **gongue@** and the
+other clocked percussion cards, set Rate to zero for manual strikes.
+Use Trigger on the panel or send hit events. No sequence is required.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -68,41 +81,56 @@ audition uses a temporary filter so you can hear the motion.
 
 ## Playable inventory
 
-| Act | Collection | Implementation | What to try |
+| Act | Collection | Card | What to try |
 | --- | --- | --- | --- |
-| `arpanner` | Core | Existing audio engine | Stereo auto pan / motion rate and depth. |
+| `arpanner` | Core | Audio | Stereo auto pan / motion rate and depth. |
 | `bandfollower` | Core | Modulator setup | Four independent band envelopes / connect a key and map the lanes. |
-| `beast` | Core | Existing audio engine | Rewriting oscillator / seed it from a tile or a cable. |
-| `beauty` | Core | Existing audio engine | Four coupled delays / tune each return separately. |
-| `brown` | Core | New audio card | Brownian noise / clock, step size and DC rejection. |
-| `buffer_host` | Core | Existing audio engine | Living Buffer / shared rolling tape. Add independent readers. |
+| `beast` | Core | Audio | Rewriting oscillator / seed it from a tile or a cable. |
+| `beauty` | Core | Audio | Four coupled delays / tune each return separately. |
+| `benjolino` | Core | Source | Two oscillators clock a shift register through a resonant low-pass filter. |
+| `brown` | Core | Audio | Brownian noise / clock, step size and DC rejection. |
+| `buffer_host` | Core | Audio | Living Buffer / shared rolling tape. Add independent readers. |
 | `chaos` | Core | Modulator setup | Lorenz attractor / three related modulation paths. |
-| `chebyshev@` | Core | New audio card | Harmonic waveshaper / blend neighboring polynomial orders. |
-| `chorus@` | Core | New audio card | Stereo modulated delay / rate, depth and feedback. |
-| `distort@` | Core | New audio card | Bit reduction, sample hold and hard clipping. |
-| `eq@` | Core | Existing audio engine | Editable stereo EQ / open the equalizer for band controls. |
+| `chebyshev@` | Core | Audio | Harmonic waveshaper / blend neighboring polynomial orders. |
+| `chorus@` | Core | Audio | Stereo modulated delay / rate, depth and feedback. |
+| `cloud` | Core | Source | Eight moving sine voices wander between stereo pitch and amplitude distributions. |
+| `distort@` | Core | Audio | Bit reduction, sample hold and hard clipping. |
+| `eq@` | Core | Audio | Editable stereo EQ / open the equalizer for band controls. |
 | `euclid` | Core | Modulator setup | Four Euclidean pulse lanes. Preview drives a filter. |
-| `flop` | Core | New audio card | Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region. |
+| `flop` | Core | Loop player | Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region. |
+| `fmrm` | Core | Source | FM carrier and modulator. Raise Ring to multiply the incoming sound. |
 | `frack` | Core | Modulator setup | X/Y gesture lanes / open Surface to play and record. |
-| `gg.rainer` | Core | Existing audio engine | Grain cloud / single pitch, dense overlapping grains. |
-| `kk.rainer` | Core | Existing audio engine | Grain cloud / scattered octaves and variable position. |
-| `kompressor` | Core | Existing audio engine | Stereo compressor with sidechain and editable dynamics. |
-| `limi` | Core | New audio card | Stereo peak limiter / threshold, release and makeup. |
+| `frequenzteiler` | Core | Source | Four saw subharmonics. External follows positive input crossings. |
+| `gg.rainer` | Core | Audio | Grain cloud / single pitch, dense overlapping grains. |
+| `kk.rainer` | Core | Audio | Grain cloud / scattered octaves and variable position. |
+| `kompressor` | Core | Audio | Stereo compressor with sidechain and editable dynamics. |
+| `LFFO` | Core | Source | Shaped oscillator with smooth drift and clipping. External multiplies a cable. |
+| `limi` | Core | Audio | Stereo peak limiter / threshold, release and makeup. |
+| `mc.mod` | Core | Source | Stereo oscillator with phase tilt, per-cycle jitter and folding. Raise Ring for AM. |
 | `modul.ator` | Core | Modulator setup | Draw a looping curve and map its range to another card. |
-| `morph` | Core | Existing audio engine | Two spectral inputs / hold either side and blend. |
-| `noize@` | Core | New audio card | Interpolated noise / clock, cutoff and resonance. |
-| `overdrive@` | Core | New audio card | Soft drive with asymmetry and a tone filter. |
-| `prdelay@` | Core | New audio card | Independent left and right delays with crossed feedback. |
+| `morph` | Core | Audio | Two spectral inputs / hold either side and blend. |
+| `noize@` | Core | Audio | Interpolated noise / clock, cutoff and resonance. |
+| `oscbank@` | Core | Source | Eight weighted partials with variable harmonic stretch and frequency scatter. |
+| `overdrive@` | Core | Audio | Soft drive with asymmetry and a tone filter. |
+| `paf@` | Core | Source | Phase-aligned formant synthesis with variable bandwidth and vibrato. |
+| `prdelay@` | Core | Audio | Independent left and right delays with crossed feedback. |
 | `pulse@` | Core | Modulator setup | Tempo pulse lanes with different periods. |
+| `pulsegen` | Core | Source | Trigger a decaying resonant impulse. Set Rate to zero for manual strikes. |
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
-| `rm@` | Core | Existing audio engine | Ring mod / internal oscillator or external carrier on B. |
-| `spectral_sins` | Core | Existing audio engine | Partial Choir / eight resonating bands with tuning and decay. |
-| `svf2@` | Core | New audio card | State-variable filter / low, band, high and notch. |
-| `transientshaper` | Core | Existing audio engine | Transient processor / reshape the attack and body. |
+| `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
+| `sinsE` | Core | Source | Staggered sine envelopes. Strike to restart all partials. |
+| `sinus` | Core | Source | Stereo sine pair with an adjustable octave grid, fine tuning and tremolo. |
+| `spectral_sins` | Core | Audio | Partial Choir / eight resonating bands with tuning and decay. |
+| `svf2@` | Core | Audio | State-variable filter / low, band, high and notch. |
+| `transientshaper` | Core | Audio | Transient processor / reshape the attack and body. |
 | `walk` | Core | Modulator setup | Four seeded step walks. Preview drives a filter. |
-| `abl.crackle@` | Community | New audio card | Sparse impulses / density, intensity and color. |
+| `wavelets` | Core | Source | Windowed wave trains with a resonant high-pass. Trigger from the panel or hits. |
+| `abl.crackle@` | Community | Audio | Sparse impulses / density, intensity and color. |
 | `abl.wander@` | Community | Modulator setup | Smooth random movement / map lanes to any card. |
-| `choppa@` | Community | Existing audio engine | Wavesets / repeat slices between positive zero crossings. |
-| `kafka2` | Community | New audio card | Independent 40 s tape / delay, scrub and span. Double-click for all three heads. |
-| `lpg@` | Community | New audio card | Low-pass gate / follow transients, decay and VCA balance. |
-| `rc_cocolase` | Community | Existing audio engine | Shuttle / two reversible readers. Load a tile or connect live audio. |
+| `avdog@` | Community | Source | Swept struck resonator with coupled excitation and saturation. |
+| `choppa@` | Community | Audio | Wavesets / repeat slices between positive zero crossings. |
+| `gongue@` | Community | Source | Metallic gong modes. Excite with a strike or a live cable. |
+| `kafka2` | Community | Three-head tape | Independent 40 s tape / delay, scrub and span. Double-click for all three heads. |
+| `lpg@` | Community | Audio | Low-pass gate / follow transients, decay and VCA balance. |
+| `rc_cocolase` | Community | Audio | Shuttle / two reversible readers. Load a tile or connect live audio. |
+| `snare@` | Community | Source | Tuned snare body with a filtered noise tail and a short click. |

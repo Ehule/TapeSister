@@ -85,6 +85,7 @@ static void fx_act_open(uint32_t id)
 static void fx_act_label(const TsMatrixEffectControls *c,int i,char *label,size_t size)
 {
     int t=c->type,k=c->knob[i];
+    if(ts_act_program(t)){ts_act_format(ts_act(c->act),i+3,k*.01f,label,size);return;}
     const char *name=ts_act_label(t,i);
     if(ts_act_steps(t,i)==1)snprintf(label,size,"%s  %s",name,k?"ON":"OFF");
     else if(t==TS_MATRIX_FX_KAFKA && (i==K_RATE2 || i==K_RATE3))
@@ -112,6 +113,7 @@ static int fx_inspector_build(void)
     if(slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,slot);TsMatrixEffectControls defaults;
         ts_matrix_effect_default(&defaults,c->type,c->id);
+        if(c->act)ts_act_setup(&defaults,c->act);
         if(c->type==TS_MATRIX_FX_SUNVOX) {
             for(int i=0;i<ts_sunvox_parameter_count(&c->sunvox);++i) {
                 TsSunVoxParameter p;if(!ts_sunvox_parameter(&c->sunvox,i,&p))continue;
@@ -295,7 +297,7 @@ static void fx_inspector_controls_paint(void)
     }
     int flags=c && c->id==mx_voice_id?mx_voice_flags:0;
     if(c && ts_act_fields(c->type)){
-        fx_button(x,FX_INSPECT_ACTION,width,c->type==TS_MATRIX_FX_KAFKA?"OPEN KAFKA2":"OPEN FLOP",1);
+        fx_button(x,FX_INSPECT_ACTION,width,ts_act_program(c->type)?"OPEN ACT":c->type==TS_MATRIX_FX_KAFKA?"OPEN KAFKA2":"OPEN FLOP",1);
     }else if(c && c->type==TS_MATRIX_FX_BUFFER){
         int third=width/3;
         snprintf(label,sizeof label,"%s %dS",flags&1?"RUN":"HOLD",flags>>1);
@@ -550,6 +552,7 @@ static void fx_perform_voice(const TsMatrixEffectControls *c,int action,SDL_Audi
     mx_voice_flags=flags;mx_voice_id=c->id;
     matrix_window.dirty=1;
     if(!table){
+        if(ts_act_program(c->type)){snprintf(matrix_window.status,sizeof matrix_window.status,"%s / TRIGGER",ts_matrix_effect_title(c));return;}
         if(c->type==TS_MATRIX_FX_FLOP){strcpy(matrix_window.status,"FLOP / TRIGGER");return;}
         if(c->type==TS_MATRIX_FX_KAFKA){
             strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"KAFKA / TAPE CLEARED":flags?"KAFKA / HELD":"KAFKA / CAPTURING");return;

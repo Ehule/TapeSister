@@ -1,0 +1,60 @@
+/* Keep named programs on the same inspector, undo and modulation paths as
+   the other voices. The inspector guarantees six primary rows first. */
+static const char *fx_program_group(int type)
+{
+    switch(type){
+    case TS_MATRIX_FX_SOURCE:return "SOURCE";
+    default:return "";
+    }
+}
+static int fx_program_cell(int j,SDL_Rect *r)
+{
+    *r=(SDL_Rect){ACT_X+24+282*(j%3),ACT_Y+270+79*(j/3),268,66};
+    return ((const int[]){0,1,2,6,7,8,3,4,5})[j];
+}
+static void fx_program_paint(const TsMatrixEffectControls *c)
+{
+    int x=ACT_X,y=ACT_Y;
+    const TsAct *p=ts_act(c->act);
+    char text[144];
+    mx_rect(x,y,880,598,FX_CABLE);mx_rect(x+2,y+2,876,594,FX_PANEL);
+    snprintf(text,sizeof text,"ppooll  /  %s  #%u",p->name,c->id);
+    fx_panel_text(x+24,y+18,363,26,text,FX_TEXT,2,1);
+    if(c->type==TS_MATRIX_FX_SOURCE)fx_button(x+510,y+13,142,"TRIGGER",0);
+    fx_button(x+662,y+13,116,c->enabled?"ACTIVE":"BYPASS",c->enabled);
+    fx_button(x+786,y+13,70,"ESC",0);
+    snprintf(text,sizeof text,"%s   /   %s",c->act<=TS_ACT_CORE?"CORE":"COMMUNITY",fx_program_group(c->type));
+    fx_panel_text(x+24,y+58,470,22,text,FX_CABLE,1,1);
+    fx_panel_text(x+670,y+58,180,22,"OUTPUT   /   LIVE",FX_DIM,1,1);
+    mx_rect(x+24,y+82,832,139,FX_BG);
+    for(int i=1;i<16;i++)mx_rect(x+24+i*52,y+82,1,139,FX_PANEL);
+    mx_rect(x+24,y+151,832,1,FX_EDGE);
+    if(mx_act_view.id==c->id){
+        int prior=0;
+        for(int i=0;i<TS_ACT_PIXELS;i++){
+            int at=(int)(64*SDL_clamp(mx_act_view.peak[i],-1,1));
+            mx_rect(x+24+4*i,y+150-SDL_max(prior,at),2,2+abs(prior-at),FX_CABLE);
+            mx_rect(x+25+4*i,y+150-at,3,2,FX_CABLE);
+            prior=at;
+        }
+    }
+    fx_panel_text(x+24,y+231,832,30,p->detail,FX_DIM,1,2);
+    for(int j=0;j<9;j++){
+        SDL_Rect r;
+        const FxInspectorControl *v=fx_inspector.control+fx_program_cell(j,&r);
+        uint32_t color=j<3?FX_FOCUS:j<6?FX_CABLE:fx_color(6);
+        fx_panel_text(r.x,r.y,r.w,38,v->label,FX_TEXT,2,2);
+        int py=r.y+43;
+        mx_rect(r.x,py,r.w,8,FX_BG);mx_rect(r.x,py,(int)(r.w*v->value),8,color);
+        mx_rect(r.x+(int)((r.w-4)*v->value),py-4,4,16,FX_TEXT);
+    }
+    mx_rect(x+24,y+513,832,1,FX_EDGE);
+    fx_panel_text(x+24,y+534,832,24,"WHEEL   Adjust      SHIFT   Fine      RIGHT CLICK   Reset      ESC   Close",FX_DIM,1,1);
+    fx_panel_text(x+24,y+559,832,24,"Map the first six controls from a Modulator or group Surface.",FX_CABLE,1,1);
+}
+static void fx_program_action(const TsMatrixEffectControls *c,int dx,SDL_AudioDeviceID device,AudioState *audio,
+                              TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
+{
+    if(c->type==TS_MATRIX_FX_SOURCE && dx>=510 && dx<652)
+        fx_perform_voice(c,TS_VOICE_STRIKE,device,audio,ui,pages,bank);
+}

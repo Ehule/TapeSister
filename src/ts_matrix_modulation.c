@@ -55,6 +55,7 @@ static int act_knob(const TsMatrixEffectControls *c,unsigned field)
 {
     static const int kafka[]={K_VOL1,K_FB1,K_VOL2,K_FB2,K_VOL3,K_WOW,K_DROP,K_SENS,K_CUTOFF,K_Q,K_GAIN};
     if(!c || field<TS_MOD_ACT || field>=TS_MOD_FILTER)return -1;
+    if(ts_act_program(c->type) && field<TS_MOD_ACT+3)return field-TS_MOD_ACT;
     if(c->type==TS_MATRIX_FX_KAFKA)return kafka[field-TS_MOD_ACT];
     if(c->type==TS_MATRIX_FX_FLOP && field-TS_MOD_ACT<4)return F_FADE+field-TS_MOD_ACT;
     return -1;
@@ -168,6 +169,10 @@ int ts_mod_assignments_valid(const TsMatrixControls *c)
 }
 void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsigned field,char *s,size_t size)
 {
+    if(!child && c && ts_act_program(c->type) && (field<3 || act_knob(c,field)>=0)){
+        const TsAct *p=ts_act(c->act);
+        snprintf(s,size,"%s",p?p->control[field<3?(int)field:3+act_knob(c,field)]:"");return;
+    }
     if(!child && act_knob(c,field)>=0){
         snprintf(s,size,"%s",ts_act_label(c->type,act_knob(c,field)));return;
     }
@@ -211,6 +216,9 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
 }
 void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsigned field,float value,char *s,size_t size)
 {
+    if(c && !child && ts_act_program(c->type) && (field<3 || act_knob(c,field)>=0)){
+        ts_act_format(ts_act(c->act),field<3?(int)field:act_knob(c,field)+3,value,s,size);return;
+    }
     if(c && !child && c->type==TS_MATRIX_FX_HEAD && field==TS_MOD_B){
         snprintf(s,size,"%+.2fx",4*value-2);return;
     }

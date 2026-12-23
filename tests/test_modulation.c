@@ -467,6 +467,43 @@ static void ecology_links(void)
     near(ts_matrix_modulation_phase(&fx,c.effect[0].id,0),.5,.005);
     ts_matrix_effects_free(&fx);
 }
+/* Test every registered DSP program, not just the default for each engine. */
+static void program_check(int id)
+{
+    const TsAct *p=ts_act(id);
+    for(int mode=0;mode<3;mode++){
+        ts_matrix_default(&c);c.enabled=1;
+        assert(ts_matrix_effect_add(&c,p->type)==0 && ts_act_setup(c.effect,id));
+        TsMatrixEffectControls *v=c.effect;
+        for(unsigned j=0;j<6;j++){
+            char label[64];
+            TsModMap map={.target=v->id,.type=v->type,.field=j<3?j:TS_MOD_ACT+j-3,.enabled=1,.high=1};
+            assert(ts_mod_bind(v,&map));
+            ts_mod_parameter_name(v,0,map.field,label,sizeof label);
+            assert(p->control[j] && !strcmp(label,p->control[j]));
+            near(ts_mod_parameter_normalized(v,&map),p->initial[j]*.01,1e-5);
+            if(mode)assert(ts_mod_apply(v,&map,(float)(mode-1)));
+        }
+        assert(ts_matrix_effect_valid(v));
+        assert(ts_matrix_effects_restore(&fx,&c,mode==2?48000:8000));
+        realtime=1;
+        double energy=0;
+        for(int n=0;n<16000;n++){
+            TsStereoFrame x={.21f*sinf(n*.073f),-.13f*cosf(n*.14f)},key={.17f*cosf(n*.043f),.12f*sinf(n*.099f)};
+            if(v->type==TS_MATRIX_FX_SOURCE)x=(TsStereoFrame){0};
+            if(mode && n==4096)x=(TsStereoFrame){NAN,INFINITY};
+            TsStereoFrame y=ts_matrix_effects_process(&fx,0,x,key,1);
+            assert(isfinite(y.l) && isfinite(y.r) && fabsf(y.l)<8 && fabsf(y.r)<8);
+            if(!mode)energy+=fabsf(y.l)+fabsf(y.r);
+        }
+        TsActView view;
+        assert(ts_matrix_act_view(&fx,0,v->id,&view) && view.id==v->id);
+        if(!mode && energy<.001)fprintf(stderr,"Silent program %s\n",p->name);
+        assert(mode || energy>.001);
+        realtime=0;
+        ts_matrix_effects_free(&fx);
+    }
+}
 static void ppooll(void)
 {
     int count=0;
@@ -478,6 +515,7 @@ static void ppooll(void)
         ts_matrix_default(&c);c.enabled=1;
         if(!act->type){assert(!ts_act_setup(c.effect,id));continue;}
         count++;
+        if(ts_act_program(act->type)){program_check(id);ts_matrix_default(&c);c.enabled=1;}
         assert(ts_matrix_effect_add(&c,act->type)==0 && ts_act_setup(c.effect,id));
         TsMatrixEffectControls *v=c.effect;
         assert(!strcmp(ts_matrix_effect_title(v),act->name) && ts_matrix_valid(&c));
@@ -501,7 +539,7 @@ static void ppooll(void)
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=36);
+    assert(count>=51);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

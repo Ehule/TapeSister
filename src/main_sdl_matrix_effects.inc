@@ -44,7 +44,8 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
     } else if(c->type==TS_MATRIX_FX_MODULATOR && k<3)snprintf(s,n,k==2?"AUDIO KEY %.0f%%":k==0?"KEY ATTACK %.1f MS":"KEY RELEASE %.1f MS",k==2?c->modulation.audio_amount*100:(k==0?1:10)*powf(1000,k==0?c->a:c->b));
     else if(ts_matrix_voice(c->type) && k<3){
         float amount=mx_effect_value(c,position);
-        if(c->type==TS_MATRIX_FX_KAFKA)snprintf(s,n,k==0?"TIME 1 %.0f MS":k==1?"SCRUB 2 %.3f S":"SPAN 3 %.3f S",amount*(k==0?4000:k==1?40:8));
+        if(ts_act_program(c->type))ts_act_format(ts_act(c->act),k,amount,s,n);
+        else if(c->type==TS_MATRIX_FX_KAFKA)snprintf(s,n,k==0?"TIME 1 %.0f MS":k==1?"SCRUB 2 %.3f S":"SPAN 3 %.3f S",amount*(k==0?4000:k==1?40:8));
         else if(c->type==TS_MATRIX_FX_FLOP && k==1 && c->knob[F_END])snprintf(s,n,"END %.2f%%",amount*100);
         else if(c->type==TS_MATRIX_FX_FLOP && k==2)snprintf(s,n,"PITCH %+.2f ST",48*amount-24);
         else if(c->type==TS_MATRIX_FX_PRDELAY && k<2)snprintf(s,n,"%s %.1f MS",k?"RIGHT":"LEFT",1+1950*amount*amount);

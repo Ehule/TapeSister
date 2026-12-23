@@ -265,7 +265,7 @@ static void edit_controls(void)
         if(getenv("TS_FX_PREVIEW")){
             char path[1024];snprintf(path,sizeof path,"%s/acts.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
         }
-        assert(playable==eco_browser.ready && playable>=36);
+        assert(playable==eco_browser.ready && playable>=51);
         click(ECO_X+680,ECO_Y+24,1);
         assert(eco_browser.hits==TS_ACT_COUNT);
         assert(eco_pending(eco_selected()));
@@ -285,20 +285,20 @@ static void edit_controls(void)
         }
         assert(heard==playable && w->history_cursor==before && ts_matrix_effect_count(&w->controls)==total);
         key(SDLK_ESCAPE,0);
-        for(int n=0;n<2;n++){
-            const char *name=n?"flop":"kafka";
+        for(int n=0;n<3;n++){
+            const char *name=n==2?"fmrm":n?"flop":"kafka";
             key(SDLK_k,KMOD_CTRL);
             click(ECO_X+30+107*ECO_ACT,ECO_Y+120,1);
             for(const char *s=name;*s;s++)key(*s,0);
             TsSample prior=bank.current;int selection=bank.has_selection;
             static float input[16000];
-            if(n){
+            if(n==1){
                 for(int i=0;i<16000;i++)input[i]=.35f*sinf(i*.4f)*cosf(i*.001f);
                 bank.current=(TsSample){.sample_rate=8000,.data=input,.channels=1,.frames=16000};
                 bank.has_selection=0;
                 click(ECO_X+624,ECO_Y+396,1);assert(eco_browser.tile);
             }
-            assert(eco_browser.hits==1 && !strcmp(eco_name(eco_selected()),n?"flop":"kafka2"));
+            assert(eco_browser.hits==1 && !strcmp(eco_name(eco_selected()),n?name:"kafka2"));
             key(SDLK_TAB,0);assert(audio.eco_playing);
             if(getenv("TS_FX_PREVIEW")){
                 char path[1024];snprintf(path,sizeof path,"%s/%s.bmp",getenv("TS_FX_PREVIEW"),name);screenshot(path);
@@ -306,23 +306,28 @@ static void edit_controls(void)
             key(SDLK_RETURN,0);edit_settle();
             assert(!fx_canvas.popup && !audio.eco_playing && w->history_cursor==before+1);
             const TsMatrixEffectControls *card=ts_matrix_effect_at(&w->controls,mx_effect_slot());
-            assert(card && card->act && card->type==(n?TS_MATRIX_FX_FLOP:TS_MATRIX_FX_KAFKA));
+            assert(card && card->act && card->type==(n==2?TS_MATRIX_FX_SOURCE:n?TS_MATRIX_FX_FLOP:TS_MATRIX_FX_KAFKA));
             fx_inspector_build();
             click(fx_inspector_x()+50,FX_INSPECT_ACTION+10,1);
             assert(fx_act_visible() && fx_act_card());
-            if(n)assert(ts_matrix_voice_command(&audio.sister.matrix_effects,mx_effect_slot(),card->id,TS_VOICE_STATUS,NULL)==2);
+            if(n==1)assert(ts_matrix_voice_command(&audio.sister.matrix_effects,mx_effect_slot(),card->id,TS_VOICE_STATUS,NULL)==2);
             bank.current=prior;bank.has_selection=selection;
             if(getenv("TS_FX_PREVIEW")){
                 int slot=mx_effect_slot();
-                if(!n)for(unsigned i=0;i<48000;i++){
+                if(n!=1)for(unsigned i=0;i<48000;i++){
                     TsStereoFrame x=eco_tracks[audio.eco_track][i%ECO_FRAMES];
                     ts_matrix_effects_process(&audio.sister.matrix_effects,slot,x,x,1);
                 }
                 assert(ts_matrix_act_view(&audio.sister.matrix_effects,slot,card->id,&mx_act_view));
-                mx_voice_id=card->id;mx_voice_flags=n?2:0;
+                mx_voice_id=card->id;mx_voice_flags=n==1?2:0;
                 char path[1024];snprintf(path,sizeof path,"%s/%s-panel.bmp",getenv("TS_FX_PREVIEW"),name);screenshot(path);
             }
-            if(n){
+            if(n==2){
+                assert(strstr(fx_inspector.control[0].label,"CARRIER"));
+                click(ACT_X+540,ACT_Y+25,1);
+                click(ACT_X+200,ACT_Y+362,1);
+                assert(fx_act_card()->knob[0]>50);
+            }else if(n){
                 click(ACT_X+64,ACT_Y+380,1);
                 assert(fx_act_card()->knob[F_ONCE]==1);
                 click(ACT_X+607,ACT_Y+24,1);
