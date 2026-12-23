@@ -549,6 +549,14 @@ static void ppooll(void)
         assert(ts_matrix_effect_add(&c,act->type)==0 && ts_act_setup(c.effect,id));
         TsMatrixEffectControls *v=c.effect;
         assert(!strcmp(ts_matrix_effect_title(v),act->name) && ts_matrix_valid(&c));
+        const TsModControls *motion=&v->modulation;
+        if(id==1)near(ts_mod_blend(&motion->surface,.3f,.9f,2),.7,1e-6);
+        if(id==80)for(int i=0;i<4;i++)near(ts_mod_blend(&motion->surface,1,0,i),i==1,1e-6);
+        if(id==71)assert(motion->count==8 && motion->lane[7].count>16);
+        if(id==99)for(unsigned i=0;i<motion->lane[0].count;i++)
+            assert(motion->lane[0].point[i].y==0 || motion->lane[0].point[i].y==1);
+        if(id==27 || id==108)assert(motion->lane[0].mode==TS_MOD_ONESHOT &&
+                                    motion->lane[0].restart==TS_RESTART_KEY);
         for(int k=0;k<ts_act_fields(v->type);k++)v->knob[k]=ts_act_steps(v->type,k);
         if(ts_act_fields(v->type)){
             TsModMap m={.target=v->id,.type=v->type,.field=TS_MOD_ACT,.enabled=1,.high=1};
@@ -569,7 +577,7 @@ static void ppooll(void)
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=116);
+    assert(count>=133);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

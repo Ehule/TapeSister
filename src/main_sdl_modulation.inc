@@ -80,6 +80,16 @@ static void modulation_open(uint32_t id)
     modulation_window.node=id;modulation_window.visible=1;modulation_window.lane=modulation_window.first=modulation_window.page=0;
     modulation_window.menu=modulation_window.edit=0;modulation_window.drag=-1;modulation_window.painted=SDL_GetTicks()-40;
     snprintf(modulation_window.status,sizeof(modulation_window.status),"DRAW A CURVE, THEN ASSIGN A PARAMETER. EACH ASSIGNMENT HAS ITS OWN RANGE.");
+    const TsMatrixEffectControls *card=mx_editor_read(id,&mod_edit);
+    const TsAct *p=card?ts_act(card->act):NULL;
+    if(p && card->type==TS_MATRIX_FX_MODULATOR){
+        switch(card->act){
+        case 1:case 80:case 112:case 128:scene_panel=2;break;
+        case 61:case 102:gesture.pad=1;break;
+        case 9:case 71:case 90:rhythm_panel=1;break;
+        }
+        snprintf(modulation_window.status,sizeof modulation_window.status,"%s / %s",p->name,p->detail);
+    }
     SDL_ShowWindow(modulation_window.window);SDL_RaiseWindow(modulation_window.window);
 }
 static TsMatrixEffectControls *modulation_resolve(void)
