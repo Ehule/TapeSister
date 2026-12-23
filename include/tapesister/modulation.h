@@ -9,12 +9,17 @@ enum { TS_MOD_LANES=16, TS_MOD_POINTS=64, TS_MOD_MAPS=64, TS_MOD_VISIBLE=4 };
 enum { TS_MOD_LOOP, TS_MOD_ONESHOT };
 enum { TS_MOD_FREE, TS_MOD_TEMPO };
 enum { TS_MOD_A, TS_MOD_B, TS_MOD_C, TS_MOD_MIX, TS_MOD_GAIN,
-       TS_MOD_FILTER=16, TS_MOD_MACRO=64, TS_MOD_MORPH=68, TS_MOD_COMP=80,
+       TS_MOD_FILTER=16, TS_MOD_RATE=48, TS_MOD_MACRO=64, TS_MOD_MORPH=68, TS_MOD_COMP=80,
        TS_MOD_PAIR=96, TS_MOD_PART_LEVEL=100, TS_MOD_PART_PAN=108, TS_MOD_PART_FADE=116,
        TS_MOD_SUNVOX=128, TS_MOD_FIELDS=256 };
 typedef struct { float x,y; } TsModPoint;
 typedef struct {
     char name[24];
+    /* A read-only control tap survives reordering. */
+    uint64_t read_patch;
+    uint32_t read_id,read_child;
+    uint8_t read_type,read_field;
+    uint16_t read_initial;
     unsigned enabled,mode,timing,count;
     uint8_t driver,first_bin,last_bin;
     float manual;
@@ -61,7 +66,7 @@ float ts_mod_corner(const TsModSurface *s,unsigned corner,unsigned lane);
 float ts_mod_blend(const TsModSurface *s,float x,float y,unsigned lane);
 int ts_mod_capture(TsModLane *lane,const float *values,unsigned count,float seconds);
 int ts_mod_keep_bands(TsModControls *controls,const TsBandHistory *history);
-enum { TS_DRIVER_LANE, TS_DRIVER_FADER, TS_DRIVER_LIGHT, TS_DRIVER_CONTRAST, TS_DRIVER_CHANGE };
+enum { TS_DRIVER_LANE, TS_DRIVER_FADER, TS_DRIVER_LIGHT, TS_DRIVER_CONTRAST, TS_DRIVER_CHANGE, TS_DRIVER_KNOB, TS_DRIVER_HITS, TS_DRIVER_CUES };
 float ts_mod_image(const TsModLane *lane,const float *row,float *previous);
 enum { TS_RESTART_FREE, TS_RESTART_KEY, TS_RESTART_HIT, TS_RESTART_CUE, TS_RESTART_HOME };
 enum { TS_RHYTHM_EUCLID, TS_RHYTHM_WALK, TS_RHYTHM_HOLD };

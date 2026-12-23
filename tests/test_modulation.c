@@ -66,6 +66,9 @@ static void codec_and_identity(void)
     m->surface.corner[0][0]=.8f;m->surface.x=.4f;m->surface.y=.7f;
     near(ts_mod_blend(&m->surface,.5f,.5f,0),.7f,1e-6);
     near(ts_mod_blend(&m->surface,0,0,0),.8f,1e-6);
+    m->lane[0].driver=TS_DRIVER_KNOB;m->lane[0].read_id=7;m->lane[0].read_child=43;
+    m->lane[0].read_field=TS_MOD_SUNVOX;m->lane[0].read_type=12;
+    m->lane[0].read_patch=UINT64_C(0xef1234501a555666);m->lane[0].read_initial=32768;
     m->lane[3].response=1;m->lane[3].attack=.27f;m->lane[3].release=.82f;
     m->lane[3].band=3;m->lane[2].restart=TS_RESTART_CUE;
     ts_mod_shape(&m->lane[0],2,64);m->lane[1].mode=TS_MOD_ONESHOT;m->lane[1].timing=TS_MOD_TEMPO;m->lane[1].beats=7.5f;
@@ -434,8 +437,38 @@ static void benchmark(void)
     }
 }
 #include "test_behavior_playback.inc"
+static void ecology_links(void)
+{
+    setup(0);int src=ts_matrix_effect_add(&c,TS_MATRIX_FX_PARTIALS);
+    TsModLane *l=c.effect[0].modulation.lane;
+    l->driver=TS_DRIVER_KNOB;l->read_id=c.effect[src].id;l->read_type=c.effect[src].type;l->read_field=TS_MOD_MIX;
+    c.effect[src].mix=.75f;
+    assert(ts_matrix_valid(&c) && ts_matrix_effects_restore(&fx,&c,48000));
+    TsStereoFrame v={0};
+    for(int i=0;i<24000;i++)v=sample(&fx,1);
+    near(v.l,.2*pow(10,6*.05),2e-5);
+    l->read_id=88888;commit();for(int i=0;i<24000;i++)v=sample(&fx,1);
+    near(v.l,.2,2e-5);
+    l->point[0]=(TsModPoint){0,0};l->point[1]=(TsModPoint){1,1};l->count=2;
+    c.effect[0].modulation.map[0].high=.75f;l->driver=TS_DRIVER_HITS;commit();
+    for(int i=0;i<24000;i++)v=sample(&fx,1);
+    near(v.l,.2*pow(10,-12*.05),2e-5);
+    fx.hit_serial++;for(int i=0;i<24000;i++)v=sample(&fx,1);
+    near(v.l,.2*pow(10,6*.05),2e-5);
+    l->driver=TS_DRIVER_CUES;commit();fx.cue_serial++;
+    for(int i=0;i<24000;i++)v=sample(&fx,1);
+    near(v.l,.2*pow(10,-12*.05),2e-5);
+    ts_matrix_effects_free(&fx);
+    setup(0);int up=ts_matrix_effect_add(&c,TS_MATRIX_FX_MODULATOR);
+    TsModControls *m=&c.effect[up].modulation;m->map_count=1;
+    m->map[0]=(TsModMap){.target=c.effect[0].id,.type=TS_MATRIX_FX_MODULATOR,.field=TS_MOD_RATE,.enabled=1,.low=1,.high=1};
+    assert(ts_matrix_valid(&c) && ts_matrix_effects_restore(&fx,&c,48000));
+    for(int i=0;i<1200;i++)sample(&fx,1);
+    near(ts_matrix_modulation_phase(&fx,c.effect[0].id,0),.5,.005);
+    ts_matrix_effects_free(&fx);
+}
 int main(int argc,char **argv)
 {
-    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();audio_key();band_capture();rhythms();live_voices();voice_commands();sun_maps();if(argc>1)benchmark();
+    (void)argv;curves();codec_and_identity();sampled_playback();playback(0);playback(1);late_assignment();influence();independent_time();control_chain();ecology_links();audio_key();band_capture();rhythms();live_voices();voice_commands();sun_maps();if(argc>1)benchmark();
     puts("Curves, random persistence, stable assignments, scalar/span playback, tempo, sleep and baseline restoration passed.");return 0;
 }

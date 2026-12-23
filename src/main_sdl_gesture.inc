@@ -75,7 +75,7 @@ static void mod_watch_edit(const TsMatrixControls *previous)
         if(!v || !v->id || v->id==modulation_window.node)continue;
         const TsMatrixEffectControls *old=ts_matrix_effect_at(previous,ts_fx_find(previous,v->id));
         if(!old || old->type!=v->type || !memcmp(old,v,sizeof(*v)))continue;
-        if(!ts_mod_can_connect(now,modulation_window.node,v->id))continue;
+        if(gesture.armed!=3 && !ts_mod_can_connect(now,modulation_window.node,v->id))continue;
         for(int j=-1;j<(v->type==TS_MATRIX_FX_PEDALBOARD?v->board.count:0);j++){
             uint32_t child=j<0?0:v->board.slot[j].id;
             unsigned type=ts_mod_target_type(v,child);
@@ -86,7 +86,7 @@ static void mod_watch_edit(const TsMatrixControls *previous)
                             .lane=gesture.lane,.high=1};
                 if(!ts_mod_bind(v,&m) || !ts_mod_matches(old,&m))continue;
                 float a=ts_mod_parameter_normalized(old,&m),b=ts_mod_parameter_normalized(v,&m);
-                if(a==b || mod_owned(&m,-1))continue;
+                if(a==b || (gesture.armed!=3 && mod_owned(&m,-1)))continue;
                 gesture.target=m;gesture_sample(b,0);
                 return;
             }
@@ -95,9 +95,19 @@ static void mod_watch_edit(const TsMatrixControls *previous)
 }
 static void gesture_keep_knob(TsModControls *c)
 {
-    int record=gesture.armed==1;
+    int follow=gesture.armed==3,record=gesture.armed==1;
     gesture.armed=0;
     TsModMap *m=&gesture.target;
+    if(follow){
+        if(!gesture.count || m->lane>=c->count || ts_mod_target(&matrix_window.controls,m)<0)return;
+        TsModLane *l=c->lane+m->lane;
+        l->driver=TS_DRIVER_KNOB;l->read_id=m->target;l->read_child=m->child;
+        l->read_type=m->type;l->read_field=m->field;l->read_patch=m->patch;
+        l->read_initial=(uint16_t)lroundf(32768*m->initial);
+        modulation_window.lane=m->lane;
+        snprintf(modulation_window.status,sizeof modulation_window.status,"FOLLOWING CARD #%u / USE + ASSIGN TO CHOOSE DESTINATIONS / CURVE TO UNLINK",m->target);
+        return;
+    }
     if(!gesture.count || m->lane>=c->count || c->map_count>=TS_MOD_MAPS ||
        ts_mod_target(&matrix_window.controls,m)<0 || mod_owned(m,-1) ||
        !ts_mod_can_connect(&matrix_window.controls,modulation_window.node,m->target)){
@@ -125,7 +135,7 @@ static void gesture_paint(const TsModControls *c,const double *phase)
             for(unsigned i=1;i<gesture.count;i++)
                 mod_line(MOD_GX+(i-1)*MOD_GW/TS_BAND_HISTORY,MOD_GY+(1-gesture.value[0][i-1])*MOD_GH,
                          MOD_GX+i*MOD_GW/TS_BAND_HISTORY,MOD_GY+(1-gesture.value[0][i])*MOD_GH,MOD_YELLOW);
-        }else snprintf(s,sizeof(s),"MOVE A FREE KNOB IN ANOTHER FX CARD");
+        }else snprintf(s,sizeof(s),"%s",gesture.armed==3?"MOVE THE KNOB TO FOLLOW IN ANOTHER CARD":"MOVE A FREE KNOB IN ANOTHER FX CARD");
         mod_text(MOD_GX+14,MOD_GY+12,s,MOD_YELLOW,2);
         return;
     }

@@ -377,6 +377,13 @@ static int fx_rebind_cards(MatrixSnapshot *s,FxClipboard *clip)
         TsMatrixEffectControls copy=*ts_matrix_effect_at(src,slot);copy.id=ids[i];
         if(copy.type==TS_MATRIX_FX_MODULATOR) {
             TsModControls *m=&copy.modulation;unsigned keep=0;
+            for(unsigned k=0;k<m->count;k++)if(m->lane[k].driver==TS_DRIVER_KNOB){
+                uint32_t old=m->lane[k].read_id;
+                m->lane[k].read_id=0; /* An outside control must remain unbound. */
+                for(int j=0;j<clip->count;j++)if(old==ts_matrix_effect_at(src,clip->slot[j])->id){
+                    m->lane[k].read_id=ids[j];break;
+                }
+            }
             for(unsigned k=0;k<m->map_count;++k)for(int j=0;j<clip->count;++j)
                 if(m->map[k].target==ts_matrix_effect_at(src,clip->slot[j])->id) {
                     m->map[keep]=m->map[k];m->map[keep++].target=ids[j];break;

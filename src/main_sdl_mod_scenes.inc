@@ -1,7 +1,7 @@
 /* A scene is just the pair of endpoints of each chosen assignment. The
    unchanged project's connections, transport, live tails and other cards
    stay outside the morph. */
-static const char *const scene_source[]={"PLAY","FADER","LIGHT","CONTRAST","CHANGE"};
+static const char *const scene_source[]={"PLAY","FADER","LIGHT","CONTRAST","CHANGE","FOLLOW KNOB","STEP HIT","STEP CUE"};
 static void scene_capture(TsModControls *c,int second)
 {
     unsigned captured=0;
@@ -76,7 +76,7 @@ static void scene_drag(TsModControls *c,TsModLane *l,int x,int y)
         int a=SDL_clamp((modulation_window.origin_x-MOD_GX)*48/MOD_GW,0,47);
         int b=SDL_clamp((SDL_clamp(x,MOD_GX,MOD_GX+MOD_GW)-MOD_GX)*48/MOD_GW,0,47);
         l->first_bin=SDL_min(a,b);l->last_bin=SDL_max(a,b);
-        if(l->driver<TS_DRIVER_LIGHT)l->driver=TS_DRIVER_LIGHT;
+        if(l->driver<TS_DRIVER_LIGHT || l->driver>TS_DRIVER_CHANGE)l->driver=TS_DRIVER_LIGHT;
     }
 }
 static void scene_buttons(const TsModLane *l)

@@ -14,6 +14,8 @@
 typedef struct TsMatrixModulation {
     TsMatrixEffectControls authored,modulated;
     float light[TS_MOD_LANES],change[TS_MOD_LANES];
+    float tap[TS_MOD_LANES];
+    unsigned step_index[TS_MOD_LANES];
     uint32_t hit,cue,home;
     unsigned key_trigger,key_high,key_edge;
     TsModState state; double step[TS_MOD_LANES];
@@ -180,6 +182,8 @@ static int modulation_needed(const TsMatrixControls *c,int slot)
     for(int i=0;i<ts_fx_limit(c);++i){
         const TsMatrixEffectControls *src=ts_matrix_effect_at(c,i);
         if(!src->id || src->type!=TS_MATRIX_FX_MODULATOR)continue;
+        for(unsigned k=0;k<src->modulation.count;k++)if(src->modulation.lane[k].driver==TS_DRIVER_KNOB &&
+            src->modulation.lane[k].read_id==v->id)return 1;
         for(unsigned m=0;m<src->modulation.map_count;++m)if(src->modulation.map[m].target==v->id)return 1;
     }
     return 0;

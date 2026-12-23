@@ -317,10 +317,12 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     else if(rhythm_panel){
         mod_button(MOD_GX+10,MOD_GY+10,170,"LORENZ XYZ",0);
         mod_button(MOD_GX+188,MOD_GY+10,182,"ROSSLER XYZ",0);
-        snprintf(s,sizeof s,"FIRST THREE LANES  /  SEED %u  /  SHIFT-CLICK TO REPEAT",
+        mod_button(MOD_GX+379,MOD_GY+10,154,"STEP HIT",l->driver==TS_DRIVER_HITS);
+        mod_button(MOD_GX+541,MOD_GY+10,154,"STEP CUE",l->driver==TS_DRIVER_CUES);
+        snprintf(s,sizeof s,"SHIFT REPEATS SEED %u",
                  c->lane[modulation_window.first].seed);
-        mod_rect(MOD_GX+377,MOD_GY+10,553,30,MOD_PANEL);
-        mod_text(MOD_GX+388,MOD_GY+20,s,MOD_TEXT,1);
+        mod_rect(MOD_GX+702,MOD_GY+10,228,30,MOD_PANEL);
+        mod_text(MOD_GX+710,MOD_GY+20,s,MOD_TEXT,1);
         snprintf(s,sizeof(s),"HITS %d",rhythm_hits);mod_button(276,460,112,s,0);
         snprintf(s,sizeof(s),"OF %d",rhythm_steps);mod_button(392,460,94,s,0);
         snprintf(s,sizeof(s),"ROT %d",rhythm_turn);mod_button(490,460,102,s,0);
@@ -335,7 +337,7 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
         mod_button(590,460,156,"REVERSE",0);
         mod_button(754,460,216,gesture.armed==1?(gesture.count?"KEEP KNOB":"CANCEL"):"LEARN + RECORD",gesture.armed==1);
         mod_button(978,460,170,gesture.armed==2?(gesture.count?"BIND KNOB":"CANCEL"):"LEARN ONLY",gesture.armed==2);
-        mod_button(1156,460,100,"BACK",0);
+        mod_button(1156,460,100,gesture.armed==3?(gesture.count?"LINK":"CANCEL"):"FOLLOW",gesture.armed==3);
     }else if(l->band && !l->driver){
         float a=l->response?l->attack:v->a,b=l->response?l->release:v->b;
         snprintf(s,sizeof(s),"ATTACK %.1f MS",powf(1000,a));mod_button(276,460,320,s,0);
@@ -348,6 +350,14 @@ static void modulation_paint(SDL_AudioDeviceID device,AudioState *audio,TsUiStat
     mod_text(878,448,"POINT COUNT",MOD_DIM,1);snprintf(s,sizeof(s),"- %u +",l->count);mod_button(872,460,112,s,0);
     snprintf(s,sizeof(s),"SMOOTH %.0f%%",l->smooth*100);mod_button(996,460,260,s,0);
     mod_rect(1006,487,(int)(240*l->smooth),3,color);
+    }
+    if(l->driver==TS_DRIVER_KNOB && !gesture.pad && !scene_panel && !rhythm_panel){
+        TsModMap tap={.target=l->read_id,.type=l->read_type,.child=l->read_child,.field=l->read_field,.patch=l->read_patch};
+        int slot=ts_mod_target(&matrix_window.controls,&tap);
+        char field[48]="UNAVAILABLE";
+        if(slot>=0)ts_mod_parameter_name(ts_matrix_effect_at(&matrix_window.controls,slot),tap.child,tap.field,field,sizeof field);
+        snprintf(s,sizeof s,"FOLLOW #%u / %s / CURVE TO UNLINK",tap.target,field);
+        mod_text(MOD_GX,MOD_GY+MOD_GH+12,s,MOD_YELLOW,1);
     }
     for(int b=0;b<=TS_BANDS;b++)mod_strip(276+b*80,76,mod_sources[b],!l->driver && (int)l->band==b,b?mod_ink[b-1]:MOD_YELLOW);
     mod_strip(676,104,"4 BANDS",0,color);
@@ -634,6 +644,16 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
             "WHEEL OR CLICK SETTINGS / CHOOSE EUCLID, WALK OR HOLD / 3:5:7 WRITES THE FIRST THREE VISIBLE LANES");
         return 1;
     }
+    if(rhythm_panel && left && x>=MOD_GX+379 && x<MOD_GX+695 && y>=MOD_GY+10 && y<MOD_GY+40){
+        modulation_window.before=mx_snapshot(device,audio,pages,bank);
+        if(!modulation_window.before)return 1;
+        unsigned mode=x<MOD_GX+541?TS_DRIVER_HITS:TS_DRIVER_CUES;
+        l->driver=l->driver==mode?TS_DRIVER_LANE:mode;
+        ++c->take[modulation_window.lane];
+        mx_editor_commit(modulation_window.node,&mod_edit,device,audio,ui);ui->project_modified=1;
+        snprintf(modulation_window.status,sizeof modulation_window.status,"EACH HIT OR CUE ADVANCES ONE POINT / CLICK AGAIN TO RESTORE TIMED PLAYBACK");
+        return 1;
+    }
     if(rhythm_panel && left && x>=MOD_GX+10 && x<MOD_GX+370 && y>=MOD_GY+10 && y<MOD_GY+40){
         modulation_window.before=mx_snapshot(device,audio,pages,bank);
         if(!modulation_window.before)return 1;
@@ -677,8 +697,7 @@ static int modulation_event(const SDL_Event *e,SDL_AudioDeviceID device,AudioSta
     }
     if(left && gesture.pad && y>=460 && y<490 && x>=276 && x<1256){
         if(x<590){gesture.dub=x>=440;return 1;}
-        if(x>=1156){gesture.pad=gesture.armed=0;return 1;}
-        int action=x<978?1:2;
+        int action=x>=1156?3:x<978?1:2;
         if(x>=754 && (gesture.armed!=action || !gesture.count)){
             gesture.armed=gesture.armed==action?0:action;gesture.lane=modulation_window.lane;gesture.count=0;
             gesture.target=(TsModMap){0};return 1;
