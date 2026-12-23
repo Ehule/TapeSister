@@ -265,9 +265,10 @@ static void edit_controls(void)
         if(getenv("TS_FX_PREVIEW")){
             char path[1024];snprintf(path,sizeof path,"%s/acts.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
         }
-        assert(playable==eco_browser.ready && playable>=116);
+        assert(playable==eco_browser.ready && playable>=133);
         click(ECO_X+680,ECO_Y+24,1);
         assert(eco_browser.hits==TS_ACT_COUNT);
+        while(eco_browser.selected<eco_browser.hits && !eco_pending(eco_selected()))eco_browser.selected++;
         assert(eco_pending(eco_selected()));
         key(SDLK_TAB,0);key(SDLK_RETURN,0);
         assert(!audio.eco_playing && fx_canvas.popup==FX_ECO_BROWSER && w->history_cursor==before);

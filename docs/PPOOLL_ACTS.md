@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **116 insertable
-cards**, including 107 audio and monitoring entries and 9 control setups. The
-remaining 61 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **133 insertable
+cards**, including 107 audio and monitoring entries and 26 control setups. The
+remaining 44 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -123,6 +123,19 @@ Rate can retrigger the capture. **pr.spectplay** records the most recent
 128 frames. Lower Record past halfway to loop those frames. Speed is
 stationary at 50% and forward at 75%. At 48 kHz the history spans 341 ms.
 
+## Control acts
+
+These cards open editable Modulator setups. Assign a lane to a target
+before playing. Preview uses a temporary filter. **2Dsliders**, **nodes@**,
+**snap@** and **trackpad_faders@** open the four-lane Surface. **kaos@**
+and **rec_events** open Gesture for recording paths. **banger**, **period**
+and **mc.random@** open Rhythm. Use the key input for **peakfollow@**,
+**signaltocontrol** or the first pair of **envM** envelopes.
+
+Random patterns are seeded and editable. Snapshots affect the assigned
+controls. Recorded gestures preserve the control path within the lane
+resolution. Neither captures an arbitrary Max session.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -137,10 +150,13 @@ audition uses a temporary filter so you can hear the motion.
 
 | Act | Collection | Card | What to try |
 | --- | --- | --- | --- |
+| `2Dsliders` | Core | Modulator setup | Drag a surface for X and Y plus both inversions. Assign each lane to a parameter. |
 | `analyze@` | Core | Spectral | Monitor the loudest bin, spectral centroid and flatness. Audio passes unchanged. |
 | `animator@` | Core | Filter or dynamics | Four moving band levels. Sweep the phase spacing or offset the right channel. |
 | `arpanner` | Core | Audio | Stereo auto pan / motion rate and depth. |
+| `autocount@` | Core | Modulator setup | Stepped counters. Choose a mapped range and edit the curve to change the steps. |
 | `bandfollower` | Core | Modulator setup | Four independent band envelopes / connect a key and map the lanes. |
+| `banger` | Core | Modulator setup | Stagger four tempo triggers. Shift a lane in Rhythm to change its delay. |
 | `beast` | Core | Audio | Rewriting oscillator / seed it from a tile or a cable. |
 | `beauty` | Core | Audio | Four coupled delays / tune each return separately. |
 | `benjolino` | Core | Source | Two oscillators clock a shift register through a resonant low-pass filter. |
@@ -150,9 +166,12 @@ audition uses a temporary filter so you can hear the motion.
 | `chebyshev@` | Core | Audio | Harmonic waveshaper / blend neighboring polynomial orders. |
 | `chorus@` | Core | Audio | Stereo modulated delay / rate, depth and feedback. |
 | `cll_cltl@` | Core | Spectral | A moving dot sweeps a spectral window. Degrade steps the signal ahead of the FFT. |
+| `clocker@` | Core | Modulator setup | Four elapsed-time ramps, starting together on transport Home. Draw events along them. |
 | `cloud` | Core | Source | Eight moving sine voices wander between stereo pitch and amplitude distributions. |
+| `control@` | Core | Modulator setup | Four assignable manual controls. Use the knob reader to link one parameter to another. |
 | `delayloops` | Core | Delay or reverb | Three panned delay lines. Push one feedback fully up to close its input and loop. |
 | `distort@` | Core | Audio | Bit reduction, sample hold and hard clipping. |
+| `envM` | Core | Modulator setup | A bank of one-shot envelopes. Key edges and hits retrigger separate pairs. |
 | `eq@` | Core | Audio | Editable stereo EQ / open the equalizer for band controls. |
 | `equalAmp` | Core | Two inputs | Match eight bands of input A to the amplitudes in B. Floor protects quiet bands. |
 | `euclid` | Core | Modulator setup | Four Euclidean pulse lanes. Preview drives a filter. |
@@ -168,6 +187,7 @@ audition uses a temporary filter so you can hear the motion.
 | `gizmo@` | Core | Spectral | Shift spectral peaks in pitch. Detune the stereo channels or add slow pitch drift. |
 | `gverb@` | Core | Delay or reverb | A four-line stereo room with early reflections and adjustable predelay. |
 | `hardplay` | Core | Sample or live | Play a region forward or backward. Shuffle jumps between chunks on the next wrap. |
+| `kaos@` | Core | Modulator setup | A gesture pad with correlated X and Y motion. Draw a new path or take over by hand. |
 | `karma@` | Core | Sample or live | Loop and overdub the live input. A loaded sample is a read-only starting layer. |
 | `kk.rainer` | Core | Audio | Grain cloud / scattered octaves and variable position. |
 | `kompressor` | Core | Audio | Stereo compressor with sidechain and editable dynamics. |
@@ -176,6 +196,7 @@ audition uses a temporary filter so you can hear the motion.
 | `matriarch@` | Core | Two inputs | Position two independent stereo pairs with separate width and output gain. |
 | `matrix@` | Core | Two inputs | A stereo output matrix. Route the two mono sums independently and flip polarity. |
 | `mc.mod` | Core | Source | Stereo oscillator with phase tilt, per-cycle jitter and folding. Raise Ring for AM. |
+| `mc.random@` | Core | Modulator setup | Eight stepped random control lanes. Reseed a lane with Hold in Rhythm. |
 | `mcpanner` | Core | Two inputs | Pan input channels independently to new random positions with adjustable glide. |
 | `mixer@` | Core | Two inputs | Two stereo faders, balance per pair and a link between faders. |
 | `modul.ator` | Core | Modulator setup | Draw a looping curve and map its range to another card. |
@@ -183,6 +204,7 @@ audition uses a temporary filter so you can hear the motion.
 | `mubugrain@` | Core | Sample or live | Scatter overlapping grains around a position and soften them through a low-pass. |
 | `multitap` | Core | Delay or reverb | Eight taps. Spread the echoes unevenly or freeze the feedback loop. |
 | `munger@` | Core | Sample or live | Randomize grain lengths, positions and stereo placement with independent voices. |
+| `nodes@` | Core | Modulator setup | Move between four corner nodes. Each lane carries the weight of one corner. |
 | `noize@` | Core | Audio | Interpolated noise / clock, cutoff and resonance. |
 | `normalize` | Core | Filter or dynamics | Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence. |
 | `op@` | Core | Two inputs | Add, subtract, multiply, divide, minimum, maximum or difference. Rescale and clip. |
@@ -190,6 +212,8 @@ audition uses a temporary filter so you can hear the motion.
 | `overdrive@` | Core | Audio | Soft drive with asymmetry and a tone filter. |
 | `paf@` | Core | Source | Phase-aligned formant synthesis with variable bandwidth and vibrato. |
 | `peakfinder` | Core | Two inputs | Detect peaks on the left or from B. Gate or duck the delayed stereo signal. |
+| `peakfollow@` | Core | Modulator setup | Map the level of the sidechain to controls with adjustable rise and decay. |
+| `period` | Core | Modulator setup | Four different repeating periods, locked to tempo. Edit each rhythm independently. |
 | `pHARM4@` | Core | Sample or live | Four overlapping pitch shifters. Center is unison. The outer limits are two octaves. |
 | `pr.6groov` | Core | Sample or live | Sequence up to six slices. Shuffle selects a new slice on a clock edge. |
 | `pr.spectfreeze` | Core | Spectral | Capture one advancing spectrum. Scan earlier frames or clock the captures with Rate. |
@@ -198,19 +222,25 @@ audition uses a temporary filter so you can hear the motion.
 | `pulse@` | Core | Modulator setup | Tempo pulse lanes with different periods. |
 | `pulsegen` | Core | Source | Trigger a decaying resonant impulse. Set Rate to zero for manual strikes. |
 | `quant` | Core | Two inputs | Quantize bipolar signals into 1 to 25 steps per octave. Hold on a clock or B edges. |
+| `random0_1-` | Core | Modulator setup | Seeded sequences of zeros and ones. Use as switches or map them to two values. |
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
+| `rec_events` | Core | Modulator setup | Record a gesture, keep its timing and loop the resulting editable control lanes. |
 | `rez@` | Core | Filter or dynamics | Eight tuned resonators. Scatter moves individual partials away from the harmonic series. |
 | `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
 | `scope@` | Core | Spectral | Watch the waveform without changing the audio. Trigger locks on rising zero crossings. |
 | `selector@` | Core | Two inputs | Select A or B for each side. Turn Link down to switch them independently. |
+| `signaltocontrol` | Core | Modulator setup | Convert key edges into a pulse, decay, ramp and held level for mapped controls. |
 | `simproov` | Core | Sample or live | Four simultaneous loops with independent levels. Load a bank or split one sample. |
 | `sinsE` | Core | Source | Staggered sine envelopes. Strike to restart all partials. |
 | `sinus` | Core | Source | Stereo sine pair with an adjustable octave grid, fine tuning and tremolo. |
+| `snap@` | Core | Modulator setup | Store up to four snapshots of mapped controls. Move the surface to recall or blend. |
 | `sonogram@` | Core | Spectral | Scroll through the last 208 spectra. Blend linear and logarithmic frequency scales. |
 | `spectral_sins` | Core | Audio | Partial Choir / eight resonating bands with tuning and decay. |
 | `svf2@` | Core | Audio | State-variable filter / low, band, high and notch. |
 | `TFF` | Core | Filter or dynamics | Four harmonic resonances with independent band levels and a common tuning. |
 | `threekomp` | Core | Filter or dynamics | Three linked stereo compressors with separate thresholds below 200 Hz and above 2 kHz. |
+| `timeline@` | Core | Modulator setup | Draw four long breakpoint lanes. Each lane loops over a different timeline. |
+| `trackpad_faders@` | Core | Modulator setup | Use the four on-screen faders on the surface with a mouse or trackpad. |
 | `transientshaper` | Core | Audio | Transient processor / reshape the attack and body. |
 | `vbap@` | Core | Two inputs | Pan two sources across a stereo speaker pair with rotation and bounce. |
 | `w_filter` | Core | Filter or dynamics | Cascade up to four low, band, bell, notch or high filters. Gain centers at unity. |

@@ -2,7 +2,7 @@
    Persistent project and favorite IDs. Never renumber or reuse a row.
    An unimplemented act is informational and cannot produce a card. */
 static const TsAct acts[TS_ACT_COUNT+1]={
-    [1]={"2Dsliders",NULL,0},
+    [1]={"2Dsliders","Drag a surface for X and Y plus both inversions. Assign each lane to a parameter.",TS_MATRIX_FX_MODULATOR},
     [2]={"_act_overview",NULL,0},
     [3]={"amxd@",NULL,0},
     [4]={"analyze@","Monitor the loudest bin, spectral centroid and flatness. Audio passes unchanged.",TS_MATRIX_FX_SPECTRA,
@@ -10,9 +10,9 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [5]={"animator@","Four moving band levels. Sweep the phase spacing or offset the right channel.",TS_MATRIX_FX_SCULPT,
         {"LOW EDGE","RANGE","DEPTH","RATE","PHASE","STEREO"},{23,66,78,21,37,62,100}},
     [6]={"arpanner","Stereo auto pan / motion rate and depth.",TS_MATRIX_FX_AUTOPAN},
-    [7]={"autocount@",NULL,0},
+    [7]={"autocount@","Stepped counters. Choose a mapped range and edit the curve to change the steps.",TS_MATRIX_FX_MODULATOR},
     [8]={"bandfollower","Four independent band envelopes / connect a key and map the lanes.",TS_MATRIX_FX_MODULATOR},
-    [9]={"banger",NULL,0},
+    [9]={"banger","Stagger four tempo triggers. Shift a lane in Rhythm to change its delay.",TS_MATRIX_FX_MODULATOR},
     [10]={"beast","Rewriting oscillator / seed it from a tile or a cable.",TS_MATRIX_FX_BEAST},
     [11]={"beauty","Four coupled delays / tune each return separately.",TS_MATRIX_FX_BEAUTY},
     [12]={"benjolino","Two oscillators clock a shift register through a resonant low-pass filter.",TS_MATRIX_FX_SOURCE,
@@ -26,15 +26,15 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [19]={"chorus@","Stereo modulated delay / rate, depth and feedback.",TS_MATRIX_FX_CHORUS},
     [20]={"cll_cltl@","A moving dot sweeps a spectral window. Degrade steps the signal ahead of the FFT.",TS_MATRIX_FX_SPECTRA,
         {"X","Y","FREQUENCY","SPREAD","DEGRADE","DEPTH"},{43,64,47,28,21,72,100}},
-    [21]={"clocker@",NULL,0},
+    [21]={"clocker@","Four elapsed-time ramps, starting together on transport Home. Draw events along them.",TS_MATRIX_FX_MODULATOR},
     [22]={"cloud","Eight moving sine voices wander between stereo pitch and amplitude distributions.",TS_MATRIX_FX_SOURCE,
         {"ROOT","RANGE","MOTION","SPREAD","THIN","MORPH"},{29,54,24,83,30,54,100}},
-    [23]={"control@",NULL,0},
+    [23]={"control@","Four assignable manual controls. Use the knob reader to link one parameter to another.",TS_MATRIX_FX_MODULATOR},
     [24]={"delayloops","Three panned delay lines. Push one feedback fully up to close its input and loop.",TS_MATRIX_FX_ROOM,
         {"TIME 1","TIME 2","TIME 3","FEEDBACK 1","FEEDBACK 2","FEEDBACK 3"},{28,47,68,49,55,62,70}},
     [25]={"demosound@",NULL,0},
     [26]={"distort@","Bit reduction, sample hold and hard clipping.",TS_MATRIX_FX_DEGRADE},
-    [27]={"envM",NULL,0},
+    [27]={"envM","A bank of one-shot envelopes. Key edges and hits retrigger separate pairs.",TS_MATRIX_FX_MODULATOR},
     [28]={"eq@","Editable stereo EQ / open the equalizer for band controls.",TS_MATRIX_FX_EQ},
     [29]={"equalAmp","Match eight bands of input A to the amplitudes in B. Floor protects quiet bands.",TS_MATRIX_FX_PAIRED,
         {"STRENGTH","FLOOR","SMOOTH","MAG A","MAG B","CEILING"},{73,32,36,65,64,56,100}},
@@ -78,7 +78,7 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [58]={"jit.videoplanes",NULL,0},
     [59]={"jit.videoplanesP",NULL,0},
     [60]={"jit.world@",NULL,0},
-    [61]={"kaos@",NULL,0},
+    [61]={"kaos@","A gesture pad with correlated X and Y motion. Draw a new path or take over by hand.",TS_MATRIX_FX_MODULATOR},
     [62]={"karma@","Loop and overdub the live input. A loaded sample is a read-only starting layer.",TS_MATRIX_FX_READER,
         {"START","LENGTH","SPEED","OVERDUB","FEEDBACK","REVERSE"},{0,76,50,65,78,0,100}},
     [63]={"kk.rainer","Grain cloud / scattered octaves and variable position.",TS_MATRIX_FX_CHORD_GRAIN},
@@ -93,7 +93,7 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"A TO L","A TO R","B TO L","B TO R","INVERT A","INVERT B"},{91,18,16,90,0,0,100}},
     [70]={"mc.mod","Stereo oscillator with phase tilt, per-cycle jitter and folding. Raise Ring for AM.",TS_MATRIX_FX_SOURCE,
         {"PITCH","FOLD","TILT","JITTER","RING","PHASE"},{20,27,54,11,0,43,100}},
-    [71]={"mc.random@",NULL,0},
+    [71]={"mc.random@","Eight stepped random control lanes. Reseed a lane with Hold in Rhythm.",TS_MATRIX_FX_MODULATOR},
     [72]={"mcpanner","Pan input channels independently to new random positions with adjustable glide.",TS_MATRIX_FX_PAIRED,
         {"CENTRE","RATE","SLIDE","RANGE","WIDTH","B LEVEL"},{50,43,52,94,62,64,100}},
     [73]={"midikeys",NULL,0},
@@ -107,7 +107,7 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"TIME","SPACING","RETURN","DAMPING","WIDTH","FREEZE"},{54,47,42,53,85,0,65}},
     [79]={"munger@","Randomize grain lengths, positions and stereo placement with independent voices.",TS_MATRIX_FX_READER,
         {"SIZE","VARIATION","PITCH SHIFT","SCATTER","DENSITY","PAN"},{28,57,43,88,48,82,100}},
-    [80]={"nodes@",NULL,0},
+    [80]={"nodes@","Move between four corner nodes. Each lane carries the weight of one corner.",TS_MATRIX_FX_MODULATOR},
     [81]={"noize@","Interpolated noise / clock, cutoff and resonance.",TS_MATRIX_FX_NOIZE},
     [82]={"normalize","Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence.",TS_MATRIX_FX_SCULPT,
         {"BREAKPOINT","THRESHOLD","AVERAGE","RISE","FALL","LINK"},{54,20,34,26,46,100,100}},
@@ -121,8 +121,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"PITCH","FORMANT","BANDWIDTH","VIBRATO","SPEED","WIDTH"},{32,51,28,14,26,17,100}},
     [88]={"peakfinder","Detect peaks on the left or from B. Gate or duck the delayed stereo signal.",TS_MATRIX_FX_PAIRED,
         {"THRESHOLD","ATTACK","DECAY","INVERT","LOOKAHEAD","B KEY"},{18,23,48,0,61,0,100}},
-    [89]={"peakfollow@",NULL,0},
-    [90]={"period",NULL,0},
+    [89]={"peakfollow@","Map the level of the sidechain to controls with adjustable rise and decay.",TS_MATRIX_FX_MODULATOR},
+    [90]={"period","Four different repeating periods, locked to tempo. Edit each rhythm independently.",TS_MATRIX_FX_MODULATOR},
     [91]={"pHARM4@","Four overlapping pitch shifters. Center is unison. The outer limits are two octaves.",TS_MATRIX_FX_READER,
         {"VOICE 1","VOICE 2","VOICE 3","VOICE 4","WINDOW","SPREAD"},{25,50,65,79,36,72,100}},
     [92]={"pr.6groov","Sequence up to six slices. Shuffle selects a new slice on a clock edge.",TS_MATRIX_FX_READER,
@@ -137,10 +137,10 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"PITCH","RATE","DECAY","SMOOTH","FORMANT","SPACE"},{47,48,50,22,33,18,100}},
     [98]={"quant","Quantize bipolar signals into 1 to 25 steps per octave. Hold on a clock or B edges.",TS_MATRIX_FX_PAIRED,
         {"DIVISIONS","RANGE","ROOT SHIFT","GLIDE","RATE","KEY GATE"},{46,52,50,11,0,0,100}},
-    [99]={"random0_1-",NULL,0},
+    [99]={"random0_1-","Seeded sequences of zeros and ones. Use as switches or map them to two values.",TS_MATRIX_FX_MODULATOR},
     [100]={"random@","Stepped sample and hold / four independent patterns.",TS_MATRIX_FX_MODULATOR},
     [101]={"rec@",NULL,0},
-    [102]={"rec_events",NULL,0},
+    [102]={"rec_events","Record a gesture, keep its timing and loop the resulting editable control lanes.",TS_MATRIX_FX_MODULATOR},
     [103]={"rez@","Eight tuned resonators. Scatter moves individual partials away from the harmonic series.",TS_MATRIX_FX_SCULPT,
         {"ROOT","STRETCH","DECAY","TILT","SPREAD","SCATTER"},{36,52,77,43,64,17,100}},
     [104]={"rm@","Ring mod / internal oscillator or external carrier on B.",TS_MATRIX_FX_RING},
@@ -149,14 +149,14 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [106]={"SDIFter",NULL,0},
     [107]={"selector@","Select A or B for each side. Turn Link down to switch them independently.",TS_MATRIX_FX_PAIRED,
         {"LEFT","RIGHT","RAMP","LEVEL A","LEVEL B","LINK"},{0,0,18,100,100,100,100}},
-    [108]={"signaltocontrol",NULL,0},
+    [108]={"signaltocontrol","Convert key edges into a pulse, decay, ramp and held level for mapped controls.",TS_MATRIX_FX_MODULATOR},
     [109]={"simproov","Four simultaneous loops with independent levels. Load a bank or split one sample.",TS_MATRIX_FX_READER,
         {"LOOP 1","LOOP 2","LOOP 3","LOOP 4","SPEED","DETUNE"},{80,58,46,35,50,13,100}},
     [110]={"sinsE","Staggered sine envelopes. Strike to restart all partials.",TS_MATRIX_FX_SOURCE,
         {"ROOT","COUNT","RATE","ATTACK","RELEASE","PAN"},{32,63,38,19,69,53,100}},
     [111]={"sinus","Stereo sine pair with an adjustable octave grid, fine tuning and tremolo.",TS_MATRIX_FX_SOURCE,
         {"PITCH","DIVISIONS","RELATIVE","FINE","SPREAD","TREMOLO"},{35,32,50,50,13,0,100}},
-    [112]={"snap@",NULL,0},
+    [112]={"snap@","Store up to four snapshots of mapped controls. Move the surface to recall or blend.",TS_MATRIX_FX_MODULATOR},
     [113]={"sonogram@","Scroll through the last 208 spectra. Blend linear and logarithmic frequency scales.",TS_MATRIX_FX_SPECTRA,
         {"GAIN","LOG FREQ","LOW","HIGH","SCROLL","CONTRAST"},{46,84,0,98,47,49,100}},
     [114]={"spat.abba@",NULL,0},
@@ -174,8 +174,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"ROOT","Q","BAND 1","BAND 2","BAND 3","BAND 4"},{46,72,77,59,41,70,100}},
     [126]={"threekomp","Three linked stereo compressors with separate thresholds below 200 Hz and above 2 kHz.",TS_MATRIX_FX_SCULPT,
         {"LOW THR","MID THR","HIGH THR","RATIO","RELEASE","MAKEUP"},{55,49,45,63,48,26,100}},
-    [127]={"timeline@",NULL,0},
-    [128]={"trackpad_faders@",NULL,0},
+    [127]={"timeline@","Draw four long breakpoint lanes. Each lane loops over a different timeline.",TS_MATRIX_FX_MODULATOR},
+    [128]={"trackpad_faders@","Use the four on-screen faders on the surface with a mouse or trackpad.",TS_MATRIX_FX_MODULATOR},
     [129]={"transientshaper","Transient processor / reshape the attack and body.",TS_SISTER_FX_TRANSIENT},
     [130]={"TSSSF",NULL,0},
     [131]={"vbap@","Pan two sources across a stereo speaker pair with rotation and bounce.",TS_MATRIX_FX_PAIRED,
@@ -340,6 +340,86 @@ static void act_defaults(TsMatrixEffectControls *c)
     case TS_MATRIX_FX_LIMI:c->a=.55f;c->b=.42f;c->c=.5f;break;
     }
 }
+/* These are editable Modulator configurations. Once inserted, the normal
+   project codec owns the points, timing, gesture takes and assignments. */
+static void pp_step_lane(TsModLane *l,unsigned n,int binary)
+{
+    l->count=0;l->smooth=0;
+    for(unsigned i=0;i<n;i++){
+        l->seed=l->seed*1664525u+1013904223u;
+        float y=binary?(float)(l->seed>>31):i/(float)(n-1);
+        l->point[l->count++]=(TsModPoint){i/(float)n,y};
+        l->point[l->count++]=(TsModPoint){(i+.997f)/n,y};
+    }
+    l->point[l->count++]=(TsModPoint){1,l->point[0].y};
+}
+static void pp_motion(TsMatrixEffectControls *c,int id,unsigned j)
+{
+    TsModControls *m=&c->modulation;
+    TsModLane *l=m->lane+j;
+    switch(id){
+    case 1:case 80:case 112:case 128:{
+        static const char *const axes[]={"X","Y","INVERSE X","INVERSE Y"};
+        m->surface.x=m->surface.y=.5f;
+        if(id==80 || id==112){
+            m->surface.stored=15;
+            for(int k=0;k<4;k++){
+                m->surface.corner[k][j]=id==80?(float)(j==(unsigned)k):((j+k)%4)/3.f;
+                snprintf(m->surface.title[k],sizeof m->surface.title[k],"%s %c",id==80?"Node":"Scene",'A'+k);
+            }
+        }
+        if(id==1)snprintf(l->name,sizeof l->name,"%s",axes[j]);
+        l->driver=TS_DRIVER_FADER;
+        l->manual=id==128?(j+1)*.18f:ts_mod_blend(&m->surface,.5f,.5f,j);
+        break;
+    }
+    case 7:case 99:
+        pp_step_lane(l,id==7?4+2*j:16,id==99);
+        l->timing=TS_MOD_TEMPO;l->beats=4+j;break;
+    case 9:case 90:
+        ts_mod_rhythm(l,TS_RHYTHM_EUCLID,id==9?16:5+2*j,id==9?1:2+j,id==9?j*3:j,100);
+        l->beats=id==9?4:(5+2*j)*.25f;
+        break;
+    case 21:case 127:
+        l->seconds=(id==21?60:30)*(1+j);l->mode=id==21?TS_MOD_ONESHOT:TS_MOD_LOOP;
+        l->restart=TS_RESTART_HOME;l->smooth=id==21?0:.49f;
+        l->count=id==21?2:5;
+        for(unsigned k=0;k<l->count;k++)
+            l->point[k]=(TsModPoint){k/(float)(l->count-1),id==21?(float)k:(float)((j+k*3)%4)/3};
+        break;
+    case 23:
+        l->manual=.5f;l->driver=TS_DRIVER_FADER;break;
+    case 27:case 108:{
+        int pulse=id==108;
+        l->seconds=pulse?.09f+.19f*j:.4f+.6f*j;
+        l->restart=pulse || j<2?TS_RESTART_KEY:TS_RESTART_HIT;
+        l->mode=TS_MOD_ONESHOT;l->smooth=.06f;
+        l->count=4;
+        l->point[0]=(TsModPoint){0,pulse && j!=2?1:0};
+        l->point[1]=(TsModPoint){pulse?.04f:.09f+j*.11f,pulse && j==2?.04f:1};
+        l->point[2]=(TsModPoint){pulse?.97f:.61f,pulse?(j==3 || j==2?1:0):.46f};
+        l->point[3]=(TsModPoint){1,0};
+        if(pulse && !j)l->point[2].x=.06f;
+        break;
+    }
+    case 61:case 102:
+        l->seconds=id==61?11:4;
+        l->smooth=id==61?.81f:.1f;
+        for(int k=0;k<17;k++){
+            float t=k/16.f;
+            l->point[k]=(TsModPoint){t,.5f+.47f*sinf(6.2831853f*(t*(1+(j&1))+.25f*j))};
+        }
+        break;
+    case 71:
+        ts_mod_rhythm(l,TS_RHYTHM_HOLD,8+j,8+j,0,100);l->beats=2+j*.5f;break;
+    case 89:
+        c->a=.16f;c->b=.4f;m->audio_amount=1;
+        l->driver=TS_DRIVER_FADER;l->manual=1-j*.19f;
+        break;
+    default:ts_mod_shape(l,j,17);break;
+    }
+    l->frequency=1/l->seconds;
+}
 int ts_act_setup(TsMatrixEffectControls *c,int id)
 {
     const TsAct *p=ts_act(id);
@@ -359,6 +439,12 @@ int ts_act_setup(TsMatrixEffectControls *c,int id)
     case TS_MATRIX_FX_SHUTTLE:c->a=.75f;c->b=.25f;c->c=.68f;break;
     case TS_MATRIX_FX_MODULATOR:{
         TsModControls *m=&c->modulation;
+        if(id==71){
+            m->count=8;
+            for(unsigned j=4;j<m->count;j++){
+                ts_mod_lane_default(m->lane+j,j);m->lane[j].seed^=c->id;
+            }
+        }
         if(!strcmp(name,"chaos"))return ts_mod_attractor(m,0,0,c->id);
         for(unsigned j=0;j<m->count;j++){
             TsModLane *l=m->lane+j;
@@ -376,7 +462,7 @@ int ts_act_setup(TsMatrixEffectControls *c,int id)
             }else if(!strcmp(name,"frack")){
                 l->driver=TS_DRIVER_FADER;l->manual=.5f;
                 snprintf(l->name,sizeof l->name,"%s%s",j>=2?"INV ":"",j%2?"Y":"X");
-            }else ts_mod_shape(l,j,17);
+            }else pp_motion(c,id,j);
         }
         break;
     }
