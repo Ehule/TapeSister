@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **81 insertable
-cards**, including 72 audio and monitoring entries and 9 control setups. The
-remaining 96 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **97 insertable
+cards**, including 88 audio and monitoring entries and 9 control setups. The
+remaining 80 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -87,6 +87,20 @@ own line. Set a feedback to 100% to hold that line. **freeverb@** and
 **erbe@** can reverse the lead-in to the room. The five **efx.st** cards
 each have their own signal path and share the card's stereo memory.
 
+## Working with a sample
+
+Choose **Sample** in the browser before pressing **Enter** to take a copy
+of the selection. In the performance panel, **Load Tile** replaces it
+and **Live** returns to the input. **simproov** and **frantz@** also offer
+**Load Bank** for up to 24 tiles, two seconds per tile. A single selection
+can be up to ten minutes. Reload this performance memory after opening a
+project. Capture the result if you want the sound to travel with the project.
+
+Most live players alternate two short recording windows. **karma@**
+overdubs its own continuous loop. **pHARM4@** runs four pitch shifters.
+In **hardplay** and **xgroove@**, Speed is stationary at 50% and forward
+at the original speed at 75%. Double-click a card for the six controls.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -126,6 +140,8 @@ audition uses a temporary filter so you can hear the motion.
 | `frequenzteiler` | Core | Source | Four saw subharmonics. External follows positive input crossings. |
 | `gg.rainer` | Core | Audio | Grain cloud / single pitch, dense overlapping grains. |
 | `gverb@` | Core | Delay or reverb | A four-line stereo room with early reflections and adjustable predelay. |
+| `hardplay` | Core | Sample or live | Play a region forward or backward. Shuffle jumps between chunks on the next wrap. |
+| `karma@` | Core | Sample or live | Loop and overdub the live input. A loaded sample is a read-only starting layer. |
 | `kk.rainer` | Core | Audio | Grain cloud / scattered octaves and variable position. |
 | `kompressor` | Core | Audio | Stereo compressor with sidechain and editable dynamics. |
 | `LFFO` | Core | Source | Shaped oscillator with smooth drift and clipping. External multiplies a cable. |
@@ -133,18 +149,23 @@ audition uses a temporary filter so you can hear the motion.
 | `mc.mod` | Core | Source | Stereo oscillator with phase tilt, per-cycle jitter and folding. Raise Ring for AM. |
 | `modul.ator` | Core | Modulator setup | Draw a looping curve and map its range to another card. |
 | `morph` | Core | Audio | Two spectral inputs / hold either side and blend. |
+| `mubugrain@` | Core | Sample or live | Scatter overlapping grains around a position and soften them through a low-pass. |
 | `multitap` | Core | Delay or reverb | Eight taps. Spread the echoes unevenly or freeze the feedback loop. |
+| `munger@` | Core | Sample or live | Randomize grain lengths, positions and stereo placement with independent voices. |
 | `noize@` | Core | Audio | Interpolated noise / clock, cutoff and resonance. |
 | `normalize` | Core | Filter or dynamics | Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence. |
 | `oscbank@` | Core | Source | Eight weighted partials with variable harmonic stretch and frequency scatter. |
 | `overdrive@` | Core | Audio | Soft drive with asymmetry and a tone filter. |
 | `paf@` | Core | Source | Phase-aligned formant synthesis with variable bandwidth and vibrato. |
+| `pHARM4@` | Core | Sample or live | Four overlapping pitch shifters. Center is unison. The outer limits are two octaves. |
+| `pr.6groov` | Core | Sample or live | Sequence up to six slices. Shuffle selects a new slice on a clock edge. |
 | `prdelay@` | Core | Audio | Independent left and right delays with crossed feedback. |
 | `pulse@` | Core | Modulator setup | Tempo pulse lanes with different periods. |
 | `pulsegen` | Core | Source | Trigger a decaying resonant impulse. Set Rate to zero for manual strikes. |
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
 | `rez@` | Core | Filter or dynamics | Eight tuned resonators. Scatter moves individual partials away from the harmonic series. |
 | `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
+| `simproov` | Core | Sample or live | Four simultaneous loops with independent levels. Load a bank or split one sample. |
 | `sinsE` | Core | Source | Staggered sine envelopes. Strike to restart all partials. |
 | `sinus` | Core | Source | Stereo sine pair with an adjustable octave grid, fine tuning and tremolo. |
 | `spectral_sins` | Core | Audio | Partial Choir / eight resonating bands with tuning and decay. |
@@ -158,12 +179,16 @@ audition uses a temporary filter so you can hear the motion.
 | `waveshapers@` | Core | Filter or dynamics | Morph between soft clipping, sine, fold, polynomial, rectifier and hard clipping. |
 | `wrapfilter` | Core | Filter or dynamics | Wrap loud excursions before a resonant cascade. Flavour sweeps low to high. |
 | `x_filter` | Core | Filter or dynamics | Input level moves a cascaded low or high cut. Raise Ripple for a resonant edge. |
+| `xgroove@` | Core | Sample or live | Shape the start and end of a repeating region with an adjustable envelope. |
 | `abl.crackle@` | Community | Audio | Sparse impulses / density, intensity and color. |
 | `abl.modalres@` | Community | Filter or dynamics | Excite eight damped modes. Morph from a harmonic string toward an inharmonic plate. |
 | `abl.wander@` | Community | Modulator setup | Smooth random movement / map lanes to any card. |
 | `avdog@` | Community | Source | Swept struck resonator with coupled excitation and saturation. |
 | `choppa@` | Community | Audio | Wavesets / repeat slices between positive zero crossings. |
+| `chucker@` | Community | Sample or live | Jump through stepped slices of the sample, changing the held sample rate. |
 | `colloquial` | Community | Filter or dynamics | Saturate and flutter a narrow-band signal. LoFi lowers sample rate and bit depth. |
+| `cstone@` | Community | Sample or live | Read a 32-row wavetable with two moving oscillators and crossfade between them. |
+| `djrone_buff` | Community | Sample or live | Varispeed a region through a bit crusher, saturation and a low-pass filter. |
 | `efx.stap@` | Community | Delay or reverb | Trace a moving fragment of a clipped, sine-shaped recording at reduced resolution. |
 | `efx.step@` | Community | Delay or reverb | Scale-quantized resonant comb, short diffuser and level compensation. |
 | `efx.stnp@` | Community | Delay or reverb | Randomly retune resonant, overdriven echoes and filter the repeat path. |
@@ -173,11 +198,16 @@ audition uses a temporary filter so you can hear the motion.
 | `erbe@` | Community | Delay or reverb | Modulated reverb. Crossfade the predelay between forward and reversing windows. |
 | `feedbliss` | Community | Delay or reverb | Filtered random motion bends the feedback delay around Offset. |
 | `fNw` | Community | Delay or reverb | Four resonant paths shuffle their tuning as they feed each other. |
+| `frantz@` | Community | Sample or live | Retune a tile bank, step through it on a clock and change sampling resolution. |
 | `gongue@` | Community | Source | Metallic gong modes. Excite with a strike or a live cable. |
 | `kafka2` | Community | Three-head tape | Independent 40 s tape / delay, scrub and span. Double-click for all three heads. |
 | `kocyu@` | Community | Delay or reverb | Two coordinate pairs steer a cross-coupled pair of filtered, stepped delays. |
+| `lk.stutz@` | Community | Sample or live | Repeat short stereo fragments. Offset the rates and speeds between channels. |
 | `lpg@` | Community | Audio | Low-pass gate / follow transients, decay and VCA balance. |
+| `oer_prcs` | Community | Sample or live | Drift through a recording while a moving resonant filter follows the playback head. |
+| `r_seqh` | Community | Sample or live | Six-step slice sequencer with probabilistic rests and reversals. |
 | `rc_cocolase` | Community | Audio | Shuttle / two reversible readers. Load a tile or connect live audio. |
+| `rndloop` | Community | Sample or live | Pick a new loop within the position spread on clock pulses. |
 | `romb` | Community | Delay or reverb | Cut lows and highs inside a modulated four-line room. Trail stretches the tail. |
 | `snare@` | Community | Source | Tuned snare body with a filtered noise tail and a short click. |
 | `ultrasound@` | Community | Filter or dynamics | Excite a capped high resonance with signal and noise. Track follows input level. |

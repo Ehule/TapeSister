@@ -496,6 +496,26 @@ static void program_check(int id)
             assert(isfinite(y.l) && isfinite(y.r) && fabsf(y.l)<8 && fabsf(y.r)<8);
             if(!mode)energy+=fabsf(y.l)+fabsf(y.r);
         }
+        if(!mode && v->type==TS_MATRIX_FX_READER){
+            realtime=0;
+            static float tile[30001];
+            for(int i=0;i<30001;i++)tile[i]=.3f*cosf(.07f*i);
+            TsSample selection={.data=tile,.frames=30001,.channels=1,.sample_rate=11025};
+            TsVoiceBank *bank=ts_flop_bank_new(&selection);
+            assert(bank && ts_matrix_voice_swap(&fx,0,v->id,&bank) && !bank);
+            realtime=1;
+            assert(ts_matrix_voice_command(&fx,0,v->id,TS_VOICE_STRIKE,NULL)==2);
+            double loaded=0;
+            for(int j=0;j<16000;j++){
+                TsStereoFrame y=ts_matrix_effects_process(&fx,0,(TsStereoFrame){0},(TsStereoFrame){0},1);
+                loaded+=fabsf(y.l)+fabsf(y.r);
+            }
+            assert(isfinite(loaded) && loaded>.1);
+            TsActView loaded_view;
+            assert(ts_matrix_act_view(&fx,0,v->id,&loaded_view) && loaded_view.seconds>2.7f);
+            assert(ts_matrix_voice_swap(&fx,0,v->id,&bank) && bank);
+            realtime=0;free(bank);realtime=1;
+        }
         TsActView view;
         assert(ts_matrix_act_view(&fx,0,v->id,&view) && view.id==v->id);
         if(!mode && energy<.001)fprintf(stderr,"Silent program %s\n",p->name);
@@ -539,7 +559,7 @@ static void ppooll(void)
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=81);
+    assert(count>=97);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

@@ -6,6 +6,7 @@ static const char *fx_program_group(int type)
     case TS_MATRIX_FX_SOURCE:return "SOURCE";
     case TS_MATRIX_FX_SCULPT:return "TONE";
     case TS_MATRIX_FX_ROOM:return "ECHO";
+    case TS_MATRIX_FX_READER:return "SAMPLE";
     default:return "";
     }
 }
@@ -23,6 +24,12 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
     snprintf(text,sizeof text,"ppooll  /  %s  #%u",p->name,c->id);
     fx_panel_text(x+24,y+18,363,26,text,FX_TEXT,2,1);
     if(c->type==TS_MATRIX_FX_SOURCE)fx_button(x+510,y+13,142,"TRIGGER",0);
+    if(c->type==TS_MATRIX_FX_READER){
+        int tile=mx_act_view.id==c->id && mx_act_view.seconds>0;
+        fx_button(x+366,y+13,124,c->act==109 || c->act==160?"LOAD BANK":"LOAD TILE",tile);
+        fx_button(x+496,y+13,72,"LIVE",!tile);
+        fx_button(x+574,y+13,78,"RESET",0);
+    }
     fx_button(x+662,y+13,116,c->enabled?"ACTIVE":"BYPASS",c->enabled);
     fx_button(x+786,y+13,70,"ESC",0);
     snprintf(text,sizeof text,"%s   /   %s",c->act<=TS_ACT_CORE?"CORE":"COMMUNITY",fx_program_group(c->type));
@@ -57,6 +64,9 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
 static void fx_program_action(const TsMatrixEffectControls *c,int dx,SDL_AudioDeviceID device,AudioState *audio,
                               TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
-    if(c->type==TS_MATRIX_FX_SOURCE && dx>=510 && dx<652)
+    if(c->type==TS_MATRIX_FX_READER && dx>=366 && dx<568)
+        fx_load_tiles(c,dx>=496,device,audio,pages,bank);
+    if((c->type==TS_MATRIX_FX_SOURCE && dx>=510 && dx<652) ||
+       (c->type==TS_MATRIX_FX_READER && dx>=574 && dx<652))
         fx_perform_voice(c,TS_VOICE_STRIKE,device,audio,ui,pages,bank);
 }
