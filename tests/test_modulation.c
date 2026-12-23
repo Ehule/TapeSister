@@ -11,7 +11,9 @@
 
 static TsMatrixControls c,loaded;
 static TsMatrixEffects fx,span;
-static int realtime;
+/* Linker wrappers observe this flag across calls the compiler treats as
+   builtins. Keep the stores around non-realtime cleanup observable. */
+static volatile int realtime;
 #ifdef TS_MOD_TEST_ALLOCATIONS
 void *__real_malloc(size_t);void *__real_calloc(size_t,size_t);void *__real_realloc(void *,size_t);void __real_free(void *);
 void *__wrap_malloc(size_t n){assert(!realtime);return __real_malloc(n);}
@@ -514,7 +516,9 @@ static void program_check(int id)
             TsActView loaded_view;
             assert(ts_matrix_act_view(&fx,0,v->id,&loaded_view) && loaded_view.seconds>2.7f);
             assert(ts_matrix_voice_swap(&fx,0,v->id,&bank) && bank);
-            realtime=0;free(bank);realtime=1;
+            realtime=0;
+            free(bank);
+            realtime=1;
         }
         TsActView view;
         assert(ts_matrix_act_view(&fx,0,v->id,&view) && view.id==v->id);
