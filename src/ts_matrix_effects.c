@@ -342,7 +342,10 @@ int ts_matrix_voice_command(TsMatrixEffects *f,int slot,uint32_t id,int action,T
         return (int)v->hold|(v->tiles?2:v->buffer_id?4:0);
     }
     if(n->type==TS_MATRIX_FX_BUFFER){
-        if(action==TS_VOICE_HOLD_A)v->hold^=1;
+        if(action==TS_VOICE_HOLD_A){
+            if(v->act==101 && v->hold && v->written>=v->size-TS_MATRIX_DELAY)return 121;
+            v->hold^=1;
+        }
         else if(action==TS_VOICE_CLEAR){v->written=v->prior_write=0;v->epoch=UINT64_MAX;}
         else if(action!=TS_VOICE_STATUS)return -1;
         return (int)v->hold|((int)(buffer_available(v)/v->rate)<<1);

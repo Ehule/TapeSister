@@ -265,7 +265,7 @@ static void edit_controls(void)
         if(getenv("TS_FX_PREVIEW")){
             char path[1024];snprintf(path,sizeof path,"%s/acts.bmp",getenv("TS_FX_PREVIEW"));screenshot(path);
         }
-        assert(playable==eco_browser.ready && playable>=141);
+        assert(playable==eco_browser.ready && playable>=147);
         click(ECO_X+680,ECO_Y+24,1);
         assert(eco_browser.hits==TS_ACT_COUNT);
         while(eco_browser.selected<eco_browser.hits && !eco_pending(eco_selected()))eco_browser.selected++;

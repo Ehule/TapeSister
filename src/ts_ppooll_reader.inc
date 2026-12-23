@@ -88,6 +88,30 @@ static TsStereoFrame pp_harmonize(CanvasVoice *v,TsStereoFrame x)
     v->written++;
     return y;
 }
+static TsStereoFrame pp_dub(CanvasVoice *v,TsStereoFrame x)
+{
+    TsVoiceBank *b=v->tiles;
+    unsigned n=(unsigned)((.025f+1.96f*v->b)*v->rate);
+    unsigned start=(unsigned)(v->a*v->rate*1.94f);
+    if(v->start!=start){v->start=start;v->written=0;v->valid=0;}
+    unsigned at=(unsigned)(v->written++%n);
+    unsigned i=start+at;
+    TsStereoFrame original={0};
+    if(b)original=voice_lerp(b->frames,b->size[0],i*(double)b->rate[0]/v->rate);
+    /* Each addressed frame acquires a private copy on first write. The
+       source stays immutable even when running at a different rate. */
+    if(at>=v->valid){
+        v->valid=at+1;
+        v->ring[at]=original;
+    }
+    TsStereoFrame y=v->ring[at];
+    float write=v->c,level=2*v->aux[0],ret=v->aux[2];
+    v->ring[at]=(TsStereoFrame){pp_lerp(y.l,tanhf(y.l*ret+level*x.l),write),
+                                pp_lerp(y.r,tanhf(y.r*ret+level*x.r),write)};
+    y=voice_lerp(v->ring,v->valid,v->reader);
+    v->reader=fmod(v->reader+exp2(4*v->aux[1]-2),n);
+    return (TsStereoFrame){y.l+level*x.l*write,y.r+level*x.r*write};
+}
 static TsStereoFrame pp_reader(CanvasVoice *v,TsStereoFrame x,TsStereoFrame key,unsigned hit)
 {
     (void)key;
@@ -100,6 +124,7 @@ static TsStereoFrame pp_reader(CanvasVoice *v,TsStereoFrame x,TsStereoFrame key,
         v->reader=v->cursor=0;v->until=v->repeat=0;
         memset(v->phase,0,sizeof v->phase);memset(v->grain,0,sizeof v->grain);
     }
+    if(id==16)return pp_dub(v,x);
     if(id==91)return pp_harmonize(v,x);
     if(id==62)return pp_overdub(v,x);
     TsVoiceBank *bank=v->tiles;

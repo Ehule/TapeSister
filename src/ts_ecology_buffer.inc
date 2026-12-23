@@ -57,6 +57,7 @@ static TsStereoFrame buffer_write(CanvasVoice *v,TsStereoFrame in)
     TsStereoFrame next={level*in.l+feed*old.l,level*in.r+feed*old.r};
     next.l=fmaxf(-4,fminf(4,next.l));next.r=fmaxf(-4,fminf(4,next.r));
     v->ring[index]=next;++v->written;
+    if(v->act==101 && v->written>=v->size-TS_MATRIX_DELAY)v->hold=1;
     return next;
 }
 static TsStereoFrame buffer_read(CanvasVoice *head,const CanvasVoice *writer,uint64_t written)

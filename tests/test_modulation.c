@@ -558,6 +558,17 @@ static void ppooll(void)
 {
     int count=0;
     field_roundtrip();
+    ts_matrix_default(&c);c.enabled=1;
+    assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_BUFFER)==0 && ts_act_setup(c.effect,101));
+    assert(ts_matrix_effects_restore(&fx,&c,8000));
+    uint32_t rec_id=c.effect->id;
+    assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_STATUS,NULL)==1);
+    assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_HOLD_A,NULL)==0);
+    for(unsigned j=0;j<480015;j++)sample(&fx,.14f);
+    assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_STATUS,NULL)==121);
+    assert(ts_matrix_buffer_copy(&fx,0,rec_id,0,0,NULL)==480000);
+    assert(ts_matrix_voice_command(&fx,0,rec_id,TS_VOICE_CLEAR,NULL)==1);
+    ts_matrix_effects_free(&fx);
     assert(!ts_act(0) && !ts_act(TS_ACT_COUNT+1));
     for(int id=1;id<=TS_ACT_COUNT;id++){
         const TsAct *act=ts_act(id);
@@ -598,7 +609,7 @@ static void ppooll(void)
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=141);
+    assert(count>=147);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

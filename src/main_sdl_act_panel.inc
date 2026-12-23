@@ -118,6 +118,11 @@ static int fx_act_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID dev
         return 1;
     }
     if(!w->pending)return 1;
+    if(c->act==130 && left && dx>=28 && dx<853 && dy>=86 && dy<216){
+        fx_inspector_set(fx_inspector.control+1,((dx-28)/33)/24.f,0,0,device,audio,ui);
+        fx_perform_voice(c,TS_VOICE_STRIKE,device,audio,ui,pages,bank);
+        return 1;
+    }
     if(!program && !kafka && left && dx>=24 && dx<856 && dy>=79 && dy<225){
         act_region_anchor=(dx-24)/831.f;
         act_drag_at=-1;w->drag=FX_ACT_DRAG;SDL_CaptureMouse(SDL_TRUE);return 1;

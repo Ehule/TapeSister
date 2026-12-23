@@ -20,7 +20,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [13]={"bildsynthi",NULL,0},
     [14]={"brown","Brownian noise / clock, step size and DC rejection.",TS_MATRIX_FX_BROWN},
     [15]={"buffer_host","Living Buffer / shared rolling tape. Add independent readers.",TS_MATRIX_FX_BUFFER},
-    [16]={"buffub",NULL,0},
+    [16]={"buffub","Overdub live input onto a private copy of a region. Write at zero protects the recording.",TS_MATRIX_FX_READER,
+        {"START","LENGTH","WRITE","INPUT","SPEED","RETURN"},{0,57,51,61,50,88,100}},
     [17]={"chaos","Lorenz attractor / three related modulation paths.",TS_MATRIX_FX_MODULATOR},
     [18]={"chebyshev@","Harmonic waveshaper / blend neighboring polynomial orders.",TS_MATRIX_FX_CHEBY},
     [19]={"chorus@","Stereo modulated delay / rate, depth and feedback.",TS_MATRIX_FX_CHORUS},
@@ -32,7 +33,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [23]={"control@","Four assignable manual controls. Use the knob reader to link one parameter to another.",TS_MATRIX_FX_MODULATOR},
     [24]={"delayloops","Three panned delay lines. Push one feedback fully up to close its input and loop.",TS_MATRIX_FX_ROOM,
         {"TIME 1","TIME 2","TIME 3","FEEDBACK 1","FEEDBACK 2","FEEDBACK 3"},{28,47,68,49,55,62,70}},
-    [25]={"demosound@",NULL,0},
+    [25]={"demosound@","Calibration source. Choose sine, triangle, pink noise, white noise or a click train.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","SIGNAL","LEVEL","RATE","DECAY","PAN"},{48,0,46,32,45,50,100}},
     [26]={"distort@","Bit reduction, sample hold and hard clipping.",TS_MATRIX_FX_DEGRADE},
     [27]={"envM","A bank of one-shot envelopes. Key edges and hits retrigger separate pairs.",TS_MATRIX_FX_MODULATOR},
     [28]={"eq@","Editable stereo EQ / open the equalizer for band controls.",TS_MATRIX_FX_EQ},
@@ -139,7 +141,7 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"DIVISIONS","RANGE","ROOT SHIFT","GLIDE","RATE","KEY GATE"},{46,52,50,11,0,0,100}},
     [99]={"random0_1-","Seeded sequences of zeros and ones. Use as switches or map them to two values.",TS_MATRIX_FX_MODULATOR},
     [100]={"random@","Stepped sample and hold / four independent patterns.",TS_MATRIX_FX_MODULATOR},
-    [101]={"rec@",NULL,0},
+    [101]={"rec@","Capture up to 60 seconds. Press Stop and then Keep to transfer the take to a tile.",TS_MATRIX_FX_BUFFER},
     [102]={"rec_events","Record a gesture, keep its timing and loop the resulting editable control lanes.",TS_MATRIX_FX_MODULATOR},
     [103]={"rez@","Eight tuned resonators. Scatter moves individual partials away from the harmonic series.",TS_MATRIX_FX_SCULPT,
         {"ROOT","STRETCH","DECAY","TILT","SPREAD","SCATTER"},{36,52,77,43,64,17,100}},
@@ -184,7 +186,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [127]={"timeline@","Draw four long breakpoint lanes. Each lane loops over a different timeline.",TS_MATRIX_FX_MODULATOR},
     [128]={"trackpad_faders@","Use the four on-screen faders on the surface with a mouse or trackpad.",TS_MATRIX_FX_MODULATOR},
     [129]={"transientshaper","Transient processor / reshape the attack and body.",TS_SISTER_FX_TRANSIENT},
-    [130]={"TSSSF",NULL,0},
+    [130]={"TSSSF","Play 25 keys. Blend equal and just ratios, then filter the saw and pulse oscillators.",TS_MATRIX_FX_SOURCE,
+        {"ROOT","KEY","TUNING","CUTOFF","RESONANCE","DECAY"},{32,50,87,68,48,72,100}},
     [131]={"vbap@","Pan two sources across a stereo speaker pair with rotation and bounce.",TS_MATRIX_FX_PAIRED,
         {"ANGLE","SPREAD","ROTATE","BOUNCE","APERTURE","B LEVEL"},{39,35,24,33,70,62,100}},
     [132]={"vst@",NULL,0},
@@ -242,7 +245,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"TILE","RATE","PITCH SHIFT","REDUCE","COLOUR","SHUFFLE"},{0,34,51,23,50,49,100}},
     [161]={"gongue@","Metallic gong modes. Excite with a strike or a live cable.",TS_MATRIX_FX_SOURCE,
         {"PITCH","RATE","DECAY","INHARMONIC","HARDNESS","INPUT"},{29,26,78,58,37,23,100}},
-    [162]={"gutterSynth",NULL,0},
+    [162]={"gutterSynth","Eight tuned delay voices interact in a feedback matrix. Strike or feed the input.",TS_MATRIX_FX_ROOM,
+        {"PITCH","INTERACT","SOFTEN","MOTION","SPREAD","EXCITE"},{39,74,41,31,67,62,100}},
     [163]={"jit.ndi@",NULL,0},
     [164]={"kafka2","Independent 40 s tape / delay, scrub and span. Double-click for all three heads.",TS_MATRIX_FX_KAFKA},
     [165]={"kocyu@","Two coordinate pairs steer a cross-coupled pair of filtered, stepped delays.",TS_MATRIX_FX_ROOM,
@@ -259,7 +263,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"POSITION","WINDOW","PITCH SHIFT","RATE","CHANCE","SPREAD"},{23,24,50,41,67,61,100}},
     [172]={"romb","Cut lows and highs inside a modulated four-line room. Trail stretches the tail.",TS_MATRIX_FX_ROOM,
         {"SIZE","TRAIL","LOW CUT","HIGH CUT","SHIMMER","WIDTH"},{41,64,26,80,24,90,64}},
-    [173]={"sev@",NULL,0},
+    [173]={"sev@","Trigger a probabilistic partial cluster with detuned stereo echoes.",TS_MATRIX_FX_ROOM,
+        {"ROOT","RATE","CHANCE","DETUNE","DECAY","ECHO"},{42,37,71,23,36,57,100}},
     [174]={"snare@","Tuned snare body with a filtered noise tail and a short click.",TS_MATRIX_FX_SOURCE,
         {"PITCH","RATE","DECAY","NOISE","TONE","SNAP"},{44,40,36,67,52,53,100}},
     [175]={"tst_ingp",NULL,0},
@@ -299,6 +304,11 @@ void ts_act_format(const TsAct *p,int axis,float x,char *s,size_t size)
         snprintf(s,size,"%s %.1f HZ",name,pp_hz(x));
     else if(!strcmp(name,"SEMITONES") || !strcmp(name,"PITCH SHIFT"))
         snprintf(s,size,"%s %+.1f",name,x*48-24);
+    else if(!strcmp(name,"KEY") && p==&acts[130])snprintf(s,size,"KEY %d",(int)roundf(24*x)+1);
+    else if(!strcmp(name,"SIGNAL") && p==&acts[25]){
+        static const char *const signal[]={"SINE","TRIANGLE","PINK","WHITE","CLICKS"};
+        snprintf(s,size,"%s",signal[(int)roundf(4*x)]);
+    }
     else if(!strcmp(name,"PAIR"))snprintf(s,size,"PAIR %s",x>.5f?"3 + 4":"1 + 2");
     else if(!strcmp(name,"FORMAT")){
         static const char *const mode[]={"A > AMBIX","A > FUMA","AMBIX > A","FUMA > A","FUMA > AMBIX","AMBIX > FUMA"};
