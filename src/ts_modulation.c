@@ -72,7 +72,7 @@ int ts_mod_valid(const TsModControls *c)
     for(unsigned i=0;i<c->count;++i) {
         const TsModLane *l=&c->lane[i];
         if(l->driver>TS_DRIVER_CHANGE || l->last_bin>=48 || l->first_bin>l->last_bin || !unit(l->manual))return 0;
-        if(l->restart>TS_RESTART_HOME || l->band>TS_BANDS || l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
+        if(l->response>1 || !unit(l->attack) || !unit(l->release) || l->restart>TS_RESTART_HOME || l->band>TS_BANDS || l->enabled>1 || l->mode>TS_MOD_ONESHOT || l->timing>TS_MOD_TEMPO ||
            l->count<2 || l->count>TS_MOD_POINTS || !unit(l->smooth) ||
            l->unlinked>1 || !isfinite(l->frequency) || l->frequency<1.f/14400 || l->frequency>20 ||
            !isfinite(l->cycles) || l->cycles<.000001f || l->cycles>288000 ||
@@ -149,6 +149,8 @@ int ts_mod_write(FILE *f,const char *prefix,const TsModControls *c)
         if((l->driver || l->first_bin || l->last_bin || l->manual) &&
            fprintf(f,"%s.Scene%u=%u,%u,%u,%.9g\n",prefix,i,l->driver,l->first_bin,l->last_bin,l->manual)<0)return 0;
         if(l->restart && fprintf(f,"%s.Restart%u=%u\n",prefix,i,l->restart)<0)return 0;
+        if((l->response || l->attack || l->release) &&
+           fprintf(f,"%s.Response%u=%u,%.9g,%.9g\n",prefix,i,l->response,l->attack,l->release)<0)return 0;
         if(l->band && fprintf(f,"%s.Band%u=%u\n",prefix,i,l->band)<0)return 0;
         if(fprintf(f,"%s.Timing%u=%u,%.9g,%.9g\n",prefix,i,l->unlinked,l->frequency,l->cycles)<0)return 0;
         for(unsigned j=0;j<l->count;++j)if(fprintf(f,"%s.Point%u.%u=%.9g,%.9g\n",prefix,i,j,l->point[j].x,l->point[j].y)<0)return 0;
@@ -179,6 +181,10 @@ int ts_mod_read(TsModControls *c,const char *key,const char *v)
         if(n.initialized!=2)return -1;
         if(!strcmp(key,"End")) {n.initialized=1;if(strcmp(v,"1") || !ts_mod_valid(&n))return -1;}
         else if(!strcmp(key,"AudioKey")){if(!numbers(v,x,1) || !unit(x[0]))return -1;n.audio_amount=x[0];}
+        else if(sscanf(key,"Response%u%n",&i,&used)==1 && used && !key[used] && i<n.count){
+            if(!numbers(v,x,3) || !whole(x[0],0,1) || !unit(x[1]) || !unit(x[2]))return -1;
+            n.lane[i].response=(unsigned)x[0];n.lane[i].attack=x[1];n.lane[i].release=x[2];
+        }
         else if(sscanf(key,"Scene%u%n",&i,&used)==1 && used && !key[used] && i<n.count){
             if(!numbers(v,x,4) || !whole(x[0],0,TS_DRIVER_CHANGE) || !whole(x[1],0,47) ||
                !whole(x[2],x[1],47) || !unit(x[3]))return -1;
@@ -263,10 +269,13 @@ int ts_mod_keep_bands(TsModControls *c,const TsBandHistory *h)
     for(unsigned j=0;j<c->count;j++){
         TsModLane *l=copy.lane+j;
         if(!l->enabled || l->driver!=TS_DRIVER_LANE || !l->band)continue;
+        unsigned len=h->valid[j];
+        if(len>h->count)return 0;
+        if(len<2)continue;
         float v[TS_BAND_HISTORY];
-        for(unsigned k=0;k<h->count;k++)
-            v[k]=h->data[l->band-1][(h->cursor+TS_BAND_HISTORY-h->count+k)%TS_BAND_HISTORY];
-        if(!ts_mod_capture(l,v,h->count,fminf(15,h->count*h->interval)))return 0;
+        for(unsigned k=0;k<len;k++)
+            v[k]=h->data[j][(h->cursor+TS_BAND_HISTORY-len+k)%TS_BAND_HISTORY];
+        if(!ts_mod_capture(l,v,len,fminf(15,len*h->interval)))return 0;
         changed++;
     }
     if(changed){copy.retrigger++;*c=copy;}

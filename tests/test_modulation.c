@@ -62,6 +62,7 @@ static void codec_and_identity(void)
     m->lane[1].driver=TS_DRIVER_CONTRAST;m->lane[1].first_bin=10;m->lane[1].last_bin=20;
     float light[48]={0},previous=0;light[2]=1;light[11]=.75f;
     near(ts_mod_image(&m->lane[1],light,&previous),.75,1e-6);
+    m->lane[3].response=1;m->lane[3].attack=.27f;m->lane[3].release=.82f;
     m->lane[3].band=3;m->lane[2].restart=TS_RESTART_CUE;
     ts_mod_shape(&m->lane[0],2,64);m->lane[1].mode=TS_MOD_ONESHOT;m->lane[1].timing=TS_MOD_TEMPO;m->lane[1].beats=7.5f;
     m->lane[2].unlinked=1;m->lane[2].frequency=.5f;ts_mod_shape(&m->lane[2],3,5);ts_mod_resize(&m->lane[2],2);
@@ -276,6 +277,9 @@ static void band_capture(void)
     setup(0);
     TsModControls *m=&c.effect[0].modulation;
     for(int i=0;i<4;i++)m->lane[i].band=i+1;
+    m->lane[1].band=1;
+    m->lane[0].response=m->lane[1].response=1;m->lane[1].attack=1;
+    m->lane[1].release=1;
     assert(ts_matrix_effects_restore(&fx,&c,48000));
     realtime=1;
     for(int i=0;i<48000;i++){
@@ -287,6 +291,15 @@ static void band_capture(void)
     realtime=0;
     assert(ts_matrix_band_history(&fx,c.effect[0].id,&h));
     assert(h.count==150 && h.data[0][149]>.3f && h.data[3][149]<.04f);
+    assert(h.valid[1]==150 && h.data[0][12]>h.data[1][12]*2);
+    for(int i=0;i<48000;i++){
+        ts_matrix_modulation_begin(&fx);
+        ts_matrix_effects_process(&fx,0,(TsStereoFrame){0},(TsStereoFrame){0},0);
+        ts_matrix_modulation_end(&fx,1);
+    }
+    static TsBandHistory silent;
+    assert(ts_matrix_band_history(&fx,c.effect[0].id,&silent));
+    assert(!silent.data[0][299] && silent.data[1][299]>.15f);
     TsModControls partial=*m;partial.lane[0].driver=TS_DRIVER_FADER;partial.lane[2].enabled=0;
     assert(ts_mod_keep_bands(&partial,&h)==2 && partial.lane[0].band==1 && partial.lane[2].band==3);
     assert(ts_mod_keep_bands(m,&h)==4 && ts_mod_valid(m));

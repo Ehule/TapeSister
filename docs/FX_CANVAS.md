@@ -866,3 +866,9 @@ numbered C folder for each revision. To move a patch between Linux
 and Windows, copy its whole folder under an unused C number with five
 digits. Each folder has a Patch.tsfx and optionally a Reference.wav.
 Use a build with the new card types on both machines.
+
+### One input, many speeds
+
+On any live frequency lane drag ATTACK or RELEASE to give just that lane its own response. Shift makes a fine adjustment. LINK TO CARD A/R rejoins the common pair. Several lanes can listen to one band. Silence releases a live assignment to the authored knob position. A kept curve still plays through silence.
+
+Use GESTURE → LEARN ONLY, move a free knob on another card, then BIND KNOB to keep the assignment and preserve the existing curve. LEARN + RECORD also replaces the curve with your movement.

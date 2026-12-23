@@ -95,6 +95,7 @@ static void mod_watch_edit(const TsMatrixControls *previous)
 }
 static void gesture_keep_knob(TsModControls *c)
 {
+    int record=gesture.armed==1;
     gesture.armed=0;
     TsModMap *m=&gesture.target;
     if(!gesture.count || m->lane>=c->count || c->map_count>=TS_MOD_MAPS ||
@@ -103,9 +104,11 @@ static void gesture_keep_knob(TsModControls *c)
         snprintf(modulation_window.status,sizeof(modulation_window.status),"TARGET BUSY OR UNAVAILABLE");
         return;
     }
-    gesture_sample(gesture.value[0][gesture.count-1],0);
-    gesture.axis=1;gesture.prior[0]=c->lane[m->lane];
-    gesture_finish(c);
+    if(record){
+        gesture_sample(gesture.value[0][gesture.count-1],0);
+        gesture.axis=1;gesture.prior[0]=c->lane[m->lane];
+        gesture_finish(c);
+    }
     c->map[c->map_count++]=*m;
     modulation_window.lane=m->lane;modulation_window.page=(mod_map_count(c)-1)/MOD_ROWS;
 }

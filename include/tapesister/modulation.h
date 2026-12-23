@@ -19,6 +19,8 @@ typedef struct {
     float manual;
     uint8_t restart; /* A restart affects only this lane. */
     uint8_t band; /* 0 plays points, 1..4 follows the key input. */
+    uint8_t response; /* Independent band envelope, otherwise use the card controls. */
+    float attack,release;
     float seconds,beats,smooth;
     unsigned unlinked;float frequency,cycles; /* Authored template cycles; seconds defines the visible window. */
     uint32_t seed;
@@ -41,7 +43,8 @@ typedef struct {
 typedef struct { double phase[TS_MOD_LANES]; uint32_t retrigger; } TsModState;
 enum { TS_BANDS=4, TS_BAND_HISTORY=2250 };
 typedef struct {
-    float data[TS_BANDS][TS_BAND_HISTORY];
+    float data[TS_MOD_LANES][TS_BAND_HISTORY];
+    unsigned valid[TS_MOD_LANES];
     unsigned cursor, count;
     float interval;
 } TsBandHistory;
