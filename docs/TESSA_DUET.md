@@ -1,4 +1,4 @@
-# Stage 02 • Tessa Duet
+# Tessa Duet • IP link
 
 Use the Windows ASIO build, stereo outputs 1/2 and a physical input pair
 1/2, 3/4 or 5/6. Open the selected pair in the CFG input range. Route that
@@ -6,10 +6,14 @@ pair to Main in F9, or enable dry monitoring on the same pair, so capture
 is running. Check the actual device in F12. Keep hardware loopback and the
 return mix out of the listening pair. Monitor the instrument once.
 
-1. Start the Linux live player on a trusted private wired network. Transfer
-   its current .tessaduet file privately. It contains a session key.
-2. Drop it onto the TapeSister main window. Ctrl+Alt+T opens the same
-   menu. Use Pair + to select the physical pair and Done to return.
+1. Start Tessa Live on the private wired link. In Session enter the
+   TapeSister PC's wired IPv4 address and click Connect. Tessa shows
+   the local IP selected by the route to that PC.
+2. Press Ctrl+Alt+T in TapeSister. Enter that Tessa IP and click Connect.
+   Either side can start first. TapeSister also shows its own IP after
+   Connect. Use that IP in Session if you didn't know it. Both apps
+   remember the peer. Use Disconnect to forget it. Use Pair + to select
+   the physical input. Controls opens the monitor and recorder menu.
    Confirm input on the Linux meter. Leave Direct off if already monitoring.
 3. Ctrl+Alt+A arms after a handshake. Ctrl+Alt+L listens without playing.
    Ctrl+Alt+M mutes Tessa and disarms. Shift+Backspace also disarms.
@@ -21,7 +25,17 @@ return mix out of the listening pair. Monitor the instrument once.
    project recordings. Duet audio joins after the ordinary master processing.
 5. Loss of signed replies for half a second disarms and releases Tessa.
    The local instrument continues. Re-arm explicitly when connected.
-   Restart TapeSister to import a different pairing file.
+   Linked with no input means the network is up. Check ASIO capture.
+   If still looking, verify the addresses, matching versions and UDP
+   48722 inbound on Tessa. Use the default port for automatic setup.
+
+Automatic pairing uses private IPv4 unicast and a return cookie, then
+RSA-2048 OAEP with SHA-256 to deliver session secrets to a temporary
+worker key (Windows CNG or Linux OpenSSL). This protects against passive
+capture. IP matching does not authenticate first contact against an active
+attacker. Use only a trusted LAN or direct cable. For older builds or
+manual key transfer, disconnect IP mode first, then drop the current
+private .tessaduet file on the main window.
 
 The audio callback uses bounded single-producer rings. A worker analyzes
 20 ms blocks and exchanges HMAC-authenticated UDP messages with Tessa.
@@ -75,7 +89,7 @@ for device timing, socket jitter, disk performance and long single files.
 
 ## Stage 09 • optional live listening
 
-Use the new pairing file from the Stage 09 Z840. Ctrl+Alt+A arms
+Connect to a dual-GPU Tessa session. Ctrl+Alt+A arms
 after the link is online. Press Ctrl+Alt+H to share the physical
 input with the Z840. Ctrl+Alt+T shows the current state. Press H with
 the modifiers again to stop. Disarm, mute, device loss and link timeout
@@ -84,7 +98,7 @@ pairing files cannot enable this stream.
 
 The LAN worker sends 20 ms frames of 16 kHz mono signed PCM via
 AES-256-GCM alongside the existing signed features. The second secret
-in the pairing file is used only for audio. Never share a pairing file
+in the pairing is used only for audio. Never share a pairing file
 publicly. Keep the LAN private. This stream never includes the master,
 monitor or agent bus. It does not require recording. Control messages
 retain their Stage 02 format. An audio send failure has no effect on
@@ -97,7 +111,7 @@ Windows uses CNG. The optional Linux sender test uses OpenSSL.
 
 ## Stage 10 • Play together
 
-Select the current Stage 10 pair, arm, and choose Play together on the Z840.
+Connect the current pair, arm, and choose Play together on the Z840.
 No pulse or phrase ending is required. Share dry input separately to enable
 new designs. The sustained sound uses the Reply stem and its local mute.
 Reply mode retains the interruption fade. Both modes use the same bus cap,
