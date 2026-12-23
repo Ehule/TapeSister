@@ -209,8 +209,15 @@ int ts_matrix_act_view(TsMatrixEffects *fx,int slot,uint32_t id,TsActView *view)
     uint64_t first=0;
     *view=(TsActView){.id=id};
     if(ts_act_program(n->type)){
+        if(v->spectral){
+            const PpSpectrum *s=v->spectral;
+            memcpy(view->position,s->meter,sizeof s->meter);
+            if(v->act==113)for(int i=0;i<TS_ACT_PIXELS;i++)
+                memcpy(view->history[i],s->image[(s->column+i)%TS_ACT_PIXELS],TS_ACT_ROWS);
+        }
         if(b)view->seconds=b->size[0]/(float)b->rate[0];
-        for(unsigned j=0;j<TS_ACT_PIXELS;j++)view->peak[j]=v->trace[(v->trace_cursor+j)%TS_ACT_PIXELS];
+        unsigned first=v->act==105 && v->aux[1]>.5f?0:v->trace_cursor;
+        for(unsigned j=0;j<TS_ACT_PIXELS;j++)view->peak[j]=v->trace[(first+j)%TS_ACT_PIXELS];
         return 1;
     }
     if(m){

@@ -61,10 +61,11 @@ enum { TS_VOICE_STATUS, TS_VOICE_HOLD_A, TS_VOICE_HOLD_B, TS_VOICE_STRIKE,
 /* UI only, under device exclusion. Returns the live hold mask or -1 on a
    stale target. COPY_TABLE takes TS_VOICE_TABLE_SIZE preallocated frames. */
 int ts_matrix_voice_command(TsMatrixEffects *fx,int slot,uint32_t id,int action,TsStereoFrame *copy);
-enum { TS_ACT_PIXELS=208 };
+enum { TS_ACT_PIXELS=208, TS_ACT_ROWS=32 };
 typedef struct {
     uint32_t id;
     float seconds,position[3],peak[TS_ACT_PIXELS];
+    uint8_t history[TS_ACT_PIXELS][TS_ACT_ROWS];
 } TsActView;
 /* Bounded display sample under device exclusion. No audio pointers escape. */
 int ts_matrix_act_view(TsMatrixEffects *fx,int slot,uint32_t id,TsActView *view);

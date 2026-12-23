@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **108 insertable
-cards**, including 99 audio and monitoring entries and 9 control setups. The
-remaining 69 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **116 insertable
+cards**, including 107 audio and monitoring entries and 9 control setups. The
+remaining 61 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -111,6 +111,18 @@ subtract, multiply, protected divide, minimum, maximum and absolute
 difference in that order. The spatial and mixer cards operate on two
 stereo inputs and one stereo output in this version.
 
+## Watching and holding spectra
+
+**scope@**, **analyze@** and **sonogram@** pass audio through. Open a panel
+to see the trace, peak frequency, centroid, flatness or scrolling history.
+**gizmo@** and the spectral processors use 512-sample windows with a
+128-sample hop. Allow for 512 samples of delay on the wet path.
+
+Feed **pr.spectfreeze** a sustained sound, then raise Freeze past halfway.
+Rate can retrigger the capture. **pr.spectplay** records the most recent
+128 frames. Lower Record past halfway to loop those frames. Speed is
+stationary at 50% and forward at 75%. At 48 kHz the history spans 341 ms.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -125,6 +137,7 @@ audition uses a temporary filter so you can hear the motion.
 
 | Act | Collection | Card | What to try |
 | --- | --- | --- | --- |
+| `analyze@` | Core | Spectral | Monitor the loudest bin, spectral centroid and flatness. Audio passes unchanged. |
 | `animator@` | Core | Filter or dynamics | Four moving band levels. Sweep the phase spacing or offset the right channel. |
 | `arpanner` | Core | Audio | Stereo auto pan / motion rate and depth. |
 | `bandfollower` | Core | Modulator setup | Four independent band envelopes / connect a key and map the lanes. |
@@ -136,6 +149,7 @@ audition uses a temporary filter so you can hear the motion.
 | `chaos` | Core | Modulator setup | Lorenz attractor / three related modulation paths. |
 | `chebyshev@` | Core | Audio | Harmonic waveshaper / blend neighboring polynomial orders. |
 | `chorus@` | Core | Audio | Stereo modulated delay / rate, depth and feedback. |
+| `cll_cltl@` | Core | Spectral | A moving dot sweeps a spectral window. Degrade steps the signal ahead of the FFT. |
 | `cloud` | Core | Source | Eight moving sine voices wander between stereo pitch and amplitude distributions. |
 | `delayloops` | Core | Delay or reverb | Three panned delay lines. Push one feedback fully up to close its input and loop. |
 | `distort@` | Core | Audio | Bit reduction, sample hold and hard clipping. |
@@ -146,10 +160,12 @@ audition uses a temporary filter so you can hear the motion.
 | `fffb@` | Core | Filter or dynamics | Eight parallel band-pass filters with variable spacing, alternating pan and gain. |
 | `flop` | Core | Loop player | Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region. |
 | `fmrm` | Core | Source | FM carrier and modulator. Raise Ring to multiply the incoming sound. |
+| `forbiddenP` | Core | Spectral | Shift, invert and hold the peaks of a spectral mask. Noise can excite the filter. |
 | `frack` | Core | Modulator setup | X/Y gesture lanes / open Surface to play and record. |
 | `freeverb@` | Core | Delay or reverb | Eight damped combs and four diffusers per side. Raise Freeze past halfway to hold. |
 | `frequenzteiler` | Core | Source | Four saw subharmonics. External follows positive input crossings. |
 | `gg.rainer` | Core | Audio | Grain cloud / single pitch, dense overlapping grains. |
+| `gizmo@` | Core | Spectral | Shift spectral peaks in pitch. Detune the stereo channels or add slow pitch drift. |
 | `gverb@` | Core | Delay or reverb | A four-line stereo room with early reflections and adjustable predelay. |
 | `hardplay` | Core | Sample or live | Play a region forward or backward. Shuffle jumps between chunks on the next wrap. |
 | `karma@` | Core | Sample or live | Loop and overdub the live input. A loaded sample is a read-only starting layer. |
@@ -176,6 +192,8 @@ audition uses a temporary filter so you can hear the motion.
 | `peakfinder` | Core | Two inputs | Detect peaks on the left or from B. Gate or duck the delayed stereo signal. |
 | `pHARM4@` | Core | Sample or live | Four overlapping pitch shifters. Center is unison. The outer limits are two octaves. |
 | `pr.6groov` | Core | Sample or live | Sequence up to six slices. Shuffle selects a new slice on a clock edge. |
+| `pr.spectfreeze` | Core | Spectral | Capture one advancing spectrum. Scan earlier frames or clock the captures with Rate. |
+| `pr.spectplay` | Core | Spectral | Record a moving spectral loop. Stop Record and scrub the rate forward or backward. |
 | `prdelay@` | Core | Audio | Independent left and right delays with crossed feedback. |
 | `pulse@` | Core | Modulator setup | Tempo pulse lanes with different periods. |
 | `pulsegen` | Core | Source | Trigger a decaying resonant impulse. Set Rate to zero for manual strikes. |
@@ -183,10 +201,12 @@ audition uses a temporary filter so you can hear the motion.
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
 | `rez@` | Core | Filter or dynamics | Eight tuned resonators. Scatter moves individual partials away from the harmonic series. |
 | `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
+| `scope@` | Core | Spectral | Watch the waveform without changing the audio. Trigger locks on rising zero crossings. |
 | `selector@` | Core | Two inputs | Select A or B for each side. Turn Link down to switch them independently. |
 | `simproov` | Core | Sample or live | Four simultaneous loops with independent levels. Load a bank or split one sample. |
 | `sinsE` | Core | Source | Staggered sine envelopes. Strike to restart all partials. |
 | `sinus` | Core | Source | Stereo sine pair with an adjustable octave grid, fine tuning and tremolo. |
+| `sonogram@` | Core | Spectral | Scroll through the last 208 spectra. Blend linear and logarithmic frequency scales. |
 | `spectral_sins` | Core | Audio | Partial Choir / eight resonating bands with tuning and decay. |
 | `svf2@` | Core | Audio | State-variable filter / low, band, high and notch. |
 | `TFF` | Core | Filter or dynamics | Four harmonic resonances with independent band levels and a common tuning. |

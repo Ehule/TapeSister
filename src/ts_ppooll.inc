@@ -5,7 +5,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [1]={"2Dsliders",NULL,0},
     [2]={"_act_overview",NULL,0},
     [3]={"amxd@",NULL,0},
-    [4]={"analyze@",NULL,0},
+    [4]={"analyze@","Monitor the loudest bin, spectral centroid and flatness. Audio passes unchanged.",TS_MATRIX_FX_SPECTRA,
+        {"GAIN","SMOOTH","LOW","HIGH","CONTRAST","CHANNEL"},{40,53,0,96,49,50,100}},
     [5]={"animator@","Four moving band levels. Sweep the phase spacing or offset the right channel.",TS_MATRIX_FX_SCULPT,
         {"LOW EDGE","RANGE","DEPTH","RATE","PHASE","STEREO"},{23,66,78,21,37,62,100}},
     [6]={"arpanner","Stereo auto pan / motion rate and depth.",TS_MATRIX_FX_AUTOPAN},
@@ -23,7 +24,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [17]={"chaos","Lorenz attractor / three related modulation paths.",TS_MATRIX_FX_MODULATOR},
     [18]={"chebyshev@","Harmonic waveshaper / blend neighboring polynomial orders.",TS_MATRIX_FX_CHEBY},
     [19]={"chorus@","Stereo modulated delay / rate, depth and feedback.",TS_MATRIX_FX_CHORUS},
-    [20]={"cll_cltl@",NULL,0},
+    [20]={"cll_cltl@","A moving dot sweeps a spectral window. Degrade steps the signal ahead of the FFT.",TS_MATRIX_FX_SPECTRA,
+        {"X","Y","FREQUENCY","SPREAD","DEGRADE","DEPTH"},{43,64,47,28,21,72,100}},
     [21]={"clocker@",NULL,0},
     [22]={"cloud","Eight moving sine voices wander between stereo pitch and amplitude distributions.",TS_MATRIX_FX_SOURCE,
         {"ROOT","RANGE","MOTION","SPREAD","THIN","MORPH"},{29,54,24,83,30,54,100}},
@@ -44,7 +46,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [33]={"flop","Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region.",TS_MATRIX_FX_FLOP},
     [34]={"fmrm","FM carrier and modulator. Raise Ring to multiply the incoming sound.",TS_MATRIX_FX_SOURCE,
         {"CARRIER","HARMONICITY","INDEX","RING","FINE","STEREO"},{42,24,38,0,50,22,100}},
-    [35]={"forbiddenP",NULL,0},
+    [35]={"forbiddenP","Shift, invert and hold the peaks of a spectral mask. Noise can excite the filter.",TS_MATRIX_FX_SPECTRA,
+        {"SHIFT","FLIP","BOOST","PEAKS","FADE","NOISE"},{51,0,68,36,67,0,100}},
     [36]={"frack","X/Y gesture lanes / open Surface to play and record.",TS_MATRIX_FX_MODULATOR},
     [37]={"freeverb@","Eight damped combs and four diffusers per side. Raise Freeze past halfway to hold.",TS_MATRIX_FX_ROOM,
         {"ROOM","DAMPING","WIDTH","FREEZE","DIFFUSE","LEVEL"},{63,37,94,0,66,54,54}},
@@ -52,7 +55,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"ROOT","DIVIDE","SPREAD","SLOPE","EXTERNAL","WIDTH"},{54,0,32,53,0,58,100}},
     [39]={"gamepad@",NULL,0},
     [40]={"gg.rainer","Grain cloud / single pitch, dense overlapping grains.",TS_MATRIX_FX_CHORD_GRAIN},
-    [41]={"gizmo@",NULL,0},
+    [41]={"gizmo@","Shift spectral peaks in pitch. Detune the stereo channels or add slow pitch drift.",TS_MATRIX_FX_SPECTRA,
+        {"SEMITONES","FINE","SPREAD","RANDOM","LOW CUT","HIGH CUT"},{61,50,8,0,0,94,100}},
     [42]={"gverb@","A four-line stereo room with early reflections and adjustable predelay.",TS_MATRIX_FX_ROOM,
         {"DECAY","SIZE","ABSORB","WIDTH","EARLY","PREDELAY"},{74,54,41,80,32,15,55}},
     [43]={"hardplay","Play a region forward or backward. Shuffle jumps between chunks on the next wrap.",TS_MATRIX_FX_READER,
@@ -123,8 +127,10 @@ static const TsAct acts[TS_ACT_COUNT+1]={
         {"VOICE 1","VOICE 2","VOICE 3","VOICE 4","WINDOW","SPREAD"},{25,50,65,79,36,72,100}},
     [92]={"pr.6groov","Sequence up to six slices. Shuffle selects a new slice on a clock edge.",TS_MATRIX_FX_READER,
         {"START","LENGTH","SPEED","RATE","SLICES","SHUFFLE"},{0,88,74,43,100,23,100}},
-    [93]={"pr.spectfreeze",NULL,0},
-    [94]={"pr.spectplay",NULL,0},
+    [93]={"pr.spectfreeze","Capture one advancing spectrum. Scan earlier frames or clock the captures with Rate.",TS_MATRIX_FX_SPECTRA,
+        {"FREEZE","SLIDE","DENOISE","SCAN","RATE","FADE"},{0,61,6,0,0,87,100}},
+    [94]={"pr.spectplay","Record a moving spectral loop. Stop Record and scrub the rate forward or backward.",TS_MATRIX_FX_SPECTRA,
+        {"RECORD","WINDOW","SPEED","LOW","MID","HIGH"},{100,77,75,55,50,47,100}},
     [95]={"prdelay@","Independent left and right delays with crossed feedback.",TS_MATRIX_FX_PRDELAY},
     [96]={"pulse@","Tempo pulse lanes with different periods.",TS_MATRIX_FX_MODULATOR},
     [97]={"pulsegen","Trigger a decaying resonant impulse. Set Rate to zero for manual strikes.",TS_MATRIX_FX_SOURCE,
@@ -138,7 +144,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [103]={"rez@","Eight tuned resonators. Scatter moves individual partials away from the harmonic series.",TS_MATRIX_FX_SCULPT,
         {"ROOT","STRETCH","DECAY","TILT","SPREAD","SCATTER"},{36,52,77,43,64,17,100}},
     [104]={"rm@","Ring mod / internal oscillator or external carrier on B.",TS_MATRIX_FX_RING},
-    [105]={"scope@",NULL,0},
+    [105]={"scope@","Watch the waveform without changing the audio. Trigger locks on rising zero crossings.",TS_MATRIX_FX_SPECTRA,
+        {"ZOOM","TIME","CHANNEL","OFFSET","TRIGGER","PERSIST"},{36,33,50,50,0,0,100}},
     [106]={"SDIFter",NULL,0},
     [107]={"selector@","Select A or B for each side. Turn Link down to switch them independently.",TS_MATRIX_FX_PAIRED,
         {"LEFT","RIGHT","RAMP","LEVEL A","LEVEL B","LINK"},{0,0,18,100,100,100,100}},
@@ -150,7 +157,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [111]={"sinus","Stereo sine pair with an adjustable octave grid, fine tuning and tremolo.",TS_MATRIX_FX_SOURCE,
         {"PITCH","DIVISIONS","RELATIVE","FINE","SPREAD","TREMOLO"},{35,32,50,50,13,0,100}},
     [112]={"snap@",NULL,0},
-    [113]={"sonogram@",NULL,0},
+    [113]={"sonogram@","Scroll through the last 208 spectra. Blend linear and logarithmic frequency scales.",TS_MATRIX_FX_SPECTRA,
+        {"GAIN","LOG FREQ","LOW","HIGH","SCROLL","CONTRAST"},{46,84,0,98,47,49,100}},
     [114]={"spat.abba@",NULL,0},
     [115]={"spat.ambicontrol@",NULL,0},
     [116]={"spat.ambidecode@",NULL,0},
@@ -268,6 +276,7 @@ int ts_act_default_id(int type)
     case TS_MATRIX_FX_ROOM:return 24;
     case TS_MATRIX_FX_READER:return 166;
     case TS_MATRIX_FX_PAIRED:return 107;
+    case TS_MATRIX_FX_SPECTRA:return 35;
     default:return 0; /* act family */
     }
 }
@@ -280,6 +289,8 @@ void ts_act_format(const TsAct *p,int axis,float x,char *s,size_t size)
     if(!strcmp(name,"PITCH") || !strcmp(name,"ROOT") || !strcmp(name,"CARRIER") ||
        !strcmp(name,"OSC A") || !strcmp(name,"OSC B"))
         snprintf(s,size,"%s %.1f HZ",name,pp_hz(x));
+    else if(!strcmp(name,"SEMITONES") || !strcmp(name,"PITCH SHIFT"))
+        snprintf(s,size,"%s %+.1f",name,x*48-24);
     else if(!strcmp(name,"RATE")){
         if(x<.001f)snprintf(s,size,"RATE MANUAL");
         else snprintf(s,size,"RATE %.2f HZ",pp_rate(x));

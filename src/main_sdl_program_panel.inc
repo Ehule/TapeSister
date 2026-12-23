@@ -8,6 +8,7 @@ static const char *fx_program_group(int type)
     case TS_MATRIX_FX_ROOM:return "ECHO";
     case TS_MATRIX_FX_READER:return "SAMPLE";
     case TS_MATRIX_FX_PAIRED:return "INPUTS A + B";
+    case TS_MATRIX_FX_SPECTRA:return "SPECTRUM";
     default:return "";
     }
 }
@@ -35,11 +36,27 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
     fx_button(x+786,y+13,70,"ESC",0);
     snprintf(text,sizeof text,"%s   /   %s",c->act<=TS_ACT_CORE?"CORE":"COMMUNITY",fx_program_group(c->type));
     fx_panel_text(x+24,y+58,470,22,text,FX_CABLE,1,1);
-    fx_panel_text(x+670,y+58,180,22,"OUTPUT   /   LIVE",FX_DIM,1,1);
+    if(c->act==4 && mx_act_view.id==c->id){
+        const float *m=mx_act_view.position;
+        snprintf(text,sizeof text,"PEAK %.0f HZ   CENTRE %.0f HZ   FLATNESS %.0f%%",m[0],m[1],100*m[2]);
+        fx_panel_text(x+390,y+58,470,22,text,FX_CABLE,1,1);
+    }else fx_panel_text(x+646,y+58,213,22,c->type==TS_MATRIX_FX_SPECTRA && c->act!=105?
+        "INPUT   /   SPECTRUM":"OUTPUT   /   LIVE",FX_DIM,1,1);
     mx_rect(x+24,y+82,832,139,FX_BG);
     for(int i=1;i<16;i++)mx_rect(x+24+i*52,y+82,1,139,FX_PANEL);
     mx_rect(x+24,y+151,832,1,FX_EDGE);
-    if(mx_act_view.id==c->id){
+    if(c->act==113 && mx_act_view.id==c->id){
+        for(int i=0;i<TS_ACT_PIXELS;i++)for(int j=0;j<TS_ACT_ROWS;j++){
+            unsigned t=mx_act_view.history[i][j];
+            unsigned red=16+t*t/280,green=20+t*9/10,blue=29+(t<170?t:340-t);
+            mx_rect(x+24+4*i,y+211-4*j,4,4,0xff000000u|(red<<16)|(green<<8)|blue);
+        }
+    }else if(c->type==TS_MATRIX_FX_SPECTRA && c->act!=105 && mx_act_view.id==c->id){
+        for(int i=0;i<TS_ACT_PIXELS;i++){
+            int level=(int)(130*SDL_clamp(mx_act_view.peak[i],0,1));
+            mx_rect(x+24+i*4,y+216-level,3,1+level,i<139?FX_CABLE:FX_FOCUS);
+        }
+    }else if(mx_act_view.id==c->id){
         int prior=0;
         for(int i=0;i<TS_ACT_PIXELS;i++){
             int at=(int)(64*SDL_clamp(mx_act_view.peak[i],-1,1));
