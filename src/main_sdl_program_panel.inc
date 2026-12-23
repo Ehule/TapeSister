@@ -9,6 +9,7 @@ static const char *fx_program_group(int type)
     case TS_MATRIX_FX_READER:return "SAMPLE";
     case TS_MATRIX_FX_PAIRED:return "INPUTS A + B";
     case TS_MATRIX_FX_SPECTRA:return "SPECTRUM";
+    case TS_MATRIX_FX_FIELD:return "FIRST ORDER";
     default:return "";
     }
 }
@@ -45,7 +46,22 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
     mx_rect(x+24,y+82,832,139,FX_BG);
     for(int i=1;i<16;i++)mx_rect(x+24+i*52,y+82,1,139,FX_PANEL);
     mx_rect(x+24,y+151,832,1,FX_EDGE);
-    if(c->act==113 && mx_act_view.id==c->id){
+    if(c->act==118 && mx_act_view.id==c->id){
+        const float *m=mx_act_view.position;
+        int cx=x+440,cy=y+151;
+        for(int i=0;i<96;i++){
+            float angle=i*.06544985f;
+            mx_rect(cx+(int)(58*cosf(angle)),cy+(int)(58*sinf(angle)),2,2,FX_DIM);
+        }
+        int px=cx-(int)(57*SDL_clamp(m[1],-1,1)),py=cy-(int)(57*SDL_clamp(m[0],-1,1));
+        mx_rect(cx-2,cy-2,4,4,FX_TEXT);
+        mx_rect(px-4,py-4,9,9,FX_CABLE);
+        int height=(int)(56*SDL_clamp(m[2],-1,1));
+        mx_rect(cx+108,cy-SDL_max(height,0),10,1+abs(height),FX_FOCUS);
+        fx_panel_text(x+52,y+104,230,24,"FRONT   /   UP",FX_DIM,1,1);
+        snprintf(text,sizeof text,"X %+.2f   Y %+.2f   Z %+.2f",m[0],m[1],m[2]);
+        fx_panel_text(x+591,y+104,257,24,text,FX_TEXT,1,1);
+    }else if(c->act==113 && mx_act_view.id==c->id){
         for(int i=0;i<TS_ACT_PIXELS;i++)for(int j=0;j<TS_ACT_ROWS;j++){
             unsigned t=mx_act_view.history[i][j];
             unsigned red=16+t*t/280,green=20+t*9/10,blue=29+(t<170?t:340-t);

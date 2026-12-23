@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **133 insertable
-cards**, including 107 audio and monitoring entries and 26 control setups. The
-remaining 44 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **141 insertable
+cards**, including 114 audio and monitoring entries and 27 control setups. The
+remaining 36 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -136,6 +136,23 @@ Random patterns are seeded and editable. Snapshots affect the assigned
 controls. Recorded gestures preserve the control path within the lane
 resolution. Neither captures an arbitrary Max session.
 
+## A first-order soundfield on stereo cables
+
+**spat.ambipanning@** handles encoding and stereo decoding in one card.
+Assign **spat.ambicontrol@** to Azimuth, Elevation, Distance and Width.
+For separate stages, use AmbiX first order with the following routing.
+
+1. Feed the source to two **spat.ambiencode@** cards in parallel. Keep
+   all parameters identical apart from Pair. Set the first to 1 + 2
+   for W and Y, and the second to 3 + 4 for Z and X.
+2. Keep both feeds fully wet, with no panning or level changes. Connect
+   W Y to A, and Z X to B on **spat.ambidecode@** or **spat.ambimonitor@**.
+   The monitor displays a power-weighted direction and height.
+3. For **spat.ambitransform@** and **spat.abba@** use two copies in the
+   same way. A-format uses LFU, RFD, LBD, RBU. FuMa uses W X Y Z.
+   The converter follows the ppooll axis convention. **spat.uhj2b@** is
+   experimental, uses a short quadrature filter and leaves Z silent.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -235,6 +252,14 @@ audition uses a temporary filter so you can hear the motion.
 | `sinus` | Core | Source | Stereo sine pair with an adjustable octave grid, fine tuning and tremolo. |
 | `snap@` | Core | Modulator setup | Store up to four snapshots of mapped controls. Move the surface to recall or blend. |
 | `sonogram@` | Core | Spectral | Scroll through the last 208 spectra. Blend linear and logarithmic frequency scales. |
+| `spat.abba@` | Core | First order | Convert A-format, AmbiX and FuMa in pairs. Use two identically set cards for four outputs. |
+| `spat.ambicontrol@` | Core | Modulator setup | An editable four-lane orbit. Map to azimuth, elevation, distance and source width. |
+| `spat.ambidecode@` | Core | First order | Decode first-order AmbiX to two virtual speakers. Connect W Y to A and Z X to B. |
+| `spat.ambiencode@` | Core | First order | Encode the stereo input. Use two copies with Pair low and high for W Y and Z X. |
+| `spat.ambimonitor@` | Core | First order | Monitor the soundfield on a compass and listen to a stereo decode. A is W Y, B is Z X. |
+| `spat.ambipanning@` | Core | First order | Encode and decode a stereo source in one pass. Map Azimuth to an orbit. |
+| `spat.ambitransform@` | Core | First order | Rotate, tilt or reflect an AmbiX field. Pair selects W Y or Z X. |
+| `spat.uhj2b@` | Core | First order | Experimental horizontal UHJ decode to AmbiX pairs with a short Hilbert filter. |
 | `spectral_sins` | Core | Audio | Partial Choir / eight resonating bands with tuning and decay. |
 | `svf2@` | Core | Audio | State-variable filter / low, band, high and notch. |
 | `TFF` | Core | Filter or dynamics | Four harmonic resonances with independent band levels and a common tuning. |
