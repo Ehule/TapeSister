@@ -16,7 +16,8 @@ enum { TS_MATRIX_FX_COMPRESSOR=6, TS_MATRIX_FX_FILTER=7, TS_MATRIX_FX_DISPERSION
        TS_MATRIX_FX_KAFKA, TS_MATRIX_FX_FLOP, TS_MATRIX_FX_CHORUS, TS_MATRIX_FX_DRIVE,
        TS_MATRIX_FX_CHEBY, TS_MATRIX_FX_LPG, TS_MATRIX_FX_BROWN, TS_MATRIX_FX_NOIZE,
        TS_MATRIX_FX_CRACKLE, TS_MATRIX_FX_DEGRADE, TS_MATRIX_FX_PRDELAY,
-       TS_MATRIX_FX_SVF, TS_MATRIX_FX_LIMI, TS_MATRIX_FX_TYPES };
+       TS_MATRIX_FX_SVF, TS_MATRIX_FX_LIMI,
+       TS_MATRIX_FX_SOURCE, TS_MATRIX_FX_TYPES };
 static inline int ts_matrix_voice(int type)
 {return type>=TS_MATRIX_FX_PARTIALS && type<TS_MATRIX_FX_TYPES;}
 const char *ts_matrix_voice_label(int type,unsigned field);
@@ -68,7 +69,13 @@ enum { TS_ACT_COUNT=177, TS_ACT_CORE=140 };
 typedef struct {
     const char *name,*detail;
     int type;
+    const char *control[6]; /* primary axes and three auxiliary sliders */
+    uint8_t initial[7]; /* six normalized percentages followed by wet mix */
 } TsAct;
+static inline int ts_act_program(int type)
+{return type>=TS_MATRIX_FX_SOURCE && type<TS_MATRIX_FX_TYPES;}
+int ts_act_default_id(int type);
+void ts_act_format(const TsAct *p,int axis,float value,char *dst,size_t capacity);
 const TsAct *ts_act(int id);
 int ts_act_fields(int type);
 int ts_act_steps(int type,int field);

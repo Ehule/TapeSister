@@ -26,9 +26,11 @@ static int fx_act_cell(int kafka,int j,SDL_Rect *r)
     j-=12;r->y=ACT_Y+398+49*(j/3);r->h=42;
     return shared[j];
 }
+#include "main_sdl_program_panel.inc"
 static void fx_act_paint(void)
 {
     const TsMatrixEffectControls *c=fx_act_card();if(!c)return;
+    if(ts_act_program(c->type)){fx_program_paint(c);return;}
     int kafka=c->type==TS_MATRIX_FX_KAFKA,x=ACT_X,y=ACT_Y;
     const TsActView *view=&mx_act_view;
     int flags=c->id==mx_voice_id?mx_voice_flags:0;
@@ -105,9 +107,10 @@ static int fx_act_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID dev
         w->drag=0;SDL_CaptureMouse(SDL_FALSE);return 1;
     }
     if(!mx_editable())return 1;
-    int kafka=c->type==TS_MATRIX_FX_KAFKA;
+    int program=ts_act_program(c->type),kafka=c->type==TS_MATRIX_FX_KAFKA;
     if(left && dy>=13 && dy<41){
         if(dx>=662 && dx<778)fx_inspector_toggle(device,audio,ui);
+        else if(program)fx_program_action(c,dx,device,audio,ui,pages,bank);
         else if(kafka && dx>=364 && dx<654)
             fx_perform_voice(c,dx<532?TS_VOICE_HOLD_A:TS_VOICE_CLEAR,device,audio,ui,pages,bank);
         else if(!kafka && dx>=364 && dx<560)fx_load_tiles(c,dx>=484,device,audio,pages,bank);
@@ -115,7 +118,7 @@ static int fx_act_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID dev
         return 1;
     }
     if(!w->pending)return 1;
-    if(!kafka && left && dx>=24 && dx<856 && dy>=79 && dy<225){
+    if(!program && !kafka && left && dx>=24 && dx<856 && dy>=79 && dy<225){
         act_region_anchor=(dx-24)/831.f;
         act_drag_at=-1;w->drag=FX_ACT_DRAG;SDL_CaptureMouse(SDL_TRUE);return 1;
     }
@@ -130,15 +133,15 @@ static int fx_act_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID dev
         return 1;
     }
     if(!click && !wheel)return 1;
-    for(int j=0;j<(kafka?21:15);j++){
-        SDL_Rect r;int at=fx_act_cell(kafka,j,&r);
+    for(int j=0;j<(program?9:kafka?21:15);j++){
+        SDL_Rect r;int at=program?fx_program_cell(j,&r):fx_act_cell(kafka,j,&r);
         if(x<r.x || x>=r.x+r.w || y<r.y || y>=r.y+r.h)continue;
         const FxInspectorControl *v=fx_inspector.control+at;
         float value=(x-r.x)/(float)(r.w-1);
         int reset=click && e->button.button==SDL_BUTTON_RIGHT;
         if(wheel){
             float step=v->steps?1.f/v->steps:(SDL_GetModState()&KMOD_SHIFT)?.001f:.01f;
-            if(!kafka && at==2 && !(SDL_GetModState()&KMOD_SHIFT))step=1.f/48;
+            if(!program && !kafka && at==2 && !(SDL_GetModState()&KMOD_SHIFT))step=1.f/48;
             value=v->value+wheel*step;
         }else if(left && v->steps==1)value=1-v->value;
         else if(left){

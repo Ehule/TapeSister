@@ -53,7 +53,11 @@ typedef struct {
     VoiceGrain grain[VOICE_GRAINS];
     TsVoiceBank *tiles;
     TsSisterMachine *kafka;
-    uint8_t knob[K_COUNT];
+    uint8_t knob[K_COUNT],act,fire;
+    float aux[3],aux_target[3];
+    /* A short scope tap is local to the card. Only read it under device exclusion. */
+    float trace[TS_ACT_PIXELS];
+    unsigned trace_cursor;
     float ramp[3];
     /* Only a writer owns long storage. Read heads carry a slot and identity,
        never a borrowed pointer into a previous program. */
@@ -67,6 +71,7 @@ typedef struct {
 } CanvasVoice;
 const char *ts_matrix_voice_label(int type,unsigned field)
 {
+    if(ts_act_program(type))return field<3?ts_act(ts_act_default_id(type))->control[field]:"";
     static const char *const name[][3]={
         {"ROOT","RELEASE","SPREAD"},{"POSITION","DENSITY","CHORD"},
         {"HISTORY","WAVES","REPEATS"},{"TILE","SPEED","WINDOW"},
@@ -144,6 +149,14 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 static void voice_set(CanvasVoice *v,const TsMatrixEffectControls *c,int cold)
 {
     v->target[0]=c->a;v->target[1]=c->b;v->target[2]=c->c;
+    if(ts_act_program(c->type)){
+        v->act=c->act;
+        for(int i=0;i<3;i++){
+            v->aux_target[i]=.01f*c->knob[i];
+            if(cold)v->aux[i]=v->aux_target[i];
+        }
+        if(cold)v->fire=1;
+    }
     if(c->type==TS_MATRIX_FX_KAFKA){
         TsSisterParameters p;
         ts_sister_parameters_kafka_start(&p,v->rate);
@@ -362,12 +375,14 @@ static TsStereoFrame voice_beauty(CanvasVoice *v,TsStereoFrame in)
 }
 #include "ts_canvas_resonance.inc"
 #include "ts_ppooll_voices.inc"
+#include "ts_ppooll_render.inc"
 static TsStereoFrame voice_frame(CanvasVoice *v,int type,TsStereoFrame x,TsStereoFrame key,unsigned hit)
 {
     v->a+=v->smooth*(v->target[0]-v->a);
     v->b+=v->smooth*(v->target[1]-v->b);
     v->c+=v->smooth*(v->target[2]-v->c);
     x.l=fmaxf(-4,fminf(4,x.l));x.r=fmaxf(-4,fminf(4,x.r));
+    if(ts_act_program(type))return program_frame(v,type,x,key,hit);
     if(type==TS_MATRIX_FX_KAFKA)return ts_sister_machine_process_frame(v->kafka,x,x).mix;
     if(type>=TS_MATRIX_FX_CHORUS)return act_frame(v,type,x);
     if(type==TS_MATRIX_FX_RING)return voice_ring(v,x,key);

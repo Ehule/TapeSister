@@ -208,6 +208,10 @@ int ts_matrix_act_view(TsMatrixEffects *fx,int slot,uint32_t id,TsActView *view)
     unsigned size=0,count=0,rate=v->rate;
     uint64_t first=0;
     *view=(TsActView){.id=id};
+    if(ts_act_program(n->type)){
+        for(unsigned j=0;j<TS_ACT_PIXELS;j++)view->peak[j]=v->trace[(v->trace_cursor+j)%TS_ACT_PIXELS];
+        return 1;
+    }
     if(m){
         size=(unsigned)m->buffer.storage_frames;count=(unsigned)m->buffer.capacity_frames;
         first=m->master_clock+size-count;

@@ -13,7 +13,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [9]={"banger",NULL,0},
     [10]={"beast","Rewriting oscillator / seed it from a tile or a cable.",TS_MATRIX_FX_BEAST},
     [11]={"beauty","Four coupled delays / tune each return separately.",TS_MATRIX_FX_BEAUTY},
-    [12]={"benjolino",NULL,0},
+    [12]={"benjolino","Two oscillators clock a shift register through a resonant low-pass filter.",TS_MATRIX_FX_SOURCE,
+        {"OSC A","OSC B","RUNGLER","CUTOFF","RESONANCE","FEEDBACK"},{31,18,53,58,45,31,100}},
     [13]={"bildsynthi",NULL,0},
     [14]={"brown","Brownian noise / clock, step size and DC rejection.",TS_MATRIX_FX_BROWN},
     [15]={"buffer_host","Living Buffer / shared rolling tape. Add independent readers.",TS_MATRIX_FX_BUFFER},
@@ -23,7 +24,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [19]={"chorus@","Stereo modulated delay / rate, depth and feedback.",TS_MATRIX_FX_CHORUS},
     [20]={"cll_cltl@",NULL,0},
     [21]={"clocker@",NULL,0},
-    [22]={"cloud",NULL,0},
+    [22]={"cloud","Eight moving sine voices wander between stereo pitch and amplitude distributions.",TS_MATRIX_FX_SOURCE,
+        {"ROOT","RANGE","MOTION","SPREAD","THIN","MORPH"},{29,54,24,83,30,54,100}},
     [23]={"control@",NULL,0},
     [24]={"delayloops",NULL,0},
     [25]={"demosound@",NULL,0},
@@ -35,11 +37,13 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [31]={"feedbacker",NULL,0},
     [32]={"fffb@",NULL,0},
     [33]={"flop","Loop or trigger a tile, a Living Buffer or live input. Double-click to edit the region.",TS_MATRIX_FX_FLOP},
-    [34]={"fmrm",NULL,0},
+    [34]={"fmrm","FM carrier and modulator. Raise Ring to multiply the incoming sound.",TS_MATRIX_FX_SOURCE,
+        {"CARRIER","HARMONICITY","INDEX","RING","FINE","STEREO"},{42,24,38,0,50,22,100}},
     [35]={"forbiddenP",NULL,0},
     [36]={"frack","X/Y gesture lanes / open Surface to play and record.",TS_MATRIX_FX_MODULATOR},
     [37]={"freeverb@",NULL,0},
-    [38]={"frequenzteiler",NULL,0},
+    [38]={"frequenzteiler","Four saw subharmonics. External follows positive input crossings.",TS_MATRIX_FX_SOURCE,
+        {"ROOT","DIVIDE","SPREAD","SLOPE","EXTERNAL","WIDTH"},{54,0,32,53,0,58,100}},
     [39]={"gamepad@",NULL,0},
     [40]={"gg.rainer","Grain cloud / single pitch, dense overlapping grains.",TS_MATRIX_FX_CHORD_GRAIN},
     [41]={"gizmo@",NULL,0},
@@ -66,12 +70,14 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [62]={"karma@",NULL,0},
     [63]={"kk.rainer","Grain cloud / scattered octaves and variable position.",TS_MATRIX_FX_CHORD_GRAIN},
     [64]={"kompressor","Stereo compressor with sidechain and editable dynamics.",TS_MATRIX_FX_COMPRESSOR},
-    [65]={"LFFO",NULL,0},
+    [65]={"LFFO","Shaped oscillator with smooth drift and clipping. External multiplies a cable.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","SHAPE","CLIP","RANDOM","EXTERNAL","PHASE"},{28,26,22,18,0,12,100}},
     [66]={"limi","Stereo peak limiter / threshold, release and makeup.",TS_MATRIX_FX_LIMI},
     [67]={"link@",NULL,0},
     [68]={"matriarch@",NULL,0},
     [69]={"matrix@",NULL,0},
-    [70]={"mc.mod",NULL,0},
+    [70]={"mc.mod","Stereo oscillator with phase tilt, per-cycle jitter and folding. Raise Ring for AM.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","FOLD","TILT","JITTER","RING","PHASE"},{20,27,54,11,0,43,100}},
     [71]={"mc.random@",NULL,0},
     [72]={"mcpanner",NULL,0},
     [73]={"midikeys",NULL,0},
@@ -86,9 +92,11 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [82]={"normalize",NULL,0},
     [83]={"notepad@",NULL,0},
     [84]={"op@",NULL,0},
-    [85]={"oscbank@",NULL,0},
+    [85]={"oscbank@","Eight weighted partials with variable harmonic stretch and frequency scatter.",TS_MATRIX_FX_SOURCE,
+        {"ROOT","STRETCH","TILT","ODD","SPREAD","NOISE"},{30,50,41,56,50,5,100}},
     [86]={"overdrive@","Soft drive with asymmetry and a tone filter.",TS_MATRIX_FX_DRIVE},
-    [87]={"paf@",NULL,0},
+    [87]={"paf@","Phase-aligned formant synthesis with variable bandwidth and vibrato.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","FORMANT","BANDWIDTH","VIBRATO","SPEED","WIDTH"},{32,51,28,14,26,17,100}},
     [88]={"peakfinder",NULL,0},
     [89]={"peakfollow@",NULL,0},
     [90]={"period",NULL,0},
@@ -98,7 +106,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [94]={"pr.spectplay",NULL,0},
     [95]={"prdelay@","Independent left and right delays with crossed feedback.",TS_MATRIX_FX_PRDELAY},
     [96]={"pulse@","Tempo pulse lanes with different periods.",TS_MATRIX_FX_MODULATOR},
-    [97]={"pulsegen",NULL,0},
+    [97]={"pulsegen","Trigger a decaying resonant impulse. Set Rate to zero for manual strikes.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","RATE","DECAY","SMOOTH","FORMANT","SPACE"},{47,48,50,22,33,18,100}},
     [98]={"quant",NULL,0},
     [99]={"random0_1-",NULL,0},
     [100]={"random@","Stepped sample and hold / four independent patterns.",TS_MATRIX_FX_MODULATOR},
@@ -111,8 +120,10 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [107]={"selector@",NULL,0},
     [108]={"signaltocontrol",NULL,0},
     [109]={"simproov",NULL,0},
-    [110]={"sinsE",NULL,0},
-    [111]={"sinus",NULL,0},
+    [110]={"sinsE","Staggered sine envelopes. Strike to restart all partials.",TS_MATRIX_FX_SOURCE,
+        {"ROOT","COUNT","RATE","ATTACK","RELEASE","PAN"},{32,63,38,19,69,53,100}},
+    [111]={"sinus","Stereo sine pair with an adjustable octave grid, fine tuning and tremolo.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","DIVISIONS","RELATIVE","FINE","SPREAD","TREMOLO"},{35,32,50,50,13,0,100}},
     [112]={"snap@",NULL,0},
     [113]={"sonogram@",NULL,0},
     [114]={"spat.abba@",NULL,0},
@@ -136,7 +147,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [132]={"vst@",NULL,0},
     [133]={"w_filter",NULL,0},
     [134]={"walk","Four seeded step walks. Preview drives a filter.",TS_MATRIX_FX_MODULATOR},
-    [135]={"wavelets",NULL,0},
+    [135]={"wavelets","Windowed wave trains with a resonant high-pass. Trigger from the panel or hits.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","RATE","CYCLES","SHAPE","LOW CUT","RESONANCE"},{35,55,59,20,38,48,100}},
     [136]={"waveshapers@",NULL,0},
     [137]={"wrapfilter",NULL,0},
     [138]={"www",NULL,0},
@@ -146,7 +158,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [141]={"abl.crackle@","Sparse impulses / density, intensity and color.",TS_MATRIX_FX_CRACKLE},
     [142]={"abl.modalres@",NULL,0},
     [143]={"abl.wander@","Smooth random movement / map lanes to any card.",TS_MATRIX_FX_MODULATOR},
-    [144]={"avdog@",NULL,0},
+    [144]={"avdog@","Swept struck resonator with coupled excitation and saturation.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","RATE","DECAY","BEND","BODY","DRIVE"},{37,42,56,55,45,32,100}},
     [145]={"choppa@","Wavesets / repeat slices between positive zero crossings.",TS_MATRIX_FX_WAVESET},
     [146]={"chucker@",NULL,0},
     [147]={"colloquial",NULL,0},
@@ -163,7 +176,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [158]={"feedbliss",NULL,0},
     [159]={"fNw",NULL,0},
     [160]={"frantz@",NULL,0},
-    [161]={"gongue@",NULL,0},
+    [161]={"gongue@","Metallic gong modes. Excite with a strike or a live cable.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","RATE","DECAY","INHARMONIC","HARDNESS","INPUT"},{29,26,78,58,37,23,100}},
     [162]={"gutterSynth",NULL,0},
     [163]={"jit.ndi@",NULL,0},
     [164]={"kafka2","Independent 40 s tape / delay, scrub and span. Double-click for all three heads.",TS_MATRIX_FX_KAFKA},
@@ -176,7 +190,8 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [171]={"rndloop",NULL,0},
     [172]={"romb",NULL,0},
     [173]={"sev@",NULL,0},
-    [174]={"snare@",NULL,0},
+    [174]={"snare@","Tuned snare body with a filtered noise tail and a short click.",TS_MATRIX_FX_SOURCE,
+        {"PITCH","RATE","DECAY","NOISE","TONE","SNAP"},{44,40,36,67,52,53,100}},
     [175]={"tst_ingp",NULL,0},
     [176]={"ultrasound@",NULL,0},
     [177]={"velour@",NULL,0},
@@ -188,13 +203,36 @@ const char *ts_matrix_effect_title(const TsMatrixEffectControls *c)
     const TsAct *p=ts_act(c->act);
     return p && p->type==c->type?p->name:ts_matrix_effect_name(c->type);
 }
+int ts_act_default_id(int type)
+{
+    switch(type){
+    case TS_MATRIX_FX_SOURCE:return 111;
+    default:return 0; /* act family */
+    }
+}
+static float pp_hz(float x){return 20.f*exp2f(7*x);}
+static float pp_rate(float x){return 12*x*x;}
+void ts_act_format(const TsAct *p,int axis,float x,char *s,size_t size)
+{
+    if(!p || axis<0 || axis>=6 || !p->control[axis]){snprintf(s,size,"-");return;}
+    const char *name=p->control[axis];
+    if(!strcmp(name,"PITCH") || !strcmp(name,"ROOT") || !strcmp(name,"CARRIER") ||
+       !strcmp(name,"OSC A") || !strcmp(name,"OSC B"))
+        snprintf(s,size,"%s %.1f HZ",name,pp_hz(x));
+    else if(!strcmp(name,"RATE")){
+        if(x<.001f)snprintf(s,size,"RATE MANUAL");
+        else snprintf(s,size,"RATE %.2f HZ",pp_rate(x));
+    }else if(!strcmp(name,"CUTOFF"))snprintf(s,size,"CUTOFF %.0f HZ",25*exp2f(9*x));
+    else snprintf(s,size,"%s %.0f%%",name,100*x);
+}
 int ts_act_fields(int type)
-{return type==TS_MATRIX_FX_KAFKA?K_COUNT:type==TS_MATRIX_FX_FLOP?F_COUNT:0;}
+{return ts_act_program(type)?3:type==TS_MATRIX_FX_KAFKA?K_COUNT:type==TS_MATRIX_FX_FLOP?F_COUNT:0;}
 int ts_act_steps(int type,int field)
 {
     static const int kafka[]={100,100,100,100,9,100,9,100,100,1,1,100,7,100,100,100};
     static const int flop[]={1,1,7,100,100,100,100,6,1,1};
     if(field<0 || field>=ts_act_fields(type))return 0;
+    if(ts_act_program(type))return 100;
     return type==TS_MATRIX_FX_KAFKA?kafka[field]:flop[field];
 }
 const char *ts_act_label(int type,int field)
@@ -204,6 +242,7 @@ const char *ts_act_label(int type,int field)
     static const char *const flop[]={"ONE SHOT","REVERSE","LOOKUP","ENV SCALE","START RAMP","LENGTH RAMP","PITCH RAMP",
                                      "MODE","EDIT END","KEEP TIME"};
     if(field<0 || field>=ts_act_fields(type))return "";
+    if(ts_act_program(type))return acts[ts_act_default_id(type)].control[field+3];
     return type==TS_MATRIX_FX_KAFKA?kafka[field]:flop[field];
 }
 static void act_defaults(TsMatrixEffectControls *c)
@@ -234,6 +273,11 @@ int ts_act_setup(TsMatrixEffectControls *c,int id)
     const TsAct *p=ts_act(id);
     if(!c || !p || !p->type || c->type!=p->type || !c->id)return 0;
     c->act=(uint8_t)id;
+    if(ts_act_program(c->type)){
+        c->a=.01f*p->initial[0];c->b=.01f*p->initial[1];c->c=.01f*p->initial[2];
+        memcpy(c->knob,p->initial+3,3);c->mix=.01f*p->initial[6];
+        return 1;
+    }
     const char *name=p->name;
     switch(c->type){
     case TS_MATRIX_FX_RING:c->a=.26f;c->b=0;c->c=.26f;break;

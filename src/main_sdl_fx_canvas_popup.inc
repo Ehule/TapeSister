@@ -82,8 +82,8 @@ static void fx_place_new_effect(FxCanvasNode *node)
 static void fx_insert(int,int,int,SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,TsInstrument *);
 static void fx_popup_add(int type,int factory,SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {fx_insert(type,factory,0,device,audio,ui,pages,bank);}
-#include "main_sdl_ecology_browser.inc"
 #include "main_sdl_act_panel.inc"
+#include "main_sdl_ecology_browser.inc"
 static void fx_popup_paint(void)
 {
     if(fx_act_visible()){fx_act_paint();return;}
