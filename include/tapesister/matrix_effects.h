@@ -19,6 +19,7 @@ typedef struct TsMatrixEffects {
     /* Publish the unmasked strip under device exclusion. Zero mask = no photo. */
     unsigned photo_mask;
     float photo_row[48];
+    int photo_valid;
     unsigned recall_mask;
     unsigned mod_mask,mod_remaining,mod_targets;
     unsigned char mod_order[TS_MATRIX_EFFECT_CAPACITY];unsigned mod_count;

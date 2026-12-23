@@ -13,6 +13,7 @@
 #include "ts_canvas_voices.inc"
 typedef struct TsMatrixModulation {
     TsMatrixEffectControls authored,modulated;
+    float light[TS_MOD_LANES],change[TS_MOD_LANES];
     uint32_t hit,cue,home;
     unsigned key_trigger,key_high,key_edge;
     TsModState state; double step[TS_MOD_LANES];

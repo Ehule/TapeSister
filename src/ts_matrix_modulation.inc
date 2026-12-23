@@ -70,8 +70,20 @@ void ts_matrix_modulation_begin(TsMatrixEffects *f)
                     if(!enabled)continue;
                 }
                 if(!(evaluated&(1u<<map->lane))) {
-                    unsigned band=c->lane[map->lane].band;
-                    values[map->lane]=band && source->bands?source->bands->value[band-1]:ts_mod_value(&c->lane[map->lane],source->mod->state.phase[map->lane]);evaluated|=1u<<map->lane;
+                    unsigned lane=map->lane;
+                    const TsModLane *l=c->lane+lane;
+                    if(l->driver==TS_DRIVER_FADER)values[lane]=l->manual;
+                    else if(l->driver>=TS_DRIVER_LIGHT){
+                        if(!f->photo_valid)continue;
+                        float light=ts_mod_image(l,f->photo_row,mod->light+lane);
+                        if(l->driver==TS_DRIVER_CHANGE){
+                            mod->change[lane]=fmaxf(light,.94f*mod->change[lane]);
+                            light=mod->change[lane];
+                        }
+                        values[lane]=light;
+                    }else if(l->band && source->bands)values[lane]=source->bands->value[l->band-1];
+                    else values[lane]=ts_mod_value(l,mod->state.phase[lane]);
+                    evaluated|=1u<<lane;
                 }
                 if(!dest->mod->previous && !dest->mod->owned)dest->mod->modulated=dest->mod->authored;
                 float value=map->low+(map->high-map->low)*values[map->lane];

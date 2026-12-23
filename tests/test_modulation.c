@@ -59,6 +59,9 @@ static void setup(int board)
 static void codec_and_identity(void)
 {
     setup(1);TsModControls *m=&c.effect[0].modulation;
+    m->lane[1].driver=TS_DRIVER_CONTRAST;m->lane[1].first_bin=10;m->lane[1].last_bin=20;
+    float light[48]={0},previous=0;light[2]=1;light[11]=.75f;
+    near(ts_mod_image(&m->lane[1],light,&previous),.75,1e-6);
     m->lane[3].band=3;m->lane[2].restart=TS_RESTART_CUE;
     ts_mod_shape(&m->lane[0],2,64);m->lane[1].mode=TS_MOD_ONESHOT;m->lane[1].timing=TS_MOD_TEMPO;m->lane[1].beats=7.5f;
     m->lane[2].unlinked=1;m->lane[2].frequency=.5f;ts_mod_shape(&m->lane[2],3,5);ts_mod_resize(&m->lane[2],2);

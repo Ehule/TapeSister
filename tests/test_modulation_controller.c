@@ -37,6 +37,14 @@ static void type(const char *value)
 {SDL_Event e;SDL_zero(e);e.type=SDL_TEXTINPUT;e.text.windowID=modulation_window.id;snprintf(e.text.text,sizeof(e.text.text),"%s",value);assert(modulation_event(&e,0,&audio,&ui,&pages,&bank));}
 static void curve_controls(TsModControls *m)
 {
+    click(1190,510);assert(scene_panel);
+    float lo=m->map[0].low;
+    click(320,472);
+    assert(m->map[0].low==ts_mod_parameter_normalized(matrix_window.controls.effect+1,m->map));
+    key(SDLK_z,KMOD_CTRL);assert(m->map[0].low==lo);
+    drag(302,222,850,222);assert(m->lane[0].driver==TS_DRIVER_FADER && m->lane[0].manual>.5f);
+    drag(700,370,500,362);assert(m->lane[0].driver==TS_DRIVER_LIGHT && m->lane[0].first_bin<m->lane[0].last_bin);
+    key(SDLK_z,KMOD_CTRL);key(SDLK_z,KMOD_CTRL);assert(!m->lane[0].driver);
     click(1090,510);click(1050,474);
     assert(rhythm_panel && m->lane[2].count==28 && m->lane[0].timing==TS_MOD_TEMPO);
     key(SDLK_z,KMOD_CTRL);

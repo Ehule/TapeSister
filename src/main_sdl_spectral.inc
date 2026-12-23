@@ -188,6 +188,7 @@ static void sp_feed_filter(SDL_AudioDeviceID device,AudioState *a,float row)
     }
     if(device)SDL_LockAudioDevice(device);
     TsMatrixEffects *fx=&a->sister.matrix_effects;
+    fx->photo_valid=sp.filter && f->photo_rows;
     fx->photo_mask=sp.filter && f->photo_rows?sp_current()->p.mask:0;
     memcpy(fx->photo_row,light,sizeof light);
     if(device)SDL_UnlockAudioDevice(device);
@@ -196,8 +197,13 @@ static void spectral_poll(SDL_AudioDeviceID device,AudioState *a,RecallSender *p
 {
     int filter=0;
     const TsMatrixControls *c=&a->sister.matrix.controls;
-    if(c->enabled)for(int i=0;i<ts_fx_limit(c);i++)
-        if(ts_matrix_effect_at(c,i)->type==TS_MATRIX_FX_SPECTRAL && ts_matrix_effect_at(c,i)->enabled){filter=1;break;}
+    if(c->enabled)for(int i=0;i<ts_fx_limit(c) && !filter;i++){
+        const TsMatrixEffectControls *v=ts_matrix_effect_at(c,i);
+        if(!v || !v->enabled)continue;
+        if(v->type==TS_MATRIX_FX_SPECTRAL)filter=1;
+        if(v->type==TS_MATRIX_FX_MODULATOR)for(unsigned j=0;j<v->modulation.count;j++)
+            if(v->modulation.lane[j].enabled && v->modulation.lane[j].driver>=TS_DRIVER_LIGHT)filter=1;
+    }
     if(!filter && c->enabled)filter=ts_rack_has(c,TS_MATRIX_FX_SPECTRAL);
     if(!filter && !sp.filter && !sp.run && !sp.window && !sp.socket)return;
     sp_init();
