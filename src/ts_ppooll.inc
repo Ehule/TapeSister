@@ -159,14 +159,21 @@ static const TsAct acts[TS_ACT_COUNT+1]={
     [112]={"snap@","Store up to four snapshots of mapped controls. Move the surface to recall or blend.",TS_MATRIX_FX_MODULATOR},
     [113]={"sonogram@","Scroll through the last 208 spectra. Blend linear and logarithmic frequency scales.",TS_MATRIX_FX_SPECTRA,
         {"GAIN","LOG FREQ","LOW","HIGH","SCROLL","CONTRAST"},{46,84,0,98,47,49,100}},
-    [114]={"spat.abba@",NULL,0},
-    [115]={"spat.ambicontrol@",NULL,0},
-    [116]={"spat.ambidecode@",NULL,0},
-    [117]={"spat.ambiencode@",NULL,0},
-    [118]={"spat.ambimonitor@",NULL,0},
-    [119]={"spat.ambipanning@",NULL,0},
-    [120]={"spat.ambitransform@",NULL,0},
-    [121]={"spat.uhj2b@",NULL,0},
+    [114]={"spat.abba@","Convert A-format, AmbiX and FuMa in pairs. Use two identically set cards for four outputs.",TS_MATRIX_FX_FIELD,
+        {"FORMAT","PAIR","GAIN A","GAIN B","TRIM","SWAP"},{0,0,50,50,50,0,100}},
+    [115]={"spat.ambicontrol@","An editable four-lane orbit. Map to azimuth, elevation, distance and source width.",TS_MATRIX_FX_MODULATOR},
+    [116]={"spat.ambidecode@","Decode first-order AmbiX to two virtual speakers. Connect W Y to A and Z X to B.",TS_MATRIX_FX_FIELD,
+        {"ANGLE","TILT","FOCUS","WIDTH","CENTRE","GAIN"},{33,50,62,85,50,50,100}},
+    [117]={"spat.ambiencode@","Encode the stereo input. Use two copies with Pair low and high for W Y and Z X.",TS_MATRIX_FX_FIELD,
+        {"AZIMUTH","ELEVATION","DISTANCE","WIDTH","PAIR","GAIN"},{50,50,25,0,0,50,100}},
+    [118]={"spat.ambimonitor@","Monitor the soundfield on a compass and listen to a stereo decode. A is W Y, B is Z X.",TS_MATRIX_FX_FIELD,
+        {"SMOOTH","ZOOM","ROTATION","FOCUS","WIDTH","GAIN"},{46,46,50,50,94,50,100}},
+    [119]={"spat.ambipanning@","Encode and decode a stereo source in one pass. Map Azimuth to an orbit.",TS_MATRIX_FX_FIELD,
+        {"AZIMUTH","ELEVATION","DISTANCE","WIDTH","ANGLE","FOCUS"},{39,50,21,37,54,69,100}},
+    [120]={"spat.ambitransform@","Rotate, tilt or reflect an AmbiX field. Pair selects W Y or Z X.",TS_MATRIX_FX_FIELD,
+        {"ROTATE","TILT","FLIP X","FLIP Y","FLIP Z","PAIR"},{50,50,0,0,0,0,100}},
+    [121]={"spat.uhj2b@","Experimental horizontal UHJ decode to AmbiX pairs with a short Hilbert filter.",TS_MATRIX_FX_FIELD,
+        {"WIDTH","DEPTH","GAIN W","GAIN X","GAIN Y","PAIR"},{50,50,50,50,50,0,100}},
     [122]={"spectral_sins","Partial Choir / eight resonating bands with tuning and decay.",TS_MATRIX_FX_PARTIALS},
     [123]={"svf2@","State-variable filter / low, band, high and notch.",TS_MATRIX_FX_SVF},
     [124]={"tetris@",NULL,0},
@@ -277,6 +284,7 @@ int ts_act_default_id(int type)
     case TS_MATRIX_FX_READER:return 166;
     case TS_MATRIX_FX_PAIRED:return 107;
     case TS_MATRIX_FX_SPECTRA:return 35;
+    case TS_MATRIX_FX_FIELD:return 119;
     default:return 0; /* act family */
     }
 }
@@ -291,6 +299,14 @@ void ts_act_format(const TsAct *p,int axis,float x,char *s,size_t size)
         snprintf(s,size,"%s %.1f HZ",name,pp_hz(x));
     else if(!strcmp(name,"SEMITONES") || !strcmp(name,"PITCH SHIFT"))
         snprintf(s,size,"%s %+.1f",name,x*48-24);
+    else if(!strcmp(name,"PAIR"))snprintf(s,size,"PAIR %s",x>.5f?"3 + 4":"1 + 2");
+    else if(!strcmp(name,"FORMAT")){
+        static const char *const mode[]={"A > AMBIX","A > FUMA","AMBIX > A","FUMA > A","FUMA > AMBIX","AMBIX > FUMA"};
+        snprintf(s,size,"%s",mode[(int)roundf(5*x)]);
+    }else if(!strcmp(name,"AZIMUTH") || !strcmp(name,"ROTATE") || !strcmp(name,"ROTATION"))
+        snprintf(s,size,"%s %+.0f DEG",name,360*x-180);
+    else if(!strcmp(name,"ELEVATION") || (!strcmp(name,"TILT") && p->type==TS_MATRIX_FX_FIELD))
+        snprintf(s,size,"%s %+.0f DEG",name,180*x-90);
     else if(!strcmp(name,"RATE")){
         if(x<.001f)snprintf(s,size,"RATE MANUAL");
         else snprintf(s,size,"RATE %.2f HZ",pp_rate(x));
@@ -400,6 +416,16 @@ static void pp_motion(TsMatrixEffectControls *c,int id,unsigned j)
         l->point[2]=(TsModPoint){pulse?.97f:.61f,pulse?(j==3 || j==2?1:0):.46f};
         l->point[3]=(TsModPoint){1,0};
         if(pulse && !j)l->point[2].x=.06f;
+        break;
+    }
+    case 115:{
+        static const char *const axis[]={"AZIMUTH","ELEVATION","DISTANCE","WIDTH"};
+        snprintf(l->name,sizeof l->name,"%s",axis[j]);
+        l->seconds=24;l->smooth=.26f;l->count=33;
+        for(int k=0;k<33;k++){
+            float t=k/32.f;
+            l->point[k]=(TsModPoint){t,j?.5f+.32f*sinf(6.2831853f*(t*j-.19f*j)):t};
+        }
         break;
     }
     case 61:case 102:

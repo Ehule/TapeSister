@@ -534,9 +534,30 @@ static void program_check(int id)
         ts_matrix_effects_free(&fx);
     }
 }
+static TsStereoFrame field_output(int mode,int high,TsStereoFrame a,TsStereoFrame b)
+{
+    ts_matrix_default(&c);c.enabled=1;
+    assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_FIELD)==0 && ts_act_setup(c.effect,114));
+    c.effect->a=mode*.2f;c.effect->b=(float)high;
+    assert(ts_matrix_effects_restore(&fx,&c,48000));
+    TsStereoFrame result={0};
+    for(int i=0;i<4800;i++)result=ts_matrix_effects_process(&fx,0,a,b,1);
+    ts_matrix_effects_free(&fx);return result;
+}
+static void field_roundtrip(void)
+{
+    TsStereoFrame a={.31f,-.19f},b={.22f,.08f};
+    for(int mode=0;mode<=4;mode+=mode==0?1:3){
+        TsStereoFrame u=field_output(mode,0,a,b),v=field_output(mode,1,a,b);
+        int inverse=mode==4?5:mode+2;
+        TsStereoFrame l=field_output(inverse,0,u,v),r=field_output(inverse,1,u,v);
+        near(l.l,a.l,.0001);near(l.r,a.r,.0001);near(r.l,b.l,.0001);near(r.r,b.r,.0001);
+    }
+}
 static void ppooll(void)
 {
     int count=0;
+    field_roundtrip();
     assert(!ts_act(0) && !ts_act(TS_ACT_COUNT+1));
     for(int id=1;id<=TS_ACT_COUNT;id++){
         const TsAct *act=ts_act(id);
@@ -577,7 +598,7 @@ static void ppooll(void)
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=133);
+    assert(count>=141);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

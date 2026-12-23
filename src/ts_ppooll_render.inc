@@ -30,6 +30,7 @@ static int pp_trigger(CanvasVoice *v,unsigned hit,float hz)
 #include "ts_ppooll_reader.inc"
 #include "ts_ppooll_paired.inc"
 #include "ts_ppooll_spectra.inc"
+#include "ts_ppooll_field.inc"
 static TsStereoFrame program_frame(CanvasVoice *v,int type,TsStereoFrame x,TsStereoFrame key,unsigned hit)
 {
     for(int i=0;i<3;i++)v->aux[i]+=(v->aux_target[i]-v->aux[i])*v->smooth;
@@ -41,6 +42,7 @@ static TsStereoFrame program_frame(CanvasVoice *v,int type,TsStereoFrame x,TsSte
     case TS_MATRIX_FX_READER:y=pp_reader(v,x,key,hit);break;
     case TS_MATRIX_FX_PAIRED:y=pp_paired(v,x,key,hit);break;
     case TS_MATRIX_FX_SPECTRA:y=pp_spectra(v,x,key,hit);break;
+    case TS_MATRIX_FX_FIELD:y=pp_field(v,x,key,hit);break;
     default:break; /* act family */
     }
     y=ts_stereo_frame_sanitize_inline(y);

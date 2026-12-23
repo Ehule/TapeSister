@@ -209,6 +209,7 @@ int ts_matrix_act_view(TsMatrixEffects *fx,int slot,uint32_t id,TsActView *view)
     uint64_t first=0;
     *view=(TsActView){.id=id};
     if(ts_act_program(n->type)){
+        if(v->act==118)memcpy(view->position,v->time,sizeof view->position);
         if(v->spectral){
             const PpSpectrum *s=v->spectral;
             memcpy(view->position,s->meter,sizeof s->meter);
