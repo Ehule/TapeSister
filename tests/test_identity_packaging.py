@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression checks for TapeSister identity and portable release wiring."""
 
+import re
 from pathlib import Path
 
 
@@ -59,9 +60,19 @@ def check_windows_portable_manifest() -> None:
     assert "scripts/package-windows-portable.ps1" in workflow
 
 
+def check_operator_guide() -> None:
+    guide = read("docs/SKYDIVE.txt")
+    # Both archives carry the docs tree. Keep offline references usable.
+    assert "docs/SKYDIVE.txt" in read("scripts/stage-windows-portable.ps1")
+    assert "-C .. docs " in read(".github/workflows/native-release-bundles.yml")
+    for name in set(re.findall(r"[A-Za-z0-9_-]+[.]md\b", guide)):
+        assert (ROOT / "docs" / name).is_file(), name
+
+
 def main() -> None:
     check_windows_identity()
     check_windows_portable_manifest()
+    check_operator_guide()
     print("TapeSister identity and portable packaging tests passed.")
 
 

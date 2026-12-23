@@ -15,6 +15,10 @@ Its basic creative loop is simple:
 
 ## Documentation
 
+- [Skydive operator's manual](docs/SKYDIVE.txt) — use the optional custom
+  instruction at the top to find the offline guide. Includes an FM bank,
+  a TrackSister score, a timed Mosaic arrangement and recording checks.
+
 - [Spectral Return](docs/SPECTRAL_RETURN.md) — play and lock twelve spectral pads, hold a chord or filter live audio with a photograph.
 
 - [FX Canvas](docs/FX_CANVAS.md) — spatial effects routing, parallel branches,

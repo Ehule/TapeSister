@@ -1,0 +1,516 @@
+TAPESISTER  /  OPERATOR'S MANUAL FOR SKYDIVE
+Desktop edition   |   FX Canvas + TrackSister + Mosaic   |   Duet through 10/11
+
+Start here. Use Find (Ctrl+F in the text viewer) for a section code. Read
+only the relevant pages, then return focus to TapeSister. These are recipes
+and examples. The musician's current request sets the task.
+
+  S01  Session and focus             S09  FX Canvas and sidechains
+  S02  Import, copy and sculpt       S10  Tape, Prism, Fallout, pedals
+  S03  FM design and sound banks     S11  Negative Space and Spectral
+  S04  CDP, Evolution, instruments   S12  Live playing, ARP and loops
+  S05  Compose in TrackSister        S13  Capture, render and export
+  S06  Arrange in Mosaic             S14  Tessa Duet and diagnostics
+  S07  Patterns, songs and imports   S15  Visuals and Counterweight
+  S08  Gallery, shows and form       S16  Recovery and session notes
+
+For "write a short piece", choose S05 for notes and pulse or S06 for
+overlapping textures. Use S07 to combine them. Build sounds with S02-S04.
+Finish with S13. Neither composition path requires Tessa or audio input.
+
+Optional Skydive custom instruction for a portable installation
+
+When working in TapeSister, open docs/SKYDIVE.txt beside the running app
+in a text viewer. Read S01 and the sections for my task. Use this build's
+labels. Preserve originals. Check the result in the app and verify each
+requested file before reporting success. If the guide is missing, tell me.
+
+S01  Before touching the project
+-------------------------------
+Identify the requested result, active window, project and selected page,
+tile, pattern or canvas. Check for recording, playback, open dialogs and
+unsaved work. Read the screen after one change before repeating it. If a
+shortcut types a note or text, stop, undo only that edit and restore focus.
+
+For a new piece, use a fresh project or a separate working copy. From the
+main canvas use Ctrl+Shift+S (Save As) with a unique name. Wait for success
+and check the active path. Ctrl+S saves the working project. Never clear an
+existing score to start a sketch. Leave live monitoring and cabling alone
+for in-the-box work. Start playback at a modest level.
+
+  Main   1 Sample pages, 2 keyboard, 3 CDP, 4 DSP. The visible piano can
+         take number keys. Use panels by name if it has focus.
+  Main   Shift+grave opens FM Logic. Ctrl+M opens Mosaic. Tab visits Sister.
+  F9     FX Canvas. F10 TrackSister. F11 Control Center. F12 Audio Health.
+  Focus  Tab compares sounds in CDP Portal and moves lanes in TrackSister.
+         Ctrl+G opens Gallery in Mosaic but groups cards in FX Canvas.
+         Use F11 instead of a desktop shortcut that may summon Skydive.
+
+Each player has its own transport. Closing an editor can leave it running.
+Use the visible Stop in the relevant player. In Mosaic, Space pauses, STOP
+stops in place and double-clicking STOP rewinds. For an emergency, focus
+Mosaic or FX Canvas outside text and dialogs and use Shift+Backspace for
+DSP panic. In TrackSister that key can DELETE A ROW. Never use Escape
+as a general stop. It can discard an active capture.
+
+S02  Start from a recording or an existing tile
+---------------------------------------------
+1. In Sample, choose an empty unlocked slot. Ctrl+O opens LOAD. Select
+   WAV, FLAC, MP3 or Ogg. Keep raw import off for decoded audio. In the
+   preview drag a range, L loops, Space auditions. Shift+Enter imports
+   the selection. Enter imports the whole file. Wait for the waveform.
+   Ctrl+Shift+O imports a folder into free slots and adds pages as needed.
+2. For an existing sound, select it, then Shift-click an EMPTY slot to copy
+   Current. Select the copy explicitly. Shift-clicking a filled slot changes
+   group membership. Turn PLAY ON SEL off if selection must be silent.
+3. Drag the part to keep, CROP on the copy, then select short edge ranges
+   for Ctrl+I fade-in or Ctrl+U fade-out. Ctrl+R reverses on the main
+   waveform. In Mosaic it opens Scatter. Check the range before each edit.
+   Ctrl+Z undoes an edit in the focused editor. Keep the dry tile for A/B.
+4. For loops select a region and use LOOP tools > Set Loop. MODE cycles
+   direction. START FWD keeps the attack before the repeating part.
+   Audition at the intended pitch across at least two joins. Adjust the
+   crossfade and try a second note.
+   If you have only meters, describe what moved and leave listening to the
+   musician. Do not claim an audible improvement from a waveform.
+
+See USER_MANUAL.md, WAVEFORM_DETAIL.md, PLAYBACK_LOOPS.md and CANVAS_EQ.md.
+
+S03  Design a bank that plays as one family
+------------------------------------------
+Plan the musical roles before generating. For an eight-sound bank try
+two low foundations, two contrasting resonances, two short attacks
+and two airy tails. Reserve separate roles for long and short sounds.
+
+1. Select an empty Sample tile. NEW direction switches combine. Try Drone +
+   Melodic for a stable floor, Drone + Experimental for unstable air, Perc
+   for an attack, Perc + Melodic for tuned impacts. Left CREATE replaces
+   the tile or selected range. Double-click an empty slot for silent tape,
+   select a duration and CREATE into it when length matters.
+2. Shift+grave opens FM Logic. Hold a note while changing ONE property.
+   Use Structure for operator relationships, Pitch for intervals, Wave for
+   source color, Filter for brightness and LFO Rate/Depth/Type for motion.
+   Start with a slow, shallow motion. Compare with LFO depth at zero.
+   Lock pitch for timbre variations. UNISON adds detuned and lower voices.
+   Check level again. F5 then Z gives the C4 reference on the main piano.
+3. APPLY prints the preview. CHAIN off targets the active tile, CHAIN on
+   uses the next empty tile. Confirm the printed waveform and location.
+   For hand-picked roles, select each next free tile and repeat. On a
+   whole tile, VARY with CHAIN on keeps the parent and adds a relative.
+   Clear time selections first or variation can stamp the same timeline.
+4. For one related family use COUNT and MAKE BANK on a clean page. COUNT
+   includes the exact parent in position 01. CHAIN off varies the parent,
+   on varies the previous child. RANGE zero makes duplicates. Try a small
+   positive range. This can replace the first COUNT slots, even if the
+   selected tile is elsewhere. Choose a new page or cancel on conflict.
+5. Compare low, reference and high notes, loop joins, conspicuous peaks,
+   empty or indistinguishable tiles. Refine only weak candidates. Record
+   page/slot, role and usable range. Save the TSR. Ctrl+E > COLLECTION
+   exports ALL occupied sounds. For a subset use SELECTED WAV per tile in
+   a new folder. Count and reopen the requested WAVs. See S13.
+
+See CREATE_DIRECTIONS.md, FM_UNISON.md and QUICK_REFERENCE.md.
+
+S04  Transform or turn a sample into an instrument
+-------------------------------------------------
+Native DSP. From main use 4 to reach Process or Primitives. Middle-click
+a process such as COMB or RESONATE to preview. Edit the four controls,
+compare with the original and Apply to commit or Cancel to discard. A
+left-click can apply the saved values immediately to the selection or
+whole tile. Use a copy. See DSP_TRANSFORM.md.
+
+CDP Portal. Work on a copy. Ctrl+Shift+P opens the Portal. Start with ALL
+and filter by family or process name. Try a time stretch, then a spectral
+process as separate alternatives. Adjust one parameter and press PREVIEW
+once. Wait for completion. A second press can cancel. Space plays or stops,
+Tab switches source/result. APPLY commits audio. SAVE AS saves a recipe.
+If a process fails, check the selected region, length, channel support and
+bundled cdp/bin. Keep the source. See CDP_PORTAL.md and CDP_TRANSFORM.md.
+
+Evolution. Use a 0.05-15 second audible selection. F11 > Evolution > New
+Family grows eight variants. Compare 0 (source) with 1-8. Set A and Set B
+to choose two different parents. Try Lock Gaps and Grow 8 to retain phrasing.
+Copy to Tile preserves an editable result. See EVOLUTION.md.
+
+Personal instrument. Select a short passage as above. F11 > Instruments >
+Use Tile. Hold Z, map one control to Speed and a second to Tone. Set From
+and To, then move each over its range. Compare Bypass at a matched level.
+Name it and Save New before switching patches. To Tile copies the source.
+Save the project and retain the instrument library separately. A portable
+show can collect saved patches via S08. See PERSONAL_INSTRUMENTS.md.
+
+S05  Compose in TrackSister
+---------------------------
+Use this when pitches, rhythmic placement and an editable score matter.
+Start with a short sound, a low sustained sound and a contrasting bell.
+Avoid a live input or a second software synth unless the brief calls for it.
+
+1. Select a populated Sample tile and press F10. Check the TrackSister
+   title. Its mini canvas selects instruments. The highlighted alias can
+   differ from the Sample slot number. TRK changes the track count in pairs.
+   Choose an unused pattern in the song order. Check BPM, Spd., pattern
+   length and row display. Config > Layout controls hex line numbers.
+2. Click Stop if playing. While stopped, Space toggles editing. Confirm
+   edit state. Place the cursor in the NOTE field, not volume or effects.
+   Choose the instrument, set STEP with its arrows or wheel, press one
+   unmodified key, release and verify pitch, instrument and next row.
+   If it sounds without writing, check edit mode, field and focus.
+3. On a US physical layout F5 selects octave 4. F4 selects octave 3.
+   Lower row in semitones from C through B
+   Z  S  X  D  C  V  G  B  H  N  J  M
+   C  C# D  D# E  F  F# G  G# A  A# B
+   Q starts the next octave. Enter key presses individually. Pasting a
+   note list as text will not enter a score. Caps Lock in the note field
+   writes a key-off. Check the row and restore keyboard state outside the
+   editor if necessary. Blank rows let a sustained note continue.
+4. Arrows move the cursor. Tab advances lanes. Use a separate lane for
+   each simultaneous pitch. STEP changes cursor movement, not tempo.
+   Backspace clears a whole cell then moves up. Ctrl+Z undoes an edit.
+   Ctrl+C opens Config here. For track / pattern / marked block, hold
+   Shift / Ctrl / Alt respectively with F4 to copy and F5 to paste.
+5. Play ptn. tests one pattern. Play sng. follows the order list. Watch
+   the row and each scope. Stop is unambiguous even with Follow off.
+   F10 returns to the canvas and may leave playback running.
+
+Practice score  |  A 24-second miniature, three eight-second sections
+
+In an empty score use 120 BPM, speed 6, 64 rows, ordinary clocks, LEN
+overrides off and no tempo or jump effects. A row is 6 x 2.5 / 120 =
+0.125 seconds. These row positions are DECIMAL, starting at zero.
+Decimal  0   8  12  16  20  24  28  32  36  40  44  48  52  56  60
+Hex     00  08  0C  10  14  18  1C  20  24  28  2C  30  34  38  3C
+
+A   Lane 1, low loop, F4. Put C3 at row 0, G3 at 32, key-off at 60.
+    Lane 2, short hit, F5. Place C4 at 0, 12, 24, 36, 48 and 56.
+    Lane 3, bell, F5. Put D4 at 20 and G4 at 44. Check one full pass.
+B   Stop. In Config > Recording enable INP for this score. Close Config.
+    Shift-click the order list's Ins. to duplicate A into a NEW pattern.
+    Verify the new pattern ID before editing. Swap the two bass pitches.
+    Move the second bell from 44 to 40 and add a high C5 at 52.
+C   With INP on, plain Ins. adds a fresh pattern. Verify its length.
+    Bring back C3 at 0, key-off at 48. Add single hits at 8 and 28,
+    then a bell at 32. Leave the last two seconds open for decay.
+
+Check three order positions, three distinct IDs and the return of the low
+C. Play sng. from the first order, row zero. Correct wrong instruments
+before processing. Save TSR. For a fixed cut, render TrackSister alone
+for 24 seconds with zero added tail (S13). If a tail is requested, allow
+for it in the delivery length. Change this score for the next piece.
+
+Advanced variation. On a copy, wheel a lane's LEN to make a shorter cycle.
+Try 12 against 16 rows. Enable LEN and check where the attacks meet again
+after 48 rows. Ctrl+wheel LEN clears that override. A marked Ctrl+L block
+loop ignores private clocks. See SISTERTRACKER_PLAYBACK.md for FasTracks,
+interpolation, MIDI, order editing and keyboard commands.
+
+S06  Arrange in Mosaic
+---------------------
+Time runs DOWN in seconds. A move sideways changes visual organization.
+Use PAN for stereo placement. Source tiles are reusable. A card is one
+placement with its own time, notes, fades, gain and route.
+
+1. From main press Ctrl+M. In AUDIO choose a Sample page. Turn KEYS off
+   before letter shortcuts. Drag a source to the target time. Shift-drag
+   a placed card to copy it. Shift-click adds to a selection. A auditions
+   the primary card or selected source. Stop preview before playback.
+2. Right-click GRID, select seconds and division 1, apply and enable GRID.
+   Hold Alt while placing, moving or resizing for whole seconds. With the
+   grid off Alt can snap to other cards instead. Drag the top/bottom edge
+   for time, right edge for visual width. Shift+Z fits all. Z fits selected.
+3. Double-click an audio card. Choose EVENT LOOP for a sustained bed or
+   EVENT ONCE for a hit. Making a one-shot longer does not repeat it.
+   Click piano notes to add/remove chord tones. Leave one to five notes.
+   On return, Update Instance isolates a waveform edit. Update All can
+   affect siblings and Sample tiles. Use Create Tile for a new source.
+4. Select one card. Use LEVEL, PAN, IN and OUT in the footer. The upper
+   fade handle drags down, the lower one up. Move the pan diamond sideways.
+   Ctrl+Shift+wheel transposes the selected cards in semitones. M toggles
+   mute, Alt+S toggles solo. Check SOLO OUT and CLEAR SOLO before export.
+5. After the final card length is set, Shift+V shows/hides the volume
+   lane. Draw toward the left for silence and right for full level.
+   The curve scales with total duration. Recheck it after moving the end.
+
+Practice arrangement  |  A 36-second piece with a change of perspective
+
+Use three different tiles. All times refer to the ruler in seconds.
+  0-34   Low loop, centered. Fade in 4 seconds, out over the last 10.
+  7-25   Air loop, slightly left. Fade in 6, out 5. Keep below the low loop.
+ 13-16   Short metal hit, EVENT ONCE. Let the source die naturally.
+ 19-22   Copy the hit. Lower by five semitones and move right with PAN.
+ 23-36   Copy the air. Transpose up seven semitones, fade in 3 and out 6.
+Leave space between attacks. Compare with the low layer briefly muted.
+At 30 seconds the upper texture should be taking over. Verify both hit
+times, the quiet end and no extra solos. Home, disable unwanted REPEAT,
+play from zero and save. Render Mosaic only, 36 seconds including fades.
+
+For a cue, seek on the ruler and Alt+M to add a marker. Right-click a
+marker to edit it. A selected time range and L repeat a passage. Check
+for a forgotten range loop if the piece never reaches the ending.
+See MOSAIC.md, MOSAIC_SOURCE_KEYS.md and MOSAIC_GALLERY.md.
+
+S07  Move between tracker and timeline
+-------------------------------------
+Host pattern. Finish and stop the F10 score. Return to Mosaic and choose
+PATTERN in Sources. Audition the pattern, then drag its P-numbered source
+onto the timeline. +0ST keeps its original pitches. Check duration and
+repeat count. If that source changes, choose Update this, Update all or
+Keep existing deliberately. OLD and PENDING refer to versions. U reviews.
+
+Self-contained song. Drag NEW TRACKER from Patterns or drop an XM or MOD
+directly on Mosaic. Double-click its card, write notes or Load Module.
+F10 returns to the placement. Right-click > Song / Pattern chooses one
+order-list pass or one pattern repeated to the edge. Shorten a card to
+cut playback. A copied song card can be edited independently.
+
+Hybrid exercise. Put a single eight-second pattern at 8-16 and a quieter
+transposed copy at 24-32 under a 40-second bed. Stop the standalone
+tracker. Render Mosaic alone. Enabling the standalone score as well can
+double the notes. Listen across the two entrances and the empty middle.
+
+Module hunt. Loading a module in the host replaces its tracker score.
+Work in a spare project. In TrackSister enable Audition for successive
+loads. Select a sound, click Keep Instrument and verify Instrument Kept
+before loading another. Save TSR to keep mappings. IT conversion can be
+lossy. Import as raw treats the bytes as a waveform.
+See mosaic-pattern-cards.md and SISTERTRACKER_PLAYBACK.md.
+
+S08  Gallery, shows and form
+---------------------------
+Ctrl+G in Mosaic opens Gallery. NEW adds a canvas that shares the bank
+and effects. Select its row, set Start, Resume or At Marker and ENTER.
+Check the active asterisk. A highlighted row alone does not switch scenes.
+
+Gallery > Sequencer. ADD steps, choose CANVAS, IN, OUT, REPEAT and FADE.
+Right-click IN/OUT to type time. Use STOP before changing sets. In Sets +
+Shuffle, Copy a saved plan first. Set Show Length, movement count and fade
+range. Shuffle makes a preview. Audition, then Keep As and Save Project.
+A copied set shares canvas edits, markers and routing with the original.
+
+For a return, use Form with four equal cues, Loop off. Remember the first
+two, Allow Return on three and Pin the last. Set minimum recurrence to
+100% for the demonstration. Preview Form and audition. Stop, Keep As a
+new name, then save. Check the donor, final cue and total time. Preserve
+the sounding performance with REC FILE. For a touring copy use Collect
+Performance. Check the included media before sharing.
+See MOSAIC_GALLERY.md, ALBUM_WORKFLOW.md and COLLECT_PERFORMANCE.md.
+
+S09  Trace a sound in FX Canvas
+-----------------------------
+Open F9. Shift+Z frames the graph. Sources reveals individual tiles and
+lanes. Right-click a tile or track header to locate its source. In a new
+project follow Main to EQ to limiter to OUT 1/2. Inspect the actual cables
+on older projects. Historical "Matrix" instructions may refer to the
+controls now in the card's Routing inspector.
+
+1. Trace the source, any bus, the processor and the output. Select a source
+   and choose Routing for pan, mono, inheritance or Use Bus. An explicit
+   cable can override an inherited path. Inspect the dry path after edits.
+2. + Effect makes an unpatched processor. Drag a right output to a left
+   input. Connect the return too. Inputs sum. An existing dry route plus a
+   return is parallel. For series, replace ONLY the bypassing cable after
+   confirming the new path. Never return an output to its own live input.
+3. Click a cable and Shift+wheel to adjust gain. Plain wheel zooms. Select
+   a card for parameters or double-click for its editor. In Routing compare
+   Hear Original / Hear Edited. Watch F12 OUT, HW and CUT during the loudest
+   section. If peaks climb, reduce contributing levels before the limiter.
+
+Pulse without an audible drum. Put a drone through a compressor's primary
+input, then its return to Main. Feed an isolated repeating hit to the lower
+sidechain input and select external detection. Keep the detector signal
+out of the audible path if only ducking is wanted. Reduce threshold until
+gain reduction follows the hits. Adjust release so the drone breathes back
+before the next hit. Check bypass at a comparable level.
+
+Borrow a gesture. Select 0.05-60 s on a tile. Add Modulator, open an unused
+lane and choose SAMPLE BEHAVIOR. Compare ACCENTS and LEVEL using LISTEN.
+Drag the chosen graph to a named effect parameter, set modest LOW/HIGH
+bounds and RETRIGGER. Toggle the assignment to verify motion.
+See DYNAMIC_FX.md, FX_CANVAS.md, AUDIO_HEALTH.md and MASTER_EQ.md.
+
+S10  Tape, pitch layers and deterioration
+----------------------------------------
+Sister Machine. Cable the chosen source to Sister in F9 and return Sister
+to Main. From the main window Tab visits Sister. Check POWER, ROLL on,
+HOLD off and MONITOR on. Play a phrase and watch the rolling history.
+HOLD preserves it while the heads keep moving. H1 is anchored delay. Move
+H2 SCRUB and try a negative RATE on that head. H3 SPAN makes a shorter
+window. Start with one head and low Feed. Release HOLD to write again.
+Capture a wanted head before CLEAR, power-off or shrinking the buffer.
+For a separate tile choose H1, H2 or H3 and NEXT EMPTY in Sister Capture.
+
+Prism. Check the input and return in F9. In Sister cycle the pages to
+Prism, switch it on and choose Ensemble. Raise Wet gently. Move one ray
+vertically for pitch and horizontally for pan. Full Focus closes pitch
+spread. For a closer comparison, level-match and toggle PRISM ON/OFF.
+
+Fallout. Check its route, FALLOUT and MASTER FX where present. Begin
+with low Mix, little or no Feedback and one of Drop, Skip, Bit or Pitch.
+Increase one rate at a time. Restore bypass to compare with the source.
+
+Pedalboard. Double-click the intended F9 board. Confirm which tab is
+active. Added slots can begin at 0% mix. Bring up one effect, compare
+bypass, then add the next in series. Route parallel paths on the canvas.
+A board tab selects an editor. It does not route sound.
+See QUICK_REFERENCE.md, PRISM.md, pedalboard-instances.md and ferrite.md.
+
+S11  Carve or play a spectrum
+-----------------------------
+Negative Space. F9 > + Effect > Negative Space. Return to Main, start
+with output low and open the card. A is the upper shape input. B supplies
+the material. Choose Input and feed A a voice or a sustained instrument.
+Select Pink for B, or External / B and patch a second recording below.
+Compare the shape, medium and output meters. For a self-playing example
+choose Storm and White. Freeze holds the shape while the medium moves.
+
+At Mix 100%, Influence 100% gives full carving. Reducing Influence opens
+the medium and can reveal loud noise during gaps. Reducing Mix restores
+dry A. To hear only the sculpture check for another dry route. A silent
+external B stays silent. Bypass passes A.
+
+Optional Tessa Link. With a running State Studio link, open TESSA LINK.
+Drop the private .tessalink file on that panel if needed. Confirm LOCAL
+or LAN in the status. TEST uses a sweep. For a real design enter a short
+prompt, GENERATE and wait for READY. USE SHAPE applies it, resets Mix to
+full wet and releases freeze. RECALL retrieves the stored design. This
+pairing is separate from Live's .tessaduet file. Keep both private.
+
+Spectral. Ctrl+Alt+K opens the pads. Choose Drone, a root and a mask.
+Click a pad to start and again to release. Lock protects its seed. Freeze
+holds an image. An F9 Spectral Return processes incoming sound using an
+image. With no picture it returns dry. A key mask emphasizes available
+partials. Stop the pads separately before judging the filtered return.
+See FX_CANVAS.md and SPECTRAL_RETURN.md.
+
+S12  Live performance without a duet
+-----------------------------------
+Keyboard. Select a sample, show the piano and try Z at F5. Release a
+latched HOLD or SUSTAIN after playing. Mosaic KEYS plays selected audio
+sources together. Turn it off before using letter commands there.
+
+ARP. Open ARP above the keyboard. On a spare slot, EDIT ON, add pitches
+in order, PLAY, adjust Step and Gate. Clicking an empty slot while playing
+copies the current figure. Change one pitch there. SLOT SEQ ON advances
+among populated slots using SLOT TIME. Stop ARP separately.
+
+Live loops. Ctrl+L in Mosaic opens LOOPS. In Advanced verify SRC and
+length. For one layer use SINGLE TAKE and Advanced RECORD. In Simple the
+large disc starts continuous creation. Pause / Stop Recording keeps the
+partial layer and leaves earlier loops playing. Simple Stop ends loop
+playback as well. Check the Looper row in F11 separately from Mosaic.
+
+F11 > Clock Routing controls master and followers. Enable only intended
+followers. Group membership, mute and trim are independent. MIDI Learn
+uses Ctrl+Shift+M, then the target control and the physical message. Exit
+Learn before performing. Keep hardware assignments with the project.
+See KEYBOARD_SEQUENCE.md, KEYBOARD_SUSTAIN.md, MOSAIC_LIVE_LOOPS.md,
+MOSAIC_LOOP_SEQUENCER.md, CLOCK_ROUTING.md and PERFORMANCE_TRANSPORT.md.
+
+S13  Deliver the right thing
+---------------------------
+Editable project   Ctrl+Shift+S from main for a new name. Finish pending
+  edits and captures. Wait for success. Keep the WHOLE named folder,
+  including samples and project-data. Ctrl+Alt+S > Export ZIP makes a
+  transfer copy. Save separately. Check video references after moving.
+One sound or bank   Main Ctrl+E > SELECTED WAV or COLLECTION. Check the
+  exported count and audition a file. A .tsp recipe contains no audio.
+Tracker exchange   Save > XM Song for compatible samples and notes.
+  Host FX and stereo tile audio need a TSR or processed WAV.
+Fixed composition   F11 > Render Offline. Select Mosaic, TrackSister or
+  both, set duration and tail, choose 24-bit PCM or 32-bit float WAV,
+  Choose File and Render. Starts at zero. Tail ADDS to the source time.
+  Use only the players intended. Manual keys, live inputs, ARP, a live
+  Sister buffer and Tessa require real-time capture. Save TSR separately.
+Live stereo file   REC FILE or Ctrl+Shift+F from main. Check timer, play,
+  wait for tails, STOP FILE and wait through FILE WAIT. Look in Captures
+  or the configured destination. It captures the stereo program before
+  separate Duet contributions. Use the Duet Mix for those.
+New tile   CAP OUT then STOP TILE keeps a performance on a free tile.
+  In Mosaic use REC OUT for the processed mix or REC DRY for live keys.
+  Confirm the new location. Escape can throw a take away.
+Recent past   F11 HISTORY must have been on. KEEP OUT or Ctrl+Shift+K
+  saves available history. Check the title for the tile or WAV ONLY.
+  Switching history off discards its unsaved contents.
+
+Verify the new file by name, write time, size and duration. Check the
+opening, densest section and end in a player or import preview. Check
+that the intended material is present. A moving counter alone is weak
+evidence. For a reusable project, reopen the saved copy when idle and
+check the bank, first and last cues and routes. Never replace unsaved work.
+See OFFLINE_RENDER.md, CAPTURE_WORKFLOW.md and PROJECT_SAVE_STATE.md.
+
+S14  Tessa Duet only when requested
+----------------------------------
+For the live Windows ASIO path, identify the Linux peer and matching
+versions. Choose one physical dry input pair, one monitoring path and
+outputs 1/2. Never send the master or returned duet into the listening
+pair. A playing Mosaic card does not automatically feed the physical tap.
+
+1. Verify CFG input range, driver and output range in F12. In F9 route
+   the input to Main as needed. For a mono source in the left channel of
+   a pair, select the pair > Routing > Mono and center pan. If monitoring
+   through that path, keep Duet Direct and hardware monitoring off.
+2. Drop the current private .tessaduet onto the main TapeSister window.
+   Keep its contents out of notes. Ctrl+Alt+T opens Tessa Duet. Check
+   Pair +, input activity and Connected. Done closes the dialog. Reopen
+   to refresh status. If already paired, avoid reloading the file.
+3. Start in Listen only. Ctrl+Alt+A arms once input and link are ready.
+   Verify Armed. Ctrl+Alt+L returns to listening, Ctrl+Alt+M mutes and
+   disarms. With permission to share the dry input, Ctrl+Alt+H toggles
+   the separate designer stream on compatible pairs. Check ON (encrypted).
+   Disarming clears sharing. Re-arming also clears it. Check before toggling.
+4. For continuous playing with a compatible Stage 10/11 companion select
+   Play together. Try a steady note, change timbre, then release. The
+   sustained voices share Reply. Respond expects a quiet gap. In Stage 09
+   a held drone can keep Reply waiting and Auto can lack a pulse. Try a
+   short phrase and silence. Give a manual pulse only for a rhythmic brief.
+   Ctrl+Alt+1 through 4 toggle Reply, Drums, Bass and Guitar locally.
+5. For stems use Ctrl+Alt+R once. Check RECORDING, play a short test, then
+   Ctrl+Alt+R once to finish. Locate the displayed Duets folder, normally
+   %APPDATA%\TapeSister\Duets. Check seven WAVs with a common take prefix
+   and matching durations. Terra is physical input, Tessa is the combined
+   group, Mix is the ASIO 1/2 result, then Reply, Drums, Bass and Guitar.
+   Unused stems may be silent. Hardware-only monitoring is absent from Mix.
+   Check the actual files even when the recorder reads idle.
+6. On dropout check input, Waiting for Tessa, missed events, overruns and
+   mute states. Reconnect before re-arming. Stop recording before changing
+   pair or device. A different pairing requires a fresh app session.
+   Preserve the project first. See TESSA_DUET.md and ASIO_AUDIO.md.
+
+S15  Visuals and Counterweight
+-----------------------------
+Hostile Recall. In F9 add Hostile Recall Send. Patch one sounding Mosaic
+card or tracker lane. Keep its existing audible path. The send has no audio
+return. Match the send number to TapeSister In on the visual side. Verify
+HR NETWORK (Ctrl+Alt+N) and its intended receiver. Test with an isolated
+note for Hit and a swell for Level. See FX_CANVAS.md.
+
+Video. F11 > EDIT VISUALIZER > VIDEO > ADD VIDEO FILE. Video sound is off.
+In Mosaic, drop a video on empty canvas space for a change. Keep original
+media alongside the show. See MANDALA_VIDEO.md.
+
+Counterweight. F11 > Counterweight. L opens Sound. Shift+L opens Card
+Links for Mosaic material. For live filtering cable a source through the
+Counterweight effect, then check the return. U opens setup. Filter passes
+processed input, Hybrid adds material sounds. Check board playback apart
+from Mosaic. Protect campaign progress. See COUNTERWEIGHT.md.
+
+S16  Recover, verify and pass the session on
+------------------------------------------
+Silence. Locate the running player, source activity, mute/solo, envelope,
+gain, cables, return and F12 output in that order. Inspect the physical
+monitor path separately. Stop preview voices or independent loops if extra
+music persists. Never reset a whole graph to fix one missing return.
+Unexpected level. Lower the monitored output, check parallel dry paths,
+feedback, head sends and device guard. Re-test one source at low level.
+Interrupted save. Keep all copies and use the recovery dialog. Do not
+clean folders manually. Read PROJECT_RECOVERY.md and PROJECT_SAVE_STATE.md.
+
+When the task is complete, leave a short note with the project path, build,
+active canvas or pattern, chosen sounds, intended duration, changes, actual
+verification, remaining uncertainty and next action. List any temporary
+routes, armed recording or sharing state still active. Exclude secrets.
+When resuming, verify that note against the screen before editing.
+
+For other tasks consult the matching file in this build's docs directory.
+Start with QUICK_REFERENCE.md for gestures and USER_MANUAL.md for workflow.
+If a label differs, use the running interface and identify the mismatch.

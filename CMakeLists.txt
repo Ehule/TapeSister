@@ -61,6 +61,8 @@ if(TAPESISTER_BUNDLE_CDP8)
   include(cmake/CDP8Runtime.cmake)
 endif()
 if(TAPESISTER_BUILD_SDL)
+  # Keep the standalone operator guide beside local builds, including doc-only updates.
+  configure_file(docs/SKYDIVE.txt docs/SKYDIVE.txt COPYONLY)
   find_package(SDL2 2.0.18 REQUIRED)
   include(cmake/VideoRuntime.cmake)
   target_sources(tapesister_core PRIVATE src/ts_mandala_sdl.c src/ts_session_log.c)

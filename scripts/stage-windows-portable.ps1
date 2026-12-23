@@ -109,6 +109,7 @@ $RequiredLayout = @(
     "README.txt",
     "docs/USER_MANUAL.md",
     "docs/QUICK_REFERENCE.md",
+    "docs/SKYDIVE.txt",
     "docs/ROUTING_MATRIX.md",
     "docs/ASIO_AUDIO.md",
     "docs/LEGACY_ROUTING.md",
