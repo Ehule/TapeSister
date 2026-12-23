@@ -563,7 +563,7 @@ static void ppooll(void)
         assert(ts_matrix_read(&loaded,"Matrix.Act0","33,0,0,1,4,0,0,101,3,0,0")==-1);
         assert(loaded.effect[0].act==id);
     }
-    assert(count>=97);
+    assert(count>=108);
     TsStereoFrame z={0};
     TsActView view;
     ts_matrix_default(&c);c.enabled=1;

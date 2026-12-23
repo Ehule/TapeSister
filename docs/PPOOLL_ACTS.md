@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **97 insertable
-cards**, including 88 audio and monitoring entries and 9 control setups. The
-remaining 80 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **108 insertable
+cards**, including 99 audio and monitoring entries and 9 control setups. The
+remaining 69 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -101,6 +101,16 @@ overdubs its own continuous loop. **pHARM4@** runs four pitch shifters.
 In **hardplay** and **xgroove@**, Speed is stationary at 50% and forward
 at the original speed at 75%. Double-click a card for the six controls.
 
+## Two-input cards
+
+Route a stereo pair to the regular input **A**. Send a second pair to the
+sidechain inlet **B**. For example, patch a drone into **A** of **equalAmp**
+and percussion into **B** to animate the drone in eight frequency bands.
+**selector@** switches each channel at halfway. **op@** offers add,
+subtract, multiply, protected divide, minimum, maximum and absolute
+difference in that order. The spatial and mixer cards operate on two
+stereo inputs and one stereo output in this version.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -130,6 +140,7 @@ audition uses a temporary filter so you can hear the motion.
 | `delayloops` | Core | Delay or reverb | Three panned delay lines. Push one feedback fully up to close its input and loop. |
 | `distort@` | Core | Audio | Bit reduction, sample hold and hard clipping. |
 | `eq@` | Core | Audio | Editable stereo EQ / open the equalizer for band controls. |
+| `equalAmp` | Core | Two inputs | Match eight bands of input A to the amplitudes in B. Floor protects quiet bands. |
 | `euclid` | Core | Modulator setup | Four Euclidean pulse lanes. Preview drives a filter. |
 | `feedbacker` | Core | Filter or dynamics | A level follower drives a filtered feedback loop. Return pushes it toward a howl. |
 | `fffb@` | Core | Filter or dynamics | Eight parallel band-pass filters with variable spacing, alternating pan and gain. |
@@ -146,7 +157,11 @@ audition uses a temporary filter so you can hear the motion.
 | `kompressor` | Core | Audio | Stereo compressor with sidechain and editable dynamics. |
 | `LFFO` | Core | Source | Shaped oscillator with smooth drift and clipping. External multiplies a cable. |
 | `limi` | Core | Audio | Stereo peak limiter / threshold, release and makeup. |
+| `matriarch@` | Core | Two inputs | Position two independent stereo pairs with separate width and output gain. |
+| `matrix@` | Core | Two inputs | A stereo output matrix. Route the two mono sums independently and flip polarity. |
 | `mc.mod` | Core | Source | Stereo oscillator with phase tilt, per-cycle jitter and folding. Raise Ring for AM. |
+| `mcpanner` | Core | Two inputs | Pan input channels independently to new random positions with adjustable glide. |
+| `mixer@` | Core | Two inputs | Two stereo faders, balance per pair and a link between faders. |
 | `modul.ator` | Core | Modulator setup | Draw a looping curve and map its range to another card. |
 | `morph` | Core | Audio | Two spectral inputs / hold either side and blend. |
 | `mubugrain@` | Core | Sample or live | Scatter overlapping grains around a position and soften them through a low-pass. |
@@ -154,17 +169,21 @@ audition uses a temporary filter so you can hear the motion.
 | `munger@` | Core | Sample or live | Randomize grain lengths, positions and stereo placement with independent voices. |
 | `noize@` | Core | Audio | Interpolated noise / clock, cutoff and resonance. |
 | `normalize` | Core | Filter or dynamics | Lift quiet sounds toward Breakpoint. Threshold limits the boost near silence. |
+| `op@` | Core | Two inputs | Add, subtract, multiply, divide, minimum, maximum or difference. Rescale and clip. |
 | `oscbank@` | Core | Source | Eight weighted partials with variable harmonic stretch and frequency scatter. |
 | `overdrive@` | Core | Audio | Soft drive with asymmetry and a tone filter. |
 | `paf@` | Core | Source | Phase-aligned formant synthesis with variable bandwidth and vibrato. |
+| `peakfinder` | Core | Two inputs | Detect peaks on the left or from B. Gate or duck the delayed stereo signal. |
 | `pHARM4@` | Core | Sample or live | Four overlapping pitch shifters. Center is unison. The outer limits are two octaves. |
 | `pr.6groov` | Core | Sample or live | Sequence up to six slices. Shuffle selects a new slice on a clock edge. |
 | `prdelay@` | Core | Audio | Independent left and right delays with crossed feedback. |
 | `pulse@` | Core | Modulator setup | Tempo pulse lanes with different periods. |
 | `pulsegen` | Core | Source | Trigger a decaying resonant impulse. Set Rate to zero for manual strikes. |
+| `quant` | Core | Two inputs | Quantize bipolar signals into 1 to 25 steps per octave. Hold on a clock or B edges. |
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
 | `rez@` | Core | Filter or dynamics | Eight tuned resonators. Scatter moves individual partials away from the harmonic series. |
 | `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
+| `selector@` | Core | Two inputs | Select A or B for each side. Turn Link down to switch them independently. |
 | `simproov` | Core | Sample or live | Four simultaneous loops with independent levels. Load a bank or split one sample. |
 | `sinsE` | Core | Source | Staggered sine envelopes. Strike to restart all partials. |
 | `sinus` | Core | Source | Stereo sine pair with an adjustable octave grid, fine tuning and tremolo. |
@@ -173,6 +192,7 @@ audition uses a temporary filter so you can hear the motion.
 | `TFF` | Core | Filter or dynamics | Four harmonic resonances with independent band levels and a common tuning. |
 | `threekomp` | Core | Filter or dynamics | Three linked stereo compressors with separate thresholds below 200 Hz and above 2 kHz. |
 | `transientshaper` | Core | Audio | Transient processor / reshape the attack and body. |
+| `vbap@` | Core | Two inputs | Pan two sources across a stereo speaker pair with rotation and bounce. |
 | `w_filter` | Core | Filter or dynamics | Cascade up to four low, band, bell, notch or high filters. Gain centers at unity. |
 | `walk` | Core | Modulator setup | Four seeded step walks. Preview drives a filter. |
 | `wavelets` | Core | Source | Windowed wave trains with a resonant high-pass. Trigger from the panel or hits. |
@@ -188,6 +208,7 @@ audition uses a temporary filter so you can hear the motion.
 | `chucker@` | Community | Sample or live | Jump through stepped slices of the sample, changing the held sample rate. |
 | `colloquial` | Community | Filter or dynamics | Saturate and flutter a narrow-band signal. LoFi lowers sample rate and bit depth. |
 | `cstone@` | Community | Sample or live | Read a 32-row wavetable with two moving oscillators and crossfade between them. |
+| `djrone` | Community | Two inputs | Crossfade two decks with three-band isolation. Cue sweeps the EQ from A to B. |
 | `djrone_buff` | Community | Sample or live | Varispeed a region through a bit crusher, saturation and a low-pass filter. |
 | `efx.stap@` | Community | Delay or reverb | Trace a moving fragment of a clipped, sine-shaped recording at reduced resolution. |
 | `efx.step@` | Community | Delay or reverb | Scale-quantized resonant comb, short diffuser and level compensation. |

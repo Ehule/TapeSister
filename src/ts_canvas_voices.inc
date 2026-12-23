@@ -130,6 +130,7 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
     if(type==TS_MATRIX_FX_SCULPT)size=0;
     if(type==TS_MATRIX_FX_ROOM)size=3*rate+96;
     if(type==TS_MATRIX_FX_READER)size=2*rate+32;
+    if(type==TS_MATRIX_FX_PAIRED)size=rate/8+16;
     CanvasVoice *v=calloc(1,sizeof(*v)+size*sizeof(TsStereoFrame));
     if(!v)return NULL;
     if(type==TS_MATRIX_FX_KAFKA){
