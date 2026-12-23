@@ -10,9 +10,9 @@ Those entries will never create substitute cards.
 
 The reference is the top-level acts in ppooll 9.0.3 and the v9 contributions
 collection. This inventory includes 140 core and 37 community entries, including
-utilities and visual acts. It excludes in-progress and fix folders. There are **141 insertable
-cards**, including 114 audio and monitoring entries and 27 control setups. The
-remaining 36 are listed for reference. Counts refer to named acts. Some
+utilities and visual acts. It excludes in-progress and fix folders. There are **147 insertable
+cards**, including 120 audio and monitoring entries and 27 control setups. The
+remaining 30 are listed for reference. Counts refer to named acts. Some
 share a TapeSister engine. These native adaptations have their own parameter
 ranges and sound. They do not load Max or Max presets.
 
@@ -153,6 +153,18 @@ For separate stages, use AmbiX first order with the following routing.
    The converter follows the ppooll axis convention. **spat.uhj2b@** is
    experimental, uses a short quadrature filter and leaves Z silent.
 
+## Playing and recording
+
+**TSSSF** offers 25 mouse keys and a tuning blend. Strike a key again to
+retrigger it. **gutterSynth** runs eight mutually coupled delays. **sev@**
+can trigger sparse partials at each clock pulse. **demosound@** offers
+test signals. **buffub** writes into a private region up to two seconds long.
+
+**rec@** starts stopped. Click **Rec**, then **Stop** and **Keep** to copy
+a take to a tile. It automatically stops after 60 seconds. Clear the take
+before starting again when full. This version records to performance
+memory and relies on TapeSister to save or export the tile.
+
 ## Recall and control
 
 Project and instrument files retain act identity, settings and connections.
@@ -179,6 +191,7 @@ audition uses a temporary filter so you can hear the motion.
 | `benjolino` | Core | Source | Two oscillators clock a shift register through a resonant low-pass filter. |
 | `brown` | Core | Audio | Brownian noise / clock, step size and DC rejection. |
 | `buffer_host` | Core | Audio | Living Buffer / shared rolling tape. Add independent readers. |
+| `buffub` | Core | Sample or live | Overdub live input onto a private copy of a region. Write at zero protects the recording. |
 | `chaos` | Core | Modulator setup | Lorenz attractor / three related modulation paths. |
 | `chebyshev@` | Core | Audio | Harmonic waveshaper / blend neighboring polynomial orders. |
 | `chorus@` | Core | Audio | Stereo modulated delay / rate, depth and feedback. |
@@ -187,6 +200,7 @@ audition uses a temporary filter so you can hear the motion.
 | `cloud` | Core | Source | Eight moving sine voices wander between stereo pitch and amplitude distributions. |
 | `control@` | Core | Modulator setup | Four assignable manual controls. Use the knob reader to link one parameter to another. |
 | `delayloops` | Core | Delay or reverb | Three panned delay lines. Push one feedback fully up to close its input and loop. |
+| `demosound@` | Core | Source | Calibration source. Choose sine, triangle, pink noise, white noise or a click train. |
 | `distort@` | Core | Audio | Bit reduction, sample hold and hard clipping. |
 | `envM` | Core | Modulator setup | A bank of one-shot envelopes. Key edges and hits retrigger separate pairs. |
 | `eq@` | Core | Audio | Editable stereo EQ / open the equalizer for band controls. |
@@ -241,6 +255,7 @@ audition uses a temporary filter so you can hear the motion.
 | `quant` | Core | Two inputs | Quantize bipolar signals into 1 to 25 steps per octave. Hold on a clock or B edges. |
 | `random0_1-` | Core | Modulator setup | Seeded sequences of zeros and ones. Use as switches or map them to two values. |
 | `random@` | Core | Modulator setup | Stepped sample and hold / four independent patterns. |
+| `rec@` | Core | Audio | Capture up to 60 seconds. Press Stop and then Keep to transfer the take to a tile. |
 | `rec_events` | Core | Modulator setup | Record a gesture, keep its timing and loop the resulting editable control lanes. |
 | `rez@` | Core | Filter or dynamics | Eight tuned resonators. Scatter moves individual partials away from the harmonic series. |
 | `rm@` | Core | Audio | Ring mod / internal oscillator or external carrier on B. |
@@ -267,6 +282,7 @@ audition uses a temporary filter so you can hear the motion.
 | `timeline@` | Core | Modulator setup | Draw four long breakpoint lanes. Each lane loops over a different timeline. |
 | `trackpad_faders@` | Core | Modulator setup | Use the four on-screen faders on the surface with a mouse or trackpad. |
 | `transientshaper` | Core | Audio | Transient processor / reshape the attack and body. |
+| `TSSSF` | Core | Source | Play 25 keys. Blend equal and just ratios, then filter the saw and pulse oscillators. |
 | `vbap@` | Core | Two inputs | Pan two sources across a stereo speaker pair with rotation and bounce. |
 | `w_filter` | Core | Filter or dynamics | Cascade up to four low, band, bell, notch or high filters. Gain centers at unity. |
 | `walk` | Core | Modulator setup | Four seeded step walks. Preview drives a filter. |
@@ -296,6 +312,7 @@ audition uses a temporary filter so you can hear the motion.
 | `fNw` | Community | Delay or reverb | Four resonant paths shuffle their tuning as they feed each other. |
 | `frantz@` | Community | Sample or live | Retune a tile bank, step through it on a clock and change sampling resolution. |
 | `gongue@` | Community | Source | Metallic gong modes. Excite with a strike or a live cable. |
+| `gutterSynth` | Community | Delay or reverb | Eight tuned delay voices interact in a feedback matrix. Strike or feed the input. |
 | `kafka2` | Community | Three-head tape | Independent 40 s tape / delay, scrub and span. Double-click for all three heads. |
 | `kocyu@` | Community | Delay or reverb | Two coordinate pairs steer a cross-coupled pair of filtered, stepped delays. |
 | `lk.stutz@` | Community | Sample or live | Repeat short stereo fragments. Offset the rates and speeds between channels. |
@@ -305,6 +322,7 @@ audition uses a temporary filter so you can hear the motion.
 | `rc_cocolase` | Community | Audio | Shuttle / two reversible readers. Load a tile or connect live audio. |
 | `rndloop` | Community | Sample or live | Pick a new loop within the position spread on clock pulses. |
 | `romb` | Community | Delay or reverb | Cut lows and highs inside a modulated four-line room. Trail stretches the tail. |
+| `sev@` | Community | Delay or reverb | Trigger a probabilistic partial cluster with detuned stereo echoes. |
 | `snare@` | Community | Source | Tuned snare body with a filtered noise tail and a short click. |
 | `ultrasound@` | Community | Filter or dynamics | Excite a capped high resonance with signal and noise. Track follows input level. |
 | `velour@` | Community | Filter or dynamics | Transient-triggered sine and sinc clusters over a stepped input texture. |

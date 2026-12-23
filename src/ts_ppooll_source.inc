@@ -19,6 +19,35 @@ static TsStereoFrame pp_source(CanvasVoice *v,TsStereoFrame x,TsStereoFrame key,
     float hz=pp_hz(a),l=0,r=0;
     if(v->fire){memset(v->phase,0,sizeof v->phase);v->repeat=0;}
     switch(v->act){
+    case 25:{
+        int signal=(int)roundf(4*b);
+        if(pp_trigger(v,hit,pp_rate(d)))v->burst=0;
+        float s=pp_wave(v,0,hz);
+        if(signal==1)s=(float)(1-4*fabs(v->phase[0]-.5));
+        if(signal==2){
+            s=0;
+            for(int i=0;i<6;i++){
+                if(!(v->age%((unsigned)1<<i)))v->level[i]=act_random(v);
+                s+=v->level[i]*.27f;
+            }
+        }
+        if(signal==3)s=act_random(v);
+        if(signal==4)s*=expf(-(float)v->burst++/(rate*(.001f+.09f*e)));
+        l=s*c*sqrtf(1-f);r=s*c*sqrtf(f);break;
+    }
+    case 130:{
+        static const float ratio[]={1,16.f/15,9.f/8,6.f/5,5.f/4,4.f/3,45.f/32,1.5f,8.f/5,5.f/3,9.f/5,15.f/8};
+        unsigned n=(unsigned)roundf(24*b);
+        if(pp_trigger(v,hit,0) || v->repeat!=n+1){v->burst=0;v->repeat=n+1;}
+        float pitch=hz*pp_lerp(exp2f(n/12.f),ratio[n%12]*(1u<<(n/12)),c);
+        float t=v->burst++/rate;
+        float env=fminf(1,t*220)*expf(-t/(.05f+3*f*f));
+        float saw=pp_saw(v,0,pitch);
+        if(!v->age)v->phase[2]=.41;
+        float s=saw+.37f*(pp_saw(v,1,pitch*.5f)-pp_saw(v,2,pitch*.501f));
+        float cutoff=pp_cut(d)*(.23f+.77f*env);
+        l=r=env*act_svf(v,0,s,cutoff,e*.87f,0);break;
+    }
     case 12:{ /* Rungler. A clocks an eight-bit register sampled from B. */
         float feedback=v->repeat/255.f-.5f;
         double old=v->phase[0];

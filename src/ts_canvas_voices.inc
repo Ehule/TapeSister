@@ -162,8 +162,9 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 static void voice_set(CanvasVoice *v,const TsMatrixEffectControls *c,int cold)
 {
     v->target[0]=c->a;v->target[1]=c->b;v->target[2]=c->c;
+    v->act=c->act;
+    if(cold && c->act==101)v->hold=1;
     if(ts_act_program(c->type)){
-        v->act=c->act;
         for(int i=0;i<3;i++){
             v->aux_target[i]=.01f*c->knob[i];
             if(cold)v->aux[i]=v->aux_target[i];

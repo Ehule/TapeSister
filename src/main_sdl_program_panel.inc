@@ -26,7 +26,7 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
     mx_rect(x,y,880,598,FX_CABLE);mx_rect(x+2,y+2,876,594,FX_PANEL);
     snprintf(text,sizeof text,"ppooll  /  %s  #%u",p->name,c->id);
     fx_panel_text(x+24,y+18,363,26,text,FX_TEXT,2,1);
-    if(c->type==TS_MATRIX_FX_SOURCE)fx_button(x+510,y+13,142,"TRIGGER",0);
+    if(c->type==TS_MATRIX_FX_SOURCE || c->act==162 || c->act==173)fx_button(x+510,y+13,142,"TRIGGER",0);
     if(c->type==TS_MATRIX_FX_READER){
         int tile=mx_act_view.id==c->id && mx_act_view.seconds>0;
         fx_button(x+366,y+13,124,c->act==109 || c->act==160?"LOAD BANK":"LOAD TILE",tile);
@@ -41,12 +41,22 @@ static void fx_program_paint(const TsMatrixEffectControls *c)
         const float *m=mx_act_view.position;
         snprintf(text,sizeof text,"PEAK %.0f HZ   CENTRE %.0f HZ   FLATNESS %.0f%%",m[0],m[1],100*m[2]);
         fx_panel_text(x+390,y+58,470,22,text,FX_CABLE,1,1);
-    }else fx_panel_text(x+646,y+58,213,22,c->type==TS_MATRIX_FX_SPECTRA && c->act!=105?
+    }else fx_panel_text(x+646,y+58,213,22,c->act==130?"RATIO KEYS":c->type==TS_MATRIX_FX_SPECTRA && c->act!=105?
         "INPUT   /   SPECTRUM":"OUTPUT   /   LIVE",FX_DIM,1,1);
     mx_rect(x+24,y+82,832,139,FX_BG);
     for(int i=1;i<16;i++)mx_rect(x+24+i*52,y+82,1,139,FX_PANEL);
     mx_rect(x+24,y+151,832,1,FX_EDGE);
-    if(c->act==118 && mx_act_view.id==c->id){
+    if(c->act==130){
+        for(int i=0;i<25;i++){
+            int tx=x+28+33*i;
+            int accidental=(0x54a>>(i%12))&1;
+            int hot=i==(int)roundf(24*c->b);
+            mx_rect(tx,y+86,31,130,hot?FX_FOCUS:accidental?FX_EDGE:FX_TEXT);
+            if(accidental)mx_rect(tx+3,y+88,25,79,FX_BG);
+            snprintf(text,sizeof text,"%d",i+1);
+            fx_panel_text(tx+6,y+189,23,16,text,hot || !accidental?FX_BG:FX_TEXT,1,1);
+        }
+    }else if(c->act==118 && mx_act_view.id==c->id){
         const float *m=mx_act_view.position;
         int cx=x+440,cy=y+151;
         for(int i=0;i<96;i++){
@@ -100,7 +110,7 @@ static void fx_program_action(const TsMatrixEffectControls *c,int dx,SDL_AudioDe
 {
     if(c->type==TS_MATRIX_FX_READER && dx>=366 && dx<568)
         fx_load_tiles(c,dx>=496,device,audio,pages,bank);
-    if((c->type==TS_MATRIX_FX_SOURCE && dx>=510 && dx<652) ||
+    if(((c->type==TS_MATRIX_FX_SOURCE || c->act==162 || c->act==173) && dx>=510 && dx<652) ||
        (c->type==TS_MATRIX_FX_READER && dx>=574 && dx<652))
         fx_perform_voice(c,TS_VOICE_STRIKE,device,audio,ui,pages,bank);
 }

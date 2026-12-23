@@ -300,7 +300,8 @@ static void fx_inspector_controls_paint(void)
         fx_button(x,FX_INSPECT_ACTION,width,ts_act_program(c->type)?"OPEN ACT":c->type==TS_MATRIX_FX_KAFKA?"OPEN KAFKA2":"OPEN FLOP",1);
     }else if(c && c->type==TS_MATRIX_FX_BUFFER){
         int third=width/3;
-        snprintf(label,sizeof label,"%s %dS",flags&1?"RUN":"HOLD",flags>>1);
+        const char *cmd=c->act==101?(flags&1?"REC":"STOP"):(flags&1?"RUN":"HOLD");
+        snprintf(label,sizeof label,"%s %dS",cmd,flags>>1);
         fx_button(x,FX_INSPECT_ACTION,third-2,label,flags&1);
         fx_button(x+third,FX_INSPECT_ACTION,third-2,"CLEAR",0);
         fx_button(x+2*third,FX_INSPECT_ACTION,third,"KEEP",0);
@@ -560,6 +561,12 @@ static void fx_perform_voice(const TsMatrixEffectControls *c,int action,SDL_Audi
             strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"KAFKA / TAPE CLEARED":flags?"KAFKA / HELD":"KAFKA / CAPTURING");return;
         }
         if(c->type==TS_MATRIX_FX_BUFFER){
+            if(c->act==101){
+                strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"TAKE CLEARED":flags==121?
+                       "FULL / KEEP YOUR TAKE THEN CLEAR TO START AGAIN":flags&1?
+                       "STOPPED / KEEP COPIES THE TAKE TO A TILE":"RECORDING / AUTO STOP AT 60 SECONDS");
+                return;
+            }
             strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"TAPE CLEARED":(flags&1)?"BUFFER HELD / KEEP TO COPY TO A TILE":"RECORDING INTO BUFFER");
             return;
         }
