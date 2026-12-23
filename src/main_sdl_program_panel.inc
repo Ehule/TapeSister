@@ -7,6 +7,7 @@ static const char *fx_program_group(int type)
     case TS_MATRIX_FX_SCULPT:return "TONE";
     case TS_MATRIX_FX_ROOM:return "ECHO";
     case TS_MATRIX_FX_READER:return "SAMPLE";
+    case TS_MATRIX_FX_PAIRED:return "INPUTS A + B";
     default:return "";
     }
 }
