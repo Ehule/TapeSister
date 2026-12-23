@@ -705,6 +705,9 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
         n->mix+=(n->mix_target-n->mix)*k;float amount=n->gate*n->mix;
         return ts_stereo_frame_sanitize_inline((TsStereoFrame){dry.l+(wet.l*n->gain-dry.l)*amount,dry.r+(wet.r*n->gain-dry.r)*amount});
     }
+    /* Keep the detector and the parallel dry path clean after an invalid cable frame. */
+    in=ts_stereo_frame_sanitize_inline(in);
+    key=ts_stereo_frame_sanitize_inline(key);
     TsStereoFrame wet=ts_compressor_process(&n->compressor,in,key);
     n->mix+=(n->mix_target-n->mix)*n->compressor.smooth;
     float amount=n->gate*n->mix;

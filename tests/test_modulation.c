@@ -566,9 +566,29 @@ static void field_roundtrip(void)
         near(l.l,a.l,.0001);near(l.r,a.r,.0001);near(r.l,b.l,.0001);near(r.r,b.r,.0001);
     }
 }
+static void ppooll_invalid_input(void)
+{
+    const int ids[]={6,28,64}; /* arpanner, eq@, kompressor */
+    for(unsigned i=0;i<sizeof ids/sizeof ids[0];i++){
+        ts_matrix_default(&c);c.enabled=1;
+        int id=ids[i];
+        assert(ts_matrix_effect_add(&c,ts_act(id)->type)==0 && ts_act_setup(c.effect,id));
+        assert(ts_matrix_effects_restore(&fx,&c,48000));
+        TsStereoFrame in[8]={{NAN,INFINITY},{.25f,-.35f}},out[8];
+        realtime=1;
+        TsStereoFrame y=ts_matrix_effects_process(&fx,0,in[0],in[0],1);
+        assert(isfinite(y.l) && isfinite(y.r));
+        ts_matrix_effects_process_span(&fx,0,in,in,out,8,1);
+        for(int j=0;j<8;j++)assert(isfinite(out[j].l) && isfinite(out[j].r));
+        assert(fabsf(out[1].l)+fabsf(out[1].r)>.001f);
+        realtime=0;
+        ts_matrix_effects_free(&fx);
+    }
+}
 static void ppooll(void)
 {
     int count=0;
+    ppooll_invalid_input();
     field_roundtrip();
     ts_matrix_default(&c);c.enabled=1;
     assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_BUFFER)==0 && ts_act_setup(c.effect,101));

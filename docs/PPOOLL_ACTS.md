@@ -184,6 +184,12 @@ For separate stages, use AmbiX first order with the following routing.
    The converter follows the ppooll axis convention. **spat.uhj2b@** is
    experimental, uses a short quadrature filter and leaves Z silent.
 
+Start with the signal well below full scale. The field converters are
+linear so the four channels retain their level relationships. Extreme
+gain, depth and width can push signals well over full scale, especially
+with opposite-polarity inputs to **spat.uhj2b@**. Monitor after the
+decoder and lower both feeds together if necessary.
+
 ## Playing and recording
 
 **TSSSF** offers 25 mouse keys and a tuning blend. Strike a key again to
