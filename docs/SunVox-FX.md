@@ -95,9 +95,17 @@ this catalog. In a pedalboard, selecting SUNVOX leaves the board visible; click
 Choose **+ EFFECT → SUNVOX FX**. Type a few letters to filter all 235
 factory patches and 20 standard modules by name or category. Click the
 search box to clear it. Up/Down selects, Tab pins the highlighted item
-and Enter adds it. **PINNED** and the six most recent items stay available
-for this session. Selecting a recent item inserts it at the chosen position.
-Browsing does not build engines as you move between results.
+and Enter adds it. **PINNED** and the last six successfully chosen factory
+items are shared with the SunVox editor on cards and pedalboards. Select
+a recent item to insert it at the chosen position. Right-click a factory
+row in the full editor to pin it without loading it. The PINNED and RECENT
+buttons above search toggle these lists. The browser reads cached patch
+identities and leaves the current sound playing until you choose a patch.
+
+TapeSister stores this list by patch identity in Factory.txt under its
+SunVox preferences directory. It survives restarts and stays separate
+from the music project. Missing patches are skipped. If the folder is
+unwritable you can still use pins and recent items for this session.
 
 In a Modulator choose **+ ASSIGN**, a SunVox card or a SunVox pedal,
 then one of the numbered continuous controls. **GESTURE → LEARN + RECORD**
