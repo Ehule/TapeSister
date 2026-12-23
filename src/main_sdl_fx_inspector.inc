@@ -262,7 +262,15 @@ static void fx_inspector_controls_paint(void)
         fx_panel_text(x+62,FX_INSPECT_PAGER+7,width-122,24,label,FX_DIM,1,1);
     }
     int flags=c && c->id==mx_voice_id?mx_voice_flags:0;
-    if(c && c->type==TS_MATRIX_FX_MORPH){
+    if(c && c->type==TS_MATRIX_FX_BUFFER){
+        int third=width/3;
+        snprintf(label,sizeof label,"%s %dS",flags&1?"RUN":"HOLD",flags>>1);
+        fx_button(x,FX_INSPECT_ACTION,third-2,label,flags&1);
+        fx_button(x+third,FX_INSPECT_ACTION,third-2,"CLEAR",0);
+        fx_button(x+2*third,FX_INSPECT_ACTION,third,"KEEP",0);
+    }else if(c && c->type==TS_MATRIX_FX_HEAD){
+        fx_panel_text(x,FX_INSPECT_ACTION,width,24,flags?"SHARED / LIVING BUFFER":"LOCAL / 2 SECOND LOOP",FX_FOCUS,2,1);
+    }else if(c && c->type==TS_MATRIX_FX_MORPH){
         fx_button(x,FX_INSPECT_ACTION,width/2-2,"HOLD A",flags&1);
         fx_button(x+width/2+2,FX_INSPECT_ACTION,width/2-2,"HOLD B",flags&2);
     }else if(c && c->type==TS_MATRIX_FX_BEAST){
@@ -455,6 +463,36 @@ static void fx_load_tiles(const TsMatrixEffectControls *c,int live,SDL_AudioDevi
              live?"LISTENING TO LIVE INPUT":"%u TILES IN PERFORMANCE MEMORY / CAP TO KEEP AUDIO / RELOAD AFTER OPENING PROJECT",count);
 }
 static int keep_place(SDL_AudioDeviceID,TsUiState *,TsSamplePages *,TsInstrument *,TsInstrument **);
+static void fx_keep_buffer(const TsMatrixEffectControls *c,SDL_AudioDeviceID device,AudioState *audio,
+                           TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
+{
+    TsMatrixEffects *f=&audio->sister.matrix_effects;int slot=fx_inspector.slot;
+    if(device)SDL_LockAudioDevice(device);
+    unsigned count=ts_matrix_buffer_copy(f,slot,c->id,0,0,NULL);
+    if(device)SDL_UnlockAudioDevice(device);
+    if(!count){strcpy(matrix_window.status,"RECORD AND HOLD THE BUFFER BEFORE KEEP");return;}
+    TsSample s={.channels=2,.sample_rate=audio->output_rate,.frames=count};
+    strcpy(s.name,"Living Buffer");
+    s.data=malloc(2*count*sizeof(float));
+    /* HOLD makes the tape immutable. Never allocate or copy a minute under one audio lock. */
+    for(unsigned first=0;s.data && first<count;){
+        unsigned part=SDL_min(4096u,count-first);
+        if(device)SDL_LockAudioDevice(device);
+        unsigned done=ts_matrix_buffer_copy(f,slot,c->id,first,part,s.data+2*first);
+        if(device)SDL_UnlockAudioDevice(device);
+        if(done!=part){ts_sample_free(&s);strcpy(matrix_window.status,"BUFFER CHANGED / TRY KEEP AGAIN");return;}
+        first+=part;
+    }
+    TsInstrument *tile=malloc(sizeof *tile);
+    if(tile)ts_instrument_init(tile);
+    char error[160];
+    int ok=s.data && tile && ts_instrument_import_sample(tile,&s,0,0,0,TS_LOOP_FORWARD,error,sizeof error) &&
+           keep_place(device,ui,pages,bank,&tile);
+    if(tile){ts_instrument_free(tile);free(tile);}
+    ts_sample_free(&s);
+    if(ok)ui->project_modified=1;
+    strcpy(matrix_window.status,ok?"BUFFER KEPT AS A LOOP / SAVE THE PROJECT":"CANNOT KEEP BUFFER / CHECK FREE TILE SPACE");
+}
 static void fx_perform_voice(const TsMatrixEffectControls *c,int action,SDL_AudioDeviceID device,AudioState *audio,
                              TsUiState *ui,TsSamplePages *pages,TsInstrument *bank)
 {
@@ -470,6 +508,10 @@ static void fx_perform_voice(const TsMatrixEffectControls *c,int action,SDL_Audi
     mx_voice_flags=flags;mx_voice_id=c->id;
     matrix_window.dirty=1;
     if(!table){
+        if(c->type==TS_MATRIX_FX_BUFFER){
+            strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"TAPE CLEARED":(flags&1)?"BUFFER HELD / KEEP TO COPY TO A TILE":"RECORDING INTO BUFFER");
+            return;
+        }
         strcpy(matrix_window.status,action==TS_VOICE_CLEAR?"DELAY TAIL CLEARED":
                action==TS_VOICE_STRIKE?"STRING EXCITED":flags?"HELD IN PERFORMANCE MEMORY / CAP TO KEEP":"FOLLOWING LIVE INPUT");
         return;
@@ -514,6 +556,13 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
     if(left && y>=FX_INSPECT_ACTION && y<FX_INSPECT_ACTION+28 && fx_inspector.slot>=0) {
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,fx_inspector.slot);
         if(x<left_x || x>=left_x+width)return 1;
+        if(c->type==TS_MATRIX_FX_BUFFER){
+            if(!mx_editable())return 1;
+            int dx=x-left_x;
+            if(dx>=2*(width/3))fx_keep_buffer(c,device,audio,ui,pages,bank);
+            else fx_perform_voice(c,dx<width/3?TS_VOICE_HOLD_A:TS_VOICE_CLEAR,device,audio,ui,pages,bank);
+            return 1;
+        }
         if(c->type==TS_MATRIX_FX_BEAST || c->type==TS_MATRIX_FX_MORPH ||
            c->type==TS_MATRIX_FX_STRING || c->type==TS_MATRIX_FX_BEAUTY){
             if(!mx_editable())return 1;

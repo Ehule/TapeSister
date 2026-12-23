@@ -10,6 +10,7 @@ typedef struct TsMatrixEffects {
     atomic_uint remaining[TS_MATRIX_EFFECT_CAPACITY];
     unsigned total[TS_MATRIX_EFFECT_CAPACITY],fading,rate;
     unsigned suspended, rendered;
+    uint64_t buffer_epoch;
     float activity[TS_MATRIX_EFFECT_CAPACITY];
     /* At most current + retiring engine per slot. No callback allocation. */
     struct {TsMatrixEffectNode *node;int slot,transitioning;} jobs[2*TS_MATRIX_EFFECT_CAPACITY];
@@ -59,6 +60,10 @@ enum { TS_VOICE_STATUS, TS_VOICE_HOLD_A, TS_VOICE_HOLD_B, TS_VOICE_STRIKE,
 /* UI only, under device exclusion. Returns the live hold mask or -1 on a
    stale target. COPY_TABLE takes TS_VOICE_TABLE_SIZE preallocated frames. */
 int ts_matrix_voice_command(TsMatrixEffects *fx,int slot,uint32_t id,int action,TsStereoFrame *copy);
+/* Held history, oldest sample first. A NULL destination queries frame count.
+   Commands and bounded copies must be made under device exclusion. */
+unsigned ts_matrix_buffer_copy(TsMatrixEffects *,int slot,uint32_t id,unsigned first,
+                               unsigned frames,float *stereo);
 void ts_matrix_effects_init(TsMatrixEffects *fx);
 void ts_matrix_effects_free(TsMatrixEffects *fx);
 /* Prepare on the control thread, before acquiring the device lock. The

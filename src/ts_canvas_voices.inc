@@ -47,6 +47,14 @@ typedef struct {
     unsigned start,length,repeat;
     VoiceGrain grain[VOICE_GRAINS];
     TsVoiceBank *tiles;
+    /* Only a writer owns long storage. Read heads carry a slot and identity,
+       never a borrowed pointer into a previous program. */
+    uint64_t written,epoch,prior_write,window_start;
+    unsigned offset,window_frames;
+    int buffer_slot;
+    uint32_t buffer_id;
+    float send_gain;
+    double cursor;
     TsStereoFrame ring[];
 } CanvasVoice;
 const char *ts_matrix_voice_label(int type,unsigned field)
@@ -56,7 +64,8 @@ const char *ts_matrix_voice_label(int type,unsigned field)
         {"HISTORY","WAVES","REPEATS"},{"TILE","SPEED","WINDOW"},
         {"READ HZ","WRITE RATIO","REWRITE"},{"TIME","RETURN","DAMPING"},
         {"CARRIER","EXTERNAL","TRIM"},{"PITCH","SUSTAIN","DAMPING"},
-        {"SPEED A","SPEED B","EXCHANGE"},{"MORPH","RELEASE","ROOT"}
+        {"SPEED A","SPEED B","EXCHANGE"},{"MORPH","RELEASE","ROOT"},
+        {"INPUT","RETURN","PERIOD"},{"BACK","SPEED","WINDOW"}
     };
     return ts_matrix_voice(type) && field<3?name[type-TS_MATRIX_FX_PARTIALS][field]:"";
 }
@@ -91,9 +100,11 @@ static CanvasVoice *voice_new(int type,unsigned rate,uint32_t id)
 {
     if(rate<1000 || rate>384000)return NULL;
     unsigned size=(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_RING || type==TS_MATRIX_FX_MORPH)?0:
-                  type==TS_MATRIX_FX_BEAST?TS_VOICE_TABLE_SIZE:type==TS_MATRIX_FX_STRING?rate/20+8:2*rate;
+                  type==TS_MATRIX_FX_BEAST?TS_VOICE_TABLE_SIZE:type==TS_MATRIX_FX_STRING?rate/20+8:
+                  type==TS_MATRIX_FX_BUFFER?60*rate+TS_MATRIX_DELAY:2*rate;
     CanvasVoice *v=calloc(1,sizeof(*v)+size*sizeof(TsStereoFrame));
     if(!v)return NULL;
+    v->buffer_slot=-1;v->epoch=UINT64_MAX;
     v->shuttle[1]=.5;v->size=size;v->rate=rate;v->seed=id*2654435761u;
     v->smooth=1-expf(-1.f/(rate*.018f));
     for(int k=0;k<=2048;k++)v->sine[k]=sinf(6.28318530718f*k/2048);

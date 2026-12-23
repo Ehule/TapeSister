@@ -973,7 +973,7 @@ static void mx_capture_activity(SDL_AudioDeviceID device,AudioState *audio,TsSam
     int voice_slot=mx_effect_slot();
     if(voice_slot>=0){
         int type=ts_matrix_effect_at(&w->controls,voice_slot)->type;
-        if(type==TS_MATRIX_FX_MORPH || type==TS_MATRIX_FX_BEAST){
+        if(type==TS_MATRIX_FX_MORPH || type==TS_MATRIX_FX_BEAST || type==TS_MATRIX_FX_BUFFER || type==TS_MATRIX_FX_HEAD){
             if(device)SDL_LockAudioDevice(device);
             int mask=ts_matrix_voice_command(&audio->sister.matrix_effects,voice_slot,mx_voice_id,TS_VOICE_STATUS,NULL);
             if(device)SDL_UnlockAudioDevice(device);
