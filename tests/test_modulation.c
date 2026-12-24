@@ -261,6 +261,7 @@ static void live_voices(void)
     TsSample tile={.frames=1600,.sample_rate=16000,.channels=1,.data=sample_data};
     const TsSample *tiles[]={&tile,&tile};
     for(int type=TS_MATRIX_FX_PARTIALS;type<TS_MATRIX_FX_TYPES;type++){
+        if(!ts_matrix_voice(type))continue;
         ts_matrix_default(&c);c.enabled=1;
         assert(ts_matrix_effect_add(&c,type)==0);
         c.effect[0].mix=1;
@@ -298,6 +299,7 @@ static void voice_commands(void)
 {
     static TsStereoFrame table[TS_VOICE_TABLE_SIZE],held[TS_VOICE_TABLE_SIZE];
     for(int type=TS_MATRIX_FX_BEAST;type<TS_MATRIX_FX_TYPES;type++){
+        if(!ts_matrix_voice(type))continue;
         ts_matrix_default(&c);c.enabled=1;assert(ts_matrix_effect_add(&c,type)==0);
         TsMatrixEffectControls *e=c.effect;
         e->mix=1;e->b=.23f;

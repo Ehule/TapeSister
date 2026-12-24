@@ -155,8 +155,10 @@ static void audio_types(void)
         }
         assert(slot>=TS_MATRIX_EFFECT_CAPACITY);
         uint32_t id=ts_matrix_effect_at(&controls,slot)->id;
-        if(type==TS_MATRIX_FX_RECALL)
+        if(ts_matrix_terminal(type)){
+            assert(!ts_rack_insert(&controls,id,17));
             assert(ts_rack_connect(&controls,17,ts_rack_port(id),0,1000));
+        }
         else assert(ts_rack_insert(&controls,id,17));
     }
     roundtrip();restore(&copy);

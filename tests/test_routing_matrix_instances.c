@@ -158,6 +158,30 @@ static void persistence_and_runtime(void)
     remove("matrix-instance-tile.tsr");remove("matrix-instance-old.tsr");
     remove("matrix-instances.ini");free(state);free(read);ts_sister_runtime_free(&runtime);
 }
+static void stress_tessa_sends(void)
+{
+    TsMatrixControls c=empty();
+    float sum=0;
+    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){
+        assert(ts_matrix_effect_add(&c,TS_MATRIX_FX_TESSA_SEND)==i);
+        int port=TS_MATRIX_EFFECT_BASE+i;
+        int level=10+i;
+        assert(ts_matrix_connect(&c,TS_MATRIX_NODES,port,level)==1);
+        assert(ts_matrix_connect(&c,port,TS_MATRIX_MAIN,1000)==-1);
+        c.effect[i].enabled=i!=4;
+        if(i!=4)sum+=level*.001f;
+    }
+    install(&c,48000);
+    for(int j=0;j<1000;++j){
+        ts_matrix_effects_begin_frame(&bank);
+        float x=j%2?.5f:0;
+        TsStereoFrame output=frame((TsStereoFrame){x,-.5f*x});
+        ts_matrix_effects_end_frame(&bank);
+        assert(!output.l && !output.r);
+        close_to(bank.tessa_send.l,x*sum,1e-5f);
+        close_to(bank.tessa_send.r,-.5f*x*sum,1e-5f);
+    }
+}
 static void stress_recall_sends(void)
 {
     TsMatrixControls c=empty();
@@ -221,6 +245,7 @@ int main(void)
        in test_modulation and the exact Matrix span regression. */
     for(int type=1;type<TS_MATRIX_FX_TYPES;++type) {
         if(type==TS_MATRIX_FX_RECALL)stress_recall_sends();
+        else if(type==TS_MATRIX_FX_TESSA_SEND)stress_tessa_sends();
         else if(type!=TS_MATRIX_FX_MODULATOR)stress(type,0);
     }
     stress(TS_SISTER_FX_REVERB,1);stress(0,0);ts_matrix_effects_free(&bank);
