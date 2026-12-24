@@ -138,6 +138,69 @@ static void quantum_codec(void) {
         assert(ts_sunvox_quantum(&c)==1024);
     }
 }
+static void magix_balance(void) {
+    int index=-1;
+    for(int i=0;i<ts_sunvox_factory_count();++i)
+        if(!strcmp(ts_sunvox_factory_name(i),"SYNX Stereo_Magix"))index=i;
+    TsSunVoxControls c,read;
+    assert(index>=0 && ts_sunvox_select(&c,index));
+    TsSunVoxEngine *s=ts_sunvox_new(&c,48000);assert(s);
+    TsSunVoxParameter p;
+    assert(ts_sunvox_parameter_count(&c)==9 && ts_sunvox_parameter(&c,8,&p));
+    assert(!strcmp(p.name,"Mix balance") && !ts_sunvox_normalized(&c,8));
+    const float d[]={.125f,.0625f},v[]={.125f,-.0625f};
+    float y[2];
+    for(int i=0;i<24000;++i)ts_sunvox_mix_frame(s,d,v,1,.125f,y);
+    assert(y[0]==.125f && y[1]==.046875f); /* untouched legacy blend */
+    c.value[8]=32768;
+    FILE *f=tmpfile();assert(f && ts_sunvox_write(f,"Slot",&c));rewind(f);
+    char line[1024];
+    while(fgets(line,sizeof(line),f)) {
+        line[strcspn(line,"\r\n")]=0;
+        char *eq=strchr(line,'=');assert(eq);*eq++=0;
+        assert(ts_sunvox_read(&read,line+5,eq)==1);
+    }
+    fclose(f);assert(ts_sunvox_valid(&read) && read.patch==c.patch && read.value[8]==32768);
+    ts_sunvox_set(s,&read);
+    for(int i=0;i<48000;++i)ts_sunvox_mix_frame(s,d,v,1,.125f,y);
+    near(y[0],2*y[1]); /* restore the existing 2:1 pan */
+    ts_sunvox_mix_frame(s,d,v,1,0,y);assert(y[0]==d[0] && y[1]==d[1]);
+    ts_sunvox_mix_frame(s,d,v,1,1,y);assert(y[0]==v[0] && y[1]==v[1]);
+    for(int i=0;i<48000;++i)ts_sunvox_mix_frame(s,d,v,1,.5f,y);
+    assert(y[0]>.088f && y[1]==0); /* bounded at a complete null */
+    const float zero[]={0,0};
+    ts_sunvox_mix_frame(s,zero,zero,1,.5f,y);assert(y[0]==0 && y[1]==0);
+    c.value[8]=0;ts_sunvox_set(s,&c);
+    for(int i=0;i<48000;++i)ts_sunvox_mix_frame(s,d,v,1,.125f,y);
+    assert(y[0]==.125f && y[1]==.046875f);
+    ts_sunvox_free(s);
+
+    /* Exercise the actual patch at partial mix on a centered LF probe. */
+    c.value[8]=32768;
+    for(int q=64;q<=1024;q*=4) {
+        c.quantum=q;s=ts_sunvox_new(&c,48000);assert(s);
+        double before[2]={0},after[2]={0};
+        for(int i=0;i<96000;++i) {
+            float x=.1f*sinf(i*.00961f),dry[2],wet[2];
+            ts_sunvox_process(s,x,x,wet,dry);
+            ts_sunvox_mix_frame(s,dry,wet,1,.275f,y);
+            if(i<48000)continue;
+            for(int j=0;j<2;++j) {
+                float original=dry[j]+(wet[j]-dry[j])*.275f;
+                before[j]+=original*original;after[j]+=y[j]*y[j];
+            }
+        }
+        assert(before[0]>1.5*before[1] && after[0]>0 && after[1]>0);
+        assert(fabs(10*log10(after[0]/after[1]))<.2);
+        ts_sunvox_free(s);
+    }
+    c=amplifier();c.value[8]=32768;
+    s=ts_sunvox_new(&c,48000);assert(s);
+    for(int i=0;i<24000;++i)ts_sunvox_mix_frame(s,d,v,1,.125f,y);
+    assert(y[0]==.125f && y[1]==.046875f);
+    ts_sunvox_free(s);
+    puts("Stereo_Magix balance, pan, limits, endpoints, isolation and codec passed.");
+}
 static void stereo_controls(void) {
     unsigned rates[]={8000,44100,48000,96000,192000};
     for(int q=64;q<=1024;q*=4) for(unsigned r=0;r<sizeof(rates)/sizeof(*rates);++r) {
@@ -260,5 +323,5 @@ int main(int argc,char **argv) {
     }
     if(argc>1 && !strcmp(argv[1],"write")){write_project();return 0;}
     if(argc>1 && !strcmp(argv[1],"read")){read_project();return 0;}
-    imports();quantum_codec();stereo_controls();catalog();matrix();write_project();read_project();cache_limit();return 0;
+    imports();quantum_codec();magix_balance();stereo_controls();catalog();matrix();write_project();read_project();cache_limit();return 0;
 }

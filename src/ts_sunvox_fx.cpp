@@ -29,6 +29,10 @@ struct TsSunVoxFactory {
 #include "sunvox_catalog.inc"
 
 namespace {
+// SYNX Stereo_Magix exposes eight SDK controls. Append a host-only slider
+// to this exact factory revision. Unset (-1) keeps saved mixes unchanged.
+constexpr uint64_t magix_patch=UINT64_C(0x6154f18c891264a1);
+constexpr int magix_balance=8;
 constexpr int patch_count=sizeof(factories)/sizeof(factories[0]);
 const char *standard_effects[]={"Amplifier","Compressor","DC Blocker","Delay",
     "Distortion","Echo","EQ","FFT","Filter","Filter Pro","Flanger","LFO",
@@ -150,6 +154,11 @@ struct TsSunVoxEngine {
     size_t patch_bytes=0;
     int initial[TS_SUNVOX_CONTROLS]{};
     unsigned parallel_cost=0;
+    bool magix=false;
+    struct {
+        struct Power { double dd=0,ww=0,dw=0; } channel[2];
+        double average=0,slew=0,trim=1;
+    } balance;
 };
 // Read-only inspection hook in the pinned MetaModule translation unit.
 sunvox_engine *tapesister_metamodule_engine(psynth_module *mod);
@@ -316,6 +325,11 @@ TsSunVoxEngine *ts_sunvox_new(const TsSunVoxControls *c,unsigned rate) {
     psynth_module *input=psynth_get_module(s->input,s->engine.net);
     *input->ctls[1].val=1;
     psynth_module *mod=psynth_get_module(s->patch,s->engine.net);
+    s->magix=c->patch==magix_patch && r->factory>=0 && mod->ctls_num==magix_balance;
+    if(s->magix) {
+        s->balance.average=1.0-std::exp(-1.0/(0.120*rate));
+        s->balance.slew=1.0-std::exp(-1.0/(0.030*rate));
+    }
     {
         std::lock_guard<std::mutex> guard(resources_mutex);
         if(!r->described) {
@@ -325,6 +339,10 @@ TsSunVoxEngine *ts_sunvox_new(const TsSunVoxControls *c,unsigned rate) {
                 snprintf(p.name,sizeof(p.name),"%s",ctl.name?ctl.name:"Control");
                 snprintf(p.unit,sizeof(p.unit),"%s",ctl.label?ctl.label:"");
                 p.minimum=ctl.min;p.maximum=ctl.max;p.initial=*ctl.val;p.offset=ctl.show_offset;p.discrete=ctl.type==1;
+                r->params.push_back(p);
+            }
+            if(s->magix) {
+                TsSunVoxParameter p{"Mix balance","%",0,100,0,0,0};
                 r->params.push_back(p);
             }
             r->described=true;
@@ -345,6 +363,51 @@ void ts_sunvox_free(TsSunVoxEngine *s) {
     if(s){sunvox_engine_close(&s->engine);delete s;}
 }
 void ts_sunvox_set(TsSunVoxEngine *s,const TsSunVoxControls *c) { if(s)s->requested=*c; }
+// Compare the interference in each channel with its own dry + wet power.
+// The expected L/R ratio can be anything, including an intentional pan.
+// Keep the estimator on the audio thread, separate from queued SDK renders.
+void ts_sunvox_mix_frame(TsSunVoxEngine *s,const float dry[2],const float wet[2],
+                         float gain,float mix,float out[2]) {
+    out[0]=dry[0]+(wet[0]*gain-dry[0])*mix;
+    out[1]=dry[1]+(wet[1]*gain-dry[1])*mix;
+    if(!s || !s->magix)return;
+    auto &b=s->balance;
+    const int control=s->requested.value[magix_balance];
+    if(control<=0 && b.trim==1.0)return;
+
+    const double a=1.0-mix,w=(double)mix*gain;
+    double ratio[2],power[2];
+    for(int i=0;i<2;++i) {
+        auto &p=b.channel[i];
+        const double d=dry[i],v=wet[i];
+        p.dd+=b.average*(d*d-p.dd);
+        p.ww+=b.average*(v*v-p.ww);
+        p.dw+=b.average*(d*v-p.dw);
+        // Re-evaluate at the current mix so bypass and automation don't
+        // inherit an old cross term. Regularize near silence and deep nulls.
+        power[i]=a*a*p.dd+w*w*p.ww;
+        ratio[i]=1.0+2.0*a*w*p.dw/(power[i]+1e-10);
+    }
+    double target=1.0;
+    if(control>0 && power[0]>1e-10 && power[1]>1e-10) {
+        // Reciprocal gains split the dB correction. Bound either side to
+        // +/-3.01 dB even when one side cancels almost completely.
+        const double relative=(ratio[1]+1e-6)/(ratio[0]+1e-6);
+        target+=(std::sqrt(std::sqrt(std::max(0.25,std::min(4.0,relative))))-1.0)*(control/32768.0);
+    }
+    b.trim+=b.slew*(target-b.trim);
+    if(control<=0 && std::fabs(b.trim-1.0)<1e-6) {
+        b.trim=1.0;
+        for(auto &p:b.channel)p={};
+        return;
+    }
+    if(mix<=0 || mix>=1 || gain==0)return;
+    // Fade any residual trim smoothly at the ends of a fast mix sweep.
+    const double depth=std::min(1.0,20.0*std::min(a,(double)mix));
+    const double trim=1.0+(b.trim-1.0)*depth;
+    out[0]=(float)(out[0]*trim);
+    out[1]=(float)(out[1]/trim);
+}
 unsigned ts_sunvox_span_limit(const TsSunVoxEngine *s) {
     return s && s->cursor<s->quantum?s->quantum-s->cursor:1;
 }
