@@ -1,0 +1,103 @@
+name: Score Sync full CTest and JACK
+on:
+  push:
+    branches: [validation/score-sync-all-f0df8603]
+permissions:
+  contents: read
+jobs:
+  linux:
+    # Release binaries must run on the oldest supported desktop runtime.
+    # ubuntu-latest moved to 26.04 and produced GLIBC_2.43 imports that fail
+    # before main() on Ubuntu 22.04/24.04 and their derivatives.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, known-good
+        with:
+          ref: f0df8603c48e75cd02e35f69eb6bd4aab1cda203
+          persist-credentials: false
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libasound2-dev ninja-build
+      - name: Record Linux build dependencies
+        run: |
+          gcc --version
+          cmake --version
+          ninja --version
+          dpkg-query -W libsdl2-dev libasound2-dev
+      - name: Configure bundled release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=ON
+      - name: Build TapeSister, tests, and CDP8
+        run: |
+          cmake --build build
+          cmake --build build --target tapesister_audio_benchmark
+      - name: Run full release regression suite
+        if: github.event_name != 'pull_request'
+        run: ctest --test-dir build --output-on-failure
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, known-good
+        with:
+          ref: f0df8603c48e75cd02e35f69eb6bd4aab1cda203
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2, known-good
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            make
+            diffutils
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-ninja
+            curl
+      - name: Install pinned native SDL2 (not SDL2-compat)
+        shell: msys2 {0}
+        run: bash .github/install-native-sdl2.sh
+      - name: Check native SDL2 headers and runtime before compilation
+        shell: msys2 {0}
+        run: bash scripts/check-native-sdl2.sh
+      - name: Configure bundled release
+        shell: msys2 {0}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=ON
+      - name: Build TapeSister, tests, and CDP8
+        shell: msys2 {0}
+        run: |
+          cmake --build build
+          cmake --build build --target tapesister_audio_benchmark
+      - name: Verify the built runtime and record dependency versions
+        shell: msys2 {0}
+        run: bash scripts/check-native-sdl2.sh build
+      - name: Run full release regression suite
+        if: github.event_name != 'pull_request'
+        shell: msys2 {0}
+        run: ctest --test-dir build --output-on-failure
+  jack-loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      JACK_NO_AUDIO_RESERVATION: '1'
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f0df8603c48e75cd02e35f69eb6bd4aab1cda203
+          persist-credentials: false
+      - name: Install audio test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsdl2-dev jackd2
+      - name: Compile and test native endpoint lifecycle
+        run: |
+          cmake -S . -B build-jack -DCMAKE_BUILD_TYPE=Release -DTAPESISTER_BUNDLE_CDP8=OFF -DTAPESISTER_ENABLE_MIDI=OFF
+          cmake --build build-jack --target tapesister_jack_backend_tests -j 2
+          build-jack/tapesister_jack_backend_tests
+      - name: Route stereo Send into Return through JACK
+        run: |
+          jackd --no-realtime -d dummy -r 48000 -p 128 > /tmp/jack.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat /tmp/jack.log' EXIT
+          for attempt in $(seq 1 50); do
+            if jack_lsp >/dev/null 2>&1; then break; fi
+            sleep 0.1
+          done
+          build-jack/tapesister_jack_backend_tests --live
