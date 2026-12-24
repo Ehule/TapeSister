@@ -850,6 +850,7 @@ static void mixTrackPair(unsigned lane,voice_t *v,voice_t *r,int offset,int coun
 {
 #ifdef TAPEHEAD_EMBEDDED
     if((v->active || r->active) && (!v->active || !v->tileData) && (!r->active || !r->tileData) && ts_tapehead_recall_lane(lane)) {
+        extern void ts_tapehead_tessa_native(unsigned,unsigned,float,float);
         float peak=0;
         while(count>0) {
             float left[64],right[64];
@@ -858,6 +859,7 @@ static void mixTrackPair(unsigned lane,voice_t *v,voice_t *r,int offset,int coun
             memcpy(right,audio.fMixBufferR+offset,n*sizeof(float));
             mixVoicePair(v,r,offset,n,bias);
             for(int j=0;j<n;++j) {
+                ts_tapehead_tessa_native(lane,offset+j,audio.fMixBufferL[offset+j]-left[j],audio.fMixBufferR[offset+j]-right[j]);
                 peak=fmaxf(peak,fabsf(audio.fMixBufferL[offset+j]-left[j]));
                 peak=fmaxf(peak,fabsf(audio.fMixBufferR[offset+j]-right[j]));
             }

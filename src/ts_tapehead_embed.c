@@ -77,6 +77,8 @@ static struct {
     uint8_t key_held[SDL_NUM_SCANCODES],key_note[SDL_NUM_SCANCODES];
     float output[TH_FRAMES*2u];
     TsSourceRouteMix clean[TH_FRAMES];
+    TsStereoFrame tessa[TH_FRAMES];
+    float tessa_gain[TS_TRACKER_LANES];
     TsSourceRoute track_routes[TS_TRACKER_LANES], tile_routes[129*16];
     TsTileId route_ids[129*16];
     /* UI-owned last sounding tile; stopping a voice must not erase it. */
@@ -228,6 +230,7 @@ int ts_tapehead_recall_lane(unsigned lane)
 {
     if(!recall_capture || tapeheadPatternContext || lane>=TS_TRACKER_LANES)return 0;
     if(embed.track_routes[lane].fx)return 1;
+    if(embed.tessa_gain[lane])return 1;
     unsigned mask=recall_capture->recall_mask;
     for(unsigned i=0;mask;++i,mask>>=1)
         if((mask&1) && embed.track_routes[lane].matrix_gain[TS_MATRIX_EFFECT_BASE+i])return 1;
@@ -235,6 +238,14 @@ int ts_tapehead_recall_lane(unsigned lane)
 }
 void ts_tapehead_recall_level(unsigned lane,float peak)
 {ts_matrix_recall_tracker_level(recall_capture,&embed.track_routes[lane],peak);}
+TsStereoFrame ts_tapehead_tessa_frame(unsigned frame)
+{return frame<TH_FRAMES?embed.tessa[frame]:(TsStereoFrame){0,0};}
+void ts_tapehead_tessa_native(unsigned lane,unsigned frame,float left,float right)
+{
+    if(!recall_capture || tapeheadPatternContext || frame>=TH_FRAMES || lane>=TS_TRACKER_LANES)return;
+    float g=embed.tessa_gain[lane];
+    embed.tessa[frame].l+=left*g;embed.tessa[frame].r+=right*g;
+}
 void ts_tapehead_mix_tile(void *ptr,unsigned offset,unsigned count) {
     voice_t *v=ptr;
     if(!v->tileData || v->sampleEnd<1)return;
@@ -263,7 +274,10 @@ void ts_tapehead_mix_tile(void *ptr,unsigned offset,unsigned count) {
            note/global volume, envelopes and ramps (including fade voices). */
         const float center_gain=1.41421356237f;
         value.l*=v->fCurrVolumeL*center_gain;value.r*=v->fCurrVolumeR*center_gain;
-        if(tap)peak=fmaxf(peak,fmaxf(fabsf(value.l),fabsf(value.r)));
+        if(tap){
+            peak=fmaxf(peak,fmaxf(fabsf(value.l),fabsf(value.r)));
+            ts_tapehead_tessa_native((unsigned)v->tileLane,offset+i,value.l,value.r);
+        }
         if(!tapeheadPatternContext) {
             embed.clean[offset+i].available=embed.route_available;embed.clean[offset+i].check_outputs=embed.route_check;
             value=ts_source_route_frame(&v->tileRouting,value,&embed.clean[offset+i]);
@@ -708,6 +722,11 @@ void ts_tapehead_recall_note(unsigned lane)
 const float *ts_tapehead_render_link(unsigned frames,unsigned rate,TsMatrixEffects *effects)
 {
     recall_capture=effects;
+    if(effects && frames<=TH_FRAMES){
+        memset(embed.tessa,0,frames*sizeof(*embed.tessa));
+        for(int lane=0;lane<TS_TRACKER_LANES;lane++)
+            embed.tessa_gain[lane]=ts_matrix_tessa_track_gain(effects,&embed.track_routes[lane]);
+    }
     const float *out=ts_tapehead_render(frames,rate);
     recall_capture=NULL;
     return out;

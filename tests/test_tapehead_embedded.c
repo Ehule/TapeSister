@@ -570,6 +570,32 @@ static void hostile_recall_link(void)
     b=ts_matrix_recall_take(fx,1);
     assert(b.hits==1 && fabsf(b.level-.25f)<.0001f);
 
+    /* The same inherited track now feeds audio to Tessa. No capture device,
+       and no master tap. First patch the silent lane to check isolation. */
+    int send=ts_matrix_effect_add(&c,TS_MATRIX_FX_TESSA_SEND);
+    assert(send==2 && ts_matrix_effects_restore(fx,&c,48000));
+    assert(ts_matrix_set(&test_audio->sister.matrix,&c,48000));
+    atomic_store(&duet.enabled,1);atomic_store(&duet.cap,85);
+    for(int active=0;active<2;active++){
+        ts_tapehead_stop();
+        for(int i=0;i<2;i++)
+            test_pages->tracker.lanes[i].output_route.matrix_gain[TS_MATRIX_EFFECT_BASE+send]=i==active?1000:0;
+        assert(ts_tapehead_sync(test_pages,test_bank,48000,test_error,sizeof(test_error)));
+        click(390,27);assert(ts_tapehead_running());
+        unsigned first=atomic_load(&duet.produced);
+        TsStereoFrame audio_out=settled_output();
+        assert(fabsf(audio_out.l)+fabsf(audio_out.r)>.01f);
+        unsigned end=atomic_load(&duet.produced);
+        assert(end-first==4096 && atomic_load(&duet.internal) && atomic_load(&duet.has_input));
+        float tap=0;
+        for(unsigned j=end-512;j<end;++j){
+            DuSample x=duet.samples[j%DU_RING];
+            tap=fmaxf(tap,fabsf(x.left)+fabsf(x.right));
+        }
+        assert(active?tap>.01f:tap<.00001f);
+    }
+    atomic_store(&duet.enabled,0);
+
 }
 static void tile_level_parity(void) {
     for(unsigned channels=1;channels<=2;++channels) {

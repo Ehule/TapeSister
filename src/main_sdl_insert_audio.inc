@@ -43,7 +43,7 @@ static void ts_asio_render_master(void *userdata, Uint8 *stream, int bytes)
     const float *input=ts_asio_input_block(&frames,&channels);
     ts_insert_duplex_block(&audio->sister.insert,1,input,frames,channels);
     unsigned outputs=audio->output_device_channels?audio->output_device_channels:2;
-    int enabled=atomic_load(&duet.enabled);
+    int enabled=atomic_load(&duet.enabled) && !audio->sister.matrix.tessa_send;
     int patch=enabled && audio->sister.matrix.tessa_patched;
     int stopped=audio->engine_stopped || !ts_audio_range_contains(audio->output_range,0,outputs) ||
         !ts_audio_range_contains(audio->output_range,1,outputs) || frames>(unsigned)bytes/(sizeof(float)*outputs);

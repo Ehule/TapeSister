@@ -275,7 +275,9 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         if(!alive)fx_canvas.movement=0;
     }
     static int previous_duet;
-    int show_duet=atomic_load(&duet.enabled) || w->show_sources || ts_matrix_tessa_patched(&w->controls);
+    int has_send=ts_rack_has(&w->controls,TS_MATRIX_FX_TESSA_SEND);
+    for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)has_send|=w->controls.effect[i].type==TS_MATRIX_FX_TESSA_SEND;
+    int show_duet=has_send || atomic_load(&duet.enabled) || w->show_sources || ts_matrix_tessa_patched(&w->controls);
     if(previous_duet!=show_duet){previous_duet=show_duet;fx_graph_cache.valid=0;}
     if(!fx_graph_changed(pages,bank) && fx_canvas.dest && fx_canvas.ports==ts_fx_ports(&w->controls))return;
     ++fx_graph_cache.builds;w->dirty=1;
@@ -287,7 +289,7 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         fx_canvas.dest=dest;fx_canvas.ports=ports;
     }
     for(int d=0;d<fx_canvas.ports;++d)fx_canvas.dest[d]=-1;
-    int show_tracker_sends=w->show_sources || ts_rack_has(&w->controls,TS_MATRIX_FX_RECALL);
+    int show_tracker_sends=has_send || w->show_sources || ts_rack_has(&w->controls,TS_MATRIX_FX_RECALL);
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)show_tracker_sends|=w->controls.effect[i].type==TS_MATRIX_FX_RECALL;
     /* Sources are endpoints, not copies of sample/generator editors. Ordinary
        tile/card/track membership remains represented by its source bus. */
@@ -519,7 +521,7 @@ static uint32_t fx_color(int type)
         TS_COLOR_DATA5,TS_COLOR_DATA3,TS_COLOR_DATA4,TS_COLOR_DATA5,TS_COLOR_DATA3,TS_COLOR_DATA4,TS_COLOR_DATA5,TS_COLOR_DATA3,TS_COLOR_DATA5,TS_COLOR_DATA5,TS_COLOR_DATA3,TS_COLOR_DATA2};
     static const uint32_t colors[]={0xffc9b3d4u,0xff9ed2b2u,0xffe6c17du,0xffe5b36bu,
         0xffb990c6u,0xff95c6dfu,0xffc294d2u,0xff9fcea7u,0xffb6d38du,0xffd19ebdu,0xffc499c9u,0xff9ed2b2u,0xffc499c9u,0xffc9a0e6u,0xffbba8dcu,0xff6ed7bdu};
-    if(type==TS_MATRIX_FX_RECALL)return FX_CABLE;
+    if(ts_matrix_terminal(type))return FX_CABLE;
     type=SDL_clamp(type,0,(int)SDL_arraysize(roles)-1);
     return FX_THEME(roles[type],colors[type]);
 }
@@ -970,6 +972,10 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
                 detail=c->negative.shape==TS_NS_TESSA?(c->negative.medium==TS_NS_EXTERNAL?"TESSA / MEDIUM DOWN":"TESSA / NOISE"):c->negative.medium==TS_NS_EXTERNAL?"SHAPE UP / MEDIUM DOWN":c->negative.shape==TS_NS_STORM?"STORM / NOISE":c->negative.shape==TS_NS_OPEN?"OPEN / NOISE":"SHAPE UP / NOISE";
             if(c && c->type==TS_MATRIX_FX_ATTRACTION)detail=c->attraction.pair?"STUDY PAIR":"A UPPER / B LOWER";
             else if(c && c->type==TS_MATRIX_FX_SPECTRAL)detail=c->c>=.5f?"PHOTO / KEY MASK":"PHOTO / FULL RANGE";
+            if(c && c->type==TS_MATRIX_FX_TESSA_SEND)
+                detail=!c->enabled?"SEND MUTED":!w->controls.enabled?"ROUTING OFF":
+                    !atomic_load(&duet.online)?"CTRL+ALT+T TO LINK":
+                    !atomic_load(&duet.armed)?"LISTEN / CTRL+ALT+A":w->controls.feedback?"ARMED / FEEDBACK ON":"ARMED / PROTECTED";
             if(c && c->type==TS_MATRIX_FX_RECALL)detail="HIT + LEVEL / OSC";
             if(c && slot>=TS_MATRIX_EFFECT_CAPACITY && w->controls.rack->card[slot-TS_MATRIX_EFFECT_CAPACITY].insert>=0)
                 detail="INLINE / ROUTING TO UNLINK";
@@ -999,7 +1005,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             float middle=fx_yf(n->y+fx_node_h(n)*.5f);
             int modulation=c && c->type==TS_MATRIX_FX_MODULATOR;
             if(n->destination>=0 && !modulation)fx_draw_port(l,middle,color,FX_PORT_AUDIO);
-            if(n->at>=0 && (!c || c->type!=TS_MATRIX_FX_RECALL))
+            if(n->at>=0 && (!c || !ts_matrix_terminal(c->type)))
                 fx_draw_port(r,middle,sounding?MX_GREEN:color,modulation?FX_PORT_MODULATION:FX_PORT_AUDIO);
             int sc=n->destination>=0?ts_fx_key(n->destination):-1;
             if(sc>=0 && ts_fx_active(&w->controls,sc))

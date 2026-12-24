@@ -763,6 +763,14 @@ int main(int argc,char **argv)
         assert(!strcmp(label,"KEY MASK ON"));
         sp.filter=1;sp_feed_filter(0,&audio,0);
         assert(audio.sister.matrix_effects.photo_mask==original && audio.sister.matrix_effects.photo_row[6]>.49f);
+        toolbar_click(FX_TOOL_ADD);
+        click(fx_canvas.popup_x+FX_POPUP_W+40,fx_canvas.popup_y+643,1);
+        int listen=mx_effect_slot();assert(listen>=0 && w->controls.effect[listen].type==TS_MATRIX_FX_TESSA_SEND);
+        assert(audio.sister.matrix.tessa_send);
+        index=fx_source_at(lane);assert(index>=0);mx_select(index,0);
+        mx_gain(0,&audio,&ui,&pages,&bank,1000);
+        assert(route->mode==TS_SOURCE_INHERIT && !route->matrix_enabled);
+        assert(route->matrix_gain[TS_MATRIX_EFFECT_BASE+listen]==1000);
         goto finish;
     }
     if(argc>1)screenshot(argv[1]);

@@ -29,7 +29,65 @@ int ts_matrix_destination_active(const TsMatrixControls *c,int d)
     return c->effect[i].id && (d<TS_MATRIX_EFFECT_SC_BASE?c->effect[i].type!=TS_MATRIX_FX_MODULATOR:
         ts_matrix_has_key(c->effect[i].type));
 }
+static int tessa_loop(const TsMatrixControls *,int *,int *);
 #include "ts_fx_rack.inc"
+
+static int tessa_present(const TsMatrixControls *c)
+{
+    for(int i=0;i<ts_fx_limit(c);i++)
+        if(ts_matrix_effect_at(c,i)->type==TS_MATRIX_FX_TESSA_SEND)return 1;
+    return 0;
+}
+
+/* A response crosses the network asynchronously. It never appears as an
+   ordinary DSP cycle. Trace all returns through main, sidechains, dynamic
+   cards and delayed links on graph edits, never in the sample loop. */
+static int tessa_loop(const TsMatrixControls *c,int *from,int *to)
+{
+    if(!tessa_present(c) || !ts_matrix_tessa_patched(c))return 0;
+    const TsFxRack *g=c->rack;
+    int count=TS_MATRIX_ROWS+ts_rack_count(c);
+    unsigned char local[TS_MATRIX_ROWS]={0};
+    unsigned char *seen=g?calloc((size_t)count,1):local;
+    if(!seen)return -1;
+    for(int i=TS_MATRIX_TESSA;i<TS_MATRIX_ROWS;i++)seen[i]=1;
+    int result=0,changed=1;
+    while(changed && !result){
+        changed=0;
+        for(int i=0;i<count && !result;i++)if(seen[i]==1){
+            seen[i]=2;
+            int s=i<TS_MATRIX_ROWS?i:ts_fx_port(i-TS_MATRIX_ROWS+TS_MATRIX_EFFECT_CAPACITY);
+            if(i<TS_MATRIX_ROWS)for(int d=0;d<TS_MATRIX_INSTANCE_DESTINATIONS;d++){
+                if(!c->row[i].matrix_gain[d])continue;
+                int dst=dependency(d);
+                if(!ts_matrix_is_processor(dst))continue;
+                int k=ts_matrix_effect_index(dst);
+                if(k>=0 && c->effect[k].type==TS_MATRIX_FX_TESSA_SEND){
+                    if(from)*from=s;
+                    if(to)*to=d;
+                    result=1;break;
+                }
+                if(!seen[dst]){seen[dst]=1;changed=1;}
+            }
+            if(!g || result)continue;
+            for(int link=g->heads[i];link;link=g->next[link-1]){
+                TsRackCable edge=g->cable[link-1];
+                int k=ts_rack_find(g,edge.to),dst,d;
+                if(k>=0){dst=TS_MATRIX_ROWS+k;d=ts_fx_port(TS_MATRIX_EFFECT_CAPACITY+k);}
+                else {d=(int)edge.to;dst=dependency(d);if(!ts_matrix_is_processor(dst))continue;}
+                const TsMatrixEffectControls *v=ts_matrix_effect_at(c,ts_fx_slot(d));
+                if(v && v->type==TS_MATRIX_FX_TESSA_SEND){
+                    if(from)*from=s;
+                    if(to)*to=d;
+                    result=1;break;
+                }
+                if(!seen[dst]){seen[dst]=1;changed=1;}
+            }
+        }
+    }
+    if(g)free(seen);
+    return result;
+}
 int ts_matrix_port_add(TsMatrixControls *c,int type)
 {
     if(type<=0 || type>=TS_MATRIX_FX_TYPES || c->next_effect_id==UINT32_MAX)return -1;
@@ -134,7 +192,7 @@ int ts_matrix_valid(const TsMatrixControls *c)
             if(s==TS_MATRIX_EFFECT_BASE+i)for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(c->row[s].matrix_gain[d])return 0;
         }
         int slot=ts_matrix_effect_index(s);
-        if(slot>=0 && c->effect[slot].type==TS_MATRIX_FX_RECALL)
+        if(slot>=0 && ts_matrix_terminal(c->effect[slot].type))
             for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(c->row[s].matrix_gain[d])return 0;
         if(ts_matrix_is_processor(s)) {
             if(c->delayed[s]>>TS_MATRIX_INSTANCE_DESTINATIONS || (!c->feedback && c->delayed[s]))return 0;
@@ -144,13 +202,13 @@ int ts_matrix_valid(const TsMatrixControls *c)
     }
     for(int i=0;i<TS_MATRIX_INPUTS;++i)if(!name_valid(c->input_name[i]))return 0;
     for(int i=0;i<TS_MATRIX_OUTPUTS;++i)if(!name_valid(c->output_name[i]))return 0;
-    return ts_mod_assignments_valid(c) && ts_matrix_order(c,NULL);
+    return ts_mod_assignments_valid(c) && ts_matrix_order(c,NULL) && (c->feedback || !tessa_loop(c,NULL,NULL));
 }
 int ts_matrix_connect(TsMatrixControls *c,int s,int d,int gain)
 {
     if(!c || s<0 || s>=TS_MATRIX_ROWS || d<0 || d>=TS_MATRIX_DESTINATIONS || gain<0 || gain>2000)return -1;
     int si=ts_matrix_effect_index(s),di=ts_matrix_effect_index(d);
-    if(gain && si>=0 && c->effect[si].type==TS_MATRIX_FX_RECALL)return -1;
+    if(gain && si>=0 && ts_matrix_terminal(c->effect[si].type))return -1;
     if(gain && ((si>=0 && c->effect[si].type==TS_MATRIX_FX_MODULATOR) || (di>=0 && c->effect[di].type==TS_MATRIX_FX_MODULATOR)))return -1;
     TsMatrixControls next=*c;next.row[s].matrix_gain[d]=gain;
     if(ts_matrix_is_processor(s)) {
@@ -161,11 +219,17 @@ int ts_matrix_connect(TsMatrixControls *c,int s,int d,int gain)
         }
         if(next.delayed[s]&ts_matrix_feedback_bit(d))next.row[s].matrix_gain[d]=gain>500?500:gain;
     }
+    if(gain && !next.feedback && tessa_loop(&next,NULL,NULL))return 0;
     if(!ts_matrix_valid(&next))return -1;
     *c=next;return 1;
 }
 void ts_matrix_cut_feedback(TsMatrixControls *c)
 {
+    /* Cut the final cable into the send. Keep the audible FX chain and
+       independent lead feeds intact. Keep feedback enabled during removal. */
+    int source,dest;
+    while(tessa_loop(c,&source,&dest)>0)
+        if(ts_fx_connect(c,source,dest,0)!=1)return;
     if(c->rack && !fx_cut_delays(c))return;
     for(int s=0;s<TS_MATRIX_ROWS;++s) {
         for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(c->delayed[s]&ts_matrix_feedback_bit(d))c->row[s].matrix_gain[d]=0;
@@ -214,6 +278,8 @@ int ts_matrix_set(TsRoutingMatrix *m,const TsMatrixControls *c,unsigned rate)
         if(activating)m->voice[i].ready=0;
         ts_source_route_set(&m->voice[i],route,rate);
     }
+    m->tessa_send=c->enabled && tessa_present(c);
+    m->tessa_feedback=m->tessa_send && c->feedback && tessa_loop(c,NULL,NULL)!=0;
     m->tessa_patched=c->enabled && ts_matrix_tessa_patched(c);
     m->source_count=0;
     for(int s=TS_MATRIX_NODES;s<TS_MATRIX_ROWS;++s)if(!ts_matrix_is_processor(s) &&

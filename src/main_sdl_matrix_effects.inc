@@ -2,7 +2,7 @@
 static int mx_effect_slot(void)
 {return ts_fx_find(&matrix_window.controls,matrix_window.effect_open);}
 static int mx_effect_controls(const TsMatrixEffectControls *c)
-{return c->type==TS_MATRIX_FX_RECALL?0:c->type==TS_MATRIX_FX_MODULATOR?5:(c->type==TS_MATRIX_FX_COUNTERWEIGHT || c->type==TS_MATRIX_FX_FERRITE || c->type==TS_MATRIX_FX_EQ || c->type==TS_MATRIX_FX_SUNVOX || c->type==TS_MATRIX_FX_PEDALBOARD)?3:c->type==TS_MATRIX_FX_COMPRESSOR?7:c->type>=TS_SISTER_FX_GRAIN?6:5;}
+{return ts_matrix_terminal(c->type)?0:c->type==TS_MATRIX_FX_MODULATOR?5:(c->type==TS_MATRIX_FX_COUNTERWEIGHT || c->type==TS_MATRIX_FX_FERRITE || c->type==TS_MATRIX_FX_EQ || c->type==TS_MATRIX_FX_SUNVOX || c->type==TS_MATRIX_FX_PEDALBOARD)?3:c->type==TS_MATRIX_FX_COMPRESSOR?7:c->type>=TS_SISTER_FX_GRAIN?6:5;}
 static int mx_effect_control_id(const TsMatrixEffectControls *c,int position)
 {return c->type==TS_MATRIX_FX_MODULATOR?((int[]){3,2,0,1,5})[position]:(c->type==TS_MATRIX_FX_COUNTERWEIGHT || c->type==TS_MATRIX_FX_FERRITE || c->type==TS_MATRIX_FX_EQ || c->type==TS_MATRIX_FX_SUNVOX || c->type==TS_MATRIX_FX_PEDALBOARD)?position+3:c->type!=TS_MATRIX_FX_COMPRESSOR && c->type<TS_SISTER_FX_GRAIN && position>=2?position+1:position;}
 static float mx_effect_value(const TsMatrixEffectControls *c,int position)
@@ -185,6 +185,10 @@ static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiS
     }
     if(type==TS_MATRIX_FX_COUNTERWEIGHT) {
         snprintf(w->status,sizeof w->status,"PATCH COUNTERWEIGHT #%u TO AN EFFECT OR OUT. DOUBLE CLICK TO PLAY.",(unsigned)w->effect_open);
+        return;
+    }
+    if(type==TS_MATRIX_FX_TESSA_SEND) {
+        snprintf(w->status,sizeof w->status,"PATCH AUDIO TO TESSA SEND / CTRL+ALT+T TO LINK / CTRL+ALT+A TO ARM / FEEDBACK OFF BLOCKS RETURN LOOPS");
         return;
     }
     if(type==TS_MATRIX_FX_RECALL) {
