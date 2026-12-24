@@ -573,7 +573,7 @@ static void hostile_recall_link(void)
     /* The same inherited track now feeds audio to Tessa. No capture device,
        and no master tap. First patch the silent lane to check isolation. */
     int send=ts_matrix_effect_add(&c,TS_MATRIX_FX_TESSA_SEND);
-    assert(send==2 && ts_matrix_effects_restore(f,&c,48000));
+    assert(send==2 && ts_matrix_effects_restore(fx,&c,48000));
     assert(ts_matrix_set(&test_audio->sister.matrix,&c,48000));
     atomic_store(&duet.enabled,1);atomic_store(&duet.cap,85);
     for(int active=0;active<2;active++){
