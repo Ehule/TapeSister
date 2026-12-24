@@ -55,7 +55,7 @@ int main(int argc,char **argv){
         memset(out,0,sizeof out);du_audio(in,6,out,2,256,48000,0);
         DuSample last=duet.samples[duet.tick-1];
         assert(fabsf(last.part[2])>.001f && last.part[2]==last.tessa && last.part[1]==0);
-        du_action(10);
+        du_action(9);
         for(int j=0;j<6;j++)du_audio(in,6,out,2,256,48000,0);
         assert(!duet.voice[0].note.id && atomic_load(&duet.armed));
         /* Sustain through a loud, uninterrupted input. Exercise the real score
@@ -107,6 +107,23 @@ int main(int argc,char **argv){
         assert(!memcmp(packet,"A3LE",4));
 #endif
         (void)packet;
+        /* The Canvas receives three pre-FX signals. Mix recording gets only
+         * the actual final monitor, never a second copy of the dry return. */
+        DuSample mapped={.part={.01f,.02f,.03f,.04f}};
+        assert(du_return_sample(&mapped,0)==.02f && du_return_sample(&mapped,1)==.03f);
+        assert(fabsf(du_return_sample(&mapped,2)-.05f)<1e-6f);
+        atomic_store(&duet.mutemask,0);
+        du_action(10);assert(atomic_load(&duet.mutemask)==9);du_action(10);
+        du_action(8);assert(atomic_load(&duet.mutemask)==2);du_action(8);
+        atomic_store(&duet.monitor,0);duet.dry=0;
+        unsigned before=atomic_load(&duet.produced);
+        du_render(in,6,NULL,2,256,48000,0,&du_return);
+        assert(du_return.count==256 && atomic_load(&duet.produced)==before);
+        du_return.frame[0].tessa=.08f;
+        out[0]=.02f;out[1]=-.03f;
+        du_return_finish(&du_return,out,2);
+        assert(!du_return.count && out[0]==.02f && out[1]==-.03f);
+        assert(duet.samples[before%DU_RING].mixl==.02f && duet.samples[before%DU_RING].mixr==-.03f);
         puts("Frame timing, cap, local return and dry monitor passed");return 0;
     }
     if(argc<3)return 2;

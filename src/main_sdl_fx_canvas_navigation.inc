@@ -52,7 +52,7 @@ static void fx_navigation_prepare(TsSamplePages *pages,TsInstrument *bank)
 static void fx_navigation_endpoints(const FxCanvasNode *n,int d,float *x,float *y,float *xx,float *yy)
 {
     FxCanvasNode *to=&fx_canvas.node[fx_canvas.dest[d]];
-    *x=fx_xf(n->x+fx_node_w(n));*y=fx_yf(n->y+fx_node_h(n)*.5f);
+    *x=fx_xf(n->x+fx_node_w(n));*y=fx_yf(fx_output_y(n));
     *xx=fx_xf(to->x);*yy=fx_yf(fx_port_y(to,d!=TS_FX_MOSAIC_BUS && d!=to->destination));
     FxNavigationBundle *b=fx_navigation_bundle(n,d);
     if(b && b->count>1 && !b->expanded){*x=b->x;*y=b->y;*xx=b->xx;*yy=b->yy;}

@@ -22,7 +22,7 @@ return mix out of the listening pair. Monitor the instrument once.
    %APPDATA%/TapeSister/Duets. The dialog shows the actual folder. Recordings
    contain the physical input, Tessa, final ASIO output pair 1/2 and each individual part. Stop
    recording before changing the device or pair. These are separate from
-   project recordings. Duet audio joins after the ordinary master processing.
+   project recordings. With no return cables the legacy mix joins after master.
 5. Loss of signed replies for half a second disarms and releases Tessa.
    The local instrument continues. Re-arm explicitly when connected.
    Linked with no input means the network is up. Check ASIO capture.
@@ -53,9 +53,27 @@ to feed a synthetic lead to the same worker and renderer. The test writes
 stems to the SDL preferences folder. An optional third argument requires
 a disconnect before the end.
 
+## Tessa Return in FX Canvas
+
+Open F9 with Duet connected, or switch on SOURCES to prepare a patch
+offline. Use Fit if needed. Drag from the three right-hand sockets on
+TESSA RETURN to separate chains. Route the end of each chain to Main.
+
+- Percussion carries rhythmic attacks.
+- Bass carries low-register material.
+- Melodic combines sustained Play Together, replies and pitched ensemble material.
+
+The first return cable in an enabled Canvas replaces the entire post-master
+duet mix. Unpatched sockets are silent. Removing the last cable or disabling
+Canvas restores the direct mix. Mute before repatching on stage. Direct in
+Duet controls only monitors the dry physical input. Tessa still listens
+to that physical input, never to the processed return. The Tessa and part
+recordings are pre-FX. For compatibility the two Melodic components are
+recorded separately as Reply and Melodic. Mix records the result on 1/2.
+
 ## Ensemble monitoring and stems
 
-Ctrl+Alt+1, 2, 3 or 4 toggles the local reply, drums, bass or guitar.
+Ctrl+Alt+1, 2 or 3 toggles Percussion, Bass or Melodic respectively.
 The local keys silence queued and sounding notes without waiting for
 a network round trip. Use the Linux mute controls to also tell the other
 players someone has stepped out. Ctrl+Alt+M releases and disarms everyone.
@@ -113,7 +131,7 @@ Windows uses CNG. The optional Linux sender test uses OpenSSL.
 
 Connect the current pair, arm, and choose Play together on the Z840.
 No pulse or phrase ending is required. Share dry input separately to enable
-new designs. The sustained sound uses the Reply stem and its local mute.
+new designs. The sustained sound uses the Reply stem and the Melodic mute.
 Reply mode retains the interruption fade. Both modes use the same bus cap,
 recording and local panic controls. Keep direct monitoring off if routing
 Terra IN 5/6 (mono, centered) to Main on the canvas.

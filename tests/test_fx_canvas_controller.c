@@ -642,6 +642,18 @@ int main(int argc,char **argv)
     assert(ts_matrix_effects_restore(&audio.sister.matrix_effects,&c,48000));assert(ts_matrix_set(&audio.sister.matrix,&c,48000));ui.config.matrix=c;
     TsMatrixEffectNode *history=audio.sister.matrix_effects.current[rev];
     key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.visible && matrix_window.canvas);assert(audio.sister.matrix_effects.current[rev]==history);
+    /* One persistent frame, three source identities and three cable origins. */
+    {
+        static TsMatrixLayout old_layout;old_layout=*matrix_window.layout;
+        atomic_store(&duet.enabled,1);
+        mx_rows(&pages,&bank);fx_build(&pages,&bank);
+        FxCanvasNode *a=node(TS_MATRIX_TESSA),*b=node(TS_MATRIX_TESSA+1),*d=node(TS_MATRIX_TESSA+2);
+        assert(a && b && d && a->at!=b->at && b->at!=d->at);
+        assert(fx_position(a->row,0)==fx_position(d->row,0));
+        assert(a->x==b->x && a->y==d->y && fx_output_y(a)<fx_output_y(b) && fx_output_y(b)<fx_output_y(d));
+        atomic_store(&duet.enabled,0);*matrix_window.layout=old_layout;
+        mx_rows(&pages,&bank);fx_build(&pages,&bank);
+    }
     /* Focused routing views own transport, but text fields retain Backspace. */
     ui.mosaic->playing=1;ui.mosaic->time=2.5;audio.tracker.running=1;
     key(SDLK_SPACE,0);assert(!ui.mosaic->playing && ui.mosaic->time==2.5 && audio.tracker.running);

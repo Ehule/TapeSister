@@ -15,7 +15,8 @@ enum { TS_MATRIX_INPUTS=TS_AUDIO_PAIR_CAPACITY, TS_MATRIX_OUTPUTS=TS_AUDIO_PAIR_
        TS_MATRIX_FM=11, TS_MATRIX_LINK, TS_MATRIX_MOSAIC, TS_MATRIX_TILES,
        TS_MATRIX_COMPRESSOR, TS_MATRIX_TRACKER, TS_MATRIX_SHARED_ROWS, TS_MATRIX_SIDECHAIN=16,
        TS_MATRIX_EFFECT_BASE=17, TS_MATRIX_PROCESSOR_END=33,
-       TS_MATRIX_EXTRA_INPUT_BASE=33, TS_MATRIX_ROWS=TS_MATRIX_EXTRA_INPUT_BASE+TS_AUDIO_PAIR_CAPACITY-4,
+       TS_MATRIX_EXTRA_INPUT_BASE=33, TS_MATRIX_TESSA=TS_MATRIX_EXTRA_INPUT_BASE+TS_AUDIO_PAIR_CAPACITY-4,
+       TS_TESSA_OUTPUTS=3, TS_MATRIX_ROWS=TS_MATRIX_TESSA+TS_TESSA_OUTPUTS,
        TS_MATRIX_EFFECT_SC_BASE=33,
        TS_MATRIX_PROCESSORS=8+TS_MATRIX_EFFECT_CAPACITY, TS_MATRIX_DELAY=64, TS_MATRIX_NAME=24 };
 enum { TS_MATRIX_HEADROOM_AUTO, TS_MATRIX_HEADROOM_FLOAT, TS_MATRIX_HEADROOM_CLIP };
@@ -53,6 +54,7 @@ typedef struct {
     struct { uint16_t source,destination; float gain,left,right; }
         edges[TS_MATRIX_PROCESSORS*TS_MATRIX_INSTANCE_DESTINATIONS];
     uint16_t sources[TS_MATRIX_ROWS];unsigned source_count,input_pairs;
+    int tessa_patched; /* Compiled on graph edits, never scan the rack in ASIO. */
     unsigned position;
     TsStereoFrame history[TS_MATRIX_ROWS][TS_MATRIX_DELAY];
     float input_peak[TS_MATRIX_DESTINATIONS], output_peak[TS_MATRIX_ROWS], decay;
@@ -85,6 +87,7 @@ unsigned ts_matrix_span_limit(const TsRoutingMatrix *m,unsigned requested);
 /* Only the original processor/sidechain destinations can be feedback edges. */
 static inline uint64_t ts_matrix_feedback_bit(int d)
 { return d>=0 && d<TS_MATRIX_INSTANCE_DESTINATIONS ? UINT64_C(1)<<d : 0; }
+int ts_matrix_tessa_patched(const TsMatrixControls *c);
 void ts_matrix_default(TsMatrixControls *c);
 int ts_matrix_valid(const TsMatrixControls *c);
 /* Returns 0 for an unapproved loop, -1 for invalid arguments, 1 on success. */
@@ -109,7 +112,7 @@ const char *ts_matrix_node_name(int node);
 static inline int ts_matrix_input_row(int pair)
 {return pair<4?TS_MATRIX_NODES+pair:TS_MATRIX_EXTRA_INPUT_BASE+pair-4;}
 static inline int ts_matrix_input_pair(int row)
-{return row>=TS_MATRIX_NODES && row<11?row-TS_MATRIX_NODES:row>=TS_MATRIX_EXTRA_INPUT_BASE && row<TS_MATRIX_ROWS?row-TS_MATRIX_EXTRA_INPUT_BASE+4:-1;}
+{return row>=TS_MATRIX_NODES && row<11?row-TS_MATRIX_NODES:row>=TS_MATRIX_EXTRA_INPUT_BASE && row<TS_MATRIX_TESSA?row-TS_MATRIX_EXTRA_INPUT_BASE+4:-1;}
 static inline int ts_matrix_output_destination(int pair)
 {return pair<8?TS_MATRIX_NODES+pair:TS_MATRIX_EXTRA_OUTPUT_BASE+pair-8;}
 static inline int ts_matrix_output_pair(int destination)

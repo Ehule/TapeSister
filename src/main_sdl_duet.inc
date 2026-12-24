@@ -139,12 +139,21 @@ static float du_voice(DuVoice *v,unsigned rate){
     return (float)(x*env*n->peak*.0001);
 }
 static float du_bound(float x){return !isfinite(x)?0:x<-.99f?-.99f:x>.99f?.99f:x;}
-static void du_audio(const float *in,unsigned channels,float *out,unsigned outputs,
-                     unsigned frames,unsigned rate,int stopped) {
+/* In Canvas mode render exactly once, before the master. Defer publication
+ * to the network/recording worker until the real final mix is available.
+ * Only the ASIO callback touches this preallocated block. */
+typedef struct { unsigned count; DuSample frame[DU_RING]; } DuReturn;
+static DuReturn du_return;
+static float du_return_sample(const DuSample *x,int role){
+    return role==0?x->part[1]:role==1?x->part[2]:x->part[0]+x->part[3];
+}
+static void du_render(const float *in,unsigned channels,float *out,unsigned outputs,
+                     unsigned frames,unsigned rate,int stopped,DuReturn *bus) {
+    if(bus)bus->count=0;
     Duet *d=&duet;
     if(!atomic_load(&d->enabled))return;
     unsigned pair=atomic_load(&d->pair)*2;
-    int valid=in&&channels>=pair+2&&outputs>=2&&rate>=16000&&rate<=96000&&rate%50==0&&!stopped;
+    int valid=(!bus || frames<=DU_RING)&&in&&channels>=pair+2&&outputs>=2&&rate>=16000&&rate<=96000&&rate%50==0&&!stopped;
     atomic_store(&d->has_input,valid);
     if(!valid||d->input_rate!=rate){
         if(d->input_rate){du_disarm();atomic_store(&d->record,0);}
@@ -205,6 +214,12 @@ static void du_audio(const float *in,unsigned channels,float *out,unsigned outpu
             v=copysignf(cap,v);
         }
         d->dry+=.002f*(direct-d->dry);
+        if(bus){
+            ++d->tick;
+            bus->frame[i]=(DuSample){l,r,v,d->dry*l,d->dry*r,
+                {parts[0],parts[1],parts[2],parts[3]},d->tick,rate,epoch,record,d->played,d->played_at};
+            continue;
+        }
         float *o=out+i*outputs;
         if(v||d->dry>1e-6f){
             o[0]=du_bound(o[0]+d->dry*l+v);o[1]=du_bound(o[1]+d->dry*r+v);
@@ -218,7 +233,30 @@ static void du_audio(const float *in,unsigned channels,float *out,unsigned outpu
             if(record){atomic_store(&d->record,0);record=0;atomic_store(&d->io_error,1);}
         }
     }
-    atomic_store(&d->read,pos);atomic_store(&d->produced,put);
+    atomic_store(&d->read,pos);
+    if(bus)bus->count=frames;else atomic_store(&d->produced,put);
+}
+static void du_audio(const float *in,unsigned channels,float *out,unsigned outputs,
+                     unsigned frames,unsigned rate,int stopped){
+    du_render(in,channels,out,outputs,frames,rate,stopped,NULL);
+}
+static void du_return_finish(DuReturn *bus,float *out,unsigned outputs){
+    unsigned put=atomic_load(&duet.produced),get=atomic_load(&duet.consumed);
+    for(unsigned i=0;i<bus->count;++i){
+        DuSample x=bus->frame[i];
+        float *o=out+i*outputs;
+        /* Direct monitors only the dry instrument. The Canvas owns all three
+         * Tessa outputs. Its sends must never be added to 1/2 a second time. */
+        if(x.mixl || x.mixr){o[0]=du_bound(o[0]+x.mixl);o[1]=du_bound(o[1]+x.mixr);}
+        x.mixl=o[0];x.mixr=o[1];
+        if(put-get<DU_RING){duet.samples[put%DU_RING]=x;++put;}
+        else{
+            atomic_fetch_add(&duet.overruns,1);
+            if(x.record){atomic_store(&duet.record,0);atomic_store(&duet.io_error,1);}
+        }
+    }
+    bus->count=0;
+    atomic_store(&duet.produced,put);
 }
 
 /* HMAC-SHA256 with platform libraries. */
@@ -272,7 +310,7 @@ static void du_write(DuFiles *w,DuSample x){
     if(w->id!=x.record)du_finish(w);
     if(!x.record||atomic_load(&duet.io_error))return;
     if(!w->id){
-        const char *names[]={"Terra","Tessa","Mix","Reply","Drums","Bass","Guitar"};
+        const char *names[]={"Terra","Tessa","Mix","Reply","Percussion","Bass","Melodic"};
         w->id=x.record;w->rate=x.rate;
         for(int i=0;i<DU_FILES;i++){
             char path[1280];
@@ -516,7 +554,10 @@ static void du_action(int id){
         atomic_store(&duet.audio_error,0);
         atomic_fetch_xor(&duet.hearing,1u);
     }
-    if(id>=8&&id<=11)atomic_fetch_xor(&duet.mutemask,1u<<(id-8));
+    if(id>=8&&id<=10){
+        static const unsigned masks[]={2,4,9}; /* Melodic includes Reply and Play Together. */
+        atomic_fetch_xor(&duet.mutemask,masks[id-8]);
+    }
     if(id==1){du_disarm();atomic_store(&duet.muted,0);
         if(atomic_load(&duet.online)&&atomic_load(&duet.has_input))atomic_store(&duet.armed,1);}
     if(id==2){du_disarm();atomic_store(&duet.muted,0);}
@@ -542,16 +583,16 @@ static void du_menu(SDL_Window *win){
         snprintf(info,sizeof info,
           "%s     %s     ASIO %u/%u  ·  %u Hz\nDry monitor %s     Tessa cap %u%%     %s\n"
           "Audio overruns %u     Missed %u     %s\n"
-          "Ctrl+Alt+1 Reply %s     2 Drums %s     3 Bass %s     4 Guitar %s\n"
+          "Ctrl+Alt+1 Percussion %s     2 Bass %s     3 Melodic %s\n"
           "Ctrl+Alt+H   Dry audio to Tessa   %s\n"
-          "Choose one dry monitoring path. Direct adds Terra to outputs 1/2.\n"
+          "F9: Tessa Return. First cable takes over all voices. Direct monitors Terra.\n"
           "Ctrl+Alt   A arm   L listen   M mute   R record/stop   T controls\n%s",
           !atomic_load(&duet.has_input)?"No ASIO pair":atomic_load(&duet.online)?"Connected":"Waiting for Tessa",
           atomic_load(&duet.muted)?"Muted":atomic_load(&duet.armed)?"Armed":"Listen only",
           p,p+1,atomic_load(&duet.rate),atomic_load(&duet.monitor)?"ON":"OFF",atomic_load(&duet.cap)/10,
           atomic_load(&duet.record)?"RECORDING":"Recorder idle",atomic_load(&duet.overruns),
           atomic_load(&duet.missed),atomic_load(&duet.io_error)?"I/O error, restart and check folder":"",
-          silent&1?"off":"on",silent&2?"off":"on",silent&4?"off":"on",silent&8?"off":"on",
+          silent&2?"off":"on",silent&4?"off":"on",silent&9?"off":"on",
           !duet.supports_audio?"Requires Stage 09 pairing":atomic_load(&duet.audio_error)?"Send error - OFF":
           !atomic_load(&duet.armed)?"Arm first":atomic_load(&duet.hearing)?"ON (encrypted)":"OFF",duet.dir);
         SDL_MessageBoxButtonData btn[]={{0,1,"Arm"},{0,2,"Listen only"},{0,3,"Mute Tessa"},{0,4,"Direct"},
@@ -580,7 +621,7 @@ static int du_event(SDL_Window *win,const SDL_Event *ev){
     if(!duet.worker)return 0;
     int id=key==SDLK_a?1:key==SDLK_l?2:key==SDLK_m?3:key==SDLK_r?7:0;
     if(key==SDLK_h&&duet.supports_audio)id=12;
-    if(key>=SDLK_1&&key<=SDLK_4)id=8+(int)(key-SDLK_1);
+    if(key>=SDLK_1&&key<=SDLK_3)id=8+(int)(key-SDLK_1);
     if(id)du_action(id);
     return id!=0;
 }

@@ -84,6 +84,7 @@ typedef struct {
        additional dry monitor. Their clean audio/sends keep their own routes. */
     TsStereoFrame tracker_tape;
     TsStereoFrame matrix_graph[TS_MATRIX_DESTINATIONS], matrix_input[TS_MATRIX_INPUTS];
+    TsStereoFrame tessa[TS_TESSA_OUTPUTS]; /* Percussion, Bass, Melodic */
     float matrix_program_gain; /* Gain for runtime-owned tile voices; host sums are already trimmed. */
     TsStereoFrame send[TS_SOURCE_SENDS];
     /* Optional borrowed graph with explicit destination ownership. If NULL,

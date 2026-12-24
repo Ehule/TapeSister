@@ -240,6 +240,12 @@ static void mx_rows(TsSamplePages *pages,TsInstrument *bank)
         MatrixRow *r=&w->rows[w->count++];*r=(MatrixRow){.kind=2,.index=index};
         snprintf(r->name,sizeof(r->name),"IN %d/%d %.23s",p*2+1,p*2+2,w->controls.input_name[p]);
     }
+    if(w->canvas)for(int j=0;j<TS_TESSA_OUTPUTS && w->count<MATRIX_CAPACITY;++j){
+        static const char *names[]={"PERCUSSION","BASS","MELODIC"};
+        MatrixRow *r=&w->rows[w->count++];
+        *r=(MatrixRow){.kind=2,.index=TS_MATRIX_TESSA+j};
+        snprintf(r->name,sizeof r->name,"TESSA / %s",names[j]);
+    }
     int extra=w->canvas?ts_rack_count(&w->controls):0;
     if(!f || f==4)for(int k=0;k<TS_MATRIX_PROCESSORS+extra;++k) {
         int i=k<TS_MATRIX_PROCESSORS?ts_matrix_processor(k):ts_fx_port(k-8),slot=ts_fx_slot(i);

@@ -94,8 +94,12 @@ static TsFxCanvasPosition *fx_position_source(TsFxCanvasPosition *p,MatrixRow ro
     if(e){snprintf(p->name,sizeof(p->name),"%s",e->name);p->color=e->color;}
     return p;
 }
+/* Three independent cable identities share one saved card transform. */
+static int fx_tessa(MatrixRow row)
+{return row.kind==2 && row.index>=TS_MATRIX_TESSA && row.index<TS_MATRIX_ROWS;}
 static TsFxCanvasPosition *fx_position(MatrixRow row,int create)
 {
+    if(fx_tessa(row))row.index=TS_MATRIX_TESSA;
     TsMatrixLayout *l=matrix_window.layout;int kind=row.kind;uint64_t id=mx_row_id(row);
     if(kind==5)id=(uint64_t)row.index;
     for(int i=0;i<l->canvas_count;++i)if(l->canvas[i].kind==kind && l->canvas[i].id==id && l->canvas[i].canvas==row.canvas)return fx_position_source(&l->canvas[i],row);
@@ -175,7 +179,8 @@ static int fx_row_playing(MatrixRow row)
     return 0;
 }
 static int fx_filter_source(MatrixRow row)
-{return fx_canvas.active_view?fx_row_playing(row):row.kind==3 && row.canvas==fx_canvas.movement;}
+{return fx_tessa(row)?fx_canvas.active_view && atomic_load(&duet.enabled):
+        fx_canvas.active_view?fx_row_playing(row):row.kind==3 && row.canvas==fx_canvas.movement;}
 static float fx_row_level(MatrixRow row)
 {
     MatrixWindow *w=&matrix_window;
@@ -205,6 +210,10 @@ static int fx_movement_destinations(TsSamplePages *pages,TsInstrument *bank,unsi
     MatrixWindow *w=&matrix_window;int bus=0;memset(keep,0,fx_canvas.ports);
     for(int i=0;i<w->count;++i)if(fx_filter_source(w->rows[i])) {
         TsSourceRoute raw=mx_route(w->rows[i],pages,bank);
+        if(fx_tessa(w->rows[i])){
+            for(int d=0;d<fx_canvas.ports;++d)if(ts_fx_gain(&w->controls,w->rows[i].index,d))keep[d]=1;
+            continue;
+        }
         if(raw.matrix_enabled!=TS_ROUTE_MATRIX) {
             int root=w->rows[i].kind==3?TS_MATRIX_MOSAIC:w->rows[i].kind==0?TS_MATRIX_TRACKER:TS_MATRIX_TILES;
             bus=1;keep[root]=1;
@@ -265,6 +274,9 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         int alive=0;for(int c=0;c<mx_scene_count();++c)alive|=mx_scene_id(c)==fx_canvas.movement;
         if(!alive)fx_canvas.movement=0;
     }
+    static int previous_duet;
+    int show_duet=atomic_load(&duet.enabled) || w->show_sources || ts_matrix_tessa_patched(&w->controls);
+    if(previous_duet!=show_duet){previous_duet=show_duet;fx_graph_cache.valid=0;}
     if(!fx_graph_changed(pages,bank) && fx_canvas.dest && fx_canvas.ports==ts_fx_ports(&w->controls))return;
     ++fx_graph_cache.builds;w->dirty=1;
     fx_canvas.count=0;
@@ -285,6 +297,7 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         if(processor)continue;
         int keep=row.kind==2?(row.index>=TS_MATRIX_FM && row.index<=TS_MATRIX_TRACKER):
             row.kind==3 || raw.matrix_enabled || raw.mix_enabled;
+        if(fx_tessa(row))keep=show_duet;
         if(row.kind==2 && ts_matrix_input_pair(row.index)>=0) {
             keep=1; /* mx_rows already enumerated the physical/named input pairs. */
         }
@@ -354,6 +367,11 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
             continue;
         }
         n->x=n->rank*260.f;
+        if(fx_tessa(n->row) && n->row.index>TS_MATRIX_TESSA){
+            FxCanvasNode *anchor=&fx_canvas.node[i-(n->row.index-TS_MATRIX_TESSA)];
+            n->x=anchor->x;n->y=anchor->y;n->scale=anchor->scale;n->grid_sized=anchor->grid_sized;
+            continue;
+        }
         n->y=rows[n->rank]++*120.f;
         TsFxCanvasPosition *p=fx_position(n->row,0);
         if(!p) {
@@ -376,7 +394,7 @@ static void fx_build(TsSamplePages *pages,TsInstrument *bank)
         int count=0;
         for(int i=0;i<fx_canvas.count;++i) {
             FxCanvasNode n=fx_canvas.node[i];
-            int visible=n.row.kind==3 || n.row.kind==0 || n.row.kind==1?fx_filter_source(n.row):
+            int visible=fx_tessa(n.row)?fx_filter_source(n.row):n.row.kind==3 || n.row.kind==0 || n.row.kind==1?fx_filter_source(n.row):
                 n.destination>=0?keep[n.destination]:n.row.kind==2 && keep[n.row.index] && bus;
             if(!visible && n.row.kind==4) {
                 int slot=ts_fx_slot(n.row.index);
@@ -429,6 +447,11 @@ static void fx_select(FxCanvasNode *n,int add)
 static float fx_node_w(const FxCanvasNode *n){return n->folded?ECO_CARD_W-20:fx_card_width(n->scale,n->grid_sized);}
 static float fx_node_h(const FxCanvasNode *n){return n->folded?ECO_ROW_H-4:fx_card_height(n->scale,n->grid_sized);}
 
+static float fx_output_y(const FxCanvasNode *n)
+{
+    float frac=fx_tessa(n->row)?(.375f+.25f*(n->row.index-TS_MATRIX_TESSA)):.5f;
+    return n->y+fx_node_h(n)*frac;
+}
 static float fx_port_y(const FxCanvasNode *n,int sidechain)
 {
     float h=fx_node_h(n);
@@ -876,6 +899,31 @@ static void fx_paint_cables(TsSamplePages *pages,TsInstrument *bank)
     fx_cables_end();
     fx_navigation_badges();
 }
+static void fx_return_paint(FxCanvasNode *n,float l,float t,float r,float b)
+{
+    int role=n->row.index-TS_MATRIX_TESSA;
+    float h=(b-t)*.25f,middle=fx_yf(fx_output_y(n));
+    uint32_t ink=fx_focus_color(fx_source_color(n->row),n,n);
+    SDL_Rect clip={20,FX_TOP,fx_right()-20,FX_BOTTOM-FX_TOP};
+    if(!role){
+        int selected=0;
+        for(int i=0;i<TS_TESSA_OUTPUTS;i++)selected|=fx_chosen(n[i].row);
+        fx_node_rect(l,t,r,b,"","","",ink,selected,n->scale);
+        TsFxCanvasPosition *p=fx_position(n->row,0);
+        const char *name=p && p->name[0]?p->name:"TESSA RETURN";
+        fx_text_box_scaled((SDL_Rect){(int)l+6,(int)t+3,(int)(r-l)-10,(int)h-2},clip,
+            name,ink,1,1,n->scale);
+    }
+    int left=(int)l+6,width=(int)(r-l)-14;
+    if(width>0 && h>=3){
+        fx_rect(left,(int)(middle-h*.5f),width,1,FX_EDGE);
+        fx_text_box_scaled((SDL_Rect){left,(int)(middle-h*.5f)+3,width,(int)h-2},clip,
+            n->row.name+8,fx_chosen(n->row)?FX_FOCUS:FX_TEXT,1,1,n->scale);
+        if(n->level>.0001f && l>=20 && r<fx_right() && middle>FX_TOP && middle+2<FX_BOTTOM && width>100)
+            mx_signal((int)r-53,(int)middle,40,2,n->level,MX_GREEN);
+    }
+    fx_draw_port(r,middle,n->level>.0001f?MX_GREEN:ink,FX_PORT_AUDIO);
+}
 static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
 {
     MatrixWindow *w=&matrix_window;mx_rect(0,0,MATRIX_W,MATRIX_H,FX_BG);char label[100];
@@ -903,6 +951,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             FxCanvasNode *n=&fx_canvas.node[i];
             float l=fx_xf(n->x),t=fx_yf(n->y),r=fx_xf(n->x+fx_node_w(n)),b=fx_yf(n->y+fx_node_h(n));
             if(r<14 || l>fx_right()+6 || b<FX_TOP || t>FX_BOTTOM)continue;
+            if(fx_tessa(n->row)){fx_return_paint(n,l,t,r,b);continue;}
             int slot=n->row.kind==4?ts_fx_slot(n->row.index):-1;
             const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,slot);
             const char *detail=n->at<0?(mx_destination_available(n->destination)?"OUTPUT / RECEIVER":"N/A / PORT NOT OPEN"):c?(c->enabled?(c->type==TS_MATRIX_FX_META?"DOUBLE-CLICK TO ENTER":"ACTIVE / SELECT TO EDIT"):"BYPASS"):"BUS / PATCH ENDPOINT";
@@ -961,7 +1010,7 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
         fx_labels_paint();fx_groups_titles();
         if((w->drag==FX_DRAG_WIRE || (w->drag==FX_DRAG_SHIFT_NODE && fx_canvas.shift_moved)) && fx_canvas.wire>=0) {
             for(int i=0;i<fx_canvas.count;++i)if(mx_same(fx_canvas.node[i].row,fx_canvas.source))
-                fx_cable(fx_xf(fx_canvas.node[i].x+fx_node_w(&fx_canvas.node[i])),fx_yf(fx_canvas.node[i].y+fx_node_h(&fx_canvas.node[i])*.5f),fx_canvas.mouse_x,fx_canvas.mouse_y,MX_YELLOW,1,0,0);
+                fx_cable(fx_xf(fx_canvas.node[i].x+fx_node_w(&fx_canvas.node[i])),fx_yf(fx_output_y(&fx_canvas.node[i])),fx_canvas.mouse_x,fx_canvas.mouse_y,MX_YELLOW,1,0,0);
         }
 
         if(w->drag==FX_DRAG_BOX || w->drag==FX_DRAG_WIRE_BOX){int ax=SDL_min((int)fx_canvas.pointer_x,fx_canvas.mouse_x),ay=SDL_min((int)fx_canvas.pointer_y,fx_canvas.mouse_y);
