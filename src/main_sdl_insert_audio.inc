@@ -42,15 +42,16 @@ static void ts_asio_render_master(void *userdata, Uint8 *stream, int bytes)
     unsigned frames=0, channels=0;
     const float *input=ts_asio_input_block(&frames,&channels);
     ts_insert_duplex_block(&audio->sister.insert,1,input,frames,channels);
+    unsigned outputs=audio->output_device_channels?audio->output_device_channels:2;
+    int enabled=atomic_load(&duet.enabled);
+    int patch=enabled && audio->sister.matrix.tessa_patched;
+    int stopped=audio->engine_stopped || !ts_audio_range_contains(audio->output_range,0,outputs) ||
+        !ts_audio_range_contains(audio->output_range,1,outputs) || frames>(unsigned)bytes/(sizeof(float)*outputs);
+    if(patch)du_render(input,channels,NULL,outputs,frames,(unsigned)audio->output_rate,stopped,&du_return);
     ts_asio_master_callback.callback(ts_asio_master_callback.userdata,stream,bytes);
-    if(atomic_load(&duet.enabled)){
-        unsigned outputs=audio->output_device_channels?audio->output_device_channels:2;
-        int invalid=!ts_audio_range_contains(audio->output_range,0,outputs)||
-                    !ts_audio_range_contains(audio->output_range,1,outputs)||
-                    frames>(unsigned)bytes/(sizeof(float)*outputs);
-        du_audio(input,channels,(float *)stream,outputs,frames,(unsigned)audio->output_rate,
-                 invalid||audio->engine_stopped);
-    }
+    if(patch)du_return_finish(&du_return,(float *)stream,outputs);
+    else if(enabled)du_audio(input,channels,(float *)stream,outputs,frames,(unsigned)audio->output_rate,
+                             stopped||audio->engine_stopped);
     ts_insert_duplex_block(&audio->sister.insert,1,NULL,0,0);
 }
 #endif

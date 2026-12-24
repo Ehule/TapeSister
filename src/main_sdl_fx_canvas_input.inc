@@ -246,6 +246,8 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             }
             fx_clear_selection();fx_clear_wires();w->effect_open=w->compressor_open=0;
             if(connected>=0)fx_select_wire(source,connected,0);
+            if(connected>=0 && fx_tessa(source))snprintf(w->status,sizeof w->status,
+                "TESSA RETURN / ONLY PATCHED OUTPUTS PLAY / REMOVE ALL CABLES TO RESTORE DIRECT MIX");
         }
         if(w->drag==FX_DRAG_BOX || w->drag==FX_DRAG_WIRE_BOX)fx_box_update(x,y,pages,bank);
         if(w->drag==FX_DRAG_WIRE_BOX)fx_wire_selection_status();
@@ -333,6 +335,11 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
     }
     for(int i=fx_canvas.count-1;i>=0;--i) {
         FxCanvasNode *n=&fx_canvas.node[i];int xx=fx_x(n->x),yy=fx_y(n->y),ww=(int)(fx_node_w(n)*l->canvas_zoom),hh=(int)(fx_node_h(n)*l->canvas_zoom);
+        /* Choose the nearest jack even when zoom makes the hit areas overlap. */
+        if(fx_tessa(n->row)){
+            int lane=SDL_clamp((int)floorf(4.f*(y-yy)/SDL_max(1,hh))-1,0,2);
+            if(n->row.index!=TS_MATRIX_TESSA+lane)continue;
+        }
         int mod=SDL_GetModState();
         int add_send=(mod&KMOD_ALT) && !(mod&(KMOD_CTRL|KMOD_GUI));
         if(left && ((mod&KMOD_CTRL) || add_send) && (mod&KMOD_SHIFT) && x>=xx-12 && x<=xx+ww+12 && y>=yy && y<=yy+hh) {
@@ -345,7 +352,7 @@ static int fx_event(SDL_Event *e,SDL_Window *main,SDL_AudioDeviceID device,Audio
             else fx_connect_selected(destination,device,audio,ui,pages,bank);
             return 1;
         }
-        if(left && n->at>=0 && !(n->row.kind==4 && ts_matrix_effect_at(&w->controls,ts_fx_slot(n->row.index))->type==TS_MATRIX_FX_RECALL) && abs(x-(xx+ww))<12 && abs(y-(yy+hh/2))<12){fx_canvas.source=n->row;fx_canvas.wire=i;fx_canvas.destination=-1;w->drag=FX_DRAG_WIRE;fx_canvas.move_count=0;fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;return 1;}
+        if(left && n->at>=0 && !(n->row.kind==4 && ts_matrix_effect_at(&w->controls,ts_fx_slot(n->row.index))->type==TS_MATRIX_FX_RECALL) && abs(x-(xx+ww))<12 && abs(y-fx_y(fx_output_y(n)))<12){fx_canvas.source=n->row;fx_canvas.wire=i;fx_canvas.destination=-1;w->drag=FX_DRAG_WIRE;fx_canvas.move_count=0;fx_canvas.mouse_x=x;fx_canvas.mouse_y=y;return 1;}
         if(x<xx || x>xx+ww || y<yy || y>yy+hh)continue;
         if(e->button.button==SDL_BUTTON_RIGHT){if(!fx_object_selected(n))fx_select(n,0);fx_clear_wires();fx_context_open(x,y,&n->row);return 1;}
         if(!left)return 1;

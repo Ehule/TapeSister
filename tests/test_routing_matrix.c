@@ -478,4 +478,31 @@ static void borrowed_graph_parity(void)
     ts_sister_runtime_end_audio_block(&dense);ts_sister_runtime_end_audio_block(&sparse);
     ts_sister_runtime_free(&dense);ts_sister_runtime_free(&sparse);
 }
-int main(void){reusable_graph_parity();borrowed_graph_parity();meter_input_guard();ordering_parity();feedback_history_activation();graph();terminal_destinations();runtime();physical_inputs();tracker_bus();import_serial_chain();main_headroom();puts("Unified routing graph, TrackSister bus, shared DSP, serial import audio parity, main headroom fades, loop isolation, hardware returns and persistence passed");}
+static void tessa_returns(void)
+{
+    static TsRoutingMatrix m;
+    ts_matrix_init(&m);
+    static TsMatrixControls c,copy;
+    c=m.controls;c.enabled=1;
+    assert(!ts_matrix_tessa_patched(&c));
+    TsStereoFrame live[TS_MATRIX_ROWS-TS_MATRIX_NODES]={{0}};
+    int nodes[]={TS_MATRIX_SISTER,TS_MATRIX_PRISM,TS_MATRIX_FALLOUT};
+    for(int j=0;j<3;++j){
+        int row=TS_MATRIX_TESSA+j;
+        assert(ts_matrix_input_pair(row)<0 && !ts_matrix_is_processor(row));
+        assert(ts_matrix_connect(&c,row,nodes[j],1000)==1);
+        live[row-TS_MATRIX_NODES]=(TsStereoFrame){.01f*(j+1),.02f*(j+1)};
+    }
+    assert(ts_matrix_set(&m,&c,48000) && m.tessa_patched);
+    TsSourceRouteMix sums;ts_source_route_mix_init(&sums,NULL);
+    ts_matrix_process(&m,&sums,live,identity,NULL);
+    for(int j=0;j<3;++j){near(received[nodes[j]].l,.01f*(j+1));near(received[nodes[j]].r,.02f*(j+1));}
+    FILE *f=tmpfile();assert(f && ts_matrix_write(f,&c));rewind(f);ts_matrix_default(&copy);
+    char line[4096];while(fgets(line,sizeof line,f)){
+        char *v=strchr(line,'=');assert(v);*v++=0;v[strcspn(v,"\r\n")]=0;assert(ts_matrix_read(&copy,line,v)==1);
+    }
+    fclose(f);assert(!memcmp(&c,&copy,sizeof c));
+    for(int j=0;j<3;++j)assert(ts_matrix_connect(&c,TS_MATRIX_TESSA+j,nodes[j],0)==1);
+    assert(ts_matrix_set(&m,&c,48000) && !m.tessa_patched);
+}
+int main(void){tessa_returns();reusable_graph_parity();borrowed_graph_parity();meter_input_guard();ordering_parity();feedback_history_activation();graph();terminal_destinations();runtime();physical_inputs();tracker_bus();import_serial_chain();main_headroom();puts("Unified routing graph, TrackSister bus, shared DSP, serial import audio parity, main headroom fades, loop isolation, hardware returns and persistence passed");}

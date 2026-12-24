@@ -88,7 +88,7 @@ static void du_net_draw(void){
     du_text(20,250,"TESSA LIVE > SESSION   /   ENTER THIS PC'S IP THERE",0);
     du_text(20,278,du_net.notice,1);
     du_text(20,372,"CTRL+ALT   A ARM   L LISTEN   M MUTE   H SHARE DRY",0);
-    du_text(20,400,"CONTROLS FOR MONITORING, CAP, RECORDING AND STEMS",0);
+    du_text(20,400,"F9 / SOURCES / TESSA RETURN   1 PERCUSSION  2 BASS  3 MELODIC",0);
     SDL_RenderPresent(r);
 }
 static int du_net_event(SDL_Window *parent,const SDL_Event *ev){

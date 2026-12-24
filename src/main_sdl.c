@@ -1250,6 +1250,8 @@ static unsigned audio_external_effect_roots(const AudioState *a)
         if(banks[b]->voices[i].active)graph|=banks[b]->voices[i].output_route.graph_mask;
     for(int i=0;i<TS_TRACKER_LANES;++i)if(a->tracker.lanes[i].voice.active)graph|=a->tracker.lanes[i].voice.output_route.graph_mask;
     if(a->playing)graph|=a->audition_route.graph_mask;
+    if(a->sister.matrix.tessa_patched)for(int s=TS_MATRIX_TESSA;s<TS_MATRIX_ROWS;s++)
+        graph|=a->sister.matrix.voice[s].graph_mask;
     return a->sister.matrix_effects.recall_mask | ((unsigned)((graph>>TS_MATRIX_EFFECT_BASE)|(graph>>TS_MATRIX_EFFECT_SC_BASE))&((1u<<TS_MATRIX_EFFECT_CAPACITY)-1));
 }
 /* The device remains open while stopped. No source/clock/FX state advances;
@@ -1652,6 +1654,10 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 ts_source_route_graph_mark(routes,(unsigned)destination);
             }
             ts_insert_matrix_read(&audio->sister.insert,sister_sources->matrix_input);
+            for(int role=0;role<TS_TESSA_OUTPUTS;++role){
+                float v=base+at<du_return.count?du_return_sample(&du_return.frame[base+at],role):0.f;
+                sister_sources->tessa[role]=(TsStereoFrame){v,v};
+            }
         }
         if(count>1) {
             saved->buses=buses;saved->clean_reference=audio->clean.reference;

@@ -466,12 +466,17 @@ pair. A playing Mosaic card does not automatically feed the physical tap.
    sustained voices share Reply. Respond expects a quiet gap. In Stage 09
    a held drone can keep Reply waiting and Auto can lack a pulse. Try a
    short phrase and silence. Give a manual pulse only for a rhythmic brief.
-   Ctrl+Alt+1 through 4 toggle Reply, Drums, Bass and Guitar locally.
+   F9 > SOURCES > FIT shows TESSA RETURN. Patch Percussion, Bass and
+   Melodic to separate chains and send each chain to Main. First cable
+   replaces the direct mix. Unpatched sockets go silent. Removing the
+   last cable restores direct sound. Mute before repatching on stage.
+   Ctrl+Alt+1, 2 and 3 toggle Percussion, Bass and Melodic locally.
 5. For stems use Ctrl+Alt+R once. Check RECORDING, play a short test, then
    Ctrl+Alt+R once to finish. Locate the displayed Duets folder, normally
    %APPDATA%\TapeSister\Duets. Check seven WAVs with a common take prefix
    and matching durations. Terra is physical input, Tessa is the combined
-   group, Mix is the ASIO 1/2 result, then Reply, Drums, Bass and Guitar.
+   group, Mix is the ASIO 1/2 result, then Reply, Percussion, Bass and
+   Melodic. The Melodic socket carries both Reply and Melodic stems.
    Unused stems may be silent. Hardware-only monitoring is absent from Mix.
    Check the actual files even when the recorder reads idle.
 6. On dropout check input, Waiting for Tessa, missed events, overruns and

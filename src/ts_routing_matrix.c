@@ -173,6 +173,15 @@ void ts_matrix_cut_feedback(TsMatrixControls *c)
     }
     c->feedback=0;
 }
+/* Appended source-only ports. Keep all physical pair IDs stable. */
+int ts_matrix_tessa_patched(const TsMatrixControls *c)
+{
+    for(int s=TS_MATRIX_TESSA;s<TS_MATRIX_ROWS;++s) {
+        if(ts_rack_uses(c,s))return 1;
+        for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(c->row[s].matrix_gain[d])return 1;
+    }
+    return 0;
+}
 void ts_matrix_init(TsRoutingMatrix *m)
 {
     memset(m,0,sizeof(*m));ts_matrix_default(&m->controls);
@@ -205,6 +214,7 @@ int ts_matrix_set(TsRoutingMatrix *m,const TsMatrixControls *c,unsigned rate)
         if(activating)m->voice[i].ready=0;
         ts_source_route_set(&m->voice[i],route,rate);
     }
+    m->tessa_patched=c->enabled && ts_matrix_tessa_patched(c);
     m->source_count=0;
     for(int s=TS_MATRIX_NODES;s<TS_MATRIX_ROWS;++s)if(!ts_matrix_is_processor(s) &&
         (m->voice[s].active_count || m->voice[s].remaining || ts_rack_uses(c,s)))m->sources[m->source_count++]=(uint16_t)s;
