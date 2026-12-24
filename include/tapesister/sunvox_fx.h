@@ -55,6 +55,10 @@ void ts_sunvox_free(TsSunVoxEngine *s);
 void ts_sunvox_set(TsSunVoxEngine *s,const TsSunVoxControls *c);
 /* Returns delayed wet and dry together so wet/dry and bypass stay aligned. */
 void ts_sunvox_process(TsSunVoxEngine *s,float left,float right,float wet[2],float dry[2]);
+/* Mix one aligned output frame in stream order on the audio thread.
+   The output array must be distinct from dry and wet. */
+void ts_sunvox_mix_frame(TsSunVoxEngine *s,const float dry[2],const float wet[2],
+                         float gain,float mix,float out[2]);
 /* Buffered boundary: stage returns 1 when a complete input quantum is ready.
    Render it before staging the next sample. Preserve job order unless the
    scheduler's SDK admission check permits parallel work. Output latency remains

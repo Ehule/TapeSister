@@ -720,10 +720,9 @@ static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode
         }
         n->gain+=(n->gain_target-n->gain)*n->smooth;
         n->mix+=(n->mix_target-n->mix)*n->smooth;
-        float amount=n->gate*n->mix;
-        return ts_stereo_frame_sanitize_inline((TsStereoFrame){
-            dry[0]+(wet[0]*n->gain-dry[0])*amount,
-            dry[1]+(wet[1]*n->gain-dry[1])*amount});
+        float mixed[2];
+        ts_sunvox_mix_frame(n->sunvox,dry,wet,n->gain,n->gate*n->mix,mixed);
+        return ts_stereo_frame_sanitize_inline((TsStereoFrame){mixed[0],mixed[1]});
     }
     if(n->pedal)return ts_sister_single_fx_process(n->pedal,in,n->gate);
     if(n->meta || n->board || n->photo){
@@ -817,10 +816,10 @@ void ts_matrix_effects_process_span(TsMatrixEffects *f,int i,
         for(unsigned j=0;j<frames;++j) {
             if(n->remaining){--n->remaining;n->gate=n->start+(n->target-n->start)*(1-(double)n->remaining/n->total);}
             n->gain+=(n->gain_target-n->gain)*n->smooth;
-            n->mix+=(n->mix_target-n->mix)*n->smooth;float amount=n->gate*n->mix;
-            out[j]=ts_stereo_frame_sanitize_inline((TsStereoFrame){
-                dry[2*j]+(wet[2*j]*n->gain-dry[2*j])*amount,
-                dry[2*j+1]+(wet[2*j+1]*n->gain-dry[2*j+1])*amount});
+            n->mix+=(n->mix_target-n->mix)*n->smooth;
+            float mixed[2];
+            ts_sunvox_mix_frame(n->sunvox,dry+2*j,wet+2*j,n->gain,n->gate*n->mix,mixed);
+            out[j]=ts_stereo_frame_sanitize_inline((TsStereoFrame){mixed[0],mixed[1]});
         }
     } else if(n && (n->board || n->meta) && connected) {
         TsStereoFrame dry[TS_MATRIX_DELAY];
