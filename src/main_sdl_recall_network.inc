@@ -1,6 +1,6 @@
 /* Small independent Network Link editor/monitor, styled with TapeSister's
  * existing bitmap font. No modal wait, transport stop or audio reconfigure. */
-enum { RECALL_NET_W=768,RECALL_NET_H=420 };
+enum { RECALL_NET_W=768,RECALL_NET_H=472 };
 static struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
@@ -95,8 +95,15 @@ static void recall_network_draw(void)
     recall_net_text(20,265,line,0);
     snprintf(line,sizeof(line),"%.59s",s->message);recall_net_text(20,295,line,1);
     snprintf(line,sizeof(line),"%.59s",recall_net.notice);recall_net_text(20,322,line,1);
-    recall_net_text(20,356,"TEST USES SEND 0; CHECK HOSTILE RECALL RX.",0);
-    recall_net_text(20,382,"UDP TX IS LOCAL SUCCESS, NOT A RECEIVER ACK.",0);
+    recall_net_button(20,358,288,s->transport_source==1?"SCORE: GALLERY":
+        s->transport_source==2?"SCORE: MOSAIC":"SCORE: OFF");
+    if(s->transport_source && s->transport_valid)
+        snprintf(line,sizeof(line),"%s  %02u:%02u.%03u",s->transport_playing?"PLAY":"HOLD",
+                 s->transport_ms/60000,s->transport_ms/1000%60,s->transport_ms%1000);
+    else snprintf(line,sizeof(line),"%s",s->transport_source?"WAITING FOR TIMELINE":"NO CLOCK SENT");
+    recall_net_text(326,368,line,1);
+    recall_net_text(20,406,"CLICK SCORE TO CYCLE OFF / GALLERY / MOSAIC.",0);
+    recall_net_text(20,433,"UDP TX IS LOCAL SUCCESS, NOT A RECEIVER ACK.",0);
     SDL_RenderPresent(recall_net.renderer);
 }
 static int recall_net_hit(int x,int y,int l,int t,int w,int h)
@@ -149,6 +156,13 @@ static int recall_network_event(const SDL_Event *event,SDL_Window *main)
         else if(recall_net_hit(x,y,360,126,140,34)) {
             snprintf(recall_net.host,sizeof(recall_net.host),"127.0.0.1");
             snprintf(recall_net.port,sizeof(recall_net.port),"9011");recall_network_apply();
+        }
+        else if(recall_net_hit(x,y,20,358,288,34)) {
+            RecallSender *s=recall_network_sender;
+            s->transport_source=(s->transport_source+1)%3;
+            s->transport_valid=0;
+            snprintf(recall_net.notice,sizeof(recall_net.notice),"%s",
+                recall_sender_save(s)?"SCORE SOURCE SAVED":"SCORE CHANGED, SETTINGS SAVE FAILED");
         }
         else if(recall_net_hit(x,y,512,126,140,34))spectral_show(main);
         else if(recall_net_hit(x,y,662,126,90,34))recall_network_close();

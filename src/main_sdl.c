@@ -19794,7 +19794,7 @@ int main(int argc, char **argv)
             (palette_window.visible && window_drawable(palette_window.window)) ||
             window_drawable(spatial_window.window) || window_drawable(recall_net.window) || window_drawable(du_net.window);
         unsigned service_ms = ts_ui_refresh_ms(any_visible, editing, animated);
-        if ((recall_sender.socket || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
+        if ((recall_sender.socket || recall_sender.transport_source || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
         service_ms=cw_service_interval(service_ms);
         if ((sp.window || sp.run || sp.filter) && service_ms>32u) service_ms=32u;
         if ((window_drawable(recall_net.window) || window_drawable(du_net.window)) && service_ms>200u) service_ms=200u;

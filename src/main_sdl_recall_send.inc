@@ -9,6 +9,8 @@ typedef struct {
     uint64_t sent,failed;
     char host[16],message[128];
     unsigned port,active;
+    int transport_source,transport_playing,transport_valid;
+    uint32_t transport_session,transport_seq,transport_ms;
     int initialized,configured,matrix_enabled,has_sends,last_failed;
     RecallBus bus[TS_MATRIX_EFFECT_CAPACITY];
     RecallBus *extra;TsRecallReading *readings;
@@ -74,8 +76,11 @@ static void recall_sender_init(RecallSender *s)
     if(recall_network_path(path,sizeof(path))) {
         FILE *file=fopen(path,"r");
         if(file) {
-            char h[16],p[6],extra[2];unsigned parsed;
-            if(fscanf(file,"%15s %5s %1s",h,p,extra)==2 && recall_ipv4_valid(h) && recall_port_parse(p,&parsed)) {
+            char h[16],p[6],extra[12]={0};unsigned parsed;
+            int fields=fscanf(file,"%15s %5s %11s",h,p,extra);
+            if((fields==2 || (fields==3 && (!strcmp(extra,"gallery") || !strcmp(extra,"mosaic")))) &&
+                recall_ipv4_valid(h) && recall_port_parse(p,&parsed)) {
+                if(fields==3)s->transport_source=!strcmp(extra,"gallery")?1:2;
                 snprintf(host,sizeof(host),"%s",h);snprintf(port,sizeof(port),"%s",p);
             } else bad_saved=1;
             fclose(file);
@@ -105,7 +110,8 @@ static int recall_sender_save(RecallSender *s)
     int n=snprintf(temp,sizeof(temp),"%s.%lu.tmp",path,(unsigned long)SDL_GetTicks());
     if(n<0 || (size_t)n>=sizeof(temp))return 0;
     FILE *file=fopen(temp,"w");if(!file)return 0;
-    int ok=fprintf(file,"%s\n%u\n",s->host,s->port)>0;
+    int ok=fprintf(file,"%s\n%u\n%s",s->host,s->port,
+        s->transport_source==1?"gallery\n":s->transport_source==2?"mosaic\n":"")>0;
     if(fclose(file))ok=0;
     if(!ok){remove(temp);return 0;}
     return finish_atomic_file(temp,path,error,sizeof(error));
@@ -159,7 +165,8 @@ static void recall_send_poll(RecallSender *sender,SDL_AudioDeviceID device,Audio
     TsMatrixEffects *effects=&audio->sister.matrix_effects;
     sender->matrix_enabled=audio->sister.matrix.controls.enabled;
     sender->has_sends=effects->recall_mask!=0 || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL);
-    if(!sender->matrix_enabled || !sender->has_sends) {
+    int sends=sender->matrix_enabled && sender->has_sends;
+    if(!sends && !sender->transport_source) {
         if(sender->socket)recall_sender_disconnect(sender);
         return;
     }
@@ -167,6 +174,31 @@ static void recall_send_poll(RecallSender *sender,SDL_AudioDeviceID device,Audio
     if(now-sender->last_poll<32)return;
     sender->last_poll=now;
     if(!recall_sender_open(sender,now,0))return;
+    if(sender->transport_source) {
+        double position=0,length=0;
+        int playing=0,valid=0;
+        if(device)SDL_LockAudioDevice(device);
+        if(sender->transport_source==1)
+            valid=ts_gallery_transport(audio->gallery,&position,&length,&playing);
+        else if(audio->mosaic) {
+            position=audio->mosaic->time;
+            playing=audio->mosaic->playing!=0;
+            valid=1;
+        }
+        if(device)SDL_UnlockAudioDevice(device);
+        sender->transport_valid=valid && isfinite(position) && position>=0 && position<=86400;
+        if(sender->transport_valid) {
+            if(!sender->transport_session)
+                sender->transport_session=(uint32_t)SDL_GetPerformanceCounter()|1u;
+            sender->transport_ms=(uint32_t)llround(position*1000);
+            sender->transport_playing=playing;
+            uint32_t duration=length>0 && length<=86400?(uint32_t)llround(length*1000):0;
+            int ok=ts_recall_transport(sender->socket,sender->transport_session,
+                ++sender->transport_seq,sender->transport_source,playing,sender->transport_ms,duration);
+            recall_sender_record(sender,ok,now,0);
+        }
+    }
+    if(!sends){sender->active=0;return;}
     TsRecallReading reads[TS_MATRIX_EFFECT_CAPACITY];
     int extra=ts_rack_count(&audio->sister.matrix.controls);
     if(extra!=sender->extra_count) {

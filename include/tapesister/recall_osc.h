@@ -7,6 +7,8 @@ typedef struct TsRecallSocket TsRecallSocket;
 TsRecallSocket *ts_recall_open(const char *host,unsigned port);
 int ts_recall_send(TsRecallSocket *,uint32_t id,uint32_t session,uint32_t seq,
                    uint32_t total,uint32_t hits,float level);
+int ts_recall_transport(TsRecallSocket *,uint32_t session,uint32_t sequence,
+                        int source,int playing,uint32_t position_ms,uint32_t duration_ms);
 int ts_recall_project(TsRecallSocket *,uint32_t session,uint32_t seq,uint32_t cycles,
                       const uint8_t *grid,uint8_t rms,uint8_t brightness,uint8_t amount,int automatic);
 typedef struct {

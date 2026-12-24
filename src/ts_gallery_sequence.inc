@@ -256,7 +256,7 @@ void ts_gallery_sequence_pause(TsMosaicGallery *g,int pause)
 void ts_gallery_sequence_stop(TsMosaicGallery *g)
 {
     if(!g)return;
-    g->player.running=g->player.paused=0;g->player.queued=-1;
+    g->player.running=g->player.paused=g->player.finished=0;g->player.queued=-1;
     gallery_park(g);
     TsMosaic *m=ts_gallery_active(g);
     if(m){m->playing=0;m->section_transport=0;ts_mosaic_live_pause(m,1);}
@@ -288,7 +288,7 @@ void ts_gallery_sequence_tick(TsMosaicGallery *g,int rate)
     double fade=g->player.next_fade;
     double remaining=(g->player.end-m->time)/fmax(.5,m->speed_current);
     if(remaining>fade+1e-10)return;
-    if(next<0){m->time=g->player.end;ts_gallery_sequence_stop(g);return;}
+    if(next<0){m->time=g->player.end;ts_gallery_sequence_stop(g);g->player.finished=1;return;}
     char error[128];
     if(!ts_gallery_sequence_next(g,-1,error,sizeof(error))) {
         ts_gallery_sequence_stop(g);snprintf(g->player.error,sizeof(g->player.error),"%s",error);
