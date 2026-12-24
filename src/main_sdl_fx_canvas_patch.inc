@@ -129,11 +129,11 @@ static int fx_replace_effect(int type,const TsSunVoxControls *patch,SDL_AudioDev
     if(slot<0){free(s);return 0;}
     TsMatrixEffectControls old=*ts_matrix_effect_at(&s->controls,slot);
     int port=ts_fx_port(slot);
-    if(type==TS_MATRIX_FX_RECALL)for(int d=0;d<ts_fx_ports(&s->controls);++d)if(ts_fx_gain(&s->controls,port,d)) {
-        snprintf(w->status,sizeof(w->status),"DISCONNECT OUTPUT CABLES BEFORE REPLACING THIS EFFECT WITH A HOSTILE RECALL SEND.");
+    if(ts_matrix_terminal(type))for(int d=0;d<ts_fx_ports(&s->controls);++d)if(ts_fx_gain(&s->controls,port,d)) {
+        snprintf(w->status,sizeof(w->status),"DISCONNECT OUTPUT CABLES BEFORE REPLACING THIS EFFECT WITH A SEND.");
         free(s);return 0;
     }
-    if(old.type==TS_MATRIX_FX_RECALL && type!=old.type)for(int i=0;i<s->count;++i) {
+    if(ts_matrix_terminal(old.type) && !ts_matrix_terminal(type))for(int i=0;i<s->count;++i) {
         const TsSourceRoute *r=&s->routes[i].route;
         if(!r->matrix_enabled && fx_source_gain(&s->controls,r,port)) {
             snprintf(w->status,sizeof(w->status),"DISCONNECT INHERITED TRACK TAPS BEFORE REPLACING THIS SEND WITH AN AUDIO EFFECT.");

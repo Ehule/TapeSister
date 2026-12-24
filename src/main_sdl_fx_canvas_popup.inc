@@ -120,6 +120,7 @@ static void fx_popup_paint(void)
         if(!fx_canvas.replace_id)fx_button(col+18,y+550,238,"EXPLORE   CTRL+K",1);
         else fx_panel_text(col+24,y+550,232,36,"Feed any voice from a tile, live input or another card.",FX_DIM,1,2);
         if(!fx_canvas.replace_id)fx_button(col+18,y+595,238,"PPOOLL ACTS",1);
+        if(!fx_canvas.replace_id)fx_button(col+18,y+632,238,"TESSA SEND",1);
         return;
     }
     int list[512],nc;const char *categories[32];int n=fx_popup_catalog(list,categories,&nc);char label[96];
@@ -233,6 +234,9 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
     if(fx_canvas.popup==1) {
         int type=1+(y-py-32)/30;
         if(x>=px+FX_POPUP_W){
+            if(!fx_canvas.replace_id && y>=py+632 && y<py+662){
+                fx_popup_add(TS_MATRIX_FX_TESSA_SEND,-1,device,audio,ui,pages,bank);return 1;
+            }
             if(!fx_canvas.replace_id && y>=py+595 && y<py+623){
                 eco_browser_open();eco_browser.kind=ECO_ACT;eco_filter();return 1;
             }

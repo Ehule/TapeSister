@@ -21,7 +21,8 @@ typedef struct TsMatrixEffects {
     unsigned photo_mask;
     float photo_row[48];
     int photo_valid;
-    unsigned recall_mask;
+    unsigned recall_mask,tessa_mask;
+    TsStereoFrame tessa_send; /* accumulated by terminal cards for one chronological frame */
     unsigned mod_mask,mod_remaining,mod_targets;
     unsigned char mod_order[TS_MATRIX_EFFECT_CAPACITY];unsigned mod_count;
     double mod_quarter;uint32_t transport_serial,hit_serial,cue_serial;
@@ -31,6 +32,7 @@ typedef struct TsMatrixEffects {
 /* Audio thread records events in connected sends. The controller takes the
    accumulated peak and count under the normal audio-device exclusion. */
 typedef struct { uint32_t id,hits; float level;uint64_t generation; } TsRecallReading;
+float ts_matrix_tessa_track_gain(const TsMatrixEffects *,const TsSourceRoute *);
 void ts_matrix_recall_note(TsMatrixEffects *,const TsSourceRoute *);
 void ts_matrix_recall_tracker_level(TsMatrixEffects *,const TsSourceRoute *,float);
 TsRecallReading ts_matrix_recall_take(TsMatrixEffects *,int slot);

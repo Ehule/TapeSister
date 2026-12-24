@@ -124,6 +124,14 @@ int main(int argc,char **argv){
         du_return_finish(&du_return,out,2);
         assert(!du_return.count && out[0]==.02f && out[1]==-.03f);
         assert(duet.samples[before%DU_RING].mixl==.02f && duet.samples[before%DU_RING].mixr==-.03f);
+        du_return.internal=1;du_return.feedback=1;
+        du_render(NULL,0,NULL,2,256,48000,0,&du_return);
+        assert(atomic_load(&duet.internal) && atomic_load(&duet.has_input) && du_return.count==256);
+        du_send_frame(&du_return,0,100.f,-100.f);
+        du_send_frame(&du_return,1,NAN,INFINITY);
+        assert(du_return.frame[0].left==.25f && du_return.frame[0].right==-.25f);
+        assert(!du_return.frame[1].left && !du_return.frame[1].right);
+        du_return_finish(&du_return,out,2);
         puts("Frame timing, cap, local return and dry monitor passed");return 0;
     }
     if(argc<3)return 2;

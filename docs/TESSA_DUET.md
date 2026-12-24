@@ -1,5 +1,37 @@
 # Tessa Duet • IP link
 
+## Internal audio from FX Canvas
+
+In F9 enable Canvas routing. Click Add and select TESSA SEND in the right
+column, or search for it with Ctrl+K. Connect a track, TrackSister Bus, a
+Mosaic card, a tile, another audio source or the output of an effects chain.
+The send is a listening destination. It needs no interface input or patch
+cable. Multiple sends and cables sum into the same stereo listening bus.
+A tap on an inherited track leaves its audible tile route alone. Use Sources
+and Fit to find individual tracks. For a private guide, explicitly route the
+track to the send alone. For an audible guide, also keep a route to Main.
+
+Link over IP as below. Skip Pair + and Direct while the send is present.
+Changing between physical and internal input disarms and stops duet recording.
+Re-arm with Ctrl+Alt+A. Ctrl+Alt+H also shares the selected audio for design.
+The Terra WAV now records the listening bus when the card is present.
+Muting the send keeps the physical input out. Removing all sends returns to
+physical input mode. Tessa Live on the other computer needs no update.
+
+### Listening to her own return
+
+Feedback OFF blocks a Tessa Return path into Tessa Send, including paths
+through Main, effects and sidechains. To try a loop, keep a separate return
+path to Main. In Routing switch FEEDBACK ON, then patch a return through an
+effect to Tessa Send. Select the cable and use Shift + wheel to reduce its
+level. Start quietly. While a loop exists the combined listening signal is
+soft-limited to 25% peak before analysis and optional audio sharing. Responses
+arrive in a later block. The limit does not control the level of effects
+feeding your speakers. CUT FEEDBACK breaks the final loop cables into the
+send and turns feedback off. Ctrl+Alt+M immediately mutes and disarms Tessa.
+
+## Physical input
+
 Use the Windows ASIO build, stereo outputs 1/2 and a physical input pair
 1/2, 3/4 or 5/6. Open the selected pair in the CFG input range. Route that
 pair to Main in F9, or enable dry monitoring on the same pair, so capture

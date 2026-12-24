@@ -161,7 +161,7 @@ void ts_rack_start(TsMatrixEffects *f,unsigned frames,TsSourceRouteMix *sums)
     for(int i=0;i<p->graph->count;++i) {
         const TsRackCard *c=&p->graph->card[i];RackVoice *v=&p->voice[i];
         v->ran=c->insert>=0 || v->first<0;
-        if(c->fx->type==TS_MATRIX_FX_RECALL || c->fx->type==TS_MATRIX_FX_MODULATOR)v->ran=0;
+        if(ts_matrix_terminal(c->fx->type) || c->fx->type==TS_MATRIX_FX_MODULATOR)v->ran=0;
         if(!v->ran){++p->pending;p->waiting|=c->needs;}
         memset(v->input,0,frames*sizeof(TsStereoFrame));
         memset(v->key,0,frames*sizeof(TsStereoFrame));

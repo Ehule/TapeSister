@@ -46,6 +46,7 @@ const float *ts_tapehead_render_link(unsigned frames,unsigned rate,struct TsMatr
 const float *ts_tapehead_render(unsigned frames, unsigned rate);
 void ts_tapehead_route_outputs(unsigned available);
 const TsSourceRouteMix *ts_tapehead_clean_render(void);
+TsStereoFrame ts_tapehead_tessa_frame(unsigned frame);
 void ts_tapehead_routes_changed(TsTileId tile,TsSourceRoute route);
 /* After a project-wide source reset, update tile caches and track routes once. */
 void ts_tapehead_all_routes_changed(TsSourceRoute route);

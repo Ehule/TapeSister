@@ -61,6 +61,7 @@ typedef struct {
 } TsTrackerBlock;
 
 typedef struct {
+    TsStereoFrame tessa_tap;
     struct TsMatrixEffects *recall; /* Scoped to a live audio callback. */
     TsTrackerPrepared *prepared;
     TsTrackerSource *sources; /* Control-thread cache, never traversed by audio. */

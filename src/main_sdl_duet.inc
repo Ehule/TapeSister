@@ -38,7 +38,7 @@ typedef struct {
 typedef struct {
     _Atomic unsigned enabled,online,armed,muted,monitor,pair,cap,record,generation;
     _Atomic unsigned produced,consumed,queued,read,overruns,missed,io_error,shutdown;
-    _Atomic unsigned rate,has_input,recorded,mutemask,hearing,audio_error;
+    _Atomic unsigned rate,has_input,internal,recorded,mutemask,hearing,audio_error;
     DuSample samples[DU_RING];
     DuNote notes[DU_Q];
     /* audio thread */
@@ -142,10 +142,33 @@ static float du_bound(float x){return !isfinite(x)?0:x<-.99f?-.99f:x>.99f?.99f:x
 /* In Canvas mode render exactly once, before the master. Defer publication
  * to the network/recording worker until the real final mix is available.
  * Only the ASIO callback touches this preallocated block. */
-typedef struct { unsigned count; DuSample frame[DU_RING]; } DuReturn;
+typedef struct { unsigned count,internal,direct_return,feedback; DuSample frame[DU_RING]; } DuReturn;
 static DuReturn du_return;
 static float du_return_sample(const DuSample *x,int role){
     return role==0?x->part[1]:role==1?x->part[2]:x->part[0]+x->part[3];
+}
+static void du_lead(Duet *d,float l,float r,unsigned rate){
+    d->level+=.5*(l*l+r*r);
+    if(++d->level_frames>=rate/250){
+        if(d->level>d->level_frames*0.00000631){
+            d->holdoff=rate/16;
+            for(unsigned j=0;j<DU_VOICES;j++)if(!d->voice[j].note.role && !du_held(d->voice[j].note))
+                du_release(d->voice+j,rate);
+        }
+        d->level=0;d->level_frames=0;
+    }
+    if(d->holdoff)d->holdoff--;
+}
+/* Capture only the terminal bus. Return synthesis was already staged, so
+   the earliest response is a later callback, never a recursive render. */
+static void du_send_frame(DuReturn *bus,unsigned at,float l,float r){
+    if(!bus->internal || at>=bus->count)return;
+    DuSample *x=&bus->frame[at];
+    if(!isfinite(l))l=0;
+    if(!isfinite(r))r=0;
+    x->left=bus->feedback?.25f*tanhf(l):du_bound(l);
+    x->right=bus->feedback?.25f*tanhf(r):du_bound(r);
+    du_lead(&duet,x->left,x->right,x->rate);
 }
 static void du_render(const float *in,unsigned channels,float *out,unsigned outputs,
                      unsigned frames,unsigned rate,int stopped,DuReturn *bus) {
@@ -153,7 +176,12 @@ static void du_render(const float *in,unsigned channels,float *out,unsigned outp
     Duet *d=&duet;
     if(!atomic_load(&d->enabled))return;
     unsigned pair=atomic_load(&d->pair)*2;
-    int valid=(!bus || frames<=DU_RING)&&in&&channels>=pair+2&&outputs>=2&&rate>=16000&&rate<=96000&&rate%50==0&&!stopped;
+    unsigned internal=bus && bus->internal;
+    if(atomic_exchange(&d->internal,internal)!=internal){
+        du_disarm();atomic_store(&d->record,0);atomic_store(&d->monitor,0);
+        d->dry=0;d->level=0;d->level_frames=d->holdoff=0;
+    }
+    int valid=(!bus || frames<=DU_RING)&&(internal || (in&&channels>=pair+2))&&outputs>=2&&rate>=16000&&rate<=96000&&rate%50==0&&!stopped;
     atomic_store(&d->has_input,valid);
     if(!valid||d->input_rate!=rate){
         if(d->input_rate){du_disarm();atomic_store(&d->record,0);}
@@ -175,22 +203,13 @@ static void du_render(const float *in,unsigned channels,float *out,unsigned outp
     for(unsigned j=0;j<DU_VOICES;j++)if(silent&(1u<<d->voice[j].note.role))
         du_release(d->voice+j,rate);
     unsigned record=atomic_load(&d->record);
-    float direct=atomic_load(&d->monitor)?.65f:0.f;
+    float direct=!internal && atomic_load(&d->monitor)?.65f:0.f;
     float cap=.001f*atomic_load(&d->cap);
     for(unsigned i=0;i<frames;i++){
-        float l=in[i*channels+pair],r=in[i*channels+pair+1];
+        float l=internal?0:in[i*channels+pair],r=internal?0:in[i*channels+pair+1];
         if(!isfinite(l))l=0;
         if(!isfinite(r))r=0;
-        d->level+=.5*(l*l+r*r);
-        if(++d->level_frames>=rate/250){
-            if(d->level>d->level_frames*0.00000631){
-                d->holdoff=rate/16;
-                for(unsigned j=0;j<DU_VOICES;j++)if(!d->voice[j].note.role && !du_held(d->voice[j].note))
-                    du_release(d->voice+j,rate);
-            }
-            d->level=0;d->level_frames=0;
-        }
-        if(d->holdoff)d->holdoff--;
+        if(!internal)du_lead(d,l,r,rate);
         while(pos!=end){
             DuNote note=d->notes[pos%DU_Q];
             if(armed&&note.generation==epoch&&!(silent&(1u<<note.role))){
@@ -247,6 +266,7 @@ static void du_return_finish(DuReturn *bus,float *out,unsigned outputs){
         float *o=out+i*outputs;
         /* Direct monitors only the dry instrument. The Canvas owns all three
          * Tessa outputs. Its sends must never be added to 1/2 a second time. */
+        if(bus->internal && bus->direct_return)x.mixl=x.mixr=x.tessa;
         if(x.mixl || x.mixr){o[0]=du_bound(o[0]+x.mixl);o[1]=du_bound(o[1]+x.mixr);}
         x.mixl=o[0];x.mixr=o[1];
         if(put-get<DU_RING){duet.samples[put%DU_RING]=x;++put;}
@@ -255,7 +275,7 @@ static void du_return_finish(DuReturn *bus,float *out,unsigned outputs){
             if(x.record){atomic_store(&duet.record,0);atomic_store(&duet.io_error,1);}
         }
     }
-    bus->count=0;
+    bus->count=bus->internal=bus->direct_return=bus->feedback=0;
     atomic_store(&duet.produced,put);
 }
 
@@ -562,8 +582,8 @@ static void du_action(int id){
         if(atomic_load(&duet.online)&&atomic_load(&duet.has_input))atomic_store(&duet.armed,1);}
     if(id==2){du_disarm();atomic_store(&duet.muted,0);}
     if(id==3){atomic_store(&duet.muted,1);du_disarm();}
-    if(id==4)atomic_store(&duet.monitor,!atomic_load(&duet.monitor));
-    if(id==5&&!atomic_load(&duet.record)){du_disarm();atomic_store(&duet.pair,(atomic_load(&duet.pair)+1)%3);}
+    if(id==4&&!atomic_load(&duet.internal))atomic_store(&duet.monitor,!atomic_load(&duet.monitor));
+    if(id==5&&!atomic_load(&duet.internal)&&!atomic_load(&duet.record)){du_disarm();atomic_store(&duet.pair,(atomic_load(&duet.pair)+1)%3);}
     if(id==6){unsigned c=atomic_load(&duet.cap);atomic_store(&duet.cap,c==85?130:c==130?40:85);}
     if(id==7){
         if(atomic_load(&duet.record))atomic_store(&duet.record,0);
@@ -579,17 +599,19 @@ static void du_menu(SDL_Window *win){
     for(;;){
         unsigned p=atomic_load(&duet.pair)*2+1;
         unsigned silent=atomic_load(&duet.mutemask);
-        char info[1700];
+        char info[1700],source[48];
+        if(atomic_load(&duet.internal))strcpy(source,"FX Canvas / Tessa Send");
+        else snprintf(source,sizeof source,"ASIO %u/%u",p,p+1);
         snprintf(info,sizeof info,
-          "%s     %s     ASIO %u/%u  ·  %u Hz\nDry monitor %s     Tessa cap %u%%     %s\n"
+          "%s     %s     %s  ·  %u Hz\nDry monitor %s     Tessa cap %u%%     %s\n"
           "Audio overruns %u     Missed %u     %s\n"
           "Ctrl+Alt+1 Percussion %s     2 Bass %s     3 Melodic %s\n"
           "Ctrl+Alt+H   Dry audio to Tessa   %s\n"
-          "F9: Tessa Return. First cable takes over all voices. Direct monitors Terra.\n"
+          "F9: Tessa Return. Direct and Pair + only affect physical input.\n"
           "Ctrl+Alt   A arm   L listen   M mute   R record/stop   T controls\n%s",
-          !atomic_load(&duet.has_input)?"No ASIO pair":atomic_load(&duet.online)?"Connected":"Waiting for Tessa",
+          !atomic_load(&duet.has_input)?"No input":atomic_load(&duet.online)?"Connected":"Waiting for Tessa",
           atomic_load(&duet.muted)?"Muted":atomic_load(&duet.armed)?"Armed":"Listen only",
-          p,p+1,atomic_load(&duet.rate),atomic_load(&duet.monitor)?"ON":"OFF",atomic_load(&duet.cap)/10,
+          source,atomic_load(&duet.rate),atomic_load(&duet.monitor)?"ON":"OFF",atomic_load(&duet.cap)/10,
           atomic_load(&duet.record)?"RECORDING":"Recorder idle",atomic_load(&duet.overruns),
           atomic_load(&duet.missed),atomic_load(&duet.io_error)?"I/O error, restart and check folder":"",
           silent&2?"off":"on",silent&4?"off":"on",silent&9?"off":"on",

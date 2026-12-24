@@ -54,6 +54,7 @@ typedef struct {
     struct { uint16_t source,destination; float gain,left,right; }
         edges[TS_MATRIX_PROCESSORS*TS_MATRIX_INSTANCE_DESTINATIONS];
     uint16_t sources[TS_MATRIX_ROWS];unsigned source_count,input_pairs;
+    int tessa_send,tessa_feedback;
     int tessa_patched; /* Compiled on graph edits, never scan the rack in ASIO. */
     unsigned position;
     TsStereoFrame history[TS_MATRIX_ROWS][TS_MATRIX_DELAY];

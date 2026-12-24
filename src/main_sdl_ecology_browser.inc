@@ -131,6 +131,7 @@ static void eco_index(void)
     }
     for(int i=TS_MATRIX_FX_PARTIALS;i<=TS_MATRIX_FX_HEAD;i++)
         eco_browser.item[eco_browser.count++]=(EcoItem){ECO_VOICE,i};
+    eco_browser.item[eco_browser.count++]=(EcoItem){ECO_FX,TS_MATRIX_FX_TESSA_SEND};
     for(int i=1;i<TS_MATRIX_FX_PARTIALS;i++)if(i!=TS_MATRIX_FX_SUNVOX)
         eco_browser.item[eco_browser.count++]=(EcoItem){ECO_FX,i};
     for(int i=0;i<ts_sunvox_factory_count();i++)

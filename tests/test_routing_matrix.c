@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include "tapesister/routing_matrix.h"
+#include "tapesister/fx_rack.h"
 #include "tapesister/sister_runtime.h"
 #include "tapesister/sister_project_state.h"
 #include <assert.h>
@@ -478,6 +479,46 @@ static void borrowed_graph_parity(void)
     ts_sister_runtime_end_audio_block(&dense);ts_sister_runtime_end_audio_block(&sparse);
     ts_sister_runtime_free(&dense);ts_sister_runtime_free(&sparse);
 }
+static void tessa_send_test(void)
+{
+    static TsMatrixControls c;
+    static TsRoutingMatrix m;
+    static TsMatrixEffects f;
+    ts_matrix_default(&c);c.enabled=1;
+    int k=ts_matrix_effect_add(&c,TS_MATRIX_FX_TESSA_SEND),send=ts_fx_port(k);
+    assert(k==0 && ts_matrix_terminal(c.effect[k].type));
+    assert(ts_matrix_connect(&c,send,TS_MATRIX_MAIN,1000)<0);
+    int voice=TS_MATRIX_TESSA+2;
+    assert(ts_matrix_connect(&c,voice,send,1000)==0);
+    assert(ts_matrix_connect(&c,TS_MATRIX_TRACKER,send,1000)==1);
+    assert(ts_matrix_connect(&c,voice,TS_MATRIX_PRISM,1000)==1);
+    assert(ts_matrix_connect(&c,TS_MATRIX_PRISM,send,1000)==0);
+    c.feedback=1;
+    assert(ts_matrix_connect(&c,TS_MATRIX_PRISM,send,250)==1);
+    ts_matrix_init(&m);
+    assert(ts_matrix_set(&m,&c,48000) && m.tessa_feedback && m.tessa_send);
+    ts_matrix_cut_feedback(&c);
+    assert(!c.feedback && !ts_fx_gain(&c,TS_MATRIX_PRISM,send));
+    assert(ts_fx_gain(&c,voice,TS_MATRIX_PRISM)==1000 && ts_fx_gain(&c,TS_MATRIX_TRACKER,send)==1000);
+    assert(ts_matrix_set(&m,&c,48000) && !m.tessa_feedback);
+    ts_matrix_effects_init(&f);
+    assert(ts_matrix_effects_restore(&f,&c,48000));
+    ts_matrix_effects_begin_frame(&f);
+    TsStereoFrame out=ts_matrix_effects_process(&f,k,(TsStereoFrame){.25f,-.15f},(TsStereoFrame){0},0);
+    near(f.tessa_send.l,.25f);near(f.tessa_send.r,-.15f);near(out.l,0);near(out.r,0);
+    ts_matrix_effects_end_frame(&f);ts_matrix_effects_free(&f);
+    int extra=ts_fx_port(ts_rack_add(&c,TS_MATRIX_FX_FILTER,NULL));
+    int remote=ts_fx_port(ts_rack_add(&c,TS_MATRIX_FX_TESSA_SEND,NULL));
+    assert(ts_fx_connect(&c,extra,remote,1000)==1);
+    assert(ts_fx_connect(&c,voice,extra,500)!=1);
+    c.feedback=1;
+    assert(ts_fx_connect(&c,voice,extra,500)==1);
+    assert(ts_matrix_set(&m,&c,48000) && m.tessa_feedback);
+    ts_matrix_cut_feedback(&c);
+    assert(!c.feedback && !ts_fx_gain(&c,extra,remote) && ts_fx_gain(&c,voice,extra)==500);
+    assert(ts_matrix_valid(&c));
+}
+
 static void tessa_returns(void)
 {
     static TsRoutingMatrix m;
@@ -505,4 +546,4 @@ static void tessa_returns(void)
     for(int j=0;j<3;++j)assert(ts_matrix_connect(&c,TS_MATRIX_TESSA+j,nodes[j],0)==1);
     assert(ts_matrix_set(&m,&c,48000) && !m.tessa_patched);
 }
-int main(void){tessa_returns();reusable_graph_parity();borrowed_graph_parity();meter_input_guard();ordering_parity();feedback_history_activation();graph();terminal_destinations();runtime();physical_inputs();tracker_bus();import_serial_chain();main_headroom();puts("Unified routing graph, TrackSister bus, shared DSP, serial import audio parity, main headroom fades, loop isolation, hardware returns and persistence passed");}
+int main(void){tessa_send_test();tessa_returns();reusable_graph_parity();borrowed_graph_parity();meter_input_guard();ordering_parity();feedback_history_activation();graph();terminal_destinations();runtime();physical_inputs();tracker_bus();import_serial_chain();main_headroom();puts("Unified routing graph, TrackSister bus, shared DSP, serial import audio parity, main headroom fades, loop isolation, hardware returns and persistence passed");}

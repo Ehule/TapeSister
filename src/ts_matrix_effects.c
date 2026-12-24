@@ -53,6 +53,7 @@ static TsSisterFxType pedal_type(int type)
 {return type==TS_MATRIX_FX_FERRITE?TS_SISTER_FX_FERRITE:type==TS_MATRIX_FX_EQ?TS_SISTER_FX_EQ:type==TS_MATRIX_FX_AUTOPAN?TS_SISTER_FX_AUTOPAN:type==TS_MATRIX_FX_FILTER?TS_SISTER_FX_FILTER:type==TS_MATRIX_FX_DISPERSION?TS_SISTER_FX_DISPERSION:type==TS_MATRIX_FX_RESONATOR?TS_SISTER_FX_RESONATOR:(TsSisterFxType)type;}
 const char *ts_matrix_effect_name(int type)
 {
+    if(type==TS_MATRIX_FX_TESSA_SEND)return "TESSA SEND";
     if(ts_act_default_id(type))return ts_act(ts_act_default_id(type))->name;
     if(ts_matrix_voice(type)){
         static const char *const names[]={"PARTIAL CHOIR","CHORD GRAIN","WAVESETS","TILE SCAN","BEAST","BEAUTY",
@@ -64,6 +65,7 @@ const char *ts_matrix_effect_name(int type)
 const char *ts_matrix_effect_short_name(int type)
 {
     static const char *names[]={"EMPTY","REV","DLY","DIST","GRAIN","TRANS","COMP","FILTER","DISP","RESON","META","SUNVOX","BOARD","MOD","PAN","EQ","HR SEND","FERRITE","SPECTRAL","WEIGHT","ATTRACT","NEG SPACE","CHOIR","CHORD","WAVES","SCAN","BEAST","BEAUTY","RING","STRING","SHUTTLE","MORPH","BUFFER","HEAD","KAFKA","FLOP","CHORUS","DRIVE","CHEBY","LPG","BROWN","NOIZE","CRACKLE","DISTORT","PRDELAY","SVF","LIMI"};
+    if(type==TS_MATRIX_FX_TESSA_SEND)return "TESSA SEND";
     if(ts_act_default_id(type))return ts_matrix_effect_name(type);
     return type>=0 && type<TS_MATRIX_FX_TYPES?names[type]:"FX";
 }
@@ -74,7 +76,7 @@ void ts_matrix_effect_default(TsMatrixEffectControls *c,int type,uint32_t id)
     if(ts_matrix_voice(type)){c->a=.33f;c->b=.5f;c->c=.5f;c->mix=.8f;}
     if(type==TS_MATRIX_FX_PARTIALS || type==TS_MATRIX_FX_CHORD_GRAIN)c->tuning=ts_voice_tuning_default(type);
     if(ts_act_default_id(type))ts_act_setup(c,ts_act_default_id(type));
-    else if(type>=TS_MATRIX_FX_KAFKA)act_defaults(c);
+    else if(type>=TS_MATRIX_FX_KAFKA && ts_matrix_voice(type))act_defaults(c);
     if(type==TS_MATRIX_FX_BUFFER){c->a=.5f;c->b=0;c->c=.25f;c->mix=1;}
     if(type==TS_MATRIX_FX_HEAD){c->a=0;c->b=.75f;c->c=.31f;c->mix=1;}
     if(type==TS_MATRIX_FX_SHUTTLE){c->a=.72f;c->b=.37f;c->c=.5f;}
@@ -149,7 +151,7 @@ static void node_set(TsMatrixEffectNode *n,const TsMatrixEffectControls *c,int c
     }
     n->transition=c->transition;n->mix_target=c->mix;
     if(n->voice){voice_set(n->voice,c,cold);n->gain_target=powf(10,c->gain_db*.05f);return;}
-    if(n->type==TS_MATRIX_FX_COUNTERWEIGHT){n->gain_target=powf(10,c->gain_db*.05f);return;}
+    if(n->type==TS_MATRIX_FX_COUNTERWEIGHT || n->type==TS_MATRIX_FX_TESSA_SEND){n->gain_target=powf(10,c->gain_db*.05f);return;}
     if(n->negative){negative_set(n->negative,c);n->gain_target=powf(10,c->gain_db*.05f);return;}
     if(n->attraction){attraction_set(n->attraction,c);n->gain_target=powf(10,c->gain_db*.05f);return;}
     if(n->photo){
@@ -230,7 +232,7 @@ static TsMatrixEffectNode *node_new(const TsMatrixEffectControls *c,unsigned rat
         n->photo=sp_filter_new(rate);
         if(!n->photo){free(n);return NULL;}
     }
-    else if(c->type!=TS_MATRIX_FX_COUNTERWEIGHT && c->type!=TS_MATRIX_FX_MODULATOR && c->type!=TS_MATRIX_FX_RECALL && !(n->pedal=ts_sister_single_fx_new(pedal_type(c->type),rate,c->id*UINT32_C(0x9e3779b9)))){free(n);return NULL;}
+    else if(c->type!=TS_MATRIX_FX_COUNTERWEIGHT && c->type!=TS_MATRIX_FX_MODULATOR && !ts_matrix_terminal(c->type) && !(n->pedal=ts_sister_single_fx_new(pedal_type(c->type),rate,c->id*UINT32_C(0x9e3779b9)))){free(n);return NULL;}
     n->profile = (TsProfileEffectIdentity){
         .generation=atomic_fetch_add_explicit(&profile_generation,1,memory_order_relaxed)+1,
         .patch=n->sunvox_patch,.id=c->id,.type=(uint32_t)c->type,.quantum=n->sunvox_quantum};
@@ -462,7 +464,9 @@ void ts_matrix_effects_commit(TsMatrixEffects *f,const TsMatrixControls *c,unsig
 {
     rack_commit(f,p);
     if(p->worker){f->worker=p->worker;p->worker=NULL;}
-    f->recall_mask=0;
+    f->recall_mask=f->tessa_mask=0;
+    for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)
+        if(c->effect[j].type==TS_MATRIX_FX_TESSA_SEND && c->effect[j].enabled)f->tessa_mask|=1u<<j;
     f->mod_mask=0;f->mod_remaining=0;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i) {
         if(p->changed&(1u<<i)) {
@@ -530,7 +534,9 @@ int ts_matrix_effects_restore(TsMatrixEffects *f,const TsMatrixControls *c,unsig
     next.worker=prepare_worker(&next,NULL);
     ts_matrix_effects_free(f);f->rate=rate;f->worker=next.worker;f->rack=next.rack;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i){f->current[i]=next.current[i];next.current[i]=NULL;if(f->current[i])ts_pedalboard_profile_owner(f->current[i]->board,i+1,c->effect[i].id);if(c->effect[i].id && c->effect[i].type==TS_MATRIX_FX_MODULATOR)f->mod_mask|=1u<<i;}
-    f->recall_mask=0;
+    f->recall_mask=f->tessa_mask=0;
+    for(int j=0;j<TS_MATRIX_EFFECT_CAPACITY;++j)
+        if(c->effect[j].type==TS_MATRIX_FX_TESSA_SEND && c->effect[j].enabled)f->tessa_mask|=1u<<j;
     for(int i=0;i<TS_MATRIX_EFFECT_CAPACITY;++i)
         if(c->effect[i].type==TS_MATRIX_FX_RECALL && c->effect[i].enabled)f->recall_mask|=1u<<i;
     buffer_links(f,c);
@@ -556,6 +562,22 @@ void ts_matrix_effects_observe_eq(TsMatrixEffects *f,uint32_t node,uint32_t chil
 { f->eq_spectrum=spectrum;f->eq_spectrum_node=node;f->eq_spectrum_child=child; }
 static TsEqSpectrum *node_spectrum(TsMatrixEffects *f,const TsMatrixEffectNode *n)
 { return n && n->id==f->eq_spectrum_node?f->eq_spectrum:NULL; }
+/* An inherited lane can have a parallel tap without changing any tile route.
+   Explicit matrix routes already carry the voice through the normal graph. */
+float ts_matrix_tessa_track_gain(const TsMatrixEffects *f,const TsSourceRoute *route)
+{
+    if(!f || !route)return 0;
+    float gain=0;
+    for(unsigned i=0,mask=f->tessa_mask;mask;++i,mask>>=1)
+        if((mask&1) && f->current[i])gain+=route->matrix_gain[TS_MATRIX_EFFECT_BASE+i]*.001f*f->current[i]->gain_target;
+    if(route->fx && f->rack)for(unsigned j=0;j<route->fx->count;++j){
+        TsSourceFxSend send=route->fx->send[j];if(send.key)continue;
+        int at=ts_rack_find(f->rack->graph,ts_rack_port(send.id));if(at<0)continue;
+        TsMatrixEffectNode *n=f->rack->voice[at].node;
+        if(n && n->type==TS_MATRIX_FX_TESSA_SEND && n->target)gain+=send.gain*.001f*n->gain_target;
+    }
+    return gain;
+}
 static void recall_track(TsMatrixEffects *f,const TsSourceRoute *route,float peak,int hit)
 {
     if(!f)return;
@@ -623,6 +645,14 @@ static void recall_audio(TsMatrixEffectNode *n,TsStereoFrame in)
 static TsStereoFrame node_process(TsMatrixEffects *f,int slot,TsMatrixEffectNode *n,TsStereoFrame in,TsStereoFrame key,int connected,int transitioning)
 {
     if(!n)return (TsStereoFrame){0,0};
+    if(n->type==TS_MATRIX_FX_TESSA_SEND) {
+        if(n->target && (slot<0 || n==f->current[slot])){
+            in=ts_stereo_frame_sanitize_inline(in);
+            f->tessa_send.l+=in.l*n->gain_target;
+            f->tessa_send.r+=in.r*n->gain_target;
+        }
+        return (TsStereoFrame){0,0};
+    }
     if(n->type==TS_MATRIX_FX_RECALL) {
         if(n->target && (slot<0 || n==f->current[slot]))
             recall_audio(n,in);
@@ -849,6 +879,7 @@ void ts_matrix_effects_end_frame(TsMatrixEffects *f)
 void ts_matrix_effects_begin_frame(TsMatrixEffects *f)
 {
     if(f->jobs_count)ts_matrix_effects_end_frame(f);
+    f->tessa_send=(TsStereoFrame){0,0};
     f->batching=1;
 }
 float ts_matrix_effects_reduction(const TsMatrixEffects *f,int i)

@@ -80,8 +80,11 @@ static void du_net_draw(void){
         online?"CONNECTED":linked?"LINKED - WAITING FOR INPUT":"LOOKING FOR TESSA";
     snprintf(msg,sizeof msg,"%s   %s",state,duet.worker?duet.host:"");
     credits_text(r,20,174,msg,linked?122:248,linked?221:187,linked?196:105,2);
-    snprintf(msg,sizeof msg,"INPUT %u/%u   %s   /   %s   /   DRY SEND %s",pair,pair+1,
-        !duet.worker?"OFF":atomic_load(&duet.has_input)?"READY":"CHECK ASIO",
+    char source[40];
+    if(atomic_load(&duet.internal))strcpy(source,"FX / TESSA SEND");
+    else snprintf(source,sizeof source,"INPUT %u/%u",pair,pair+1);
+    snprintf(msg,sizeof msg,"%s   %s   /   %s   /   DRY SEND %s",source,
+        !duet.worker?"OFF":atomic_load(&duet.has_input)?"READY":"CHECK INPUT",
         atomic_load(&duet.muted)?"MUTED":atomic_load(&duet.armed)?"ARMED":"LISTEN ONLY",
         atomic_load(&duet.hearing)?"ON":"OFF");
     du_text(20,210,msg,1);

@@ -59,7 +59,7 @@ int ts_rack_source(const TsMatrixControls *c,int row)
     if(!c || row<0 || row>=TS_MATRIX_ROWS)return 0;
     int i=ts_matrix_effect_index(row);
     return i<0 || (c->effect[i].id && c->effect[i].type!=TS_MATRIX_FX_MODULATOR &&
-                     c->effect[i].type!=TS_MATRIX_FX_RECALL);
+                     !ts_matrix_terminal(c->effect[i].type));
 }
 int ts_rack_has(const TsMatrixControls *c,int type)
 {
@@ -126,7 +126,7 @@ static int rack_compile(const TsMatrixControls *c,TsFxRack *g)
     for(int i=0;i<g->count;++i) {
         TsRackCard *r=&g->card[i];r->connected=0;r->needs=0;
         if(!r->fx || !r->fx->id || !ts_matrix_effect_valid(r->fx) || r->insert< -1 ||
-           (r->insert>=0 && (r->fx->type==TS_MATRIX_FX_RECALL || r->fx->type==TS_MATRIX_FX_MODULATOR)))goto bad;
+           (r->insert>=0 && (ts_matrix_terminal(r->fx->type) || r->fx->type==TS_MATRIX_FX_MODULATOR)))goto bad;
         for(int j=0;j<i;++j)if(r->fx->id==g->card[j].fx->id)goto bad;
     }
     for(int i=0;i<g->links;++i) {
@@ -134,7 +134,7 @@ static int rack_compile(const TsMatrixControls *c,TsFxRack *g)
         int a=ts_rack_find(g,e.from),b=ts_rack_find(g,e.to);
         if(e.from<0 || e.to<0 || e.gain<1 || e.gain>2000 || (a<0 && b<0) ||
            (a<0 && e.from>=TS_MATRIX_ROWS) || (b<0 && e.to>=TS_MATRIX_DESTINATIONS) ||
-           (a>=0 && (g->card[a].insert>=0 || g->card[a].fx->type==TS_MATRIX_FX_RECALL || g->card[a].fx->type==TS_MATRIX_FX_MODULATOR)) ||
+           (a>=0 && (g->card[a].insert>=0 || ts_matrix_terminal(g->card[a].fx->type) || g->card[a].fx->type==TS_MATRIX_FX_MODULATOR)) ||
            (b>=0 && (g->card[b].insert>=0 || (!e.key && g->card[b].fx->type==TS_MATRIX_FX_MODULATOR))) ||
            (e.key && (e.key!=1 || b<0 || !ts_matrix_has_key(g->card[b].fx->type))))goto bad;
         int source=a<0?(int)e.from:TS_MATRIX_ROWS+a;
@@ -175,7 +175,7 @@ static int rack_accept(TsMatrixControls *c,RackRecord *r)
 {
     if(!r)return 0;
     const TsFxRack *prior=c->rack;c->rack=&r->graph;
-    if(!rack_compile(c,&r->graph) || !ts_matrix_order(c,NULL)) {
+    if(!rack_compile(c,&r->graph) || !ts_matrix_order(c,NULL) || (!c->feedback && tessa_loop(c,NULL,NULL))) {
         c->rack=prior;rack_record_free(r);return 0;
     }
     rack_publish(c,r);return 1;

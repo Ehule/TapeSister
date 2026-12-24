@@ -535,7 +535,7 @@ static void transport_tick(TsTrackerPlayback *rt)
 TsStereoFrame ts_tracker_playback_read(TsTrackerPlayback *rt, int rate)
 {
     TsStereoFrame output = {0};
-    if(rt)rt->loop_seam=0;
+    if(rt){rt->loop_seam=0;rt->tessa_tap=(TsStereoFrame){0,0};}
     if (!rt || rate < 1000) return output;
     if (!rt->running && !rt->tail_active) return output;
     if (rt->rate && rt->rate != rate) {
@@ -580,6 +580,10 @@ TsStereoFrame ts_tracker_playback_read(TsTrackerPlayback *rt, int rate)
         l->changed = 0;
         tails |= l->handoff.remaining != 0 || l->voice.active;
         value.l *= l->gain; value.r *= l->gain;
+        if(rt->recall && definition && (value.l || value.r)){
+            float send=ts_matrix_tessa_track_gain(rt->recall,&definition->output_route);
+            rt->tessa_tap.l+=value.l*send;rt->tessa_tap.r+=value.r*send;
+        }
         if(rt->recall && definition && active)
             ts_matrix_recall_tracker_level(rt->recall,&definition->output_route,fmaxf(fabsf(value.l),fabsf(value.r)));
         output.l += value.l; output.r += value.r;

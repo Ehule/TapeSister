@@ -1252,7 +1252,7 @@ static unsigned audio_external_effect_roots(const AudioState *a)
     if(a->playing)graph|=a->audition_route.graph_mask;
     if(a->sister.matrix.tessa_patched)for(int s=TS_MATRIX_TESSA;s<TS_MATRIX_ROWS;s++)
         graph|=a->sister.matrix.voice[s].graph_mask;
-    return a->sister.matrix_effects.recall_mask | ((unsigned)((graph>>TS_MATRIX_EFFECT_BASE)|(graph>>TS_MATRIX_EFFECT_SC_BASE))&((1u<<TS_MATRIX_EFFECT_CAPACITY)-1));
+    return a->sister.matrix_effects.tessa_mask | a->sister.matrix_effects.recall_mask | ((unsigned)((graph>>TS_MATRIX_EFFECT_BASE)|(graph>>TS_MATRIX_EFFECT_SC_BASE))&((1u<<TS_MATRIX_EFFECT_CAPACITY)-1));
 }
 /* The device remains open while stopped. No source/clock/FX state advances;
    recorders receive silence after a short ramp from the last rendered frame. */
@@ -1396,6 +1396,19 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
          (ts_tapehead_running()?2u:0u)|(ts_keyboard_sequence_active(&audio->keyboard_sequence)?4u:0u));
     if(autopan_players & ~audio->autopan_players)++audio->sister.master_clock.reset_serial;
     audio->autopan_players=autopan_players;
+    /* Internal listening uses the output callback clock even on a device
+       without any capture channels. Physical ASIO skips its own duet pass. */
+    int internal_duet=audio->sister.matrix.tessa_send && atomic_load(&duet.enabled);
+    if(internal_duet){
+        du_return.internal=1;
+        du_return.feedback=audio->sister.matrix.tessa_feedback;
+        du_return.direct_return=!audio->sister.matrix.tessa_patched;
+        du_render(NULL,0,NULL,device_channels,(unsigned)frames,(unsigned)audio->output_rate,
+                  audio->engine_stopped,&du_return);
+    }else if(atomic_load(&duet.internal)){
+        du_disarm();atomic_store(&duet.record,0);atomic_store(&duet.has_input,0);
+        atomic_store(&duet.internal,0);
+    }
     if(audio->engine_stopped) {
         audio->eco_playing=0;
         if(audio->sister.insert.duplex)audio->sister.insert.duplex_position=(unsigned)frames;
@@ -1434,7 +1447,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     double master_arp_interval=master_controls->enabled?60.0/master_controls->bpm/(1u<<master_controls->arp_division):0;
     int matrix=audio->sister.matrix.controls.enabled;
     audio->sister.matrix_effects.cue_serial=audio->mosaic?audio->mosaic->cue_serial:0;
-    audio->tracker.recall=matrix && (audio->sister.matrix_effects.mod_count || audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
+    audio->tracker.recall=matrix && (internal_duet || audio->sister.matrix_effects.mod_count || audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
     const int matrix_tile_audition=matrix && audio->audition_route_tile;
     int matrix_was=atomic_exchange_explicit(&audio->sister.insert.matrix_active,matrix,memory_order_acq_rel);
     if(matrix!=matrix_was && audio->sister.insert.matrix_input)
@@ -1448,7 +1461,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     /* Source-stopping capture and tracker-synchronized file recording read
        transport state from this same frame. Their whole callback stays
        chronological. UI edits cannot change these controls during a callback. */
-    const int allow_spans=matrix && !audio->force_chronological &&
+    const int allow_spans=matrix && !internal_duet && !audio->force_chronological &&
         atomic_load_explicit(&audio->capture.state,memory_order_relaxed)!=TS_CAPTURE_RECORDING &&
         !atomic_load_explicit(&audio->tracker_capture,memory_order_relaxed) &&
         !(audio->loop_capture && atomic_load_explicit(&audio->loop_capture->active,memory_order_acquire));
@@ -1668,7 +1681,14 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
             continue;
         }
         uint64_t profile_sister = ts_profile_begin(TS_PROF_SISTER);
+        if(internal_duet)audio->sister.matrix_effects.tessa_send=(TsStereoFrame){0,0};
         sister_frame = ts_sister_runtime_process_frame(&audio->sister,sister_sources);
+        if(internal_duet){
+            TsStereoFrame send=audio->sister.matrix_effects.tessa_send;
+            TsStereoFrame tap=embedded_block?ts_tapehead_tessa_frame(embedded_index):audio->tracker.tessa_tap;
+            float trim=tracker_gain*audio->mixer.program_gain;
+            du_send_frame(&du_return,base+at,send.l+tap.l*trim,send.r+tap.r*trim);
+        }
         ts_profile_end(TS_PROF_SISTER, profile_sister);
         } else {
             buses=saved->buses;audio->clean.reference=saved->clean_reference;
@@ -1946,6 +1966,7 @@ audio_block_finish:
     for(CwTrack *t=boards;t;t=t->next)if(t->slot>=0)
         ts_matrix_counterweight_bind(&audio->sister.matrix_effects,t->slot,t->id,(TsCwRender){0});
     audio->tracker.recall=NULL;
+    if(internal_duet)du_return_finish(&du_return,out,device_channels);
     /* Final physical output: after routing, spatial decode, fader and safety limiting. */
     ts_audio_range_mask(audio->output_range,out,(unsigned)frames,device_channels);
     if(!audio->engine_stopped && frames>0) {

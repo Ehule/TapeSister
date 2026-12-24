@@ -320,7 +320,7 @@ static int mx_recall_destination(int destination)
 {
     int slot=ts_fx_slot(destination);
     const TsMatrixEffectControls *v=ts_matrix_effect_at(&matrix_window.controls,slot);
-    return v && v->type==TS_MATRIX_FX_RECALL;
+    return v && ts_matrix_terminal(v->type);
 }
 static TsSourceRoute mx_audio_display_route(TsSourceRoute raw)
 {
@@ -800,7 +800,7 @@ static void mx_bulk(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,TsS
         else if(row.kind==2 || row.kind==4)ok=ts_fx_pan(&s->controls,row.index,SDL_clamp(value,-100,100),r.width);
         else route->pan=SDL_clamp(value,-100,100);
     }
-    if(!ok)snprintf(w->status,sizeof(w->status),"NO CHANGES: INVALID CONNECTION OR LOOP. CHECK INPUTS AND FEEDBACK.");
+    if(!ok)snprintf(w->status,sizeof(w->status),"CONNECTION BLOCKED / CHECK INPUTS OR ROUTING > FEEDBACK. TESSA LOOPS REQUIRE FEEDBACK ON.");
     else if(count && mx_apply(s,device,audio,ui,pages,bank))
         snprintf(w->status,sizeof(w->status),"%d SOURCE%s UPDATED / CTRL+Z TO UNDO",count,count==1?"":"S");
     free(s);
