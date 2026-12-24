@@ -51,6 +51,21 @@ int ts_recall_send(TsRecallSocket *s,uint32_t id,uint32_t session,uint32_t seq,
     return sendto(s->fd,(const char *)packet,sizeof(packet),0,
                   (const struct sockaddr *)&s->remote,sizeof(s->remote))==(int)sizeof(packet);
 }
+/* Absolute snapshots, including while paused. No hit or level is sent. */
+int ts_recall_transport(TsRecallSocket *s,uint32_t session,uint32_t sequence,
+                        int source,int playing,uint32_t position_ms,uint32_t duration_ms)
+{
+    if(!s || !session || (source!=1 && source!=2) || (playing!=0 && playing!=1) ||
+       position_ms>86400000u || duration_ms>86400000u)return 0;
+    unsigned char packet[52]="/hr/v1/transport";
+    memcpy(packet+20,",iiiiii",7);
+    uint32_t data[]={htonl(session),htonl(sequence),htonl((uint32_t)source),
+        htonl((uint32_t)playing),htonl(position_ms),htonl(duration_ms)};
+    memcpy(packet+28,data,sizeof data);
+    return sendto(s->fd,(const char *)packet,sizeof packet,0,
+        (const struct sockaddr *)&s->remote,sizeof s->remote)==(int)sizeof packet;
+}
+
 void ts_recall_close(TsRecallSocket *s)
 {
     if(!s)return;

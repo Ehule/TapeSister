@@ -47,7 +47,7 @@ typedef struct {
     int in_mode,out_mode; /* Independent endpoint policies. Zero preserves Free. */
 } TsGalleryShuffle;
 typedef struct {
-    int running,paused,step,visit,queued,next,next_visit;
+    int running,paused,step,visit,queued,next,next_visit,finished;
     int continuation; /* When step == -1, finish the removed visit, then enter this slot (length means end). */
     double start,end,fade_start,fade_end,next_fade;
     TsGalleryStep current; /* Frozen until the next visit. */
@@ -108,6 +108,8 @@ int ts_gallery_shuffle(TsMosaicGallery *,const TsGalleryShuffle *,uint32_t,char 
 int ts_gallery_shuffle_plan(const TsMosaicGallery *,const TsGalleryShuffle *,uint32_t,TsGallerySequence *,char *,size_t);
 int ts_gallery_shuffle_preview(TsMosaicGallery *,const TsGallerySequence *,char *,size_t);
 /* Nominal wall seconds at target tape speeds. Negative for loops or invalid ranges. */
+/* Read only with audio excluded. Seconds in the rendered sequence. */
+int ts_gallery_transport(const TsMosaicGallery *,double *position,double *duration,int *playing);
 double ts_gallery_duration(const TsMosaicGallery *,const TsGallerySequence *);
 void ts_gallery_sequence_default(TsGallerySequence *,uint64_t);
 int ts_gallery_sequence_valid(const TsGallerySequence *);

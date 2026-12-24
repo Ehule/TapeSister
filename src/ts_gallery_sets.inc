@@ -90,4 +90,36 @@ double ts_gallery_duration(const TsMosaicGallery *g,const TsGallerySequence *s)
     }
     return total;
 }
+/* Locate a visit in one pass over the plan, without advancing a second clock.
+ * A queued launch and a loop both relocate to the destination's score time. */
+int ts_gallery_transport(const TsMosaicGallery *g,double *position,double *duration,int *playing)
+{
+    if(!g || !position || !duration || !playing)return 0;
+    const TsGallerySequencePlayer *p=&g->player;
+    /* Publish stop even when the project is empty or still being assembled. */
+    if(!p->running && !p->finished) {
+        *position=*duration=0;*playing=0;return 1;
+    }
+    if(!ts_gallery_sequence_valid(&g->sequence))return 0;
+    double total=0,previous=0,at=0;
+    if(p->running && (p->step<0 || p->step>=g->sequence.length))return 0;
+    for(int i=0;i<g->sequence.length;++i) {
+        int c;double a,b;
+        const TsGalleryStep *s=&g->sequence.step[i];
+        int live=p->running && p->step==i;
+        if(live){c=g->active;a=p->start;b=p->end;}
+        else if(!ts_gallery_step_bounds(g,s,&c,&a,&b,NULL,0))return 0;
+        const TsMosaic *m=g->canvas[c].scene;
+        double speed=fmax(.5,m->speed),length=(b-a)/speed;
+        if(i)total-=fmin(g->sequence.step[i-1].fade_seconds,.5*fmin(previous,length));
+        double repeat=length-fmin(s->fade_seconds,.5*length);
+        if(live)at=total+(p->visit-1)*repeat+fmin(length,fmax(0,(m->time-a)/speed));
+        total+=length+(s->repeats-1)*repeat;
+        previous=length;
+    }
+    *playing=p->running && !p->paused && g->canvas[g->active].scene->playing;
+    *position=p->finished?total:at;
+    *duration=g->sequence.loop?0:total;
+    return 1;
+}
 #include "ts_gallery_shuffle.inc"
