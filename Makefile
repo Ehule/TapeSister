@@ -25,7 +25,7 @@ tapesister tapesister_core_tests tapesister_portal_tests tapesister_portal_contr
 tapesister tapesister_core_tests tapesister_portal_tests tapesister_portal_controller_tests tapesister_keyboard_sustain_tests tapesister_portal_expansion_tests tapesister_portal_final_tests: src/ts_cdp_portal_expansion_defs.inc src/ts_cdp_portal_expansion.inc src/ts_cdp_portal_create.inc
 tapesister tapesister_portal_controller_tests tapesister_keyboard_sustain_tests: src/main_sdl_portal_help.inc src/main_sdl_portal_create.inc
 SDL_MAIN = src/main_sdl.c src/tape_link.c src/tape_companion.c
-DIAG = src/ts_startup_diag.c
+DIAG = src/ts_startup_diag.c src/low_market.c
 MIDI_C = src/ts_midi_input.c
 MIDI_CPP_OBJS =
 MIDI_CPPFLAGS =
