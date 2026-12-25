@@ -225,7 +225,10 @@ static void performance_update(SDL_AudioDeviceID device,AudioState *audio)
     perf_button(334,12,78,30,keep_out.duration==0?"30 S":keep_out.duration==1?"60 S":"5 MIN",129,0,0);
     perf_button(420,12,150,30,keep_out.thread?"SAVING":"KEEP OUT",130,keep_out.thread!=NULL,1);
     perf_rect(786,20,12,12,m.always_on_top?accent:dim);perf_small(808,20,"ON TOP",text);
-    perf_button(580,12,184,30,"COUNTERWEIGHT",127,0,0);
+    if(performance_city){
+        perf_button(580,12,108,30,"COUNTERWT",127,0,0);
+        perf_button(690,12,74,30,"G CITY",159,market_active(),0);
+    }else perf_button(580,12,184,30,"COUNTERWEIGHT",127,0,0);
     const char *commands[]={"PLAY GROUP","PAUSE GROUP","RESET GROUP"};
     for(int i=0;i<3;++i)perf_button(20+i*190,54,180,34,commands[i],PERF_BUTTON_PLAY+i,0,1);
     char line[160];snprintf(line,sizeof(line),"%uJ / %uR",performance_popcount(s.selected),performance_popcount(s.running&s.selected));perf_small(596,64,line,dim);

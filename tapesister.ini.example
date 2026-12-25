@@ -11,7 +11,7 @@ CdpBinPath=
 [Games]
 ; No leaves existing Counterweight cards unbound and preserves their settings.
 counterweight=yes
-; Reserved for the future city module. No renderer ships in this build.
+; Set yes to enable the walkable Low Market preview in F11 (G CITY).
 grand_theft_audio=no
 
 [Startup]

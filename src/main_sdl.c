@@ -11,6 +11,7 @@
 #include "tapesister/fx_rack.h"
 #include "tapesister/spectral.h"
 #include "tapesister/counterweight.h"
+#include "low_market.h"
 #include "tapesister/mandala_sdl.h"
 #include "tapesister/ui_schedule.h"
 #if defined(__SSE2__)
@@ -15471,6 +15472,7 @@ int main(int argc, char **argv)
         ts_profile_end(TS_PROF_CONTROL, profile_control);
         uint64_t profile_events = ts_profile_begin(TS_PROF_EVENTS);
         while (event_pending ? (event = pending_event, event_pending = 0, 1) : SDL_PollEvent(&event)) {
+            if(market_event(&event))continue;
             if(du_net_event(window,&event))continue;
             if(du_event(window,&event))continue;
             if(ns_text_event(&event))continue;
@@ -19795,6 +19797,7 @@ int main(int argc, char **argv)
             window_drawable(spatial_window.window) || window_drawable(recall_net.window) || window_drawable(du_net.window);
         unsigned service_ms = ts_ui_refresh_ms(any_visible, editing, animated);
         if ((recall_sender.socket || recall_sender.transport_source || (recall_sender.matrix_enabled && recall_sender.has_sends)) && service_ms>32u) service_ms=32u;
+        service_ms=market_service(service_ms);
         service_ms=cw_service_interval(service_ms);
         if ((sp.window || sp.run || sp.filter) && service_ms>32u) service_ms=32u;
         if ((window_drawable(recall_net.window) || window_drawable(du_net.window)) && service_ms>200u) service_ms=200u;
@@ -19938,6 +19941,7 @@ int main(int argc, char **argv)
     collect_release_libraries();
     ts_sample_free(&personal.source);
     ts_sample_free(&evo.preview);ts_sample_free(&evo.donor);
+    market_close();
     performance_close();matrix_close();source_route_close();
     fx_clipboard_clear();free(fx_canvas.dest);
     ts_audio_health_close();
