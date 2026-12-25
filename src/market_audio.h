@@ -2,7 +2,7 @@
 #define TS_MARKET_AUDIO_H
 #include <SDL2/SDL.h>
 /* Each delay fits 85 ms at the maximum internal room rate of 24 kHz. */
-enum { MARKET_LINE=2048 };
+enum { MARKET_LINE=2048, MARKET_TILES=6, MARKET_CHUNK=128 };
 typedef struct {
     float roof,lane,market,wet,sin_yaw,cos_yaw,bounce[4];
 } MarketResponse;
@@ -20,6 +20,12 @@ typedef struct {
     double beat, phase[14];
     unsigned rate, step, random, live;
     MarketRoom room;
+    /* The audio thread only owns its local chunk, never a bank pointer. */
+    struct {
+        float target[4],current[4],low,pcm[MARKET_CHUNK];
+    } tiles[MARKET_TILES];
+    unsigned cursor,playing,version;
+    double elapsed;
 } MarketAudio;
 typedef struct { float left,right,field[3]; } MarketFrame;
 int market_audio_begin(MarketAudio *s,unsigned rate,int canvas);
