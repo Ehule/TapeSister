@@ -8,6 +8,12 @@ ExchangePath=
 ; When blank, TapeSister checks cdp/bin beside the executable, then ./cdp/bin.
 CdpBinPath=
 
+[Games]
+; No leaves existing Counterweight cards unbound and preserves their settings.
+counterweight=yes
+; Reserved for the future city module. No renderer ships in this build.
+grand_theft_audio=no
+
 [Startup]
 ; Install assets/tapesister_welcome.wav into bank 01 on a fresh launch.
 startup_welcome_sample=1

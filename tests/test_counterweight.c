@@ -1582,6 +1582,25 @@ static void filter_test(void)
     }
 }
 
+static void game_config_test(void)
+{
+    static TsConfig cfg;
+    char error[256];
+    const char *path="counterweight-switch-test.ini";
+    FILE *f=fopen(path,"wbx");assert(f);
+    fputs("[Games]\ncounterweight=No\ngrand_theft_audio=yes\n",f);fclose(f);
+    assert(ts_config_load(&cfg,path,error,sizeof error));
+    assert(cfg.counterweight_disabled && cfg.grand_theft_audio_enabled);
+    assert(ts_config_save(&cfg,path,error,sizeof error));
+    ts_config_init(&cfg);
+    assert(!cfg.counterweight_disabled && !cfg.grand_theft_audio_enabled);
+    assert(ts_config_load(&cfg,path,error,sizeof error));
+    assert(cfg.counterweight_disabled && cfg.grand_theft_audio_enabled);
+    f=fopen(path,"wb");assert(f);fputs("counterweight=maybe\n",f);fclose(f);
+    assert(!ts_config_load(&cfg,path,error,sizeof error));
+    assert(remove(path)==0);
+}
+
 static void canvas_test(void)
 {
     static TsMatrixControls c,copy;
@@ -1594,13 +1613,22 @@ static void canvas_test(void)
     assert(ts_matrix_effects_restore(&sound.sister.matrix_effects,&c,48000));
     assert(ts_matrix_set(&sound.sister.matrix,&c,48000));
     matrix_window.controls=view.config.matrix=c;
+    assert(!view.config.counterweight_disabled);
+    view.config.counterweight_disabled=1;
+    cw_show(host,device,&sound,&view);
+    cw_open_card(host,device,&sound,&view,first);
+    assert(!cw.window && !cw_cards && !sound.cw_tracks);
+    assert(ts_fx_find(&view.config.matrix,first)==0 && ts_fx_find(&view.config.matrix,second)==16);
+    view.config.counterweight_disabled=0;
     cw_open_card(host,device,&sound,&view,first);
     CwWindow *one=cw_cards;assert(one && one->window);
     cw_open_card(host,device,&sound,&view,second);
     CwWindow *two=cw_cards;assert(two && two!=one && two->window);
     cw_open_card(host,device,&sound,&view,first);
     assert(cw_cards==two && two->next_card==one && !one->next_card);
-    SDL_Event e={0};e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_SPACE;
+    /* Clear the entire SDL union, including keyboard modifiers and repeat. */
+    SDL_Event e;SDL_zero(e);e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_SPACE;
+    assert(e.key.keysym.mod==KMOD_NONE && !e.key.repeat);
     e.key.windowID=one->id;
     assert(cw_event(&e,host,device,&sound,&view,&bank));
     assert(!sound.counterweight && render(10)>0 && one->sound.frames==2560 && !two->sound.frames);
@@ -1712,6 +1740,7 @@ int main(int argc,char **argv)
         temple_test();
         progress_test();movement_test();
         callback_test();
+        game_config_test();
         canvas_test();
         bank_test();
         card_links_test();

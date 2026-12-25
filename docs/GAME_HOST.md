@@ -43,3 +43,39 @@ does not carry project IDs, live links, external audio, FX chains or changes
 to timbre over time. The WAV remains separate. Keep imported materials before
 rebuilding a bank from recipes because project-only sources cannot regenerate.
 Existing v1 and v2 .cwscore files retain their original behavior.
+
+## Optional desktop loading
+
+Under [Games] in tapesister.ini, set counterweight=no and restart to prevent
+F11, score drops and FX Canvas from opening a board or starting a bank worker.
+Existing unbound cards pass input through and remain editable in the graph.
+Use counterweight=yes (default) to restore access. The core remains compiled
+in for project compatibility. The separate executable ignores desktop switches.
+grand_theft_audio=no is reserved and persists on save. Setting it to yes cannot
+activate a city renderer until one exists.
+
+To run the full configured CTest catalog in addition to the PR manifest,
+configure build-pr and run cmake -DPR_FULL_REGRESSION=ON -P .github/pr-checks.cmake.
+
+## Follow-up for standalone puzzle design
+
+Before release, playtest each mode without coaching or Autopilot. Warehouse is
+the reference for clarity. At any difficulty the player should be able to say
+what to do next, what changed after a move and how the room ends. Audit challenge
+separately from clarity. Keep free sound exploration available.
+
+Draft short Help prompts to test against the actual rules in a later design pass.
+
+| Mode | Goal to explain | What to show during play |
+| --- | --- | --- |
+| Warehouse | Push a cube onto every pad, then reach the hatch. | Pads still empty |
+| Mixed | Check whether this room calls for matches or deliveries. | Current room objective and remaining work |
+| Match | Join like materials until you reach the quota and open the hatch. | Groups left and any locks |
+| Endless | Finish the current room and continue your run. | Room objective, run length and a proposed personal target |
+| Shapes | Move the four cubes into the silhouette. | Missing cells and hatch location |
+| Adventure | Use switches and bridges to deliver the cargo. | Unpowered bridges and remaining deliveries |
+| Advanced | Match the requested cargo or clear mixed stacks. | Required material or stack condition |
+| Free Play | Try a listening challenge, such as balancing two materials. | Optional goal with an explicit finish signal |
+
+These are design questions for a later pass. No changes to puzzle logic,
+campaign progress, Help screens or scoring are part of the host extraction.
