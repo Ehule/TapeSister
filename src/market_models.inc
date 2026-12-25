@@ -108,6 +108,24 @@ static void wheel(Market *m,int side,float z,float roll)
         face(m,u,v,h,h,i%3?0x816277:0x3d3046);
     }
 }
+/* Pulse on the shared tempo. The strips are in van space, so passing
+   pedestrians occlude them and the reflected copy lands on the road. */
+static void sound_waves(Market *m,Color tint)
+{
+    for(int sign=-1;sign<=1;sign+=2){
+        for(int j=0;j<3;j++){
+            float phase=fmodf(m->time*(92.f/60)+j/3.f,1);
+            float r=1.12f+.78f*phase,w=.056f-.017f*phase;
+            Color color=mix(tint,0xbaf8ef,(int)(phase*173));
+            for(int k=0;k<8;k++){
+                float a=(k-4)*.132f,b=a+.132f;
+                float ax=sign*cosf(a),ay=sinf(a),bx=sign*cosf(b),by=sinf(b);
+                face(m,(Vec){ax*r,1.49f+ay*r,-2.37f},(Vec){bx*r,1.49f+by*r,-2.37f},
+                       (Vec){bx*(r+w),1.49f+by*(r+w),-2.37f},(Vec){ax*(r+w),1.49f+ay*(r+w),-2.37f},color);
+            }
+        }
+    }
+}
 static void van(Market *m,int id)
 {
     Van v=m->player.rig[id];
@@ -161,6 +179,7 @@ static void van(Market *m,int id)
     box(m,0,.48f,0,2.26f,.048f,4.527f,0xb99790);
     box(m,0,.543f,-2.188f,.45f,.15f,.048f,GOLD);
     if(m->bz< -2.1f){
+        if(!quiet && !active && m->bz> -16)sound_waves(m,stripe);
         box(m,0,2.302f,-2.165f,1.36f,.059f,.086f,active && m->player.brake?0xff6261:0x633747);
         box(m,0,.732f,-2.14f,1.67f,1.557f,.085f,0x251728);
         mural(m,-.825f,-2.192f,1.65f,0,.735f,1.55f,SPEAKERS,0);

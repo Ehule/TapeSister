@@ -6,7 +6,7 @@
 
 enum { W=640,H=360, MAX_W=960,MAX_H=540, MINT=0x8ce1c8,GOLD=0xffbd70,INK=0x160f23 };
 typedef unsigned int Color;
-enum { ELEMENTS, ZOYA, PIECES, WALK, FACADES, SURFACE, HORIZON, ART_COUNT };
+enum { ELEMENTS, ZOYA, PIECES, WALK, FACADES, SURFACE, HORIZON, CROWD, ART_COUNT };
 typedef struct { Uint8 *bytes; int w,h,cell; } Atlas;
 typedef struct { float x,y,z; } Vec;
 typedef struct { float x,z,w,d,h; } Block;
@@ -324,6 +324,14 @@ int market_event(const SDL_Event *e)
     }
     if((e->type!=SDL_KEYDOWN && e->type!=SDL_KEYUP) || e->key.windowID!=m->id)return 0;
     int k=e->key.keysym.scancode;
+    if(m->player.talk && e->type==SDL_KEYDOWN &&
+       (k==SDL_SCANCODE_E || k==SDL_SCANCODE_ESCAPE)){
+        if(!e->key.repeat){
+            if(k==SDL_SCANCODE_E)take_gift(&m->player);
+            m->player.talk=0;
+        }
+        return 1;
+    }
     if(a->picking && e->type==SDL_KEYDOWN && picker_key(a,k,e->key.repeat))return 1;
     switch(k){
     case SDL_SCANCODE_T:if(!a->provider)return 0;break;
@@ -336,13 +344,13 @@ int market_event(const SDL_Event *e)
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
     case SDL_SCANCODE_1:case SDL_SCANCODE_2:case SDL_SCANCODE_3:
     case SDL_SCANCODE_C:case SDL_SCANCODE_G:case SDL_SCANCODE_E:case SDL_SCANCODE_V:
-    case SDL_SCANCODE_N:case SDL_SCANCODE_O:
+    case SDL_SCANCODE_Q:case SDL_SCANCODE_N:case SDL_SCANCODE_O:
     case SDL_SCANCODE_M:case SDL_SCANCODE_B:
     case SDL_SCANCODE_R:case SDL_SCANCODE_H:case SDL_SCANCODE_P:break;
     default:return 0; /* Keep TapeSister transport and panic available. */
     }
     m->keys[k]=e->type==SDL_KEYDOWN;
-    if(a->picking){m->keys[k]=0;return 1;}
+    if(a->picking || m->player.talk){m->keys[k]=0;return 1;}
     if(!m->keys[k] || e->key.repeat)return 1;
     if(k==SDL_SCANCODE_F)picker_open(m);
     if(k==SDL_SCANCODE_T)use_project(a);
@@ -366,7 +374,13 @@ int market_event(const SDL_Event *e)
     if(k==SDL_SCANCODE_R){
         reset_market(&m->player);m->radius=m->lift=0;
     }
-    if(k==SDL_SCANCODE_E && !m->help)interact(&m->player);
+    if(k==SDL_SCANCODE_E && !m->help){
+        interact(&m->player);
+        if(m->player.talk)memset(m->keys,0,sizeof m->keys);
+    }
+    if(k==SDL_SCANCODE_Q && !m->help && !m->player.driver){
+        if(!move_tile(&m->player))notify_source(a,"STEP INTO OPEN SPACE");
+    }
     if(k==SDL_SCANCODE_P){
         tour(&m->player);
         if(m->player.auto_walk)m->radius=m->lift=0;
@@ -397,7 +411,7 @@ unsigned market_service(unsigned interval)
     int remaining=SDL_min(ms,100u);
     while(!m->help && !m->materials.picking && remaining>0){
         int step=SDL_min(remaining,12);
-        walk(&m->player,step*.001f,f,side,turn,run);
+        if(!m->player.talk)walk(&m->player,step*.001f,f,side,turn,run);
         m->time=fmodf(m->time+step*.001f,630.f);
         remaining-=step;
     }

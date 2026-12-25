@@ -126,6 +126,19 @@ static void railway(Market *m)
             }
         }
     }
+    /* Vines hanging from the broken edge of the deck. */
+    for(int j=0;j<13;j++){
+        float x=-4.53f+j*2.46f;
+        for(int k=0;k<4;k++){
+            int length=3+pattern(j*23+k)%9;
+            for(int n=0;n<length;n++){
+                float u=x+k*.123f+.066f*sinf((float)n+k);
+                float y=6.17f-.137f*n;
+                Color leaf=(n+j+k)%3==0?0xc6a338:0x887434;
+                box(m,u,y,12.09f,.118f,.184f,.108f,leaf);
+            }
+        }
+    }
     float train=fmodf(m->time*4,63)-23;
     for(int k=0;k<4;k++){
         float x=train+k*4.62f;
@@ -169,6 +182,34 @@ static void garage(Market *m,float x,float z,float angle,int id)
         }
     }
     world(m);
+}
+/* Foot traffic stays on the shoulders of the streets. Choose the facing
+   from the travel vector in the current camera, including the mirror. */
+static void crowd(Market *m)
+{
+    static const struct { float x,z,dx,dz,start; } paths[]={
+        {1.52f,10,0,12,.06f},{-1.89f,6.5f,0,15,.18f},{.65f,11,0,13,.82f},
+        {-2.77f,19,5.83f,0,.24f},{-3.76f,22,7.75f,0,.62f},
+        {5.45f,20,12.5f,0,.71f},{1,25.56f,13.21f,0,.85f},
+        {24.1f,2,0,19,.19f},{20.16f,10,0,12,.74f},{18,24.75f,7.6f,0,.36f},
+        {3.27f,-2.61f,9,0,.44f},{5.4f,3.66f,9.6f,0,.84f}
+    };
+    if(!m->art[CROWD].bytes)return;
+    for(unsigned i=0;i<SDL_arraysize(paths);i++){
+        float speed=1.02f+i%4*.12f,length=paths[i].dx+paths[i].dz;
+        float cycle=fmodf(paths[i].start*2+m->time*speed/length,2);
+        float dir=cycle<1?1:-1,t=cycle<1?cycle:2-cycle;
+        float x=paths[i].x+paths[i].dx*t,z=paths[i].z+paths[i].dz*t;
+        Vec pos=eye(m,(Vec){x,0,z});
+        if(pos.z<2.5f || fabsf(pos.x)>pos.z+1 ||
+           hypotf(x-m->player.x,z-m->player.z)<1.5f || !clear_at(&m->player,x,z,.28f))continue;
+        float f=dir*(paths[i].dx*m->s+paths[i].dz*m->c)/length;
+        int row=f>.64f?0:f<-.64f?1:2;
+        int flip=dir*(paths[i].dx*m->c-paths[i].dz*m->s)<0;
+        int frame=(int)(m->time*speed*5.6f+i)&3;
+        if(!m->mirror && m->quality!=LITE)shadow(m,x,z,.57f);
+        sprite(m,CROWD,frame,row,x,-.035f,z,1.79f+.076f*(i%3),flip);
+    }
 }
 static void scene(Market *m)
 {
@@ -228,6 +269,7 @@ static void scene(Market *m)
         }
     }
     for(int i=0;i<VANS;i++)van(m,i);
+    crowd(m);
     sound_objects(m);
     locals(m);
     if(!m->player.driver && !m->mirror && !m->art[WALK].bytes)actor(m);
