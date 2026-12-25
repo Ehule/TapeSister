@@ -314,6 +314,33 @@ static void source_test(void)
     SDL_free(dir);SDL_free(bad);SDL_free(good);
     press(SDL_SCANCODE_R);
 }
+static void exchange_test(void)
+{
+    Walker *p=&city->player;
+    reset_market(p);
+    press(SDL_SCANCODE_E);assert(p->talk);paint(city);
+    press(SDL_SCANCODE_ESCAPE);assert(!p->talk && !p->tiles);
+    press(SDL_SCANCODE_E);press(SDL_SCANCODE_E);
+    assert(p->tiles==1 && p->held==1 && !p->talk);
+    press(SDL_SCANCODE_P);
+    for(int i=0;i<384;i++)walk(p,.01f,0,0,0,0);
+    assert(p->auto_walk && p->held==1 && fabsf(p->z-14)<1);
+    assert(p->spot[0].z==p->z);
+    press(SDL_SCANCODE_P);press(SDL_SCANCODE_Q);
+    assert(!p->held && p->placed==1);
+    float z=p->spot[0].z;
+    for(int i=0;i<17;i++)walk(p,.01f,0,1,0,0);
+    assert(p->spot[0].z==z && p->x>p->spot[0].x);
+    publish_pose(city);
+    MarketAudio audio={0};
+    assert(market_audio_begin(&audio,48000,1) && audio.tiles[0].target[2]>0);
+    press(SDL_SCANCODE_Q);
+    assert(p->held==1 && !p->placed);
+    p->x=4.55f;p->z=11;p->angle=1.57f;
+    press(SDL_SCANCODE_Q);assert(p->held==1);
+    press(SDL_SCANCODE_R);
+    assert(!p->placed && !p->held && !p->tiles && p->spot[0].x==objects[0].x);
+}
 static void display_test(void)
 {
     for(int i=0;i<ART_COUNT;i++)assert(city->art[i].bytes);
@@ -351,7 +378,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    acoustics_test();vehicle_test();discovery_test();source_test();display_test();market_service(100);
+    acoustics_test();vehicle_test();discovery_test();source_test();exchange_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
     press(SDL_SCANCODE_W);
     city->last=SDL_GetTicks()-50;
