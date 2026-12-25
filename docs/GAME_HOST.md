@@ -25,3 +25,21 @@ and compiler runtimes on the target machine. No TapeSister executable is needed.
 The detached host has a private, transient tile bank and scene. Space toggles
 audio, P runs Autopilot, C changes avatar, U opens materials, F2 records.
 Drop a .cwscore on the board to load it. A new launch rolls fresh FM materials.
+
+## Transfer a performance
+
+In either host use F2 → WAV + Score, then Finish + Save. The WAV is the stereo
+board tap before downstream effects. Use Ctrl+Shift+S with the board focused
+after finishing a score to export a separate .cwsession in Captures. Drop that
+file directly on an open Counterweight board in either app, then select Replay.
+Use Materials → Keep to turn the restored textures into editable TapeSister
+tiles or cards. This does not replace your project. Wait for any pending bank
+render to finish before importing.
+
+A session pairs the recorded moves with the **current** 12 material textures,
+gains, recipe, key, scale, octave, tone, BPM, hit mode, level and resonance.
+You can deliberately change the sounds before exporting. The portable file
+does not carry project IDs, live links, external audio, FX chains or changes
+to timbre over time. The WAV remains separate. Keep imported materials before
+rebuilding a bank from recipes because project-only sources cannot regenerate.
+Existing v1 and v2 .cwscore files retain their original behavior.
