@@ -307,11 +307,32 @@ static void spatial_tick(TsSpatial *s, unsigned channels, int pair,const TsSpeak
         }
     }
 }
-static void spatial_process(TsSpatial *s, TsStereoFrame in, float *out, unsigned channels, int pair,const TsSpeakerSetup *setup)
+/* Transform basis vectors once per control hop. Do not spread a second time
+   or collapse the independent front/back component to a stereo pair. */
+static void field_tick(TsSpatial *s)
+{
+    const TsSpatialControls *c=&s->controls;
+    for(int j=0;j<3;j++){
+        float axis[4]={0};
+        axis[j]=1;
+        ts_spatial_transform(axis,s->view.value,c->transform);
+        for(int i=0;i<c->speakers;i++){
+            float v=0;
+            for(int k=0;k<3;k++)v+=axis[k]*s->decoder[i][k];
+            s->field_target[i][j]=v*powf(10.f,c->trim_db[i]/20.f);
+        }
+    }
+}
+static void spatial_process(TsSpatial *s, TsStereoFrame in, float *out, unsigned channels,
+                            int pair,const TsSpeakerSetup *setup,const float *field)
 {
     if (!s->ready || channels<2) return;
     const TsSpatialControls *c = &s->controls;
-    if (!s->hop--) { spatial_tick(s, channels, pair,setup); s->hop = HOP-1; }
+    if (!s->hop--) {
+        spatial_tick(s, channels, pair,setup);
+        if(field && c->enabled)field_tick(s);
+        s->hop = HOP-1;
+    }
     float active = c->enabled && s->view.available ? 1.f : 0.f;
     s->wet += s->smoothing * (active - s->wet);
     if (fabsf(active-s->wet)<.0001f) s->wet=active;
@@ -329,6 +350,13 @@ static void spatial_process(TsSpatial *s, TsStereoFrame in, float *out, unsigned
     for (int i = 0; field_active && i < TS_SPATIAL_SPEAKERS; ++i) {
         for (int j = 0; j < 2; ++j) s->matrix[i][j] += s->smoothing * (s->target[i][j] - s->matrix[i][j]);
         float v = in.l * s->matrix[i][0] + in.r * s->matrix[i][1];
+        if(field && i<c->speakers){
+            for(int j=0;j<3;j++){
+                float *coefficient=&s->field_matrix[i][j];
+                *coefficient+=s->smoothing*(s->field_target[i][j]-*coefficient);
+                if(isfinite(field[j]))v+=field[j]* *coefficient;
+            }
+        }
         s->delay[(size_t)i*s->delay_frames + s->write] = v;
         float target = c->delay_ms[i] * .001f * s->sample_rate;
         s->delay_current[i] += s->smoothing * (target - s->delay_current[i]);
@@ -384,9 +412,12 @@ static void spatial_process(TsSpatial *s, TsStereoFrame in, float *out, unsigned
 }
 
 void ts_spatial_process(TsSpatial *s,TsStereoFrame in,float *out,unsigned channels,int pair)
-{spatial_process(s,in,out,channels,pair,NULL);}
+{spatial_process(s,in,out,channels,pair,NULL,NULL);}
 void ts_spatial_process_bus(TsSpatial *s,TsStereoFrame in,float *out,unsigned channels,const TsSpeakerSetup *speakers)
-{if(speakers)spatial_process(s,in,out,channels,0,speakers);}
+{if(speakers)spatial_process(s,in,out,channels,0,speakers,NULL);}
+void ts_spatial_process_bus_field(TsSpatial *s,TsStereoFrame in,const float field[3],
+                                  float *out,unsigned channels,const TsSpeakerSetup *speakers)
+{if(speakers)spatial_process(s,in,out,channels,0,speakers,field);}
 void ts_spatial_resize(TsSpatialControls *c,int count,int available)
 {
     if(available<3)return;
