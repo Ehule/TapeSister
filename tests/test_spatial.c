@@ -227,8 +227,26 @@ static void additive_bus(void)
     ts_spatial_resize(&c,16,16);assert(!memcmp(&c,&custom,sizeof(c))); /* At the limit, preserve manual angles. */
     ts_spatial_free(&s);
 }
+static void quad_field(void)
+{
+    TsSpeakerSetup setup;ts_speakers_default(&setup);
+    TsSpatial s;ts_spatial_init(&s);assert(ts_spatial_prepare(&s,48000));
+    TsSpatialControls c=s.controls;c.enabled=1;ts_spatial_set(&s,&c);
+    for(int axis=1;axis<=2;axis++)for(int sign=-1;sign<=1;sign+=2){
+        float field[3]={.07071068f,0,0},out[16];
+        field[axis]=sign*.1f;
+        for(int t=0;t<14000;t++){
+            memset(out,0,sizeof out);
+            ts_spatial_process_bus_field(&s,(TsStereoFrame){0,0},field,out,16,&setup);
+        }
+        float front=out[0]+out[1]-out[2]-out[3];
+        float left=out[0]+out[2]-out[1]-out[3];
+        assert(sign*(axis==1?front:left)>.001f);
+    }
+    ts_spatial_free(&s);
+}
 int main(void)
 {
-    decoders();transform_vectors();routing();transitions_and_motion();persistence();capture_workflow();additive_bus();
+    quad_field();decoders();transform_vectors();routing();transitions_and_motion();persistence();capture_workflow();additive_bus();
     puts("Ambisonics: decoder reconstruction, ATK transforms, stereo sides, output ownership, motion, smoothing and persistence passed");return 0;
 }
