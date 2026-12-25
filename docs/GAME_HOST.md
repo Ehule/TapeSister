@@ -43,3 +43,16 @@ does not carry project IDs, live links, external audio, FX chains or changes
 to timbre over time. The WAV remains separate. Keep imported materials before
 rebuilding a bank from recipes because project-only sources cannot regenerate.
 Existing v1 and v2 .cwscore files retain their original behavior.
+
+## Optional desktop loading
+
+Under [Games] in tapesister.ini, set counterweight=no and restart to prevent
+F11, score drops and FX Canvas from opening a board or starting a bank worker.
+Existing unbound cards pass input through and remain editable in the graph.
+Use counterweight=yes (default) to restore access. The core remains compiled
+in for project compatibility. The separate executable ignores desktop switches.
+grand_theft_audio=no is reserved and persists on save. Setting it to yes cannot
+activate a city renderer until one exists.
+
+To run the full configured CTest catalog in addition to the PR manifest,
+configure build-pr and run cmake -DPR_FULL_REGRESSION=ON -P .github/pr-checks.cmake.

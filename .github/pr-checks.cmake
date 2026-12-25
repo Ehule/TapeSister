@@ -60,3 +60,12 @@ if("tapesister_history_tests" IN_LIST pr_tests)
     message(STATUS "${metric}")
   endforeach()
 endif()
+
+# Explicit opt-in for release candidates and the final game integration branch.
+# The normal checked manifest above always runs, including its target checks.
+if(PR_FULL_REGRESSION OR "$ENV{GITHUB_HEAD_REF}" MATCHES "^games/03-")
+  execute_process(COMMAND "${CMAKE_COMMAND}" --build "${PR_BUILD_DIR}" --parallel 2
+    COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${pr_ctest}" --test-dir "${PR_BUILD_DIR}"
+    --output-on-failure --no-tests=error COMMAND_ERROR_IS_FATAL ANY)
+endif()
