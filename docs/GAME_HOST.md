@@ -56,3 +56,26 @@ activate a city renderer until one exists.
 
 To run the full configured CTest catalog in addition to the PR manifest,
 configure build-pr and run cmake -DPR_FULL_REGRESSION=ON -P .github/pr-checks.cmake.
+
+## Follow-up for standalone puzzle design
+
+Before release, playtest each mode without coaching or Autopilot. Warehouse is
+the reference for clarity. At any difficulty the player should be able to say
+what to do next, what changed after a move and how the room ends. Audit challenge
+separately from clarity. Keep free sound exploration available.
+
+Draft short Help prompts to test against the actual rules in a later design pass.
+
+| Mode | Goal to explain | What to show during play |
+| --- | --- | --- |
+| Warehouse | Push a cube onto every pad, then reach the hatch. | Pads still empty |
+| Mixed | Check whether this room calls for matches or deliveries. | Current room objective and remaining work |
+| Match | Join like materials until you reach the quota and open the hatch. | Groups left and any locks |
+| Endless | Finish the current room and continue your run. | Room objective, run length and a proposed personal target |
+| Shapes | Move the four cubes into the silhouette. | Missing cells and hatch location |
+| Adventure | Use switches and bridges to deliver the cargo. | Unpowered bridges and remaining deliveries |
+| Advanced | Match the requested cargo or clear mixed stacks. | Required material or stack condition |
+| Free Play | Try a listening challenge, such as balancing two materials. | Optional goal with an explicit finish signal |
+
+These are design questions for a later pass. No changes to puzzle logic,
+campaign progress, Help screens or scoring are part of the host extraction.
