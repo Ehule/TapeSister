@@ -6,13 +6,13 @@
 
 enum { W=640,H=360, MAX_W=960,MAX_H=540, MINT=0x8ce1c8,GOLD=0xffbd70,INK=0x160f23 };
 typedef unsigned int Color;
-enum { ELEMENTS, ZOYA, PIECES, WALK, ART_COUNT };
+enum { ELEMENTS, ZOYA, PIECES, WALK, FACADES, SURFACE, HORIZON, ART_COUNT };
 typedef struct { Uint8 *bytes; int w,h,cell; } Atlas;
 typedef struct { float x,y,z; } Vec;
 typedef struct { float x,z,w,d,h; } Block;
 static const Block blocks[]={
-    {-10,4,10,22,14},{-10,20,10,10,19},{11,11,12,12,17},
-    {10,-9,18,8,14},{23,-9,8,8,23},{7,32,18,8,4},{23,32,13,8,13},
+    {-10,4,10,22,7},{-10,20,10,10,5.5f},{11,11,12,12,17},
+    {10,-9,18,8,6},{23,-9,8,8,23},{7,32,18,8,4},{23,32,13,8,6},
     {31,5,9,20,16},{32,22,10,13,22},
     {-3.8f,5,2.3f,4,2.6f},{-3.8f,10,2.3f,4,2.6f},
     {4,14,1,2,5},{-4,14,1,2,5},{19,14,1,2,5},{25,14,1,2,5}
@@ -85,25 +85,41 @@ static Vec eye(Market *m,Vec p)
     float u=x*m->s+z*m->c,y=(m->mirror?-p.y:p.y)-m->cy;
     return (Vec){x*m->c-z*m->s,y*m->level+u*m->tilt,u*m->level-y*m->tilt};
 }
-/* Clip a convex face in eye space. Screen-space inverse depth varies
-   linearly along each edge and across each scan line. */
-static void face(Market *m,Vec a,Vec b,Vec c,Vec d,Color color)
+typedef struct { float u,v; } UV;
+enum { FACADE_GLASS, FACTORY, SHOP, SHUTTER, SPEAKERS, PANEL, ASPHALT, CONCRETE };
+static Color sample_wall(const Market *m,int tile,float u,float v)
+{
+    const Atlas *a=&m->art[tile<4?FACADES:SURFACE];
+    int x=(tile&1)*a->cell+3+(int)(SDL_clamp(u,0.f,1.f)*(a->cell-7));
+    int y=((tile>>1)&1)*a->cell+3+(int)(SDL_clamp(v,0.f,1.f)*(a->cell-7));
+    const Uint8 *p=a->bytes+4*(y*a->w+x);
+    return (p[0]<<16)|(p[1]<<8)|p[2];
+}
+/* Clip in camera space, then interpolate inverse depth and UV divided by
+   depth. The same mapping is used in the reflected pass. */
+static void polygon(Market *m,Vec a,Vec b,Vec c,Vec d,Color color,int tile)
 {
     Vec v[]={eye(m,a),eye(m,b),eye(m,c),eye(m,d)},p[6];
-    if((v[0].z<.15f && v[1].z<.15f && v[2].z<.15f && v[3].z<.15f))return;
+    const UV corner[]={{0,1},{1,1},{1,0},{0,0}};
+    UV coord[6];
+    if(v[0].z<.15f && v[1].z<.15f && v[2].z<.15f && v[3].z<.15f)return;
     int n=0;
     float top=m->h,bottom=0,x0=m->w,x1=0;
     for(int i=0;i<4;i++){
-        Vec u=v[(i+3)%4],w=v[i];
+        int j=(i+3)%4;
+        Vec u=v[j],w=v[i];
         if((u.z<.15f)!=(w.z<.15f)){
             float t=(.15f-u.z)/(w.z-u.z);
+            coord[n]=(UV){corner[j].u+t*(corner[i].u-corner[j].u),
+                          corner[j].v+t*(corner[i].v-corner[j].v)};
             p[n++]=(Vec){u.x+t*(w.x-u.x),u.y+t*(w.y-u.y),.15f};
         }
-        if(w.z>=.15f)p[n++]=w;
+        if(w.z>=.15f){coord[n]=corner[i];p[n++]=w;}
     }
     if(n<3)return;
     for(int i=0;i<n;i++){
         float q=1/p[i].z;
+        coord[i].u*=q;coord[i].v*=q;
         p[i]=(Vec){m->w*.5f+p[i].x*m->focal*q,m->h*.5f-p[i].y*m->focal*q,q};
         x0=fminf(x0,p[i].x);x1=fmaxf(x1,p[i].x);
         if(p[i].y<top)top=p[i].y;
@@ -114,22 +130,50 @@ static void face(Market *m,Vec a,Vec b,Vec c,Vec d,Color color)
     float range=(v[0].z+v[1].z+v[2].z+v[3].z)*.25f;
     if(range>5)color=mix(color,0xbe94d4,SDL_min(209,(int)((range-5)*5.7f)));
     for(int y=(int)ceilf(top);y<bottom;y++){
-        float left=m->w,right=-1,ql=0,qr=0;
+        float left=1e9f,right=-1e9f,ql=0,qr=0;
+        UV l={0},r={0};
         for(int i=0,j=n-1;i<n;j=i++){
             Vec u=p[i],w=p[j];
             if((u.y>y)==(w.y>y))continue;
             float t=(y-u.y)/(w.y-u.y),x=u.x+t*(w.x-u.x),q=u.z+t*(w.z-u.z);
-            if(x<left){left=x;ql=q;}
-            if(x>right){right=x;qr=q;}
+            UV uv={coord[i].u+t*(coord[j].u-coord[i].u),coord[i].v+t*(coord[j].v-coord[i].v)};
+            if(x<left){left=x;ql=q;l=uv;}
+            if(x>right){right=x;qr=q;r=uv;}
         }
         if(right<=left)continue;
         float dq=(qr-ql)/(right-left);
         int start=SDL_max(0,(int)ceilf(left)),end=SDL_min(m->w,(int)ceilf(right));
         float q=ql+(start-left)*dq;
-        for(int x=start;x<end;x++,q+=dq)if(q>=m->inv[y][x]){
-            m->inv[y][x]=q;m->rgb[y][x]=color;
+        if(tile<0){
+            for(int x=start;x<end;x++,q+=dq)if(q>=m->inv[y][x]){
+                m->inv[y][x]=q;m->rgb[y][x]=color;
+            }
+            continue;
+        }
+        float du=(r.u-l.u)/(right-left),dv=(r.v-l.v)/(right-left);
+        float uu=l.u+(start-left)*du,vv=l.v+(start-left)*dv;
+        for(int x=start;x<end;x++,q+=dq,uu+=du,vv+=dv){
+            if(q<m->inv[y][x] || q<=0)continue;
+            float depth=1/q;
+            Color t=sample_wall(m,tile,uu*depth,vv*depth);
+            if(tile==PANEL){
+                if(color==0x218b8d)t=((t&255)<<16)|(t>>16)|((t>>8)&0xff00);
+                else if(color==0xa74276)t=(t&0xffff00)|((t>>16)*3/4);
+            }
+            int haze=SDL_clamp((int)(depth*6)-25,0,218);
+            m->inv[y][x]=q;m->rgb[y][x]=mix(t,0xb88ecf,haze);
         }
     }
+}
+static void face(Market *m,Vec a,Vec b,Vec c,Vec d,Color color)
+{
+    polygon(m,a,b,c,d,color,-1);
+}
+static void mural(Market *m,float x,float z,float dx,float dz,float y,float h,int tile,Color tint)
+{
+    if(!m->art[tile<4?FACADES:SURFACE].bytes)return;
+    polygon(m,(Vec){x,y,z},(Vec){x+dx,y,z+dz},(Vec){x+dx,y+h,z+dz},
+           (Vec){x,y+h,z},tint,tile);
 }
 static void box(Market *m,float x,float y,float z,float width,float h,float depth,Color col)
 {

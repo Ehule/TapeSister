@@ -207,6 +207,13 @@ static void display_test(void)
         assert(city->avatar==(i+1)%3);
         paint(city);
     }
+    /* A chase camera can cross a facade's near plane in either direction. */
+    Walker saved=city->player;
+    follow_van(&city->player,1);
+    for(int i=0;i<8;i++){
+        city->player.angle=i*.79f;city->radius=0;paint(city);
+    }
+    city->player=saved;city->radius=city->lift=0;
     int original=city->quality;
     Walker p=city->player;
     for(int i=0;i<PRESETS;i++){
