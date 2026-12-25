@@ -341,6 +341,55 @@ static void exchange_test(void)
     press(SDL_SCANCODE_R);
     assert(!p->placed && !p->held && !p->tiles && p->spot[0].x==objects[0].x);
 }
+static void take_test(void)
+{
+    MarketAudio audio={0};
+    float block[1024];
+    char path[sizeof take.path];
+    reset_market(&city->player);
+    city->muted=0;city->quiet_tiles=0;
+    publish_pose(city);
+    assert(market_audio_begin(&audio,48000,0));
+    press(SDL_SCANCODE_F2);assert(take_writer && atomic_load(&taking));
+    SDL_strlcpy(path,take.path,sizeof path);
+    market_audio_callback(&audio,(Uint8 *)block,sizeof block);
+    paint(city);
+    press(SDL_SCANCODE_F2);assert(!take_writer && !atomic_load(&taking));
+    SDL_AudioSpec spec;
+    Uint8 *buf=NULL;
+    Uint32 len=0;
+    assert(SDL_LoadWAV(path,&spec,&buf,&len));
+    assert(spec.freq==48000 && spec.channels==2 && spec.format==AUDIO_F32SYS);
+    assert(len==sizeof block && memcmp(buf,block,len)==0);
+    SDL_FreeWAV(buf);remove(path);
+    /* The optional direct field still records a non-silent stereo monitor.
+       Stop on a device rate transition before any mismatched frame. */
+    city->array=1;publish_pose(city);
+    memset(&audio,0,sizeof audio);
+    assert(market_audio_begin(&audio,44100,1));
+    press(SDL_SCANCODE_F2);assert(take_writer);
+    SDL_strlcpy(path,take.path,sizeof path);
+    for(int i=0;i<8192;i++){
+        MarketFrame f=market_audio_frame(&audio);
+        assert(f.left==0 && f.right==0);
+    }
+    assert(market_audio_begin(&audio,48000,1));market_audio_frame(&audio);
+    market_service(10);assert(!take_writer);
+    assert(SDL_LoadWAV(path,&spec,&buf,&len));
+    assert(spec.freq==44100 && len==8192*2*sizeof(float));
+    float peak=0;
+    for(unsigned i=0;i<len/sizeof(float);i++)peak=fmaxf(peak,fabsf(((float *)buf)[i]));
+    assert(peak>.01f);
+    SDL_FreeWAV(buf);remove(path);
+    city->array=0;publish_pose(city);
+    press(SDL_SCANCODE_F2);assert(take_writer);
+    SDL_strlcpy(path,take.path,sizeof path);
+    market_audio_callback(&audio,(Uint8 *)block,sizeof block);
+    market_close();assert(!take_writer && !market_active());
+    assert(SDL_LoadWAV(path,&spec,&buf,&len) && len==sizeof block);
+    SDL_FreeWAV(buf);remove(path);
+    assert(market_open());
+}
 static void display_test(void)
 {
     for(int i=0;i<ART_COUNT;i++)assert(city->art[i].bytes);
@@ -378,7 +427,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    acoustics_test();vehicle_test();discovery_test();source_test();exchange_test();display_test();market_service(100);
+    acoustics_test();vehicle_test();discovery_test();source_test();exchange_test();take_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
     press(SDL_SCANCODE_W);
     city->last=SDL_GetTicks()-50;
