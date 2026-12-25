@@ -7,12 +7,13 @@ static SDL_atomic_t source_pose[VANS],pose_epoch;
 static void publish_pose(Market *m)
 {
     if(m)m->space=measure_space(&m->player);
+    float yaw=m?listener_yaw(m):0;
     unsigned tiles[MARKET_TILES]={0};
     if(m && !m->quiet_tiles){
         const Walker *p=&m->player;
         for(int i=0;i<MARKET_TILES;i++)if(p->tiles&(1<<i)){
             float dx=p->spot[i].x-p->x,dz=p->spot[i].z-p->z;
-            float theta=p->held==i+1?0:remainderf(p->angle-atan2f(dx,dz),6.28318531f);
+            float theta=p->held==i+1?0:remainderf(yaw-atan2f(dx,dz),6.28318531f);
             unsigned angle=(unsigned)lroundf((theta+3.14159265f)*1024);
             unsigned range=(unsigned)lroundf(hypotf(dx,dz)*64);
             unsigned shade=(unsigned)lroundf(obstruction_at(p,dx,dz)*63);
@@ -20,7 +21,7 @@ static void publish_pose(Market *m)
         }
     }
     SDL_AtomicAdd(&pose_epoch,1);
-    if(m)publish_space(m);
+    if(m)publish_space(m,yaw);
     for(int i=0;i<MARKET_TILES;i++)SDL_AtomicSet(&tile_pose[i],(int)tiles[i]);
     for(int i=0;i<VANS;i++){
         unsigned word=0;
@@ -28,7 +29,7 @@ static void publish_pose(Market *m)
             const Walker *p=&m->player;
             float dx=p->rig[i].x-p->x,dz=p->rig[i].z-p->z;
             int cabin=p->driver==i+1;
-            float angle=cabin?0:remainderf(p->angle-atan2f(dx,dz),6.28318531f);
+            float angle=cabin?0:remainderf(yaw-atan2f(dx,dz),6.28318531f);
             unsigned bearing=(unsigned)lroundf((angle+3.14159265f)*4096);
             unsigned range=(unsigned)lroundf(hypotf(dx,dz)*256);
             word=1|(bearing<<1)|(range<<16)|(((m->muted>>i)&1u)<<30);
