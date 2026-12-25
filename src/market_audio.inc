@@ -4,25 +4,47 @@
 /* Publish each bearing and distance together in the listener's frame. The
    audio thread never follows a pointer into the city or waits for the UI. */
 static SDL_atomic_t source_pose[VANS],pose_epoch;
+/* The longest diagonal is under 109 m. Cover 128 m in both
+   packed formats so distance cannot spill into mute or occlusion. */
+enum { TILE_UNITS=32, VAN_UNITS=128 };
+static SDL_atomic_t repeats[RELAYS][2],patch_pose;
+static unsigned point_word(const Walker *p,float yaw,float x,float z,int carried)
+{
+    float dx=x-p->x,dz=z-p->z;
+    float theta=carried?0:remainderf(yaw-atan2f(dx,dz),6.28318531f);
+    unsigned angle=(unsigned)lroundf((theta+3.14159265f)*1024);
+    unsigned range=(unsigned)SDL_min(4095L,lroundf(hypotf(dx,dz)*TILE_UNITS));
+    unsigned shade=(unsigned)lroundf(obstruction_at(p,dx,dz)*63);
+    return 1|(angle<<1)|(range<<14)|(shade<<26);
+}
 static void publish_pose(Market *m)
 {
     if(m)m->space=measure_space(&m->player);
     float yaw=m?listener_yaw(m):0;
     unsigned tiles[MARKET_TILES]={0};
+    unsigned relay[RELAYS][2]={{0}};
     if(m && !m->quiet_tiles){
         const Walker *p=&m->player;
-        for(int i=0;i<MARKET_TILES;i++)if(p->tiles&(1<<i)){
-            float dx=p->spot[i].x-p->x,dz=p->spot[i].z-p->z;
-            float theta=p->held==i+1?0:remainderf(yaw-atan2f(dx,dz),6.28318531f);
-            unsigned angle=(unsigned)lroundf((theta+3.14159265f)*1024);
-            unsigned range=(unsigned)lroundf(hypotf(dx,dz)*64);
-            unsigned shade=(unsigned)lroundf(obstruction_at(p,dx,dz)*63);
-            tiles[i]=1|(angle<<1)|(range<<14)|(shade<<26);
+        for(int i=0;i<MARKET_TILES;i++)if(p->tiles&(1<<i))
+            tiles[i]=point_word(p,yaw,p->spot[i].x,p->spot[i].z,p->held==i+1);
+        for(int i=0;i<RELAYS;i++)if(p->patch[i]){
+            Block b=blocks[FIRST_RELAY+i],r=blocks[FIRST_SPEAKER+i];
+            /* The source is on the cabinet face. Aim the return inward. */
+            float yaw0=stations[i].yaw;
+            relay[i][0]=point_word(p,yaw,b.x-.78f*sinf(yaw0),b.z-.78f*cosf(yaw0),0);
+            if(!p->solo || p->solo==i+1)
+                relay[i][1]=point_word(p,yaw,r.x+(33-r.x)*.28f,r.z+(34-r.z)*.28f,0);
         }
     }
     SDL_AtomicAdd(&pose_epoch,1);
     if(m)publish_space(m,yaw);
     for(int i=0;i<MARKET_TILES;i++)SDL_AtomicSet(&tile_pose[i],(int)tiles[i]);
+    unsigned patch=0;
+    for(int i=0;i<RELAYS;i++){
+        if(m)patch|=(unsigned)m->player.patch[i]<<(i*8);
+        for(int j=0;j<2;j++)SDL_AtomicSet(&repeats[i][j],(int)relay[i][j]);
+    }
+    SDL_AtomicSet(&patch_pose,(int)patch);
     for(int i=0;i<VANS;i++){
         unsigned word=0;
         if(m){
@@ -31,7 +53,7 @@ static void publish_pose(Market *m)
             int cabin=p->driver==i+1;
             float angle=cabin?0:remainderf(yaw-atan2f(dx,dz),6.28318531f);
             unsigned bearing=(unsigned)lroundf((angle+3.14159265f)*4096);
-            unsigned range=(unsigned)lroundf(hypotf(dx,dz)*256);
+            unsigned range=(unsigned)SDL_min(16383L,lroundf(hypotf(dx,dz)*VAN_UNITS));
             word=1|(bearing<<1)|(range<<16)|(((m->muted>>i)&1u)<<30);
             if(m->array)word|=0x80000000u;
         }
@@ -43,6 +65,19 @@ static float range_gain(float distance)
 {
     return 1.f/(1.f+.012f*distance*distance);
 }
+/* Combine bearings of simultaneous copies of one loop before processing
+   its samples. Each copy has its own path gain and shares the loop clock. */
+static void add_tile_point(float *t,unsigned word,int acoustics,float level,unsigned rate)
+{
+    float d=((word>>14)&4095u)/(float)TILE_UNITS;
+    float angle=((word>>1)&8191u)/1024.f-3.14159265f;
+    float shade=acoustics?(word>>26)/63.f:0;
+    float gain=range_gain(d)*wall_gain(shade)*level;
+    TsFoaEncoder e={0};
+    ts_foa_encoder_prepare(&e,TS_RPP_ENCODER_POINT,1,angle,0,0);
+    for(int j=0;j<3;j++)t[j]+=(float)e.matrix[j][0]*gain;
+    t[3]=fmaxf(t[3],1-expf(-6.28318531f*(480+10000*gain*(1-shade))/rate));
+}
 int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
 {
     if(rate<8000 || rate>384000)return 0;
@@ -53,6 +88,10 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     for(int i=0;i<ROOM_WORDS;i++)space[i]=(unsigned)SDL_AtomicGet(&space_pose[i]);
     unsigned tiles[MARKET_TILES];
     for(int i=0;i<MARKET_TILES;i++)tiles[i]=(unsigned)SDL_AtomicGet(&tile_pose[i]);
+    unsigned relay[RELAYS][2];
+    unsigned patch=(unsigned)SDL_AtomicGet(&patch_pose);
+    for(int i=0;i<RELAYS;i++)for(int j=0;j<2;j++)
+        relay[i][j]=(unsigned)SDL_AtomicGet(&repeats[i][j]);
     /* Retain the last smooth targets for one block if a publish overlapped. */
     if((epoch&1) || SDL_AtomicGet(&pose_epoch)!=epoch)return s->live;
     unsigned word=pose[0];
@@ -68,7 +107,7 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     int acoustics=word && unpack(space[ZONES],3)>.5f;
     int audible=0;
     for(int i=0;i<VANS;i++){
-        float d=((pose[i]>>16)&16383u)/256.f;
+        float d=((pose[i]>>16)&16383u)/(float)VAN_UNITS;
         float bearing=((pose[i]>>1)&32767u)/4096.f-3.14159265f;
         TsFoaEncoder e={0};
         ts_foa_encoder_prepare(&e,TS_RPP_ENCODER_POINT,1,bearing,0,0);
@@ -91,14 +130,10 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
             if(s->tiles[i].current[0]>.00001f)s->playing=1;
             continue;
         }
-        float d=((tiles[i]>>14)&4095u)/64.f;
-        float angle=((tiles[i]>>1)&8191u)/1024.f-3.14159265f;
-        float shade=acoustics?(tiles[i]>>26)/63.f:0;
-        float gain=range_gain(d)*wall_gain(shade);
-        TsFoaEncoder e={0};
-        ts_foa_encoder_prepare(&e,TS_RPP_ENCODER_POINT,1,angle,0,0);
-        for(int j=0;j<3;j++)t[j]=(float)e.matrix[j][0]*gain;
-        t[3]=1-expf(-6.28318531f*(480+10000*gain*(1-shade))/rate);
+        t[0]=t[1]=t[2]=t[3]=0;
+        add_tile_point(t,tiles[i],acoustics,1,rate);
+        for(int k=0;k<RELAYS;k++)if(((patch>>(8*k))&255u)==(unsigned)i+1)
+            for(int j=0;j<2;j++)if(relay[k][j])add_tile_point(t,relay[k][j],acoustics,1.2f,rate);
         s->playing=1;audible=1;
     }
     room_prepare(&s->room,space,rate,acoustics && audible);

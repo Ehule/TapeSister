@@ -43,9 +43,15 @@ static MarketSpace measure_space(const Walker *p)
 {
     MarketSpace a={0};
     /* Deck spans both streets. Blend before the lip and release beyond it. */
-    a.bridge=soft_edge((3.85f-fabsf(p->z-14))/2.25f);
+    a.bridge=soft_edge((3.85f-fabsf(p->z-14))/2.25f)*soft_edge((30-p->x)/2);
     a.market=soft_edge((5.2f-fabsf(p->x))/2)*soft_edge((6.2f-fabsf(p->z-7))/2);
     a.lane=soft_edge((5-fabsf(p->x-22))/2)*soft_edge((9-fabsf(p->z-11))/3);
+    /* Ringing gantry, damped plant canopy, hard service alley and an
+       open central stage. Blend into the same field without new buffers. */
+    a.bridge+=.78f*soft_edge((7-fabsf(p->x-66))/3)*soft_edge((9-fabsf(p->z-12))/4);
+    a.market+=.93f*soft_edge((7-fabsf(p->x))/3)*soft_edge((10-fabsf(p->z-56))/4);
+    a.lane+=soft_edge((5-fabsf(p->z-34.5f))/3)*soft_edge((10-fabsf(p->x-55))/4);
+    a.lane+=.6f*soft_edge((11-fabsf(p->x-33))/4)*soft_edge((11-fabsf(p->z-34))/4);
     for(int i=0;i<VANS;i++)a.shadow[i]=obstruction(p,i);
     /* Probe the first surface west, east, south and north of the listener. */
     for(int i=0;i<4;i++)a.wall[i]=14;

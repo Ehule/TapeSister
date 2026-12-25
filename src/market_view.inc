@@ -1,3 +1,14 @@
+static int clear_shoulder(const Market *m,float aim,float offset)
+{
+    const Walker *p=&m->player;
+    float dx=m->cx+offset*m->c-p->x,dz=m->cz-offset*m->s-p->z;
+    int steps=1+(int)(hypotf(dx,dz)/.09f);
+    for(int i=1;i<=steps;i++){
+        float f=(float)i/steps;
+        if(!clear_above(p,p->x+dx*f,p->z+dz*f,.15f,aim+(m->cy-aim)*f))return 0;
+    }
+    return 1;
+}
 /* Smooth yaw only on the chase rig. Pitch up over walls instead of snapping
    through the driver's seat when there is no space for a horizontal boom. */
 static void camera(Market *m)
@@ -18,7 +29,10 @@ static void camera(Market *m)
     m->radius+=rate*(desire-m->radius);
     float pitch=(driving?.263f:.058f)+m->orbit.pitch;
     float reach=m->radius*cosf(pitch),dist=0;
-    while(dist+.08f<=reach && clear_at(p,p->x-(dist+.08f)*m->s,p->z-(dist+.08f)*m->c,.15f))
+    float aim=driving?2.11f:fminf(1.65f,.43f*m->radius);
+    float slope=tanf(pitch);
+    while(dist+.08f<=reach && clear_above(p,p->x-(dist+.08f)*m->s,p->z-(dist+.08f)*m->c,
+                                         .15f,aim+(dist+.08f)*slope))
         dist+=.08f;
     float extra=dist+.08f>=reach?0:acosf(SDL_clamp(dist/m->radius,0.f,1.f))-pitch;
     m->lift=fmaxf(extra,m->lift-.065f);
@@ -26,12 +40,11 @@ static void camera(Market *m)
     m->tilt=sinf(angle);m->level=cosf(angle);
     m->cx=p->x-m->radius*m->level*m->s;m->cz=p->z-m->radius*m->level*m->c;
     /* Lower the aim point at the closest zoom to keep both boots in shot. */
-    float aim=driving?2.11f:fminf(1.65f,.43f*m->radius);
     m->cy=aim+m->radius*m->tilt;
     if(!driving){
         float offset=.68f*m->level;
-        while(offset>.03f && !clear_at(p,m->cx+offset*m->c,m->cz-offset*m->s,.15f))
-            offset-=.03f;
+        while(offset>.025f && !clear_shoulder(m,aim,offset))offset*=.56f;
+        if(offset<=.025f)offset=0;
         m->cx+=offset*m->c;m->cz-=offset*m->s;
     }
     world(m);
@@ -100,6 +113,8 @@ static void pavement(Market *m)
         int fog=SDL_clamp((int)(z*5.8f)-25,0,240);
         for(int x=0;x<m->w;x++,wx+=dx,wz+=dz){
             float nx=fminf(fabsf(wx),fabsf(wx-22)),nz=fminf(fabsf(wz-23),fabsf(wz-1));
+            if(wx>33)nx=fminf(fabsf(wx-44),fabsf(wx-66));
+            if(wz>34)nz=fminf(fabsf(wz-45),fabsf(wz-67));
             float edge=fminf(nx,nz);
             unsigned i=(unsigned)((wx+256)*36),j=(unsigned)((wz+256)*36);
             unsigned n=pattern(i*193+j*311);
@@ -114,7 +129,19 @@ static void pavement(Market *m)
             if(edge<3 && (i%153<1 || j%158<1))c=0x1e152d;
             if(edge<.065f && (nx<nz?j:i)%119u<57 && fmaxf(nx,nz)>2.8f)c=0xbf8978;
             if(fabsf(edge-2.74f)<.055f)c=0xbb8f9e;
-            if(nx<2.2f && wz>17 && wz<20.1f && j%21<10)c=0xa392ac;
+            if(nx<2.2f && nz>3 && nz<5.9f && j%21<10)c=0xa392ac;
+            if(wx>24 && wx<42 && wz>25 && wz<43){
+                float u=wx-33,v=wz-34,r=u*u+v*v;
+                if(r<53)c=mix(c,0x231932,129);
+                if(fabsf(r-51)<1.5f || fabsf(r-13)<.7f || fabsf(r-2.2f)<.21f)
+                    c=linked(&m->player)==RELAYS?0x86ffe7:0xe0a578;
+                for(int k=0;k<RELAYS;k++){
+                    Block b=blocks[FIRST_SPEAKER+k];
+                    float a=b.x-33,h=b.z-34;
+                    if(r>2.2f && r<51 && u*a+v*h>0 && fabsf(u*h-v*a)<.57f)
+                        c=m->player.patch[k]?accents[k]:0x85617b;
+                }
+            }
             int noise=(n&7)+(patch&3);
             c=add_light(c,noise,noise,noise);
             if(m->quality!=LITE){
