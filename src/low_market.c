@@ -10,12 +10,36 @@ enum { ELEMENTS, ZOYA, PIECES, WALK, FACADES, SURFACE, HORIZON, CROWD, ART_COUNT
 typedef struct { Uint8 *bytes; int w,h,cell; } Atlas;
 typedef struct { float x,y,z; } Vec;
 typedef struct { float x,z,w,d,h; } Block;
+/* Roads cross at x = 0,22,44,66 and z = 1,23,45,67. The centre
+   block is an open performance space. */
+enum { WEST_EDGE=-5, SOUTH_EDGE=-5, EAST_EDGE=71, NORTH_EDGE=72 };
+enum { FOUNDRY, GLASSHOUSE, HIGH_WIRE, RELAYS, FIRST_RELAY=15,
+       FIRST_SPEAKER=FIRST_RELAY+RELAYS, FIRST_OUTER=FIRST_SPEAKER+RELAYS,
+       FIRST_LANDMARK=FIRST_OUTER+12 };
 static const Block blocks[]={
     {-10,4,10,22,7},{-10,20,10,10,5.5f},{11,11,12,12,17},
-    {10,-9,18,8,6},{23,-9,8,8,23},{7,32,18,8,4},{23,32,13,8,6},
-    {31,5,9,20,16},{32,22,10,13,22},
-    {-3.8f,5,2.3f,4,2.6f},{-3.8f,10,2.3f,4,2.6f},
-    {4,14,1,2,5},{-4,14,1,2,5},{19,14,1,2,5},{25,14,1,2,5}
+    {10,-9,18,8,6},{23,-9,8,8,23},{11,34,13,12,6},{33,56,13,13,22},
+    {33,11,12,13,16},{55,30,13,5,11},
+    {-3.8f,5,2.56f,4.2f,2.65f},{-3.8f,10,2.56f,4.2f,2.65f},
+    {4,14,1.15f,2.12f,5},{-4,14,1.15f,2.12f,5},
+    {19,14,1.15f,2.12f,5},{25,14,1.15f,2.12f,5},
+    /* The outward facing cabinets, then their three returns in Echo Court. */
+    {62,12,1.4f,2.6f,3},{4,56,1.4f,2.6f,3},{55,63,2.6f,1.4f,3},
+    {38,29.5f,2.56f,2.56f,2.7f},{28,29.5f,2.56f,2.56f,2.7f},{33,40,1.8f,1.8f,2.7f},
+    /* Warehouses, broken skyline and the service alley through the east block. */
+    {55,38.5f,13,4,7},{-9,34,8,13,13},{-9,50,8,12,5},{-9,66,8,10,19},
+    {10,77,17,10,6},{34,77,14,10,10},{58,77,20,10,16},
+    {76,56,10,16,8},{76,34,10,17,19},{76,8,10,15,7},
+    {41,-10,11,10,9},{60,-10,17,10,14},
+    {55,12,12.6f,12,4.5f},{11,56,12.6f,12,6},{55,56,12,12.6f,4}
+};
+/* Solid street furniture affects movement and sight lines. It does not
+   behave like a masonry wall in the reflection and occlusion model. */
+static const Block furniture[]={
+    {-2.11f,2.47f,.76f,.68f,2.04f},{-2.91f,1.69f,1.36f,1.02f,1.41f},
+    {3.84f,3.7f,.97f,.94f,1.12f},
+    {10.2f,27.68f,5.14f,.64f,4.66f},{26.68f,9,.64f,5.14f,4.66f},
+    {11,-4.68f,5.14f,.64f,4.66f},{17.32f,8,.64f,5.14f,4.66f}
 };
 #include "market_drive.inc"
 #include "market_folder.inc"
@@ -36,7 +60,7 @@ typedef struct {
     SDL_Renderer *renderer;
     SDL_Texture *texture;
     Uint32 id,last;
-    int help,muted,array,dry,standalone,quality,initial_quality;
+    int help,map,muted,array,dry,standalone,quality,initial_quality;
     Uint8 keys[SDL_NUM_SCANCODES];
     Walker player;
     Orbit orbit;
@@ -215,6 +239,7 @@ static void fill(Market *m,int x,int y,int w,int h,Color c)
 }
 #include "market_art.inc"
 #include "market_models.inc"
+#include "market_districts.inc"
 #include "market_street.inc"
 #include "market_view.inc"
 #include "market_hud.inc"
@@ -252,7 +277,7 @@ static void center_view(Market *m)
 static int orbit_event(Market *m,const SDL_Event *e)
 {
     Orbit *o=&m->orbit;
-    int paused=m->help || m->player.talk || m->materials.picking;
+    int paused=m->help || m->map || m->player.talk || m->materials.picking;
     switch(e->type){
     case SDL_MOUSEBUTTONDOWN:
         if(e->button.windowID!=m->id)return 0;
@@ -371,6 +396,28 @@ int market_open_standalone(void)
     city->standalone=1;
     return 1;
 }
+static void patch_station(Market *m,int remote)
+{
+    Walker *p=&m->player;
+    int id=remote>=0?remote:near_station(p);
+    char message[40];
+    if(id>=0){
+        int tile=next_patch(p,id);
+        if(remote<0 && fabsf(p->speed)>.55f)notify_source(&m->materials,"SHIFT  BRAKE TO PATCH");
+        else if(!tile){
+            snprintf(message,sizeof message,"FIND %s OR %s",
+                objects[stations[id].pair[0]].name,objects[stations[id].pair[1]].name);
+            notify_source(&m->materials,message);
+        }else if(tile==p->patch[id])notify_source(&m->materials,"FIND THE SECOND TILE TO SWITCH");
+        else{
+            p->patch[id]=tile;
+            snprintf(message,sizeof message,"%s LIVE  /  %s",stations[id].name,objects[tile-1].name);
+            notify_source(&m->materials,message);
+        }
+    }else if(in_court(p) && linked(p)==RELAYS){
+        p->solo=(p->solo+1)%(RELAYS+1);
+    }else notify_source(&m->materials,"TAB  FIND A RELAY");
+}
 int market_event(const SDL_Event *e)
 {
     Market *m=city;
@@ -417,15 +464,27 @@ int market_event(const SDL_Event *e)
     case SDL_SCANCODE_UP:case SDL_SCANCODE_DOWN:case SDL_SCANCODE_LEFT:case SDL_SCANCODE_RIGHT:
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
     case SDL_SCANCODE_1:case SDL_SCANCODE_2:case SDL_SCANCODE_3:
+    case SDL_SCANCODE_4:case SDL_SCANCODE_5:case SDL_SCANCODE_6:
     case SDL_SCANCODE_C:case SDL_SCANCODE_G:case SDL_SCANCODE_E:case SDL_SCANCODE_V:
     case SDL_SCANCODE_Q:case SDL_SCANCODE_N:case SDL_SCANCODE_O:
     case SDL_SCANCODE_M:case SDL_SCANCODE_B:
+    case SDL_SCANCODE_TAB:case SDL_SCANCODE_J:case SDL_SCANCODE_X:
     case SDL_SCANCODE_R:case SDL_SCANCODE_H:case SDL_SCANCODE_P:break;
     default:return 0; /* Keep TapeSister transport and panic available. */
     }
     m->keys[k]=e->type==SDL_KEYDOWN;
     if(a->picking || m->player.talk){m->keys[k]=0;return 1;}
     if(!m->keys[k] || e->key.repeat)return 1;
+    if(k==SDL_SCANCODE_TAB || (m->map && k==SDL_SCANCODE_ESCAPE)){
+        release_orbit(m);memset(m->keys,0,sizeof m->keys);
+        m->map=!m->map;m->help=0;
+        return 1;
+    }
+    if(m->map && k!=SDL_SCANCODE_F2 && k!=SDL_SCANCODE_F3){
+        memset(m->keys,0,sizeof m->keys);
+        if(k!=SDL_SCANCODE_J && k!=SDL_SCANCODE_P)return 1;
+        m->map=0;
+    }
     /* Look around without redirecting a held stride. Starting a new move
        after releasing the button takes the direction visible on screen. */
     if(!m->help && !m->player.driver && !m->orbit.dragging &&
@@ -465,8 +524,11 @@ int market_event(const SDL_Event *e)
     if(k==SDL_SCANCODE_Q && !m->help && !m->player.driver){
         if(!move_tile(&m->player))notify_source(a,"STEP INTO OPEN SPACE");
     }
-    if(k==SDL_SCANCODE_P){
-        tour(&m->player);
+    if(k==SDL_SCANCODE_X && !m->help)patch_station(m,-1);
+    if(k>=SDL_SCANCODE_4 && k<=SDL_SCANCODE_6 && !m->help && in_court(&m->player)
+       && linked(&m->player)==RELAYS)patch_station(m,k-SDL_SCANCODE_4);
+    if(k==SDL_SCANCODE_P || k==SDL_SCANCODE_J){
+        tour(&m->player,k==SDL_SCANCODE_P?MARKET_TOUR:CITY_TOUR);
         if(m->player.auto_walk){center_view(m);m->radius=m->lift=0;}
         m->help=0;
     }
@@ -496,7 +558,7 @@ unsigned market_service(unsigned interval)
     int turn=k[SDL_SCANCODE_RIGHT]-k[SDL_SCANCODE_LEFT];
     int run=k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT];
     int remaining=SDL_min(ms,100u);
-    while(!m->help && !m->materials.picking && remaining>0){
+    while(!m->help && !m->map && !m->materials.picking && remaining>0){
         int step=SDL_min(remaining,12);
         if(!m->player.talk)walk(&m->player,step*.001f,f,side,turn,run);
         m->time=fmodf(m->time+step*.001f,630.f);

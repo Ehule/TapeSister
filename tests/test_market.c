@@ -553,6 +553,158 @@ static void orbit_test(void)
     assert(!m->orbit.dragging);
     press(SDL_SCANCODE_ESCAPE);press(SDL_SCANCODE_R);
 }
+static void district_collision_test(void)
+{
+    Walker p;
+    reset_market(&p);
+    for(unsigned i=0;i<SDL_arraysize(furniture);i++){
+        Block b=furniture[i];
+        assert(!clear_at(&p,b.x,b.z,.32f));
+        assert(!fits(&p,0,(Van){b.x,b.z,.31f,0}));
+    }
+    /* The first crate now stops a sprint before the orange van. */
+    p.x=3.6f;
+    for(int j=0;j<200;j++)walk(&p,.012f,1,0,0,1);
+    assert(p.z>2.8f && p.z<2.93f && clear_at(&p,p.x,p.z,.32f));
+    assert(clear_above(&p,3.84f,3.7f,.15f,1.65f));
+    /* Old north and east edges are real crossroads, new ends are solid. */
+    assert(clear_at(&p,0,28,.32f) && clear_at(&p,26.5f,1,.32f));
+    assert(!clear_at(&p,0,71.7f,.32f) && !clear_at(&p,70.7f,1,.32f));
+    assert(!fits(&p,0,(Van){66,70,0,0}));
+    assert(!fits(&p,0,(Van){69,45,1.57f,0}));
+    for(int i=0;i<RELAYS;i++){
+        Block b=blocks[FIRST_RELAY+i],r=blocks[FIRST_SPEAKER+i];
+        assert(!clear_at(&p,b.x,b.z,.32f) && !clear_at(&p,r.x,r.z,.32f));
+        assert(!fits(&p,0,(Van){b.x,b.z,.58f,0}) && !fits(&p,0,(Van){r.x,r.z,.58f,0}));
+    }
+    /* Drive between the warehouses. Stop against the new perimeter,
+       reverse out and leave the van on a clear side. */
+    p.rig[0]=(Van){44,34.5f,1.5707963f,0};follow_van(&p,0);
+    for(int i=0;i<500;i++){
+        walk(&p,.012f,1,0,0,0);
+        assert(fits(&p,0,p.rig[0]));
+    }
+    assert(p.x>68 && !p.speed);
+    for(int i=0;i<90;i++)walk(&p,.012f,-1,0,0,0);
+    for(int i=0;i<40;i++)walk(&p,.012f,0,0,0,1);
+    assert(p.x<66);
+    interact(&p);assert(!p.driver && clear_at(&p,p.x,p.z,.32f));
+}
+static void district_test(void)
+{
+    Market *m=city;
+    Walker *p=&m->player;
+    press(SDL_SCANCODE_R);
+    mouse_button(SDL_MOUSEBUTTONDOWN,SDL_BUTTON_RIGHT);
+    press(SDL_SCANCODE_TAB);assert(m->map && !m->orbit.dragging);
+    Walker saved=*p;
+    press(SDL_SCANCODE_W);press(SDL_SCANCODE_E);
+    m->last=SDL_GetTicks()-66;market_service(100);
+    assert(!memcmp(p,&saved,sizeof saved) && !m->keys[SDL_SCANCODE_W]);
+    press(SDL_SCANCODE_ESCAPE);assert(!m->map && market_active());
+    p->x=66;p->z=12;
+    press(SDL_SCANCODE_X);assert(!linked(p));
+    p->tiles=1<<3;p->speed=2;
+    press(SDL_SCANCODE_X);assert(!linked(p));
+    p->speed=0;
+    press(SDL_SCANCODE_X);assert(p->patch[FOUNDRY]==4);
+    p->tiles|=1<<5;
+    press(SDL_SCANCODE_X);assert(p->patch[FOUNDRY]==6);
+    press(SDL_SCANCODE_4);assert(p->patch[FOUNDRY]==6);
+    p->x=33;p->z=34;
+    press(SDL_SCANCODE_X);press(SDL_SCANCODE_4);
+    assert(!p->solo && p->patch[FOUNDRY]==6);
+    for(int v=0;v<=VANS;v++){
+        press(SDL_SCANCODE_R);
+        if(v)follow_van(p,v-1);
+        press(SDL_SCANCODE_TAB);press(SDL_SCANCODE_J);
+        assert(p->auto_walk==CITY_TOUR && !m->map && !linked(p));
+        int visits=0;
+        for(int n=0;n<43000 && p->auto_walk;n++){
+            float dt=.006f+.002f*v;
+            walk(p,dt,0,0,0,0);
+            assert(v?fits(p,v-1,p->rig[v-1]):clear_at(p,p->x,p->z,.32f));
+            int id=near_station(p);
+            if(id<0 || p->patch[id] || p->speed || p->coast)continue;
+            float x=p->x,z=p->z;
+            for(int j=0;j<60;j++)walk(p,dt,0,0,0,0);
+            assert(p->auto_walk==CITY_TOUR && p->x==x && p->z==z);
+            assert(next_patch(p,id));
+            press(SDL_SCANCODE_X);assert(p->patch[id]);
+            if(v==1){publish_pose(m);paint(m);}
+            visits++;
+        }
+        assert(!p->auto_walk && !p->speed && in_court(p) && linked(p)==3 && visits==3);
+    }
+    press(SDL_SCANCODE_TAB);paint(m);press(SDL_SCANCODE_TAB);
+    p->tiles=63;
+    int before[RELAYS];memcpy(before,p->patch,sizeof before);
+    for(int i=0;i<RELAYS;i++){
+        press((SDL_Scancode)(SDL_SCANCODE_4+i));
+        assert(p->patch[i]!=before[i] && p->patch[i]==stations[i].pair[1]+1);
+        press(SDL_SCANCODE_X);assert(p->solo==i+1);
+    }
+    press(SDL_SCANCODE_X);assert(!p->solo);
+    press(SDL_SCANCODE_P);assert(linked(p)==3 && p->auto_walk==MARKET_TOUR);
+    press(SDL_SCANCODE_J);assert(p->auto_walk==CITY_TOUR);
+    walk(p,.012f,0,1,0,0);assert(!p->auto_walk);
+    press(SDL_SCANCODE_R);assert(!linked(p) && !p->tiles);
+    m->materials.notice[0]=0;
+    memset(m->keys,0,sizeof m->keys);
+}
+static void relay_audio_test(void)
+{
+    Market *m=city;
+    Walker *p=&m->player;
+    MarketAudio audio={0};
+    reset_market(p);
+    p->x=70;p->z=71;p->tiles=63;
+    m->muted=m->array=m->quiet_tiles=0;
+    publish_pose(m);
+    assert(market_audio_begin(&audio,48000,1));
+    for(int i=0;i<VANS;i++){
+        assert(audio.target[i][0]>0 && audio.target[i][0]<.025f);
+        unsigned pose=(unsigned)SDL_AtomicGet(&source_pose[i]);
+        assert(!(pose>>30));
+        assert(fabsf(((pose>>16)&16383u)/128.f-hypotf(p->x-p->rig[i].x,p->z-p->rig[i].z))<.005f);
+    }
+    for(int i=0;i<MARKET_TILES;i++){
+        unsigned word=(unsigned)SDL_AtomicGet(&tile_pose[i]);
+        assert(fabsf(((word>>14)&4095u)/32.f-hypotf(p->x-p->spot[i].x,p->z-p->spot[i].z))<.016f);
+    }
+    p->x=44;p->z=14;assert(!measure_space(p).bridge);
+    p->x=66;p->z=12;assert(measure_space(p).bridge>.7f);
+    p->x=0;p->z=56;assert(measure_space(p).market>.9f);
+    p->x=55;p->z=34;assert(measure_space(p).lane>.9f);
+    p->x=33;p->z=34;
+    m->muted=7;
+    publish_pose(m);assert(market_audio_begin(&audio,48000,1));
+    float street=audio.tiles[3].target[0];
+    for(int i=0;i<RELAYS;i++)p->patch[i]=next_patch(p,i);
+    publish_pose(m);assert(market_audio_begin(&audio,48000,1));
+    for(int i=0;i<RELAYS;i++)assert(audio.tiles[p->patch[i]-1].target[0]>.35f);
+    assert(audio.tiles[3].target[2]<-.3f && audio.tiles[0].target[2]>.3f);
+    double energy=0;
+    for(int i=0;i<12000;i++){
+        MarketFrame f=market_audio_frame(&audio);
+        energy+=f.left*f.left+f.right*f.right;
+    }
+    assert(energy>.1);
+    double time=audio.elapsed;
+    press(SDL_SCANCODE_X);publish_pose(m);assert(market_audio_begin(&audio,48000,1));
+    assert(audio.tiles[3].target[0]>.35f && audio.tiles[0].target[0]<.1f);
+    press(SDL_SCANCODE_4);publish_pose(m);assert(market_audio_begin(&audio,48000,1));
+    assert(audio.elapsed==time && audio.tiles[5].target[0]>.35f && audio.tiles[3].target[0]==street);
+    m->orbit.yaw=3.141593f;publish_pose(m);assert(market_audio_begin(&audio,48000,1));
+    assert(audio.tiles[5].target[2]>.3f);
+    m->array=1;publish_pose(m);assert(market_audio_begin(&audio,48000,0));
+    assert(!audio.tiles[5].target[0]);
+    assert(market_audio_begin(&audio,48000,1) && audio.tiles[5].target[0]>.35f);
+    press(SDL_SCANCODE_O);publish_pose(m);assert(market_audio_begin(&audio,48000,1));
+    for(int i=0;i<MARKET_TILES;i++)assert(!audio.tiles[i].target[0]);
+    m->muted=m->array=m->quiet_tiles=0;
+    press(SDL_SCANCODE_R);memset(m->keys,0,sizeof m->keys);publish_pose(m);
+}
 int main(int argc,char **argv)
 {
     (void)argc;(void)argv;
@@ -563,7 +715,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    stride_test();orbit_test();
+    stride_test();orbit_test();district_collision_test();district_test();relay_audio_test();
     acoustics_test();vehicle_test();discovery_test();source_test();exchange_test();take_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
     press(SDL_SCANCODE_W);
@@ -581,7 +733,7 @@ int main(int argc,char **argv)
     assert(city->player.found==7 && city->player.tiles==63 && !city->player.auto_walk);
     press(SDL_SCANCODE_P);walk(&city->player,.01f,1,0,0,0);
     assert(!city->player.auto_walk);
-    reset_market(&city->player);city->player.x=3.6f;
+    reset_market(&city->player);city->player.x=3.6f;city->player.z=4.6f;
     for(int i=0;i<300;i++)walk(&city->player,.012f,1,0,0,1);
     assert(city->player.z>5 && city->player.z<5.8f);
     for(int i=0;i<50;i++){city->player.angle=.13f*i;paint(city);}

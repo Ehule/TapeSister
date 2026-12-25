@@ -1,9 +1,11 @@
 static void tower(Market *m,Block a,int id)
 {
     Color col=((Color[]){0x543859,0x422d4f,0x68445a,0x654264})[id%4];
-    if(eye(m,(Vec){a.x,0,a.z}).z< -17)return;
+    float dx=a.x-m->cx,dz=a.z-m->cz,depth=dx*m->s+dz*m->c;
+    if(depth< -(a.w+a.d)*.6f || fabsf(dx*m->c-dz*m->s)>depth+a.w+a.d+9)return;
     box(m,a.x,0,a.z,a.w,a.h,a.d,col);
-    box(m,a.x,a.h,a.z,a.w*.65f,id==5?.3f:3,a.d*.7f,0x473250);
+    if(id<FIRST_LANDMARK)box(m,a.x,a.h,a.z,a.w*.65f,id==5?.3f:3,a.d*.7f,0x473250);
+    if(dx*dx+dz*dz>42*42)return;
     for(float y=3.1f;y<a.h;y+=7.6f)
         box(m,a.x,y,a.z,a.w+.31f,.14f,a.d+.31f,0x302039);
     for(int axis=0;axis<2;axis++){
@@ -192,7 +194,13 @@ static void crowd(Market *m)
         {-2.77f,19,5.83f,0,.24f},{-3.76f,22,7.75f,0,.62f},
         {5.45f,20,12.5f,0,.71f},{1,25.56f,13.21f,0,.85f},
         {24.1f,2,0,19,.19f},{20.16f,10,0,12,.74f},{18,24.75f,7.6f,0,.36f},
-        {3.27f,-2.61f,9,0,.44f},{5.4f,3.66f,9.6f,0,.84f}
+        {3.27f,-2.61f,9,0,.44f},{5.4f,3.66f,9.6f,0,.84f},
+        {3.1f,26,0,17,.74f},{-2.98f,43,0,23,.19f},{2.19f,49,0,13,.11f},
+        {9,64.1f,27,0,.63f},{25.15f,47,0,19,.27f},{28,47.9f,13,0,.53f},
+        {47,64.72f,19,0,.34f},{48,69.69f,18,0,.75f},{63.33f,41,0,20,.28f},
+        {47.16f,21,0,23,.32f},{45,34.1f,21,0,.75f},{50,20.1f,16,0,.92f},
+        {63.84f,4,0,23,.19f},{68.5f,1,0,17,.57f},{32,3.96f,21,0,.3f},
+        {40.54f,7,0,26,.58f},{26,41.47f,13,0,.09f},{22,26.06f,21,0,.28f}
     };
     if(!m->art[CROWD].bytes)return;
     for(unsigned i=0;i<SDL_arraysize(paths);i++){
@@ -211,12 +219,11 @@ static void crowd(Market *m)
         sprite(m,CROWD,frame,row,x,-.035f,z,1.79f+.076f*(i%3),flip);
     }
 }
-static void scene(Market *m)
+static void market_details(Market *m)
 {
-    for(int i=0;i<9;i++)tower(m,blocks[i],i);
     for(int i=0;i<4;i++){
         float x=i%2?4.42f:-4.42f,z=i<2?6:22;
-        if(i==3)x=25.92f;
+        if(i==3){x=26.5f;z=16;}
         Vec sign=eye(m,(Vec){x,4.82f,z});
         if(!m->mirror && sign.z<m->radius && fabsf(sign.x)<1.48f)continue;
         box(m,x,3.81f,z,.107f,2.62f,.106f,INK);
@@ -230,7 +237,7 @@ static void scene(Market *m)
         box(m,x,3.52f,z,1.16f,.058f,.31f,glow);
     }
     garage(m,10.2f,27.91f,0,1);
-    garage(m,26.417f,9,1.5708f,2);
+    garage(m,26.91f,9,1.5708f,2);
     garage(m,11,-4.88f,3.141593f,2);
     garage(m,17.15f,8,-1.5708f,0);
     /* Projecting reel sign above the first stall. */
@@ -254,17 +261,23 @@ static void scene(Market *m)
     }
     for(int i=9;i<11;i++)stall(m,blocks[i].z);
     railway(m);
-    for(int k=0;k<4;k++){
-        float x=k%2?26.4f:-4.95f,z=k<2?18:24;
+}
+static void scene(Market *m)
+{
+    for(int i=0;i<9;i++)tower(m,blocks[i],i);
+    districts(m);
+    if(m->cx<45 && m->cz<46)market_details(m);
+    for(int k=0;k<12;k++){
+        float x=k%2?70.95f:-4.95f,z=5+(k/2)*12;
         box(m,x,0,z,.09f,4.5f,.09f,INK);
         box(m,x,4.45f,z,1.15f,.11f,.3f,INK);
         box(m,x,4.36f,z,1.02f,.08f,.28f,0xffcf77);
     }
     for(int i=0;i<4;i++){
-        float x=i<2?10:(i==2?-5:26.5f),z=i<2?(i?-5:28):12;
-        box(m,x,0,z,i<2?33:.1f,1.2f,i<2?.1f:33,0x623e54);
-        for(int j=0;j<6;j++){
-            float u=-16.5f+j*5.5f,side=(i==1 || i==2)?.066f:-.066f;
+        float x=i<2?33:(i==2?WEST_EDGE:EAST_EDGE),z=i<2?(i?SOUTH_EDGE:NORTH_EDGE):33.5f;
+        box(m,x,0,z,i<2?77:.1f,1.2f,i<2?.1f:77,0x623e54);
+        for(int j=0;j<14;j++){
+            float u=-38.5f+j*5.5f,side=(i==1 || i==2)?.066f:-.066f;
             mural(m,x+(i<2?u:side),z+(i<2?side:u),i<2?5.5f:0,i<2?0:5.5f,0,1.2f,CONCRETE,0);
         }
     }
