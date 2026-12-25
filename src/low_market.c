@@ -22,13 +22,17 @@ static const int widths[]={512,640,960};
 static const Color accents[]={0xff9756,0x73f1de,0xff82bd};
 static const char *const voices_ui[]={"DRONE","PULSE","BELLS"};
 typedef struct {
+    float bridge,market,lane,shadow[VANS],wall[4];
+} MarketSpace;
+typedef struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
     SDL_Texture *texture;
     Uint32 id,last;
-    int help,muted,array,standalone,quality,initial_quality;
+    int help,muted,array,dry,standalone,quality,initial_quality;
     Uint8 keys[SDL_NUM_SCANCODES];
     Walker player;
+    MarketSpace space;
     float cx,cz,cy,s,c,tilt,level,focal;
     float time,heading,radius,lift;
     int w,h,mirror,local;
@@ -38,6 +42,7 @@ typedef struct {
     Color reflection[MAX_H/2][MAX_W/2];
 } Market;
 static Market *city;
+#include "market_acoustics.inc"
 #include "market_audio.inc"
 static Color mix(Color a,Color b,int k)
 {
@@ -253,7 +258,7 @@ int market_event(const SDL_Event *e)
     case SDL_SCANCODE_UP:case SDL_SCANCODE_DOWN:case SDL_SCANCODE_LEFT:case SDL_SCANCODE_RIGHT:
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
     case SDL_SCANCODE_1:case SDL_SCANCODE_2:case SDL_SCANCODE_3:
-    case SDL_SCANCODE_G:case SDL_SCANCODE_E:
+    case SDL_SCANCODE_G:case SDL_SCANCODE_E:case SDL_SCANCODE_V:
     case SDL_SCANCODE_M:case SDL_SCANCODE_B:
     case SDL_SCANCODE_R:case SDL_SCANCODE_H:case SDL_SCANCODE_P:break;
     default:return 0; /* Keep TapeSister transport and panic available. */
@@ -263,6 +268,7 @@ int market_event(const SDL_Event *e)
     if(k>=SDL_SCANCODE_1 && k<=SDL_SCANCODE_3)m->muted^=1<<(k-SDL_SCANCODE_1);
     if(k==SDL_SCANCODE_M)m->muted=m->muted==7?0:7;
     if(k==SDL_SCANCODE_B && !m->standalone)m->array^=1;
+    if(k==SDL_SCANCODE_V)m->dry=!m->dry;
     if(k==SDL_SCANCODE_H)m->help=!m->help;
     if(k==SDL_SCANCODE_G){
         m->quality=(m->quality+1)%PRESETS;

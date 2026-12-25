@@ -27,6 +27,7 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | R | Reset the street and discoveries | Leave the vehicle and reset |
 | 1 / 2 / 3 | Toggle drone / percussion / FM bells | Same |
 | M | Mute or restore the three parts | Same |
+| V | Switch city acoustics / dry sound | Same |
 | B | Stereo / speaker array in TapeSister | Same |
 | G | Cycle graphics | Same |
 | H | Pause travel and open help | Same |
@@ -50,7 +51,31 @@ runs on the CPU with SDL presentation. It pauses drawing when minimized.
 | Standard (default) | 640 × 360 | Reflected geometry, colored glow and detailed storefronts |
 | High | 960 × 540 | Finer reflections, more rain and rounder wheels and cones |
 
-## Listening
+## Stage 07 listening drive
+
+Take the teal percussion van for a guided drive. The short hits make the
+reflections easy to hear. Press V as often as you like while playing. DRY
+keeps the same score, distance and bearing and bypasses wall filtering and
+room effects. An amber X beside a source indicates an obstructed direct path.
+The indicator bars represent estimated direct level, not peak meters.
+
+| Location | What to listen for |
+| --- | --- |
+| Market | Shorter, darker reflections near the awnings |
+| Bridge | A return from the deck, a second slap and a brighter, longer decay |
+| Lane | More distinct side echoes between hard walls |
+| Open air | A quieter tail and a clearer direct sound |
+
+The city checks each van against building, stall and support footprints.
+An obstruction attenuates and dulls that source while the van you drive
+stays clear. The model samples the nearest wall in four directions, uses
+round-trip distance for early reflections and blends the acoustic zones
+as you move. This is a lightweight approximation. It does not trace every
+possible path through the city. Reflections join the horizontal field
+before stereo or array output. The effects share a small, fixed delay
+buffer per device and run independently of graphics quality.
+
+## Audio routing
 
 The three parts share D and a 92 BPM clock independent of project transport.
 Each uses TapeSister's first-order Ambisonic point encoder. Distance reduces
@@ -63,8 +88,7 @@ Stereo joins the FM route and SYNTH capture tap in live TapeSister playback.
 The optional array route sends the horizontal W/X/Y field directly to the
 speaker decoder. Enable FX Canvas and configure and enable Ambisonics first.
 An unavailable array leaves the city silent. Press B again for stereo.
-The separate preview uses stereo only. Acoustic zones, wall occlusion and
-saving van arrangements to a project are outside Stage 06.
+The separate preview uses stereo only. Van arrangements are still temporary.
 
 ## Build
 
@@ -72,4 +96,4 @@ Configure a normal SDL build and run `cmake --build build --target low_market`,
 then `cmake --install build --component LowMarket --prefix market`.
 Run LowMarket in that directory. Linux requires SDL2. Build low_market_tests
 and run `ctest --test-dir build -R low_market --output-on-failure` to exercise
-walking, driving, collision, audio, graphics and teardown.
+walking, driving, collision, occlusion, reflection decay, audio routing, graphics and teardown.
