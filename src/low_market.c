@@ -52,6 +52,7 @@ static Market *city;
 #include "market_acoustics.inc"
 #include "market_tiles.inc"
 #include "market_import.inc"
+#include "market_capture.inc"
 #include "market_audio.inc"
 static Color mix(Color a,Color b,int k)
 {
@@ -228,7 +229,9 @@ static void preference(Market *m,int save);
 void market_close(void)
 {
     if(!city)return;
+    stop_take(city);
     publish_pose(NULL);
+    atomic_store(&device_rate,0);
     finish_read(&city->materials,1);
     clear_entries(&city->materials.folders);
     swap_bank(NULL);
@@ -334,6 +337,13 @@ int market_event(const SDL_Event *e)
     }
     if(a->picking && e->type==SDL_KEYDOWN && picker_key(a,k,e->key.repeat))return 1;
     switch(k){
+    case SDL_SCANCODE_F2:case SDL_SCANCODE_F3:
+        if(e->type==SDL_KEYDOWN && !e->key.repeat){
+            if(k==SDL_SCANCODE_F3)open_takes(m);
+            else if(take_writer)stop_take(m);
+            else start_take(m);
+        }
+        return 1;
     case SDL_SCANCODE_T:if(!a->provider)return 0;break;
     case SDL_SCANCODE_F:case SDL_SCANCODE_PAGEUP:case SDL_SCANCODE_PAGEDOWN:
     case SDL_SCANCODE_L:case SDL_SCANCODE_RETURN:
@@ -396,6 +406,8 @@ unsigned market_service(unsigned interval)
 {
     Market *m=city;
     if(!m)return interval;
+    if(take_writer && (atomic_load(&rate_change) ||
+       ts_performance_recorder_state(&take)==TS_PERFORMANCE_FILE_FAILED))stop_take(m);
     finish_read(&m->materials,0);
     Uint32 now=SDL_GetTicks(),ms=now-m->last;
     if(SDL_GetWindowFlags(m->window)&(SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)){
