@@ -3,6 +3,7 @@
 #endif
 #define SDL_MAIN_HANDLED
 #include "../src/low_market.c"
+#include "../src/market_mosaic.h"
 #include <assert.h>
 static void press(SDL_Scancode code)
 {
@@ -235,6 +236,84 @@ static void discovery_test(void)
     press(SDL_SCANCODE_M);press(SDL_SCANCODE_R);
     assert(!p->tiles);
 }
+static void write_tone(const char *path)
+{
+    SDL_RWops *f=SDL_RWFromFile(path,"wb");
+    assert(f);
+    SDL_RWwrite(f,"RIFF",4,1);SDL_WriteLE32(f,48036);
+    SDL_RWwrite(f,"WAVEfmt ",8,1);SDL_WriteLE32(f,16);
+    SDL_WriteLE16(f,1);SDL_WriteLE16(f,2);SDL_WriteLE32(f,48000);
+    SDL_WriteLE32(f,192000);SDL_WriteLE16(f,4);SDL_WriteLE16(f,16);
+    SDL_RWwrite(f,"data",4,1);SDL_WriteLE32(f,48000);
+    for(int i=0;i<12000;i++){
+        SDL_WriteLE16(f,(Uint16)(Sint16)(16000*sinf(.047f*i)));
+        SDL_WriteLE16(f,0);
+    }
+    assert(!SDL_RWclose(f));
+}
+static void wait_read(Materials *a)
+{
+    Uint32 start=SDL_GetTicks();
+    while(a->worker){
+        finish_read(a,0);
+        assert(SDL_GetTicks()-start<10000);SDL_Delay(1);
+    }
+}
+static void source_test(void)
+{
+    Materials *a=&city->materials;
+    TsMosaic *page=calloc(1,sizeof *page);
+    TsMosaicSource *source=calloc(1,sizeof *source);
+    assert(page && source);
+    float tone[9000];
+    for(int i=0;i<9000;i++)tone[i]=.17f*sinf(.078f*i);
+    source->sample=(TsSample){.channels=1,.data=tone,.sample_rate=24000,.frames=9000};
+    page->events[4]=(TsMosaicEvent){.id=88,.muted=1,.source=source,.first=100,.last=8100};
+    page->events[8]=page->events[4];page->events[8].id=89;
+    TsMosaic *active=page;
+    assert(market_open_with_materials(market_clips_from_mosaic,&active));
+    city->player.tiles=9;
+    press(SDL_SCANCODE_T);
+    assert(!strcmp(a->origin,"MOSAIC") && bank->count==1 && bank->length[0]==8000);
+    assert(city->player.tiles==9 && page->events[4].muted && page->events[4].first==100);
+    unsigned before=bank->version;
+    active=NULL;free(page);free(source);
+    press(SDL_SCANCODE_T);assert(before==bank->version);
+    a->provider=NULL;a->owner=NULL;
+    char temp[64];
+    snprintf(temp,sizeof temp,"LowMarketTests-%u",(unsigned)SDL_GetPerformanceCounter());
+    char *dir=SDL_GetPrefPath("TapeSister",temp);
+    assert(dir && list_entries(&a->folders,dir,1));
+    char *bad=child_path(dir,"a.wav"),*good=child_path(dir,"b.WAV");
+    SDL_RWops *f=SDL_RWFromFile(bad,"wb");
+    assert(f);SDL_RWwrite(f,"bad",3,1);SDL_RWclose(f);
+    press(SDL_SCANCODE_F);assert(a->picking);paint(city);
+    press(SDL_SCANCODE_ESCAPE);assert(!a->picking && bank->version==before);
+    press(SDL_SCANCODE_F);press(SDL_SCANCODE_L);
+    assert(a->worker && !a->picking);wait_read(a);
+    assert(bank->version==before);
+    write_tone(good);
+    SDL_Event e={0};e.type=SDL_DROPFILE;e.drop.windowID=city->id+1;e.drop.file=SDL_strdup(dir);
+    assert(!market_event(&e));e.drop.windowID=city->id;
+    assert(market_event(&e) && a->worker);wait_read(a);
+    assert(!strcmp(a->origin,"FOLDER") && bank->count==1 && bank->version!=before);
+    assert(bank->length[0]>=5900 && bank->length[0]<=6100);
+    assert(city->player.tiles==9);
+    float peak=0;
+    for(unsigned i=0;i<bank->length[0];i++)peak=fmaxf(peak,fabsf(bank->pcm[0][i]));
+    assert(peak>.1f && peak<.22f);
+    press(SDL_SCANCODE_N);assert(!strcmp(a->origin,"GENERATED"));
+    start_read(a,dir);finish_read(a,1);
+    assert(!a->worker && !strcmp(a->origin,"GENERATED"));
+    remove(bad);remove(good);
+#ifdef _WIN32
+    RemoveDirectoryA(dir);
+#else
+    remove(dir);
+#endif
+    SDL_free(dir);SDL_free(bad);SDL_free(good);
+    press(SDL_SCANCODE_R);
+}
 static void display_test(void)
 {
     for(int i=0;i<ART_COUNT;i++)assert(city->art[i].bytes);
@@ -272,7 +351,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    acoustics_test();vehicle_test();discovery_test();display_test();market_service(100);
+    acoustics_test();vehicle_test();discovery_test();source_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
     press(SDL_SCANCODE_W);
     city->last=SDL_GetTicks()-50;

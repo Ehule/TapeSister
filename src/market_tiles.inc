@@ -1,10 +1,10 @@
 /* The city owns its own material. A discovered sound stays at the landmark.
    The audio thread never holds a reference to a bank between chunks. */
 enum { TILE_RATE=24000, TILE_FRAMES=TILE_RATE*8 };
-typedef struct {
+struct SoundBank {
     unsigned count,version,length[MARKET_TILES];
     float pcm[MARKET_TILES][TILE_FRAMES];
-} SoundBank;
+};
 static SDL_atomic_t tile_pose[MARKET_TILES];
 static SoundBank *bank;
 static SDL_SpinLock bank_lock;
@@ -69,6 +69,7 @@ static void populate(Market *m)
     }
     b->count=MARKET_TILES;
     swap_bank(b);
+    SDL_strlcpy(m->materials.origin,"GENERATED",sizeof m->materials.origin);
 }
 static void tile_chunk(MarketAudio *s)
 {

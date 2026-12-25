@@ -6,7 +6,7 @@ static void rect(Market *m,int x,int y,int w,int h,Color c)
 }
 static void label(Market *m,int x,int y,int scale,const char *s,Color color)
 {
-    static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/";
+    static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/:._?";
     static const unsigned char glyph[][5]={
         {126,9,9,9,126},{127,73,73,73,54},{62,65,65,65,34},{127,65,65,34,28},
         {127,73,73,73,65},{127,9,9,9,1},{62,65,73,73,122},{127,8,8,8,127},
@@ -17,7 +17,8 @@ static void label(Market *m,int x,int y,int scale,const char *s,Color color)
         {3,4,120,4,3},{97,81,73,69,67},{62,81,73,69,62},{0,66,127,64,0},
         {98,81,73,73,70},{34,65,73,73,54},{24,20,18,127,16},{39,69,69,69,57},
         {62,73,73,73,50},{1,113,9,5,3},{54,73,73,73,54},{38,73,73,73,62},
-        {8,8,8,8,8},{32,16,8,4,2}};
+        {8,8,8,8,8},{32,16,8,4,2},{0,0,36,0,0},{0,64,64,0,0},
+        {64,64,64,64,64},{2,1,81,9,6}};
     int start=px(m,x),pos=0;
     for(;*s;s++,x+=6*scale,pos++){
         const char *g=strchr(alphabet,*s);
@@ -34,6 +35,43 @@ static void panel(Market *m,int x,int y,int w,int h)
     rect(m,x,y,2,h,MINT);
     rect(m,x+2,y,w-2,1,0x87697e);
     rect(m,x+w-6,y+h-1,6,1,GOLD);
+}
+static void path_label(Market *m,int x,int y,const char *path,int width,Color color)
+{
+    char name[80];
+    size_t len=strlen(path),start=len>(size_t)width?len-width:0;
+    size_t i=0;
+    for(;path[start+i] && i<sizeof name-1;i++){
+        unsigned char c=(unsigned char)path[start+i];
+        name[i]=c>=128?'?':(char)SDL_toupper(c);
+    }
+    name[i]=0;
+    label(m,x,y,1,name,color);
+}
+static void sources_hud(Market *m)
+{
+    Materials *a=&m->materials;
+    if(a->picking){
+        Entries *d=&a->folders;
+        panel(m,88,36,464,286);
+        label(m,107,51,2,"SOUND FOLDER",MINT);
+        label(m,374,56,1,"L  LOAD THIS FOLDER",GOLD);
+        path_label(m,107,80,*d->path?d->path:"DRIVES",65,0xffe3ba);
+        int first=SDL_max(0,d->choice-4);
+        if(!d->count)label(m,115,108,1,"NO SUBFOLDERS  /  L TO LOAD WAV FILES HERE",MINT);
+        for(int i=0;i<9 && first+i<d->count;i++){
+            int y=98+17*i,k=first+i;
+            if(k==d->choice)rect(m,104,y,426,15,0x5a3759);
+            path_label(m,113,y+4,d->names[k],65,k==d->choice?GOLD:0xe3cddd);
+        }
+        label(m,107,264,1,"UP DOWN  SELECT    ENTER  OPEN    LEFT  PARENT    ESC  BACK",MINT);
+        label(m,107,282,1,"FIRST SIX WAV FILES  /  UP TO EIGHT SECONDS EACH",GOLD);
+        label(m,107,300,1,"YOU CAN ALSO DROP A FOLDER ON THE CITY WINDOW",0xe3cddd);
+    }
+    if(a->worker || (a->notice[0] && !SDL_TICKS_PASSED(SDL_GetTicks(),a->until))){
+        panel(m,157,327,225,23);
+        label(m,168,335,1,a->worker?"READING WAV FILES":a->notice,GOLD);
+    }
 }
 static void hud(Market *m)
 {
@@ -71,7 +109,7 @@ static void hud(Market *m)
         if(length<closest){closest=length;nearest=i;}
         if(p->tiles&(1<<i))found++;
     }
-    panel(m,506,84,120,41);
+    panel(m,506,84,120,54);
     snprintf(line,sizeof line,"O  TILES %d / %d",found,MARKET_TILES);
     label(m,516,92,1,m->quiet_tiles?"O  TILES MUTED":line,m->quiet_tiles?0xc9b4c5:MINT);
     for(int i=0;i<MARKET_TILES;i++){
@@ -79,7 +117,8 @@ static void hud(Market *m)
         rect(m,516+i*17,105,14,4,on?MINT:0x624560);
         if(!on)rect(m,522+i*17,105,2,4,GOLD);
     }
-    label(m,516,113,1,"N  ROLL SOUNDS",GOLD);
+    label(m,516,113,1,m->materials.origin,0xe3cddd);
+    label(m,516,125,1,"N ROLL  F FOLDER",GOLD);
     if(found==MARKET_TILES && count==3){
         panel(m,234,14,172,25);label(m,245,20,2,"CITY IN TUNE",MINT);
     }else if(closest<4.55f){
@@ -134,6 +173,7 @@ static void hud(Market *m)
         const char *lines[]={"FIND THREE VANS AND SIX TILES",
             "GOLD TILES PLAY ONCE FOUND",
             "O  MUTE TILES    N  ROLL SOUNDS",
+            m->materials.provider?"F  WAV FOLDER   T  MOSAIC CARDS":"F  WAV FOLDER OR DROP FOLDER",
             "W S  WALK OR DRIVE    A D  STEER","ARROWS  MOVE AND TURN",
             "SHIFT  RUN OR BRAKE","E  ENTER OR LEAVE WHEN STOPPED",
             "P  TOUR FROM START  /  STOP TOUR","R  RESET     C  CHANGE CHARACTER",
@@ -141,8 +181,9 @@ static void hud(Market *m)
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
             "V  CITY / DRY    X  OBSTRUCTED",
             "G  CHANGE GRAPHICS    H  RETURN"};
-        for(int i=0;i<(int)SDL_arraysize(lines);i++)label(m,118,73+i*18,2,lines[i],i==0?GOLD:0xe3cddd);
+        for(int i=0;i<(int)SDL_arraysize(lines);i++)label(m,118,73+i*17,2,lines[i],i==0?GOLD:0xe3cddd);
         snprintf(line,sizeof line,"%s   %d X %d",graphics_names[m->quality],m->w,m->h);
         label(m,398,50,1,line,GOLD);
     }
+    sources_hud(m);
 }
