@@ -175,6 +175,7 @@ static void vehicle_test(void)
             walk(p,.005f+.003f*i,0,0,0,0);
             assert(fits(p,i,p->rig[i]));
         }
+        assert(p->tiles==63);
         assert(!p->auto_walk && p->found==7 && p->speed==0 && p->next==5);
         assert(hypotf(p->x,p->z-1)<1.2f);
         press(SDL_SCANCODE_P);walk(p,.012f,-1,1,0,0);
@@ -198,6 +199,41 @@ static void vehicle_test(void)
     assert(!fits(p,0,(Van){3.38f,11.39f,.68f,0}));
     press(SDL_SCANCODE_R);
     assert(!p->driver && !p->found && p->rig[0].x==parking[0].x);
+}
+static void discovery_test(void)
+{
+    Walker *p=&city->player;
+    MarketAudio audio={0};
+    reset_market(p);
+    assert(bank && bank->count==MARKET_TILES);
+    for(int i=0;i<MARKET_TILES;i++)assert(clear_at(p,objects[i].x,objects[i].z,.32f));
+    city->muted=7;
+    publish_pose(city);
+    assert(market_audio_begin(&audio,48000,1));
+    for(int i=0;i<2048;i++){
+        MarketFrame f=market_audio_frame(&audio);
+        assert(f.left==0 && f.right==0);
+    }
+    for(int i=0;i<100;i++)walk(p,.012f,1,0,0,0);
+    assert(p->tiles==1);
+    publish_pose(city);
+    assert(market_audio_begin(&audio,48000,1) && audio.tiles[0].target[2]>0);
+    for(int k=1;k<MARKET_TILES;k++)assert(!audio.tiles[k].target[0]);
+    double energy=0;
+    for(int i=0;i<24000;i++){
+        MarketFrame f=market_audio_frame(&audio);
+        energy+=f.left*f.left+f.right*f.right;
+    }
+    assert(energy>1);
+    unsigned version=bank->version;
+    press(SDL_SCANCODE_N);assert(bank->version!=version && p->tiles==1);
+    press(SDL_SCANCODE_P);assert(p->tiles==1);
+    press(SDL_SCANCODE_O);publish_pose(city);
+    assert(market_audio_begin(&audio,48000,1) && !audio.tiles[0].target[0]);
+    press(SDL_SCANCODE_M);assert(!city->quiet_tiles && !city->muted);
+    press(SDL_SCANCODE_M);assert(city->quiet_tiles && city->muted==7);
+    press(SDL_SCANCODE_M);press(SDL_SCANCODE_R);
+    assert(!p->tiles);
 }
 static void display_test(void)
 {
@@ -236,7 +272,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    acoustics_test();vehicle_test();display_test();market_service(100);
+    acoustics_test();vehicle_test();discovery_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
     press(SDL_SCANCODE_W);
     city->last=SDL_GetTicks()-50;
@@ -250,7 +286,7 @@ int main(int argc,char **argv)
         assert(clear_at(&city->player,city->player.x,city->player.z,.32f));
         if(i%60==0)paint(city);
     }
-    assert(city->player.found==7 && !city->player.auto_walk);
+    assert(city->player.found==7 && city->player.tiles==63 && !city->player.auto_walk);
     press(SDL_SCANCODE_P);walk(&city->player,.01f,1,0,0,0);
     assert(!city->player.auto_walk);
     reset_market(&city->player);city->player.x=3.6f;

@@ -12,10 +12,9 @@ static int clip_span(float offset,float delta,float radius,float *start,float *e
     *start=fmaxf(*start,fminf(a,b));*end=fminf(*end,fmaxf(a,b));
     return *end>*start;
 }
-static float obstruction(const Walker *p,int i)
+static float obstruction_at(const Walker *p,float dx,float dz)
 {
-    if(p->driver==i+1)return 0;
-    float dx=p->rig[i].x-p->x,dz=p->rig[i].z-p->z,len=hypotf(dx,dz);
+    float len=hypotf(dx,dz);
     if(len<.5f)return 0;
     float blocked=0;
     /* Sample across the width of the speaker bank to soften pillar edges. */
@@ -34,6 +33,11 @@ static float obstruction(const Walker *p,int i)
         blocked+=.2f*(1-expf(-.92f*depth));
     }
     return fminf(1,blocked);
+}
+static float obstruction(const Walker *p,int i)
+{
+    if(p->driver==i+1)return 0;
+    return obstruction_at(p,p->rig[i].x-p->x,p->rig[i].z-p->z);
 }
 static MarketSpace measure_space(const Walker *p)
 {
