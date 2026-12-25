@@ -1,51 +1,75 @@
 # Grand Theft Audio • Low Market, 2034
 
-Find three vans by walking into the amber markers. Each discovery turns mint.
-The map stays north-up. Your white dot has a small mint heading indicator.
+Find the three speaker vans. Walk up to one, take it for a drive and leave it
+somewhere different. Walk back past it and listen to how the balance changes.
+Each map square matches a sound. A hollow square means you found that van.
 
-Set `grand_theft_audio=yes` under [Games] in tapesister.ini, restart TapeSister,
-then open F11 and press G or click G CITY. The default is no. The city runs in
-its own modeless window and allocates the scene and frame buffers only on open.
-Close with Escape to release them. Closing fades the vans out while project playback continues.
+## Start
 
-| Control | Action |
-| --- | --- |
-| W / S or up / down | Walk forward or backward |
-| A / D | Sidestep |
-| Left / right | Turn the follow camera and player together |
-| Shift | Run |
-| P | Start a guided walk from spawn or stop it. Moving takes over immediately. |
-| R | Reset discoveries and return to spawn |
-| 1 / 2 / 3 | Toggle the orange drone, teal percussion or plum FM bells |
-| M | Mute all or bring all three back |
-| B | Switch stereo / speaker array in TapeSister |
-| H | Show controls and pause the walk |
-| Esc | Dismiss help or close the preview |
+Run LowMarket by itself, or set `grand_theft_audio=yes` under [Games] in
+tapesister.ini, restart TapeSister and open F11 → G CITY. The default is no.
+The city opens in a separate window. Closing it releases the scene and fades
+the vans out while project playback continues.
 
-The guided walk is a fixed tour. The camera switches to eye level when a wall
-or vehicle would block it. The preview uses a 640×360 depth buffer and presents
-at roughly 30 frames per second when the host keeps up. Minimizing pauses the
-walk and rendering. Help and minimize leave audio running at the last position.
+For a first drive, press P on foot. When E DRIVE appears at the orange van,
+press E, then P for a circuit in the van. Press Shift to brake and E to walk
+again. The tour is a demo that restores parking positions and takes you to the
+start. Use manual controls to keep a custom arrangement of the three vans.
 
-## Stage 05 listening walk
+| Control | On foot | In a van |
+| --- | --- | --- |
+| W / S or up / down | Forward / back | Accelerate / brake then reverse |
+| A / D | Sidestep | Steer |
+| Left / right | Turn | Steer |
+| Shift | Run | Brake |
+| E | Board the nearest van when prompted | Step out when stopped |
+| P | Start or stop a guided walk | Start or stop a guided drive |
+| R | Reset the street and discoveries | Leave the vehicle and reset |
+| 1 / 2 / 3 | Toggle drone / percussion / FM bells | Same |
+| M | Mute or restore the three parts | Same |
+| B | Stereo / speaker array in TapeSister | Same |
+| G | Cycle graphics | Same |
+| H | Pause travel and open help | Same |
+| Esc | Dismiss help or close the city | Same |
 
-Press P in stereo with headphones. Follow the drone on your right, turn toward
-the percussion on the cross street, then listen for the bells as you turn back.
-Try muting two vans and turning in place. Each source uses TapeSister's
-first-order Ambisonic point encoder. Distance reduces level and brightness.
+Movement takes over from the tour immediately. Steering depends on speed and
+reverses when backing up. The chase camera rises in tight spaces. If both
+doors and the ends of the van are blocked, move to an open spot to exit.
+
+## Graphics
+
+Press G while playing or in Help. Help shows the internal resolution. On
+close, the city saves changes in graphics.txt in the per-user SDL preference
+directory for TapeSister/LowMarket. Both hosts use that preference. Resizing
+the window scales the image. The renderer targets 30 frames per second and
+runs on the CPU with SDL presentation. It pauses drawing when minimized.
+
+| Preset | Pixels | Effects |
+| --- | --- | --- |
+| Lite | 512 × 288 | Simplified lights and rain, single scene pass |
+| Standard (default) | 640 × 360 | Reflected geometry, colored glow and detailed storefronts |
+| High | 960 × 540 | Finer reflections, more rain and rounder wheels and cones |
+
+## Listening
+
 The three parts share D and a 92 BPM clock independent of project transport.
-Muted parts keep time. Finding a marker never restarts a part.
+Each uses TapeSister's first-order Ambisonic point encoder. Distance reduces
+level and brightness. The van you drive stays centered in the mix. The other
+two move around you as you turn. Parking, finding a van and switching graphics
+leave its clock alone. Muted parts keep time. Help and minimize leave audio
+running at the last position.
 
 Stereo joins the FM route and SYNTH capture tap in live TapeSister playback.
 The optional array route sends the horizontal W/X/Y field directly to the
 speaker decoder. Enable FX Canvas and configure and enable Ambisonics first.
 An unavailable array leaves the city silent. Press B again for stereo.
-The separate preview uses stereo only. Driving, reflections, project export
-and moving sources are outside this stage.
+The separate preview uses stereo only. Acoustic zones, wall occlusion and
+saving van arrangements to a project are outside Stage 06.
 
-For a separate executable, configure a normal SDL build and run
-`cmake --build build --target low_market`, then
-`cmake --install build --component LowMarket --prefix market`.
-Run LowMarket in that directory. Linux requires SDL2. The preview needs no
-TapeSister project. Build low_market_tests and run
-`ctest --test-dir build -R low_market --output-on-failure` for the headless walk.
+## Build
+
+Configure a normal SDL build and run `cmake --build build --target low_market`,
+then `cmake --install build --component LowMarket --prefix market`.
+Run LowMarket in that directory. Linux requires SDL2. Build low_market_tests
+and run `ctest --test-dir build -R low_market --output-on-failure` to exercise
+walking, driving, collision, audio, graphics and teardown.
