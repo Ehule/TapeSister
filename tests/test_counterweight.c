@@ -1626,7 +1626,9 @@ static void canvas_test(void)
     CwWindow *two=cw_cards;assert(two && two!=one && two->window);
     cw_open_card(host,device,&sound,&view,first);
     assert(cw_cards==two && two->next_card==one && !one->next_card);
-    SDL_Event e={0};e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_SPACE;
+    /* Clear the entire SDL union, including keyboard modifiers and repeat. */
+    SDL_Event e;SDL_zero(e);e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_SPACE;
+    assert(e.key.keysym.mod==KMOD_NONE && !e.key.repeat);
     e.key.windowID=one->id;
     assert(cw_event(&e,host,device,&sound,&view,&bank));
     assert(!sound.counterweight && render(10)>0 && one->sound.frames==2560 && !two->sound.frames);
