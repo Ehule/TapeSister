@@ -4,13 +4,28 @@ static void tower(Market *m,Block a,int id)
     if(eye(m,(Vec){a.x,0,a.z}).z< -17)return;
     box(m,a.x,0,a.z,a.w,a.h,a.d,col);
     box(m,a.x,a.h,a.z,a.w*.65f,id==5?.3f:3,a.d*.7f,0x473250);
-    for(float y=3.1f;y<a.h;y+=2.32f)
+    for(float y=3.1f;y<a.h;y+=7.6f)
         box(m,a.x,y,a.z,a.w+.31f,.14f,a.d+.31f,0x302039);
     for(int axis=0;axis<2;axis++){
         float delta=axis?m->cx-a.x:m->cz-a.z;
         float edge=(axis?a.w:a.d)*.5f;
         if(fabsf(delta)<edge)continue;
         float span=axis?a.d:a.w,front=copysignf(edge+.04f,delta);
+        if(m->art[FACADES].bytes){
+            int count=(int)ceilf(span/5.5f);
+            float wide=span/count;
+            for(int i=0;i<count;i++){
+                float u=i*wide-span*.5f;
+                float x=a.x+(axis?front:u),z=a.z+(axis?u:front);
+                int base=(i+id*2)%3==1?SHOP:SHUTTER;
+                mural(m,x,z,axis?0:wide,axis?wide:0,0,3.18f,base,0);
+                box(m,x,0,z,.127f,a.h,.129f,0x331f37);
+                for(float y=3.18f;y<a.h;y+=7.6f){
+                    mural(m,x,z,axis?0:wide,axis?wide:0,y,fminf(a.h-y,7.6f),(id+i)%2,0);
+                }
+            }
+            continue;
+        }
         for(float u=1;u<span;u+=1.65f){
             float x=a.x+(axis?front:u-span*.5f),z=a.z+(axis?u-span*.5f:front);
             Vec v=eye(m,(Vec){x,0,z});
@@ -49,6 +64,7 @@ static void stall(Market *m,float z)
         box(m,1.152f,.154f,-1.74f+j*.58f,.037f,.624f,.52f,j%2?0xa35049:0x874451);
         box(m,-.895f+j*.30f,.154f,-2.035f,.261f,.644f,.06f,j%2?0xb66343:0x82404a);
     }
+    mural(m,-1.15f,-2.082f,2.3f,0,0,.88f,CONCRETE,0);
     box(m,0,.84f,0,2.5f,.104f,4.09f,0x442032);
     for(int j=0;j<8;j++){
         float f=-2.12f+j*.53f,b=f+.535f,t=2.66f-.06f*(j%3);
@@ -81,6 +97,10 @@ static void railway(Market *m)
     for(int i=11;i<15;i++){
         Block b=blocks[i];
         box(m,b.x,0,b.z,1,5,2,0x594057);
+        for(int k=-1;k<=1;k+=2){
+            mural(m,b.x-.5f,b.z+k*1.008f,1,0,.01f,4.1f,CONCRETE,0);
+            mural(m,b.x+k*.509f,b.z-1,0,2,.01f,4.18f,CONCRETE,0);
+        }
         box(m,b.x,.04f,b.z,1.15f,.54f,2.12f,0x3a2946);
         box(m,b.x,1,b.z,1.1f,.117f,2.12f,MINT);
         box(m,b.x,4,b.z,2.3f,1,2.7f,0x473446);
@@ -89,7 +109,9 @@ static void railway(Market *m)
     if(m->cy>4.4f && (fabsf(m->cz-14)<3.7f ||
         (m->cz-14)*(m->player.z-14)<0))return;
     box(m,11,5,14,36,1.1f,3.5f,0x36243e);
-    box(m,11,5.26f,14,36,.09f,3.56f,0xe7966b);
+    for(int k=-1;k<=1;k+=2)for(int i=0;i<12;i++)
+        mural(m,-7+i*3,14+k*1.759f,3,0,5,1.09f,CONCRETE,0);
+    box(m,11,5.26f,14,36,.054f,3.56f,0xe7966b);
     for(int k=-1;k<=1;k+=2){
         float z=14+k*1.722f;
         box(m,11,6.87f,z,36,.103f,.12f,INK);
@@ -200,6 +222,10 @@ static void scene(Market *m)
     for(int i=0;i<4;i++){
         float x=i<2?10:(i==2?-5:26.5f),z=i<2?(i?-5:28):12;
         box(m,x,0,z,i<2?33:.1f,1.2f,i<2?.1f:33,0x623e54);
+        for(int j=0;j<6;j++){
+            float u=-16.5f+j*5.5f,side=(i==1 || i==2)?.066f:-.066f;
+            mural(m,x+(i<2?u:side),z+(i<2?side:u),i<2?5.5f:0,i<2?0:5.5f,0,1.2f,CONCRETE,0);
+        }
     }
     for(int i=0;i<VANS;i++)van(m,i);
     locals(m);
