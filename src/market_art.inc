@@ -55,7 +55,7 @@ static void sprite(Market *m,int atlas,int column,int row,float x,float y,float 
     int offset=column*r;
     /* The second row of the original pieces sheet has narrower poses. */
     int narrow=atlas==PIECES && row==1;
-    if(narrow)offset=147;
+    if(narrow)offset=column==1?147:259;
     if(offset<0 || offset+r>a->w || (row+1)*r>a->h)return;
     Vec top=eye(m,(Vec){x,y+size,z});
     if(!m->mirror && m->level<.75f){
@@ -82,7 +82,8 @@ static void sprite(Market *m,int atlas,int column,int row,float x,float y,float 
         for(int i=begin;i<right;i++,u+=du){
             if(q<m->inv[j][i])continue;
             int b=flip?r-1-(int)u:(int)u;
-            if(b<0 || b>=r || (narrow && (b<48 || b>146)))continue;
+            if(b<0 || b>=r)continue;
+            if(narrow && (column==1?(b<48 || b>146):(b<38 || b>154)))continue;
             const Uint8 *p=pixels+4*b;
             if(p[3]<115)continue;
             Color col=(p[0]<<16)|(p[1]<<8)|p[2];
@@ -134,6 +135,44 @@ static void sound_objects(Market *m)
             box(m,x+k*.11f,y+.97f,z,.06f,.05f+.12f*(1+sinf(9.6342f*m->time+k)),.06f,col);
     }
 }
+/* The rear sheet has two variations of the same right boot (1 and 3).
+   Alternate one of them with the left boot (2) exactly once per stride.
+   Hold each swing, passing through a short planted pose between feet. */
+static int gait_pose(const Walker *p)
+{
+    if(p->coast<.16f)return 0;
+    float swing=sinf(p->step);
+    if(fabsf(swing)<.39f)return 0;
+    return swing<0?2:p->running?3:1;
+}
+static void walker_art(Market *m,int who,float x,float z,int companion)
+{
+    const Walker *p=&m->player;
+    int cat=who==2,frame=gait_pose(p);
+    float stride=sinf(p->step)*p->coast;
+    float bob=stride*stride*(cat?.035f:p->running?.059f:.026f);
+    float facing=p->angle-m->heading;
+    int flip=sinf(facing)<0;
+    shadow(m,x,z,cat?.45f:.83f);
+    /* Keep the original Counterweight three-quarter poses for front and
+       side views. Both passes must agree on the same foot and facing. */
+    int front=cat?ELEMENTS:who==1?ZOYA:PIECES;
+    int rear=cosf(facing)>.51f && !(companion && p->coast<.16f);
+    if((rear || !m->art[front].bytes) && m->art[WALK].bytes){
+        float height=cat?1.03f:2.11f;
+        float ground=cat?-.13f:who==1?-.025f:-.065f;
+        /* Shift weight towards the planted foot while the other swings. */
+        float sway=(cat?.016f:.035f)*stride;
+        sprite(m,WALK,frame,who,x-m->c*sway,ground+bob,z+m->s*sway,height,0);
+    }else if(cat){
+        int pose=frame?(frame==2?2:1):0;
+        sprite(m,ELEMENTS,pose,0,x,bob-.06f,z,.95f,flip);
+    }else if(who==1){
+        sprite(m,ZOYA,!!frame,0,x,bob-.075f,z,2.14f,flip);
+    }else{
+        sprite(m,PIECES,frame?2:1,1,x,bob-.265f,z,2.58f,flip);
+    }
+}
 static void locals(Market *m)
 {
     Walker *p=&m->player;
@@ -143,16 +182,16 @@ static void locals(Market *m)
         else sprite(m,ZOYA,0,0,-2.11f,-.06f,2.47f,2.04f,p->talk);
     }
     if(m->avatar!=2 && !p->driver){
-        float x=p->x+1.35f*m->s+1.44f*m->c,z=p->z+1.35f*m->c-1.44f*m->s;
+        float s=sinf(p->angle),c=cosf(p->angle);
+        float x=p->x+1.35f*s+1.44f*c,z=p->z+1.35f*c-1.44f*s;
         if(p->talk){x=-1.316f;z=3.15f;}
-        else if(!clear_at(p,x,z,.22f)){x=p->x+.57f*m->c;z=p->z-.57f*m->s;}
+        else if(!clear_at(p,x,z,.22f)){x=p->x+.57f*c;z=p->z-.57f*s;}
         if(clear_at(p,x,z,.22f)){
-            shadow(m,x,z,.47f);
-            if(!p->talk && p->coast>.1f)
-                sprite(m,WALK,1+(int)(p->step*1.64f)%3,2,x,-.034f,z,1,0);
+            if(!p->talk)walker_art(m,2,x,z,1);
             else{
-                if(p->talk)sprite(m,PIECES,2,0,x,-.17f,z,1.33f,0);
-                sprite(m,ELEMENTS,0,0,x,p->talk?.856f:-.045f,z,.97f,p->talk);
+                shadow(m,x,z,.47f);
+                sprite(m,PIECES,2,0,x,-.17f,z,1.33f,0);
+                sprite(m,ELEMENTS,0,0,x,.856f,z,.97f,1);
             }
         }
     }
@@ -167,13 +206,5 @@ static void locals(Market *m)
     sprite(m,PIECES,0,0,-3.12f,.532f,1.84f,.891f,0);
     shadow(m,3.84f,3.7f,.9f);
     sprite(m,PIECES,0,0,3.84f,-.19f,3.7f,1.24f,0);
-    if(!p->driver && m->art[WALK].bytes){
-        int frame=0,cat=m->avatar==2;
-        if(p->coast>.15f){
-            static const int stride[]={1,0,2,0,3,0,2,0};
-            frame=stride[(unsigned)(p->step*1.27324f)%8];
-        }
-        shadow(m,p->x,p->z,cat?.45f:.83f);
-        sprite(m,WALK,frame,m->avatar,p->x,-.045f,p->z,cat?1.03f:2.11f,0);
-    }
+    if(!p->driver && m->art[WALK].bytes)walker_art(m,m->avatar,p->x,p->z,0);
 }

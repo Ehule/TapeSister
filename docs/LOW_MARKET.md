@@ -36,6 +36,9 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 
 | Control | On foot | In a van |
 | --- | --- | --- |
+| Hold right mouse button and drag | Orbit and tilt | Look around without steering |
+| Mouse wheel | Zoom in or out | Zoom in or out |
+| Middle click | Return behind your character | Restore the chase view |
 | W / S or up / down | Forward / back | Accelerate / brake then reverse |
 | A / D | Sidestep | Steer |
 | Left / right | Turn | Steer |
@@ -63,10 +66,27 @@ Movement takes over from the tour immediately. Steering depends on speed and
 reverses when backing up. The chase camera rises in tight spaces. If both
 doors and the ends of the van are blocked, move to an open spot to exit.
 
+Try holding the right button while walking past the speaker van. Look back
+at it while you keep walking straight. Release to keep that view. Start a
+new WASD move on foot to use the new view as forward. While driving or
+on a guided tour you can look around without changing course. The cream
+map arrow shows your heading and the mint mark shows where you're looking.
+Middle click restores the default distance, tilt and direction. Esc during
+a drag releases the mouse. Switching windows also releases it.
+
+The stereo and array mixes turn with your horizontal view. Your ears stay
+at your character's position. Zoom and camera height do not change distance
+or the room response. A sound you're carrying and the van you're driving
+stay centered.
+
 ## Characters
 
-Press C on foot. Walking poses use rear-view artwork. The market vendors,
-cat and crates use the original Counterweight sheets with depth testing and
+Press C on foot. Walk at 1.5 metres per second or hold Shift to run
+at 4.2 metres per second with a longer stride. The guided walk uses
+the same pace as manual walking. Steps follow actual movement, including
+diagonal travel and sliding along a wall. Orbiting switches between the
+rear walking sheet and the original Counterweight three-quarter poses.
+The market vendors, cat and crates use the original Counterweight sheets with depth testing and
 reflections. Keep the assets folder beside the executable. If the walk sheet
 is missing, the earlier polygon walker remains available.
 

@@ -171,8 +171,14 @@ static void hud(Market *m)
         if(p->found&(1<<i))rect(m,x-1,y-1,3,3,INK);
     }
     int x=34+(int)(p->x*2),y=H-30-(int)(p->z*2);
+    /* The cream arrow is the direction of travel. Show where you're
+       looking separately while orbiting, even in a parked van. */
+    if(fabsf(m->orbit.yaw)>.08f)
+        for(int j=8;j<13;j++)
+            rect(m,x+(int)(j*m->s),y-(int)(j*m->c),2,2,MINT);
+    float s=sinf(p->angle),c=cosf(p->angle);
     for(int j=0;j<8;j++)for(int i=-j/2;i<=j/2;i++)
-        rect(m,x+(int)((6-j)*m->s+i*m->c),y+(int)((j-6)*m->c+i*m->s),2,2,0xffedc5);
+        rect(m,x+(int)((6-j)*s+i*c),y+(int)((j-6)*c+i*s),2,2,0xffedc5);
     if(!take_writer && !m->help){
         panel(m,14,H-123,86,20);
         label(m,24,H-117,1,"F2 RECORD",GOLD);
@@ -219,13 +225,14 @@ static void hud(Market *m)
     if(m->help){
         panel(m,99,31,442,306);
         label(m,118,46,2,"GRAND THEFT AUDIO",MINT);
-        const char *lines[]={"FIND THREE VANS AND SIX TILES",
-            "GOLD TILES PLAY ONCE FOUND",
+        const char *lines[]={"FIND 3 VANS AND 6 GOLD TILES",
+            "RIGHT DRAG  ORBIT   WHEEL  ZOOM",
+            "MIDDLE CLICK  RECENTER VIEW",
             "Q  CARRY / PLACE   E  TALK",
             "O  MUTE TILES    N  ROLL SOUNDS",
             m->materials.provider?"F  WAV FOLDER   T  MOSAIC CARDS":"F  WAV FOLDER OR DROP FOLDER",
-            "W S  WALK OR DRIVE    A D  STEER","ARROWS  MOVE AND TURN",
-            "SHIFT  RUN OR BRAKE","E  ENTER OR LEAVE WHEN STOPPED",
+            "W S  MOVE    A D  STEP OR STEER","ARROWS  MOVE AND TURN",
+            "SHIFT RUN / BRAKE   E ENTER/EXIT",
             "P  TOUR FROM START  /  STOP TOUR","R  RESET     C  CHANGE CHARACTER",
             "1 2 3  MUTE VAN    M  MUTE ALL",
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",

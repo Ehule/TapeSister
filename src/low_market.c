@@ -28,6 +28,10 @@ typedef struct {
     float bridge,market,lane,shadow[VANS],wall[4];
 } MarketSpace;
 typedef struct {
+    float yaw,pitch,zoom;
+    int dragging,relative;
+} Orbit;
+typedef struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
     SDL_Texture *texture;
@@ -35,6 +39,7 @@ typedef struct {
     int help,muted,array,dry,standalone,quality,initial_quality;
     Uint8 keys[SDL_NUM_SCANCODES];
     Walker player;
+    Orbit orbit;
     MarketSpace space;
     Atlas art[ART_COUNT];
     int avatar,quiet_tiles;
@@ -49,6 +54,12 @@ typedef struct {
     Color reflection[MAX_H/2][MAX_W/2];
 } Market;
 static Market *city;
+/* The ears stay on the player, never at the end of the camera boom.
+   A wall lifting the camera or a cut to the stall cannot pan the mix. */
+static float listener_yaw(const Market *m)
+{
+    return remainderf(m->player.angle+m->orbit.yaw,6.28318531f);
+}
 #include "market_acoustics.inc"
 #include "market_tiles.inc"
 #include "market_import.inc"
@@ -226,9 +237,60 @@ static void paint(Market *m)
 int market_active(void){return city!=NULL;}
 
 static void preference(Market *m,int save);
+static void release_orbit(Market *m)
+{
+    /* Relative mode is process-wide in SDL2. Only undo our own grab. */
+    if(m->orbit.relative)SDL_SetRelativeMouseMode(SDL_FALSE);
+    m->orbit.relative=m->orbit.dragging=0;
+}
+static void center_view(Market *m)
+{
+    release_orbit(m);
+    m->orbit=(Orbit){0};
+    m->heading=m->player.angle;
+}
+static int orbit_event(Market *m,const SDL_Event *e)
+{
+    Orbit *o=&m->orbit;
+    int paused=m->help || m->player.talk || m->materials.picking;
+    switch(e->type){
+    case SDL_MOUSEBUTTONDOWN:
+        if(e->button.windowID!=m->id)return 0;
+        if(paused)return 1;
+        if(e->button.button==SDL_BUTTON_MIDDLE)center_view(m);
+        if(e->button.button==SDL_BUTTON_RIGHT && !o->dragging){
+            o->dragging=1;
+            /* Ordinary drag still works on backends without raw input. */
+            if(SDL_GetKeyboardFocus()==m->window && !SDL_GetRelativeMouseMode())
+                o->relative=SDL_SetRelativeMouseMode(SDL_TRUE)==0;
+        }
+        return 1;
+    case SDL_MOUSEBUTTONUP:
+        if(e->button.windowID!=m->id)return 0;
+        if(e->button.button==SDL_BUTTON_RIGHT)release_orbit(m);
+        return 1;
+    case SDL_MOUSEMOTION:
+        if(e->motion.windowID!=m->id)return 0;
+        if(o->dragging && !(e->motion.state&SDL_BUTTON_RMASK))release_orbit(m);
+        if(o->dragging && !paused){
+            o->yaw=remainderf(o->yaw+e->motion.xrel*.0055f,6.28318531f);
+            o->pitch=SDL_clamp(o->pitch+e->motion.yrel*.0035f,-.15f,.60f);
+        }
+        return 1;
+    case SDL_MOUSEWHEEL:
+        if(e->wheel.windowID!=m->id)return 0;
+        if(!paused){
+            float direction=e->wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-1.f:1.f;
+            o->zoom=SDL_clamp(o->zoom-direction*e->wheel.y*.075f,-.14f,.50f);
+        }
+        return 1;
+    default:return 0;
+    }
+}
 void market_close(void)
 {
     if(!city)return;
+    release_orbit(city);
     stop_take(city);
     publish_pose(NULL);
     atomic_store(&device_rate,0);
@@ -317,10 +379,12 @@ int market_event(const SDL_Event *e)
         switch(e->window.event){
         case SDL_WINDOWEVENT_CLOSE:market_close();break;
         case SDL_WINDOWEVENT_HIDDEN:case SDL_WINDOWEVENT_MINIMIZED:
-        case SDL_WINDOWEVENT_FOCUS_LOST:memset(m->keys,0,sizeof m->keys);break;
+        case SDL_WINDOWEVENT_FOCUS_LOST:
+            release_orbit(m);memset(m->keys,0,sizeof m->keys);break;
         }
         return 1;
     }
+    if(orbit_event(m,e))return 1;
     Materials *a=&m->materials;
     if(e->type==SDL_DROPFILE && e->drop.windowID==m->id){
         start_read(a,e->drop.file);SDL_free(e->drop.file);return 1;
@@ -362,7 +426,15 @@ int market_event(const SDL_Event *e)
     m->keys[k]=e->type==SDL_KEYDOWN;
     if(a->picking || m->player.talk){m->keys[k]=0;return 1;}
     if(!m->keys[k] || e->key.repeat)return 1;
-    if(k==SDL_SCANCODE_F)picker_open(m);
+    /* Look around without redirecting a held stride. Starting a new move
+       after releasing the button takes the direction visible on screen. */
+    if(!m->help && !m->player.driver && !m->orbit.dragging &&
+       (k==SDL_SCANCODE_W || k==SDL_SCANCODE_S || k==SDL_SCANCODE_UP ||
+        k==SDL_SCANCODE_DOWN || k==SDL_SCANCODE_A || k==SDL_SCANCODE_D)){
+        m->player.angle=listener_yaw(m);
+        m->orbit.yaw=0;
+    }
+    if(k==SDL_SCANCODE_F){release_orbit(m);picker_open(m);}
     if(k==SDL_SCANCODE_T)use_project(a);
     if(k>=SDL_SCANCODE_1 && k<=SDL_SCANCODE_3)m->muted^=1<<(k-SDL_SCANCODE_1);
     if(k==SDL_SCANCODE_N && !a->worker){
@@ -376,28 +448,31 @@ int market_event(const SDL_Event *e)
     }
     if(k==SDL_SCANCODE_B && !m->standalone)m->array^=1;
     if(k==SDL_SCANCODE_V)m->dry=!m->dry;
-    if(k==SDL_SCANCODE_H)m->help=!m->help;
+    if(k==SDL_SCANCODE_H){release_orbit(m);m->help=!m->help;}
     if(k==SDL_SCANCODE_C && !m->player.driver)m->avatar=(m->avatar+1)%3;
     if(k==SDL_SCANCODE_G){
         m->quality=(m->quality+1)%PRESETS;
     }
     if(k==SDL_SCANCODE_R){
-        reset_market(&m->player);m->radius=m->lift=0;
+        reset_market(&m->player);center_view(m);m->radius=m->lift=0;
     }
     if(k==SDL_SCANCODE_E && !m->help){
+        int before=m->player.driver;
         interact(&m->player);
-        if(m->player.talk)memset(m->keys,0,sizeof m->keys);
+        if(m->player.driver!=before)center_view(m);
+        if(m->player.talk){release_orbit(m);memset(m->keys,0,sizeof m->keys);}
     }
     if(k==SDL_SCANCODE_Q && !m->help && !m->player.driver){
         if(!move_tile(&m->player))notify_source(a,"STEP INTO OPEN SPACE");
     }
     if(k==SDL_SCANCODE_P){
         tour(&m->player);
-        if(m->player.auto_walk)m->radius=m->lift=0;
+        if(m->player.auto_walk){center_view(m);m->radius=m->lift=0;}
         m->help=0;
     }
     if(k==SDL_SCANCODE_ESCAPE){
         if(m->help)m->help=0;
+        else if(m->orbit.dragging)release_orbit(m);
         else market_close();
     }
     return 1;
