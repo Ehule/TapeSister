@@ -1459,3 +1459,49 @@ if(TAPESISTER_BUILD_SDL)
     PROPERTIES TIMEOUT 60 RESOURCE_LOCK counterweight_capture
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+
+if(TAPESISTER_BUILD_SDL)
+  ts_add_game_host(counterweight src/counterweight_main.c)
+  set_target_properties(counterweight PROPERTIES OUTPUT_NAME Counterweight
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/games")
+  file(GLOB board_art CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/counterweight-*.png")
+  add_custom_command(TARGET counterweight POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:counterweight>/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${board_art} "$<TARGET_FILE_DIR:counterweight>/assets"
+    VERBATIM)
+  install(TARGETS counterweight RUNTIME DESTINATION . COMPONENT Counterweight EXCLUDE_FROM_ALL)
+  install(FILES ${board_art} DESTINATION assets COMPONENT Counterweight EXCLUDE_FROM_ALL)
+  add_test(NAME counterweight_standalone_performance_tests COMMAND counterweight --smoke)
+  set_tests_properties(counterweight_standalone_performance_tests PROPERTIES
+    TIMEOUT 60 WORKING_DIRECTORY "$<TARGET_FILE_DIR:counterweight>")
+endif()
+
+# Counterweight lives outside the editor's runtime search directory. Keep it
+# runnable from Explorer and on an installation without the editor present.
+if(TARGET counterweight)
+  set(board_dlls ${TAPESISTER_WINDOWS_RUNTIME_DLLS})
+  if(TAPESISTER_BUNDLE_VIDEO)
+    if(WIN32)
+      foreach(lib IN LISTS ts_video_libraries)
+        list(APPEND board_dlls "$<TARGET_FILE:${lib}>")
+      endforeach()
+    else()
+      if(APPLE)
+        set_target_properties(counterweight PROPERTIES INSTALL_RPATH "@loader_path/video/lib")
+      else()
+        set_target_properties(counterweight PROPERTIES INSTALL_RPATH "$ORIGIN/video/lib")
+      endif()
+      install(DIRECTORY "${ts_video_prefix}/lib/" DESTINATION video/lib
+        COMPONENT Counterweight EXCLUDE_FROM_ALL FILES_MATCHING
+        PATTERN "*.so*" PATTERN "*.dylib")
+    endif()
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/licenses/ffmpeg" DESTINATION licenses
+      COMPONENT Counterweight EXCLUDE_FROM_ALL)
+  endif()
+  if(board_dlls)
+    add_custom_command(TARGET counterweight POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${board_dlls}
+        "$<TARGET_FILE_DIR:counterweight>" VERBATIM)
+    install(FILES ${board_dlls} DESTINATION . COMPONENT Counterweight EXCLUDE_FROM_ALL)
+  endif()
+endif()
