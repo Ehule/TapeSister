@@ -1333,7 +1333,7 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     case CW_BIND_MAT:cw.binding_material=(cw.binding_material+CW_PLAYER+dir)%CW_PLAYER;break;
     case CW_BIND:cw_bind_material(device,ui);break;
     case CW_STORE:cw_store_patch(device,a,ui);break;
-    case CW_EXIT:cw_close(device,a,0);SDL_RaiseWindow(host);return 1;
+    case CW_EXIT:cw_close(device,a,0);if(host)SDL_RaiseWindow(host);return 1;
     case CW_AUTO:cw_auto(device,a);break;
     case CW_SPEED:cw.pace=(cw.pace+4+dir)%4;cw.next=now+cw_pace[cw.pace];break;
     case CW_PLAY:if(cw.sound.playing)cw_stop(device,a);else cw_play(device,a);break;
