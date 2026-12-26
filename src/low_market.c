@@ -6,7 +6,8 @@
 
 enum { W=640,H=360, MAX_W=960,MAX_H=540, MINT=0x8ce1c8,GOLD=0xffbd70,INK=0x160f23 };
 typedef unsigned int Color;
-enum { ELEMENTS, ZOYA, PIECES, WALK, FACADES, SURFACE, HORIZON, CROWD, ART_COUNT };
+enum { ELEMENTS, ZOYA, PIECES, WALK, FACADES, SURFACE, HORIZON, CROWD,
+       RESIDENTS, INTERIORS, ART_COUNT };
 typedef struct { Uint8 *bytes; int w,h,cell; } Atlas;
 typedef struct { float x,y,z; } Vec;
 typedef struct { float x,z,w,d,h; } Block;
@@ -65,6 +66,7 @@ typedef struct {
     Walker player;
     Orbit orbit;
     MarketSpace space;
+    unsigned knocks;
     Atlas art[ART_COUNT];
     int avatar,quiet_tiles;
     unsigned seed;
@@ -127,10 +129,15 @@ static Vec eye(Market *m,Vec p)
     return (Vec){x*m->c-z*m->s,y*m->level+u*m->tilt,u*m->level-y*m->tilt};
 }
 typedef struct { float u,v; } UV;
-enum { FACADE_GLASS, FACTORY, SHOP, SHUTTER, SPEAKERS, PANEL, ASPHALT, CONCRETE };
+enum { FACADE_GLASS, FACTORY, SHOP, SHUTTER, SPEAKERS, PANEL, ASPHALT, CONCRETE,
+       REELS, PIPEWORK, PANES, VELVET };
+static int wall_atlas(int tile)
+{
+    return tile<4?FACADES:tile<8?SURFACE:INTERIORS;
+}
 static Color sample_wall(const Market *m,int tile,float u,float v)
 {
-    const Atlas *a=&m->art[tile<4?FACADES:SURFACE];
+    const Atlas *a=&m->art[wall_atlas(tile)];
     int x=(tile&1)*a->cell+3+(int)(SDL_clamp(u,0.f,1.f)*(a->cell-7));
     int y=((tile>>1)&1)*a->cell+3+(int)(SDL_clamp(v,0.f,1.f)*(a->cell-7));
     const Uint8 *p=a->bytes+4*(y*a->w+x);
@@ -212,7 +219,7 @@ static void face(Market *m,Vec a,Vec b,Vec c,Vec d,Color color)
 }
 static void mural(Market *m,float x,float z,float dx,float dz,float y,float h,int tile,Color tint)
 {
-    if(!m->art[tile<4?FACADES:SURFACE].bytes)return;
+    if(!m->art[wall_atlas(tile)].bytes)return;
     polygon(m,(Vec){x,y,z},(Vec){x+dx,y,z+dz},(Vec){x+dx,y+h,z+dz},
            (Vec){x,y+h,z},tint,tile);
 }
@@ -241,6 +248,7 @@ static void fill(Market *m,int x,int y,int w,int h,Color c)
 #include "market_models.inc"
 #include "market_districts.inc"
 #include "market_street.inc"
+#include "market_rooms.inc"
 #include "market_view.inc"
 #include "market_hud.inc"
 
@@ -248,6 +256,12 @@ static void paint(Market *m)
 {
     camera(m);
     int w=widths[m->quality];
+    if(m->player.room){
+        viewport(m,w,0);
+        interior(m);
+        finish(m);hud(m);
+        return;
+    }
     if(m->quality!=LITE){
         /* Reflect real geometry into a reduced target, then distort the
            projection in world space. Both passes reuse the depth buffer. */
@@ -273,6 +287,13 @@ static void center_view(Market *m)
     release_orbit(m);
     m->orbit=(Orbit){0};
     m->heading=m->player.angle;
+}
+static void threshold(Market *m)
+{
+    center_view(m);
+    m->radius=m->lift=0;
+    memset(m->keys,0,sizeof m->keys);
+    m->materials.notice[0]=0;
 }
 static int orbit_event(Market *m,const SDL_Event *e)
 {
@@ -438,7 +459,18 @@ int market_event(const SDL_Event *e)
     }
     if((e->type!=SDL_KEYDOWN && e->type!=SDL_KEYUP) || e->key.windowID!=m->id)return 0;
     int k=e->key.keysym.scancode;
-    if(m->player.talk && e->type==SDL_KEYDOWN &&
+    if(m->player.talk>=2 && e->type==SDL_KEYDOWN &&
+       (k==SDL_SCANCODE_E || k==SDL_SCANCODE_RETURN || k==SDL_SCANCODE_ESCAPE ||
+        k==SDL_SCANCODE_LEFT || k==SDL_SCANCODE_RIGHT)){
+        if(e->key.repeat)return 1;
+        Walker *p=&m->player;
+        if(k==SDL_SCANCODE_LEFT || k==SDL_SCANCODE_RIGHT){
+            int n=p->talk==2?3:2;
+            p->option=(p->option+(k==SDL_SCANCODE_LEFT?n-1:1))%n;
+        }else choose(p,k!=SDL_SCANCODE_ESCAPE);
+        return 1;
+    }
+    if(m->player.talk==1 && e->type==SDL_KEYDOWN &&
        (k==SDL_SCANCODE_E || k==SDL_SCANCODE_ESCAPE)){
         if(!e->key.repeat){
             if(k==SDL_SCANCODE_E)take_gift(&m->player);
@@ -447,6 +479,11 @@ int market_event(const SDL_Event *e)
         return 1;
     }
     if(a->picking && e->type==SDL_KEYDOWN && picker_key(a,k,e->key.repeat))return 1;
+    if(k==SDL_SCANCODE_K && m->player.room){
+        if(e->type==SDL_KEYDOWN && !e->key.repeat && !m->map && !m->help && !a->picking)
+            m->knocks++;
+        return 1;
+    }
     switch(k){
     case SDL_SCANCODE_F2:case SDL_SCANCODE_F3:
         if(e->type==SDL_KEYDOWN && !e->key.repeat){
@@ -465,6 +502,7 @@ int market_event(const SDL_Event *e)
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
     case SDL_SCANCODE_1:case SDL_SCANCODE_2:case SDL_SCANCODE_3:
     case SDL_SCANCODE_4:case SDL_SCANCODE_5:case SDL_SCANCODE_6:
+    case SDL_SCANCODE_7:case SDL_SCANCODE_8:case SDL_SCANCODE_9:
     case SDL_SCANCODE_C:case SDL_SCANCODE_G:case SDL_SCANCODE_E:case SDL_SCANCODE_V:
     case SDL_SCANCODE_Q:case SDL_SCANCODE_N:case SDL_SCANCODE_O:
     case SDL_SCANCODE_M:case SDL_SCANCODE_B:
@@ -473,7 +511,8 @@ int market_event(const SDL_Event *e)
     default:return 0; /* Keep TapeSister transport and panic available. */
     }
     m->keys[k]=e->type==SDL_KEYDOWN;
-    if(a->picking || m->player.talk){m->keys[k]=0;return 1;}
+    int audition=m->player.talk>=2 && (k==SDL_SCANCODE_V || k==SDL_SCANCODE_O || k==SDL_SCANCODE_M);
+    if(a->picking || (m->player.talk && !audition)){m->keys[k]=0;return 1;}
     if(!m->keys[k] || e->key.repeat)return 1;
     if(k==SDL_SCANCODE_TAB || (m->map && k==SDL_SCANCODE_ESCAPE)){
         release_orbit(m);memset(m->keys,0,sizeof m->keys);
@@ -482,6 +521,13 @@ int market_event(const SDL_Event *e)
     }
     if(m->map && k!=SDL_SCANCODE_F2 && k!=SDL_SCANCODE_F3){
         memset(m->keys,0,sizeof m->keys);
+        if(k>=SDL_SCANCODE_7 && k<=SDL_SCANCODE_9){
+            m->map=0;
+            if(m->player.driver)notify_source(a,"STEP OUT OF THE VAN FIRST");
+            else if(go_to_door(&m->player,k-SDL_SCANCODE_7))threshold(m);
+            else notify_source(a,"DOOR BLOCKED  /  MOVE THE VAN");
+            return 1;
+        }
         if(k!=SDL_SCANCODE_J && k!=SDL_SCANCODE_P)return 1;
         m->map=0;
     }
@@ -516,15 +562,16 @@ int market_event(const SDL_Event *e)
         reset_market(&m->player);center_view(m);m->radius=m->lift=0;
     }
     if(k==SDL_SCANCODE_E && !m->help){
-        int before=m->player.driver;
+        int before=m->player.driver,room=m->player.room;
         interact(&m->player);
+        if(room!=m->player.room)threshold(m);
         if(m->player.driver!=before)center_view(m);
         if(m->player.talk){release_orbit(m);memset(m->keys,0,sizeof m->keys);}
     }
     if(k==SDL_SCANCODE_Q && !m->help && !m->player.driver){
         if(!move_tile(&m->player))notify_source(a,"STEP INTO OPEN SPACE");
     }
-    if(k==SDL_SCANCODE_X && !m->help)patch_station(m,-1);
+    if(k==SDL_SCANCODE_X && !m->help && !m->player.room)patch_station(m,-1);
     if(k>=SDL_SCANCODE_4 && k<=SDL_SCANCODE_6 && !m->help && in_court(&m->player)
        && linked(&m->player)==RELAYS)patch_station(m,k-SDL_SCANCODE_4);
     if(k==SDL_SCANCODE_P || k==SDL_SCANCODE_J){
@@ -535,6 +582,7 @@ int market_event(const SDL_Event *e)
     if(k==SDL_SCANCODE_ESCAPE){
         if(m->help)m->help=0;
         else if(m->orbit.dragging)release_orbit(m);
+        else if(m->player.room){visit_door(&m->player,-1);threshold(m);}
         else market_close();
     }
     return 1;

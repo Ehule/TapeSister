@@ -19,7 +19,8 @@ static void load_art(Market *m)
 {
     static const char *paths[]={"assets/counterweight-elements.png","assets/counterweight-zoya.png",
         "assets/counterweight-pieces.png","assets/low-market-walk.png",
-        "assets/low-market-walls.png","assets/low-market-surface.png","assets/low-market-sky.png","assets/low-market-crowd.png"};
+        "assets/low-market-walls.png","assets/low-market-surface.png","assets/low-market-sky.png","assets/low-market-crowd.png",
+        "assets/low-market-residents.png","assets/low-market-rooms.png"};
     char *base=SDL_GetBasePath();
     for(unsigned i=0;i<SDL_arraysize(paths);i++){
         Atlas *a=&m->art[i];
@@ -32,7 +33,7 @@ static void load_art(Market *m)
         if(!a->bytes || a->w<32 || a->h<32){
             stbi_image_free(a->bytes);a->bytes=NULL;continue;
         }
-        a->cell=SDL_min(a->w/((int[]){3,2,3,4,2,2,1,4})[i],a->h/((int[]){3,2,2,3,2,2,1,3})[i]);
+        a->cell=SDL_min(a->w/((int[]){3,2,3,4,2,2,1,4,3,2})[i],a->h/((int[]){3,2,2,3,2,2,1,3,2,2})[i]);
     }
     SDL_free(base);
 }
@@ -117,7 +118,7 @@ static void shadow(Market *m,float x,float z,float radius)
 static void sound_objects(Market *m)
 {
     for(int i=0;i<MARKET_TILES;i++){
-        if(m->player.held==i+1 || (m->player.talk && !i))continue;
+        if(m->player.spot[i].room!=m->player.room || m->player.held==i+1 || (m->player.talk==1 && !i))continue;
         float x=m->player.spot[i].x,z=m->player.spot[i].z;
         int active=m->player.tiles&(1<<i);
         Color col=active?MINT:GOLD;

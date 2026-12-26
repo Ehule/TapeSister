@@ -22,6 +22,46 @@ then back away or turn around. Move all six for the optional placement
 goal. Starting a tour restores van parking. A moved tile under a
 returning van goes back to its original position.
 
+## Open doors
+
+Walk east from the opening stall and look for the lit Tape Shop doors
+beside Void. Stand on the chevrons and press **E**. On foot you can also
+press **Tab**, then **7**, **8** or **9** to go to a door. Press **E**
+to enter. The shortcut leaves every van where you parked it.
+
+| Map | Building | Who runs the deck | Who changes the room |
+| --- | --- | --- | --- |
+| 7 | Tape Shop, Low Market | Mina offers Coil or Void | Orin draws velvet across the shelves |
+| 8 | Casting Hall, Foundry | Bas offers Ember or Brass | Rani opens the steel bays |
+| 9 | Glasshouse, hanging garden | Lin offers Water or Wind | Teo lowers shade cloth |
+
+Approach either person and press **E**. Use **Left / Right** to hear
+the choices while you talk. Press **E** or **Enter** to keep a choice,
+or **Esc** to put things back. Accepting a sound discovers its city
+tile and puts it on the room's deck. Choose STOP to turn the deck off.
+The decks use the current six sounds, including your own WAV or Mosaic
+material. Bring a tile through a door with **Q** and try setting it
+down. A matching tile in the room takes priority over its deck copy.
+
+**K** makes the same short knock in each building. For a listening
+test, mute the three vans with **1**, **2**, **3**, leave the deck
+off and try a knock in each doorway. Try it again near a wall, then
+while the second resident changes the room. **V** switches between
+room and dry sound. **M** silences everything, including the knock.
+**F2** records the audible changes and keeps running as you move.
+
+The four walls and ceiling set the timing of the first reflections.
+The wood shop has a short, dark tail, the high steel hall rings out
+and the glass panes give a bright return. Each treatment changes the
+reflection level, damping and decay. These are simulated acoustics.
+The vans filter through the doorway. The deck, carried sounds and
+knocks share the room response and the city clock keeps going.
+
+Press **Esc** away from a conversation to step back outside, or go
+back to the door and press **E**. The room remembers people you met,
+your deck, treatment and any tiles left inside for the rest of this
+session, including tours. **R** or closing the city clears them.
+
 ## The relay circuit
 
 Low Market is now the southwest corner of a nine-block city. Press **Tab**
@@ -83,7 +123,8 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | A / D | Sidestep | Steer |
 | Left / right | Turn | Steer |
 | Shift | Run | Brake |
-| E | Talk at the stall, take a tile or board a van | Step out when stopped |
+| E | Talk, confirm, use a door or board a van | Step out when stopped |
+| K | Knock inside a building | — |
 | Q | Carry or place a tile | Step out first |
 | P | Start or stop a guided walk | Start or stop a guided drive |
 | J | Start or stop the relay walk | Start or stop the relay drive |
@@ -104,7 +145,7 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | F2 | Start or finish a stereo WAV take | Same |
 | F3 | Open the folder with the takes | Same |
 | H | Pause travel and open help | Same |
-| Esc | Dismiss help or close the city | Same |
+| Esc | Cancel, leave a building or close the city | Dismiss help or close the city |
 
 Movement takes over from the tour immediately. Steering depends on speed and
 reverses when backing up. The chase camera rises in tight spaces. If both

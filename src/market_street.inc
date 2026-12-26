@@ -262,10 +262,12 @@ static void market_details(Market *m)
     for(int i=9;i<11;i++)stall(m,blocks[i].z);
     railway(m);
 }
+static void entrance(Market *m,int id,int inside);
 static void scene(Market *m)
 {
     for(int i=0;i<9;i++)tower(m,blocks[i],i);
     districts(m);
+    for(int i=0;i<VENUES;i++)entrance(m,i,0);
     if(m->cx<45 && m->cz<46)market_details(m);
     for(int k=0;k<12;k++){
         float x=k%2?70.95f:-4.95f,z=5+(k/2)*12;
