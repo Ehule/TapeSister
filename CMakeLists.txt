@@ -1521,7 +1521,7 @@ if(TAPESISTER_BUILD_SDL)
           "$<TARGET_FILE_DIR:${target}>" VERBATIM)
     endif()
   endforeach()
-  set_target_properties(low_market PROPERTIES OUTPUT_NAME LowMarket
+  set_target_properties(low_market PROPERTIES OUTPUT_NAME Sestra
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/games")
   set(market_art)
   foreach(file counterweight-elements counterweight-zoya counterweight-pieces low-market-walk low-market-walls low-market-surface low-market-sky low-market-crowd low-market-residents low-market-rooms)

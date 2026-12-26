@@ -248,6 +248,7 @@ static void city_map(Market *m)
     label(m,36,311,1,"7 TAPE SHOP   8 CASTING HALL   9 GLASSHOUSE",GOLD);
     label(m,36,326,1,"SQUARES  VANS    CROSSES  TILES    DOTS  TOUR",0xd6b9cb);
     rect(m,310,25,1,306,0x634563);
+    if(m->score.album && !complete(&m->score)){score_map(m);return;}
     snprintf(line,sizeof line,"RELAYS   %d / 3",linked(p));
     label(m,329,25,2,line,MINT);
     label(m,329,49,1,"FIND EITHER TILE. STOP BY ITS DIAMOND.",0xffe1c3);
@@ -445,8 +446,8 @@ static void hud(Market *m)
     }
     if(m->help){
         panel(m,99,16,442,328);
-        label(m,118,31,2,"GRAND THEFT AUDIO",MINT);
-        const char *lines[]={"TAB THEN 7 8 9  VISIT BUILDINGS",
+        label(m,118,31,2,"SESTRA / LOW MARKET",MINT);
+        const char *lines[]={"I  MOSAIC    TAB THEN 7 8 9  DOORS",
             "RIGHT DRAG  ORBIT   WHEEL  ZOOM",
             "MIDDLE CLICK  RECENTER VIEW",
             "Q  CARRY / PLACE   E  TALK",
