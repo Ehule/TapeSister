@@ -4,9 +4,9 @@
 /* Publish each bearing and distance together in the listener's frame. The
    audio thread never follows a pointer into the city or waits for the UI. */
 static SDL_atomic_t source_pose[VANS],pose_epoch;
-/* The longest diagonal is under 109 m. Cover 128 m in both
+/* Cover the enlarged city diagonal of 162 m in both
    packed formats so distance cannot spill into mute or occlusion. */
-enum { TILE_UNITS=32, VAN_UNITS=128 };
+enum { TILE_UNITS=24, VAN_UNITS=96 };
 static SDL_atomic_t repeats[RELAYS][2],patch_pose;
 static SDL_atomic_t deck_pose,deck_tile;
 static unsigned point_word(const Walker *p,float yaw,float x,float z,int carried)
@@ -21,22 +21,53 @@ static unsigned point_word(const Walker *p,float yaw,float x,float z,int carried
 static void publish_pose(Market *m)
 {
     publish_score(m);
-    if(m)m->space=measure_space(&m->player);
+    int floor=m && m->east.page==EAST_FLOOR;
+    int preview=m && m->east.page==EAST_VISITOR && m->east.who==halls[m->east.hall].keeper;
+    int concert=m && m->east.show && !m->player.room && in_court(&m->player);
+    int isolate=floor || preview || concert;
+    if(floor){
+        int n=m->east.deck[m->east.hall].pos.player;
+        float x=n%8*1.65f,z=n/8*1.65f;
+        m->space=(MarketSpace){.wall={x,11.55f-x,11.55f-z,z}};
+    }else if(m)m->space=measure_space(&m->player);
     float yaw=m?listener_yaw(m):0;
+    if(floor)yaw=0;
     unsigned tiles[MARKET_TILES]={0},deck=0;
     int input=0;
     unsigned relay[RELAYS][2]={{0}};
     if(m && !m->quiet_tiles){
         const Walker *p=&m->player;
-        for(int i=0;i<MARKET_TILES;i++)if(p->spot[i].room==p->room && (p->tiles&(1<<i)))
-            tiles[i]=point_word(p,yaw,p->spot[i].x,p->spot[i].z,p->held==i+1);
+        const East *e=&m->east;
+        if(floor){
+            /* A latched floor pickup moves its source up to the front bus.
+               Free weights stay relative to the listener on the board. */
+            const EastMove *pos=&e->deck[e->hall].pos;
+            Walker listener={.room=1};
+            for(int k=0;k<2;k++){
+                int n=pos->cube[k],a=pos->player;
+                int connected=!!(east_cells(e->hall,'*')&east_bit(n));
+                float dx=connected?(n%8-3.5f)*.88f:(n%8-a%8)*2.8f;
+                float dz=connected?1.f:(a/8-n/8)*2.8f;
+                tiles[halls[e->hall].pair[k]]=point_word(&listener,0,dx,dz,0);
+            }
+        }else if(preview){
+            tiles[halls[e->hall].pair[e->choice]]=point_word(p,0,p->x,p->z,1);
+        }else for(int i=0;i<MARKET_TILES;i++){
+            int h=east_line(i);
+            if(!p->room && in_court(p) && (e->save.live&(1<<h))){
+                int k=(halls[h].pair[1]==i)^((e->save.reverse>>h)&1);
+                float x,z;east_speaker(e,2*h+k,m->time,&x,&z);
+                tiles[i]=point_word(p,yaw,x,z,0);
+            }else if(p->spot[i].room==p->room && (p->tiles&(1<<i)))
+                tiles[i]=point_word(p,yaw,p->spot[i].x,p->spot[i].z,p->held==i+1);
+        }
         if(p->room){
             Block b=furnishing(p->room-1,2);
             input=deck_source(p);
             /* A physical copy in this room already supplies the sound. */
             if(input && !tiles[input-1])deck=point_word(p,yaw,b.x,b.z-.52f,0);
         }
-        for(int i=0;i<RELAYS;i++)if(!p->room && p->patch[i]){
+        for(int i=0;i<RELAYS;i++)if(!isolate && !p->room && p->patch[i]){
             Block b=blocks[FIRST_RELAY+i],r=blocks[FIRST_SPEAKER+i];
             /* The source is on the cabinet face. Aim the return inward. */
             float yaw0=stations[i].yaw;
@@ -52,7 +83,7 @@ static void publish_pose(Market *m)
     for(int i=0;i<MARKET_TILES;i++)SDL_AtomicSet(&tile_pose[i],(int)tiles[i]);
     unsigned patch=0;
     for(int i=0;i<RELAYS;i++){
-        if(m && !m->quiet_tiles && !m->player.room)patch|=(unsigned)m->player.patch[i]<<(i*8);
+        if(m && !isolate && !m->quiet_tiles && !m->player.room)patch|=(unsigned)m->player.patch[i]<<(i*8);
         for(int j=0;j<2;j++)SDL_AtomicSet(&repeats[i][j],(int)relay[i][j]);
     }
     SDL_AtomicSet(&patch_pose,(int)patch);
@@ -72,7 +103,7 @@ static void publish_pose(Market *m)
             float angle=cabin?0:remainderf(yaw-atan2f(dx,dz),6.28318531f);
             unsigned bearing=(unsigned)lroundf((angle+3.14159265f)*4096);
             unsigned range=(unsigned)SDL_min(16383L,lroundf(hypotf(dx,dz)*VAN_UNITS));
-            word=1|(bearing<<1)|(range<<16)|(((m->muted>>i)&1u)<<30);
+            word=1|(bearing<<1)|(range<<16)|((isolate?1u:((m->muted>>i)&1u))<<30);
             if(m->array)word|=0x80000000u;
         }
         SDL_AtomicSet(&source_pose[i],(int)word);

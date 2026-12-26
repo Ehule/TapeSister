@@ -7,16 +7,16 @@
 enum { W=640,H=360, MAX_W=960,MAX_H=540, MINT=0x8ce1c8,GOLD=0xffbd70,INK=0x160f23 };
 typedef unsigned int Color;
 enum { ELEMENTS, ZOYA, PIECES, WALK, FACADES, SURFACE, HORIZON, CROWD,
-       RESIDENTS, INTERIORS, ART_COUNT };
+       RESIDENTS, INTERIORS, EAST_FOLK, ART_COUNT };
 typedef struct { Uint8 *bytes; int w,h,cell; } Atlas;
 typedef struct { float x,y,z; } Vec;
 typedef struct { float x,z,w,d,h; } Block;
-/* Roads cross at x = 0,22,44,66 and z = 1,23,45,67. The centre
+/* Roads cross at x = 0 through 132 in steps of 22 and z = 1,23,45,67. The centre
    block is an open performance space. */
-enum { WEST_EDGE=-5, SOUTH_EDGE=-5, EAST_EDGE=71, NORTH_EDGE=72 };
+enum { WEST_EDGE=-5, SOUTH_EDGE=-5, EAST_EDGE=137, NORTH_EDGE=72 };
 enum { FOUNDRY, GLASSHOUSE, HIGH_WIRE, RELAYS, FIRST_RELAY=15,
        FIRST_SPEAKER=FIRST_RELAY+RELAYS, FIRST_OUTER=FIRST_SPEAKER+RELAYS,
-       FIRST_LANDMARK=FIRST_OUTER+12 };
+       FIRST_LANDMARK=FIRST_OUTER+12, FIRST_EAST=FIRST_LANDMARK+RELAYS };
 static const Block blocks[]={
     {-10,4,10,22,7},{-10,20,10,10,5.5f},{11,11,12,12,17},
     {10,-9,18,8,6},{23,-9,8,8,23},{11,34,13,12,6},{33,56,13,13,22},
@@ -30,9 +30,17 @@ static const Block blocks[]={
     /* Warehouses, broken skyline and the service alley through the east block. */
     {55,38.5f,13,4,7},{-9,34,8,13,13},{-9,50,8,12,5},{-9,66,8,10,19},
     {10,77,17,10,6},{34,77,14,10,10},{58,77,20,10,16},
-    {76,56,10,16,8},{76,34,10,17,19},{76,8,10,15,7},
+    {76,56,10,16,8},{76,34,10,17,19},{76,11,10,12,7},
     {41,-10,11,10,9},{60,-10,17,10,14},
-    {55,12,12.6f,12,4.5f},{11,56,12.6f,12,6},{55,56,12,12.6f,4}
+    {55,12,12.6f,12,4.5f},{11,56,12.6f,12,6},{55,56,12,12.6f,4},
+    /* East Line. The first three blocks are the halls, in route order.
+       Several small blocks frame the side passages and the outer quay. */
+    {99,34,14,12,8},{121,56,14,12,12},{99,12,14,12,7},
+    {99,55,12,14,17},{121,11,12,10,9},
+    {121,29.5f,12,4,14},{121,38.5f,12,4,9},
+    {88,77,14,10,15},{110,77,18,10,7},{130,77,14,10,18},
+    {82,-10,15,10,12},{102,-10,14,10,19},{124,-10,18,10,8},
+    {142,12,10,14,18},{142,33,10,14,7},{142,56,10,14,11}
 };
 /* Solid street furniture affects movement and sight lines. It does not
    behave like a masonry wall in the reflection and occlusion model. */
@@ -45,6 +53,7 @@ static const Block furniture[]={
 #include "market_drive.inc"
 #include "market_folder.inc"
 #include "market_score.inc"
+#include "market_east.inc"
 enum { LITE, STANDARD, HIGH, PRESETS };
 static const char *const graphics_names[]={"LITE","STANDARD","HIGH"};
 static const int widths[]={512,640,960};
@@ -66,6 +75,7 @@ typedef struct {
     Uint8 keys[SDL_NUM_SCANCODES];
     Walker player;
     Score score;
+    East east;
     Orbit orbit;
     MarketSpace space;
     unsigned knocks;
@@ -250,6 +260,7 @@ static void fill(Market *m,int x,int y,int w,int h,Color c)
 #include "market_art.inc"
 #include "market_models.inc"
 #include "market_districts.inc"
+#include "market_east_street.inc"
 #include "market_street.inc"
 #include "market_rooms.inc"
 #include "market_view.inc"
@@ -259,16 +270,18 @@ static void score_map(Market *m);
 static void release_orbit(Market *m);
 #include "market_chapter.inc"
 #include "market_canvas.inc"
+#include "market_east_ui.inc"
 
 static void paint(Market *m)
 {
     camera(m);
     int w=widths[m->quality];
+    if(m->east.page==EAST_FLOOR){viewport(m,w,0);east_floor(m);return;}
     if(m->score.page==LOOM){viewport(m,w,0);score_overlay(m);return;}
     if(m->player.room){
         viewport(m,w,0);
         interior(m);
-        chapter_props(m);finish(m);chapter_hud(m);
+        chapter_props(m);finish(m);chapter_hud(m);east_hud(m);
         return;
     }
     if(m->quality!=LITE){
@@ -280,7 +293,7 @@ static void paint(Market *m)
     }
     viewport(m,w,0);
     skyline(m);pavement(m);scene(m);
-    chapter_props(m);finish(m);chapter_hud(m);
+    chapter_props(m);finish(m);chapter_hud(m);east_hud(m);
 }
 int market_active(void){return city!=NULL;}
 
@@ -409,6 +422,7 @@ int market_open(void)
     load_art(m);
     m->seed=(unsigned)SDL_GetPerformanceCounter();
     populate(m);
+    east_load(&m->east,&m->player);
     preference(m,0);m->initial_quality=m->quality;
     m->id=SDL_GetWindowID(m->window);
     m->score.album=load_album();
@@ -434,6 +448,7 @@ int market_open_standalone(void)
     city->standalone=1;
     return 1;
 }
+#include "market_east_input.inc"
 static void patch_station(Market *m,int remote)
 {
     Walker *p=&m->player;
@@ -469,7 +484,7 @@ int market_event(const SDL_Event *e)
         }
         return 1;
     }
-    if(score_event(m,e) || orbit_event(m,e))return 1;
+    if(east_event(m,e) || score_event(m,e) || orbit_event(m,e))return 1;
     Materials *a=&m->materials;
     if(e->type==SDL_DROPFILE && e->drop.windowID==m->id){
         start_read(a,e->drop.file);SDL_free(e->drop.file);return 1;
@@ -580,6 +595,7 @@ int market_event(const SDL_Event *e)
     }
     if(k==SDL_SCANCODE_R){
         reset_market(&m->player);center_view(m);m->radius=m->lift=0;
+        for(int i=0;i<6;i++)if(m->east.save.loaded&(1<<i))east_dock(&m->player,i);
     }
     if(k==SDL_SCANCODE_E && !m->help){
         int before=m->player.driver,room=m->player.room;
@@ -628,11 +644,13 @@ unsigned market_service(unsigned interval)
     int remaining=SDL_min(ms,100u);
     while(!m->help && !m->map && !m->materials.picking && remaining>0){
         int step=SDL_min(remaining,12);
-        if(!m->player.talk && !m->score.page)walk(&m->player,step*.001f,f,side,turn,run);
+        if(!m->player.talk && !m->score.page && !m->east.page)walk(&m->player,step*.001f,f,side,turn,run);
+        m->east.flash=fmaxf(0,m->east.flash-step*.001f);
         m->score.until=fmaxf(0,m->score.until-step*.001f);
         m->time=fmodf(m->time+step*.001f,630.f);
         remaining-=step;
     }
+    if(m->player.room || !in_court(&m->player))m->east.show=0;
     publish_pose(m);
     paint(m);
     SDL_Rect area={0,0,m->w,m->h};

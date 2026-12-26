@@ -19,7 +19,9 @@ static void publish_score(const Market *m)
     if(q && q->album){
         control=(Monitor){q->album,q->progress,q->cue,q->audition,q->page!=STREET,
             q->page==LISTEN || (q->page==STREET && complete(q) && q->playing),
-            q->playing,q->seek,q->solo,m->muted==7 && m->quiet_tiles,q->tour};
+            q->playing,q->seek,q->solo,(m->muted==7 && m->quiet_tiles) || m->east.page==EAST_FLOOR ||
+                (m->east.page==EAST_VISITOR && m->east.who==halls[m->east.hall].keeper) ||
+                (m->east.show && !q->page),q->tour};
     }else control=(Monitor){0};
     SDL_AtomicSet(&score_active,control.album!=NULL);
     SDL_AtomicUnlock(&score_lock);
@@ -113,7 +115,7 @@ static void score_block(ScorePlayer *s,unsigned rate)
             s->age+=1./rate;
         }
     }
-    s->duck=p->board?1.f:p->master?.87f:solo?.9f:0.f;
+    s->duck=p->board?1.f:p->mute?0.f:p->master?.87f:solo?.9f:0.f;
     SDL_AtomicSet(&score_head,(int)(s->position*1000.));
     SDL_AtomicUnlock(&score_lock);
 }

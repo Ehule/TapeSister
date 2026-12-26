@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #define SDL_MAIN_HANDLED
+#define TS_SESTRA_TEST 1
 #include "../src/low_market.c"
 #include "../src/market_mosaic.h"
 #include <assert.h>
@@ -569,9 +570,10 @@ static void district_collision_test(void)
     assert(clear_above(&p,3.84f,3.7f,.15f,1.65f));
     /* Old north and east edges are real crossroads, new ends are solid. */
     assert(clear_at(&p,0,28,.32f) && clear_at(&p,26.5f,1,.32f));
-    assert(!clear_at(&p,0,71.7f,.32f) && !clear_at(&p,70.7f,1,.32f));
+    assert(!clear_at(&p,0,71.7f,.32f) && clear_at(&p,70.7f,1,.32f) && !clear_at(&p,EAST_EDGE-.3f,1,.32f));
     assert(!fits(&p,0,(Van){66,70,0,0}));
-    assert(!fits(&p,0,(Van){69,45,1.57f,0}));
+    assert(fits(&p,0,(Van){69,45,1.57f,0}));
+    assert(!fits(&p,0,(Van){EAST_EDGE-2,45,1.57f,0}));
     for(int i=0;i<RELAYS;i++){
         Block b=blocks[FIRST_RELAY+i],r=blocks[FIRST_SPEAKER+i];
         assert(!clear_at(&p,b.x,b.z,.32f) && !clear_at(&p,r.x,r.z,.32f));
@@ -658,7 +660,7 @@ static void relay_audio_test(void)
     Walker *p=&m->player;
     MarketAudio audio={0};
     reset_market(p);
-    p->x=70;p->z=71;p->tiles=63;
+    p->x=136;p->z=71;p->tiles=63;
     m->muted=m->array=m->quiet_tiles=0;
     publish_pose(m);
     assert(market_audio_begin(&audio,48000,1));
@@ -666,11 +668,11 @@ static void relay_audio_test(void)
         assert(audio.target[i][0]>0 && audio.target[i][0]<.025f);
         unsigned pose=(unsigned)SDL_AtomicGet(&source_pose[i]);
         assert(!(pose>>30));
-        assert(fabsf(((pose>>16)&16383u)/128.f-hypotf(p->x-p->rig[i].x,p->z-p->rig[i].z))<.005f);
+        assert(fabsf(((pose>>16)&16383u)/(float)VAN_UNITS-hypotf(p->x-p->rig[i].x,p->z-p->rig[i].z))<.0053f);
     }
     for(int i=0;i<MARKET_TILES;i++){
         unsigned word=(unsigned)SDL_AtomicGet(&tile_pose[i]);
-        assert(fabsf(((word>>14)&4095u)/32.f-hypotf(p->x-p->spot[i].x,p->z-p->spot[i].z))<.016f);
+        assert(fabsf(((word>>14)&4095u)/(float)TILE_UNITS-hypotf(p->x-p->spot[i].x,p->z-p->spot[i].z))<.021f);
     }
     p->x=44;p->z=14;assert(!measure_space(p).bridge);
     p->x=66;p->z=12;assert(measure_space(p).bridge>.7f);
@@ -945,6 +947,111 @@ static void chapter_test(void)
     assert(q->page==STREET && !q->progress.found && !cable_count(&q->progress));
     memset(city->keys,0,sizeof city->keys);
 }
+static void east_test(void)
+{
+    Market *m=city;
+    East *e=&m->east;
+    Walker *p=&m->player;
+    Wiring before=m->score.progress;
+    MarketAudio a={0};
+    m->muted=m->quiet_tiles=m->array=m->dry=0;
+    reset_market(p);
+    assert(!e->page && !e->save.loaded);
+    /* From the old city, cross every tram line by van and on foot. */
+    for(int z=1;z<=67;z+=22)for(int x=66;x<=132;x++){
+        assert(clear_at(p,(float)x,(float)z,.32f));
+        assert(fits(p,0,(Van){x,z,1.57079633f,0}));
+    }
+    follow_van(p,0);press(SDL_SCANCODE_L);press(SDL_SCANCODE_RETURN);
+    assert(e->page==EAST_GUIDE && p->driver);
+    press(SDL_SCANCODE_ESCAPE);press(SDL_SCANCODE_R);
+    press(SDL_SCANCODE_TAB);press(SDL_SCANCODE_L);
+    assert(!m->map && e->page==EAST_GUIDE);
+    paint(m);
+    for(int i=0;i<EAST_STOPS;i++){
+        if(!e->page)press(SDL_SCANCODE_L);
+        press(i?SDL_SCANCODE_1+i-1:SDL_SCANCODE_0);
+        assert(!e->page && east_number(east_near(p))==i && clear_at(p,p->x,p->z,.32f));
+    }
+    /* A loose street cube works even before meeting a keeper. */
+    press(SDL_SCANCODE_R);p->x=objects[0].x;p->z=objects[0].z;
+    walk(p,.01f,0,0,0,0);press(SDL_SCANCODE_Q);assert(p->held==1);
+    press(SDL_SCANCODE_L);press(SDL_SCANCODE_6);press(SDL_SCANCODE_E);
+    assert(!e->save.loaded && p->held==1 && e->flash>0);
+    press(SDL_SCANCODE_L);press(SDL_SCANCODE_RETURN);press(SDL_SCANCODE_Q);
+    assert(e->save.loaded==1 && !p->held && p->placed==1);
+    press(SDL_SCANCODE_R);assert(e->save.loaded==1 && p->spot[0].x>71);
+    press(SDL_SCANCODE_L);press(SDL_SCANCODE_R);press(SDL_SCANCODE_ESCAPE);
+    assert(e->page==EAST_GUIDE && e->save.loaded==1);
+    press(SDL_SCANCODE_R);press(SDL_SCANCODE_RETURN);
+    assert(!e->save.loaded && p->spot[0].x==objects[0].x);
+    const char *paths[]={"uuuddruu","luuudrrlddrruuu","luulurluurrdddldrdrruuurul"};
+    float decay[EAST_LINES];
+    for(int h=0;h<EAST_LINES;h++){
+        if(!e->page)press(SDL_SCANCODE_L);
+        press(SDL_SCANCODE_RETURN);assert(east_near(p)==halls[h].guide);
+        press(SDL_SCANCODE_E);assert(e->page==EAST_VISITOR);paint(m);
+        press(SDL_SCANCODE_E);assert(e->page==EAST_GUIDE);
+        for(int k=0;k<2;k++){
+            int i=halls[h].pair[k];
+            press(SDL_SCANCODE_RETURN);assert(east_near(p)==halls[h].keeper);
+            press(SDL_SCANCODE_E);assert(e->page==EAST_VISITOR && e->choice==k);
+            publish_pose(m);assert(market_audio_begin(&a,48000,1));
+            for(int j=0;j<6;j++)assert((a.tiles[j].target[0]>.1f)==(i==j));
+            press(SDL_SCANCODE_RIGHT);assert(e->choice!=k);
+            press(SDL_SCANCODE_LEFT);press(SDL_SCANCODE_E);assert(p->held==1+i);
+            press(SDL_SCANCODE_L);press(SDL_SCANCODE_RETURN);assert(east_near(p)==6+h);
+            assert(p->spot[i].x==p->x && p->spot[i].z==p->z);
+            press(SDL_SCANCODE_E);assert(!p->held && (e->save.loaded&(1<<i)));
+            press(SDL_SCANCODE_Q);assert(!p->held);
+            if(!k)press(SDL_SCANCODE_L);
+        }
+        press(SDL_SCANCODE_E);assert(e->page==EAST_FLOOR);
+        EastDeck *d=&e->deck[h];
+        EastMove start=d->pos;
+        press(SDL_SCANCODE_DOWN);assert(!d->steps);
+        press(SDL_SCANCODE_H);assert(d->hint>=0);paint(m);
+        press(SDL_SCANCODE_UP);assert(d->steps==1);
+        press(SDL_SCANCODE_U);assert(!memcmp(&start,&d->pos,sizeof start));
+        press(SDL_SCANCODE_UP);press(SDL_SCANCODE_R);assert(!d->steps && d->hint==-1);
+        publish_pose(m);assert(market_audio_begin(&a,48000,1));
+        assert(a.room.target.inside>0);
+        decay[h]=a.room.target.decay;
+        for(int j=0;j<6;j++)assert((a.tiles[j].target[0]>0)==!!(hall_mask(h)&(1<<j)));
+        for(const char *s=paths[h];*s;s++){
+            int step=d->steps;
+            press(*s=='l'?SDL_SCANCODE_LEFT:*s=='r'?SDL_SCANCODE_RIGHT:
+                  *s=='u'?SDL_SCANCODE_UP:SDL_SCANCODE_DOWN);
+            assert(d->steps==step+1);
+        }
+        assert(d->complete && (e->save.live&(1<<h)) && east_valid(e->save));
+        paint(m);press(SDL_SCANCODE_RETURN);assert(e->page==EAST_GUIDE);
+    }
+    assert(decay[0]!=decay[1] && decay[1]!=decay[2] && decay[0]!=decay[2]);
+    press(SDL_SCANCODE_RETURN);assert(in_court(p));press(SDL_SCANCODE_E);
+    assert(e->show && e->save.played && e->save.loaded==63 && e->save.met==63);
+    publish_pose(m);assert(market_audio_begin(&a,48000,1));
+    for(int j=0;j<6;j++)assert(a.tiles[j].target[0]>.3f);
+    for(int j=0;j<3;j++)assert(a.target[j][0]==0);
+    int old=SDL_AtomicGet(&tile_pose[0]);m->time+=2;publish_pose(m);
+    assert(old!=SDL_AtomicGet(&tile_pose[0]));
+    press(SDL_SCANCODE_M);publish_pose(m);
+    for(int j=0;j<6;j++)assert(!SDL_AtomicGet(&tile_pose[j]));
+    press(SDL_SCANCODE_M);press(SDL_SCANCODE_E);assert(!e->show);
+    unsigned char bytes[32]={0};
+    SDL_RWops *io=SDL_RWFromMem(bytes,sizeof bytes);
+    assert(east_write(io,e->save) && !SDL_RWseek(io,0,RW_SEEK_SET));
+    EastSave restored={0};
+    assert(east_read(io,&restored) && !memcmp(&restored,&e->save,sizeof restored));
+    SDL_RWclose(io);
+    io=SDL_RWFromMem(bytes,6);assert(!east_read(io,&restored));SDL_RWclose(io);
+    assert(!east_valid((EastSave){.live=1}) && !east_valid((EastSave){.played=1}) &&
+           !east_valid((EastSave){.reverse=2}) && !east_valid((EastSave){.loaded=64}));
+    assert(!memcmp(&before,&m->score.progress,sizeof before));
+    press(SDL_SCANCODE_L);press(SDL_SCANCODE_R);press(SDL_SCANCODE_RETURN);
+    assert(!memcmp(&before,&m->score.progress,sizeof before));
+    memset(e,0,sizeof *e);memset(m->keys,0,sizeof m->keys);reset_market(p);center_view(m);
+}
 int main(int argc,char **argv)
 {
     (void)argc;(void)argv;
@@ -955,7 +1062,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    stride_test();orbit_test();district_collision_test();district_test();relay_audio_test();
+    east_test();stride_test();orbit_test();district_collision_test();district_test();relay_audio_test();
     visits_test();room_audio_test();
     acoustics_test();vehicle_test();discovery_test();source_test();exchange_test();take_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
