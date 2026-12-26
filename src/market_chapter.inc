@@ -14,6 +14,21 @@ static void audition(Score *q,int id)
 {
     q->solo=id+1;q->audition++;
 }
+static int next_card(const Score *q,int first)
+{
+    for(int i=0;i<CARDS;i++){
+        int id=(first+i)%CARDS;
+        if((q->progress.found&(1u<<id)) && q->progress.leads[id]!=q->album->cards[id].needed)
+            return id;
+    }
+    return -1;
+}
+/* Moving the cursor never commits a card. Only a click or E can do that.
+   Keep the column and row in sync for mouse, keyboard and drag releases. */
+static void focus_at(Score *q,int col,int row)
+{
+    q->column=col;q->row=row;q->until=0;
+}
 static void score_page(Market *m,int page)
 {
     Score *q=&m->score;
@@ -25,7 +40,9 @@ static void score_page(Market *m,int page)
         q->playing=1;q->seek=0;q->cue++;
     }
     if(page==LOOM){
-        q->column=INVENTORY;q->row=SDL_max(q->selected,0);
+        int first=next_card(q,SDL_max(q->selected,0));
+        focus_at(q,INVENTORY,first>=0?first:SDL_max(q->selected,0));
+        q->selected=-1;
     }
 }
 static void discover(Market *m,int house,int spot)
@@ -37,7 +54,7 @@ static void discover(Market *m,int house,int spot)
     q->selected=id;q->playing=0;
     audition(q,id);
     char text[64];
-    snprintf(text,sizeof text,"%s  /  %s",q->album->cards[id].name,
+    snprintf(text,sizeof text,"CARD FROM %s   /   I  OPEN MOSAIC",
              spot==0?"DOOR REEL":spot==3?"BACK REEL":venues[house].person[spot-1]);
     note(q,text);progress_io(q,1);
 }
@@ -71,8 +88,9 @@ static void select_card(Score *q,int id)
         return;
     }
     q->selected=id;audition(q,id);
-    q->column=q->progress.placed&(1u<<id)?PORTS:SOCKETS;
-    q->row=0;
+    int placed=q->progress.placed&(1u<<id),row=0;
+    if(!placed)while(row<CARDS-1 && (q->progress.placed&(1u<<q->album->order[row])))row++;
+    focus_at(q,placed?PORTS:SOCKETS,row);
 }
 static void score_seek(Score *q,int second)
 {
@@ -83,19 +101,26 @@ static void apply_patch(Market *m,int column,int row)
     Score *q=&m->score;
     Wiring *w=&q->progress;
     int id=q->selected;
+    focus_at(q,column,row);
     if(column==INVENTORY){select_card(q,row);return;}
     if(column==SOCKETS && (w->placed&(1u<<q->album->order[row]))){
+        if(id>=0 && !(w->placed&(1u<<id))){
+            note(q,"ROW TAKEN   /   YOUR CARD IS STILL SELECTED");return;
+        }
         select_card(q,q->album->order[row]);return;
     }
     if(id<0){note(q,"SELECT A FOUND CARD ON THE LEFT FIRST");return;}
     const Fragment *c=&q->album->cards[id];
     if(column==SOCKETS){
-        if(c->lane!=row){note(q,"SIGNAL DRIFTS   /   MATCH THE WAVEFORM OR PRESS H FOR A CLUE");return;}
-        w->placed|=1u<<id;q->column=PORTS;q->row=0;
-        note(q,"SEATED   /   MATCH THE LIT PINS TO THE FX JACKS");
+        if(w->placed&(1u<<id)){note(q,"ALREADY PLACED   /   PICK ANOTHER CARD ON THE LEFT");return;}
+        if(c->lane!=row){note(q,"TRY A DIFFERENT ROW   /   K  HEAR ROW    J  HEAR CARD");return;}
+        w->placed|=1u<<id;focus_at(q,PORTS,0);
+        note(q,"CARD PLACED   /   MATCH THE COLOURED PINS TO THE JACKS");
         audition(q,id);
     }else{
-        if(!(w->placed&(1u<<id))){note(q,"PLACE THE CARD IN MOSAIC FIRST");return;}
+        if(!(w->placed&(1u<<id))){
+            focus_at(q,SOCKETS,0);note(q,"PLACE YOUR CARD IN MOSAIC BEFORE CONNECTING A CABLE");return;
+        }
         if(!(c->needed&(1<<row))){note(q,"NO RETURN   /   CHECK THE FIVE PINS ON YOUR CARD");return;}
         if(w->leads[id]&(1<<row)){note(q,"ALREADY CONNECTED");return;}
         w->leads[id]|=1<<row;
@@ -110,14 +135,13 @@ static void apply_patch(Market *m,int column,int row)
             q->playing=1;
         }
         if(w->leads[id]==c->needed){
-            note(q,"CIRCUIT LIVE   /   SELECT ANOTHER CARD OR PRESS I TO WALK");
-            q->column=INVENTORY;q->row=id;
-            for(int i=1;i<CARDS;i++){
-                int next=(id+i)%CARDS;
-                if((w->found&(1u<<next)) && w->leads[next]!=q->album->cards[next].needed){
-                    q->row=next;break;
-                }
-            }
+            int next=next_card(q,id+1);
+            focus_at(q,INVENTORY,next>=0?next:id);
+            q->selected=-1;
+            char msg[80];
+            snprintf(msg,sizeof msg,"%s LIVE   /   %s",c->name,next>=0?
+                     "BACK TO CARDS   /   E  SELECT NEXT CARD":"ALL FOUND CARDS LIVE   /   I  RETURN TO CITY");
+            note(q,msg);
         }else note(q,row<2?"AUDIO LIVE   /   PATCH THE REMAINING PINS":"LIGHT LIVE   /   PATCH THE REMAINING PINS");
     }
     progress_io(q,1);
@@ -166,16 +190,28 @@ static void score_key(Market *m,int k)
     if(k==SDL_SCANCODE_H){q->hint=!q->hint;q->until=0;}
     if(k==SDL_SCANCODE_U && complete(q)){score_page(m,LISTEN);return;}
     if(k==SDL_SCANCODE_LEFT || k==SDL_SCANCODE_RIGHT){
-        q->column=(q->column+(k==SDL_SCANCODE_LEFT?2:1))%3;
-        q->row=q->column==INVENTORY?SDL_max(0,q->selected):0;
+        int col=(q->column+(k==SDL_SCANCODE_LEFT?2:1))%3;
+        int row=0;
+        if(col==INVENTORY)row=SDL_max(0,q->selected);
+        if(col==SOCKETS && q->selected>=0 && (q->progress.placed&(1u<<q->selected)))
+            row=q->album->cards[q->selected].lane;
+        focus_at(q,col,row);
     }
     int n=q->column==PORTS?JACKS:CARDS;
     if(k==SDL_SCANCODE_UP || k==SDL_SCANCODE_DOWN)
-        q->row=(q->row+(k==SDL_SCANCODE_UP?n-1:1))%n;
-    if(k==SDL_SCANCODE_K){
-        int id=q->column==SOCKETS?q->album->order[q->row]:q->column==INVENTORY?q->row:q->selected;
-        if(id>=0 && q->progress.found&(1u<<id))audition(q,id);
-        else note(q,"THIS SOUND IS STILL IN THE CITY");
+        focus_at(q,q->column,(q->row+(k==SDL_SCANCODE_UP?n-1:1))%n);
+    if(k==SDL_SCANCODE_K || k==SDL_SCANCODE_J){
+        int id=k==SDL_SCANCODE_J?q->selected:q->column==SOCKETS?q->album->order[q->row]:
+               q->column==INVENTORY?q->row:q->selected;
+        if(id<0)note(q,"CHOOSE A CARD FIRST   /   E  SELECT");
+        else if(q->progress.found&(1u<<id)){
+            char msg[72];
+            audition(q,id);
+            if(k==SDL_SCANCODE_K && q->column==SOCKETS)
+                snprintf(msg,sizeof msg,"LISTENING TO MOSAIC ROW %02d   /   J  COMPARE YOUR CARD",q->row+1);
+            else snprintf(msg,sizeof msg,"LISTENING TO CARD   /   %s",q->album->cards[id].name);
+            note(q,msg);
+        }else note(q,"THIS SOUND IS STILL IN THE CITY");
     }
     if(enter)apply_patch(m,q->column,q->row);
 }
@@ -185,6 +221,7 @@ static void score_click(Market *m,int x,int y,int release)
     Score *q=&m->score;
     if(release && !q->drag)return;
     q->drag=0;
+    if(release && (y<FIRST_ROW || y>=FIRST_ROW+ROW_H*CARDS))return;
     if(q->page==SLEEVE){score_key(m,SDL_SCANCODE_RETURN);return;}
     if(q->page==REWIND){score_key(m,SDL_SCANCODE_ESCAPE);return;}
     if(x>=566 && y<40){score_key(m,SDL_SCANCODE_ESCAPE);return;}
@@ -195,8 +232,9 @@ static void score_click(Market *m,int x,int y,int release)
         if(y>=250 && y<280)score_key(m,x<242?SDL_SCANCODE_P:x<400?SDL_SCANCODE_U:SDL_SCANCODE_RETURN);
         return;
     }
-    if(y>317){
-        score_key(m,x<146?SDL_SCANCODE_P:x<279?SDL_SCANCODE_H:x>=470?SDL_SCANCODE_I:SDL_SCANCODE_K);
+    if(y>=324){
+        score_key(m,x<132?SDL_SCANCODE_P:x<232?SDL_SCANCODE_H:x<340?SDL_SCANCODE_K:
+                    x<440?SDL_SCANCODE_J:x<560?SDL_SCANCODE_E:SDL_SCANCODE_I);
         return;
     }
     if(y>=40 && y<64 && x>=209 && x<=368){
@@ -208,6 +246,9 @@ static void score_click(Market *m,int x,int y,int release)
     if(y<FIRST_ROW || y>=FIRST_ROW+ROW_H*CARDS || x<12 || x>=393)return;
     int row=(y-FIRST_ROW)/ROW_H,col=x<157?INVENTORY:SOCKETS;
     if(release && col==INVENTORY)return;
+    /* A stationary click on a Mosaic lane already acted on button down. */
+    if(release && q->selected>=0 && (q->progress.placed&(1u<<q->selected)) &&
+       q->album->order[row]==q->selected)return;
     apply_patch(m,col,row);
     if(!release && q->selected>=0 && (col==INVENTORY?row:q->album->order[row])==q->selected){
         q->drag=1;q->mouse_x=x;q->mouse_y=y;
