@@ -44,6 +44,7 @@ static const Block furniture[]={
 };
 #include "market_drive.inc"
 #include "market_folder.inc"
+#include "market_score.inc"
 enum { LITE, STANDARD, HIGH, PRESETS };
 static const char *const graphics_names[]={"LITE","STANDARD","HIGH"};
 static const int widths[]={512,640,960};
@@ -64,6 +65,7 @@ typedef struct {
     int help,map,muted,array,dry,standalone,quality,initial_quality;
     Uint8 keys[SDL_NUM_SCANCODES];
     Walker player;
+    Score score;
     Orbit orbit;
     MarketSpace space;
     unsigned knocks;
@@ -90,6 +92,7 @@ static float listener_yaw(const Market *m)
 #include "market_tiles.inc"
 #include "market_import.inc"
 #include "market_capture.inc"
+#include "market_monitor.inc"
 #include "market_audio.inc"
 static Color mix(Color a,Color b,int k)
 {
@@ -250,16 +253,22 @@ static void fill(Market *m,int x,int y,int w,int h,Color c)
 #include "market_street.inc"
 #include "market_rooms.inc"
 #include "market_view.inc"
+static void score_map(Market *m);
 #include "market_hud.inc"
+
+static void release_orbit(Market *m);
+#include "market_chapter.inc"
+#include "market_canvas.inc"
 
 static void paint(Market *m)
 {
     camera(m);
     int w=widths[m->quality];
+    if(m->score.page==LOOM){viewport(m,w,0);score_overlay(m);return;}
     if(m->player.room){
         viewport(m,w,0);
         interior(m);
-        finish(m);hud(m);
+        chapter_props(m);finish(m);chapter_hud(m);
         return;
     }
     if(m->quality!=LITE){
@@ -271,7 +280,7 @@ static void paint(Market *m)
     }
     viewport(m,w,0);
     skyline(m);pavement(m);scene(m);
-    finish(m);hud(m);
+    chapter_props(m);finish(m);chapter_hud(m);
 }
 int market_active(void){return city!=NULL;}
 
@@ -298,7 +307,7 @@ static void threshold(Market *m)
 static int orbit_event(Market *m,const SDL_Event *e)
 {
     Orbit *o=&m->orbit;
-    int paused=m->help || m->map || m->player.talk || m->materials.picking;
+    int paused=m->score.page || m->help || m->map || m->player.talk || m->materials.picking;
     switch(e->type){
     case SDL_MOUSEBUTTONDOWN:
         if(e->button.windowID!=m->id)return 0;
@@ -343,6 +352,7 @@ void market_close(void)
     finish_read(&city->materials,1);
     clear_entries(&city->materials.folders);
     swap_bank(NULL);
+    free_album(city->score.album);
     free_art(city);
     if(city->quality!=city->initial_quality)preference(city,1);
     if(city->texture)SDL_DestroyTexture(city->texture);
@@ -381,7 +391,7 @@ int market_open(void)
     }
     Market *m=city=calloc(1,sizeof *city);
     if(!m){SDL_OutOfMemory();return 0;}
-    m->window=SDL_CreateWindow("Grand Theft Audio / Low Market",SDL_WINDOWPOS_CENTERED,
+    m->window=SDL_CreateWindow("Sestra / Low Market",SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,960,540,SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
     if(m->window){
         m->renderer=SDL_CreateRenderer(m->window,-1,SDL_RENDERER_ACCELERATED);
@@ -401,6 +411,13 @@ int market_open(void)
     populate(m);
     preference(m,0);m->initial_quality=m->quality;
     m->id=SDL_GetWindowID(m->window);
+    m->score.album=load_album();
+    if(m->score.album){
+        m->score.page=SLEEVE;
+        m->score.selected=-1;
+        m->score.cue=1;
+        progress_io(&m->score,0);
+    }
     publish_pose(m);
     m->last=SDL_GetTicks()-34;
     return 1;
@@ -448,11 +465,11 @@ int market_event(const SDL_Event *e)
         case SDL_WINDOWEVENT_CLOSE:market_close();break;
         case SDL_WINDOWEVENT_HIDDEN:case SDL_WINDOWEVENT_MINIMIZED:
         case SDL_WINDOWEVENT_FOCUS_LOST:
-            release_orbit(m);memset(m->keys,0,sizeof m->keys);break;
+            m->score.drag=0;release_orbit(m);memset(m->keys,0,sizeof m->keys);break;
         }
         return 1;
     }
-    if(orbit_event(m,e))return 1;
+    if(score_event(m,e) || orbit_event(m,e))return 1;
     Materials *a=&m->materials;
     if(e->type==SDL_DROPFILE && e->drop.windowID==m->id){
         start_read(a,e->drop.file);SDL_free(e->drop.file);return 1;
@@ -467,7 +484,10 @@ int market_event(const SDL_Event *e)
         if(k==SDL_SCANCODE_LEFT || k==SDL_SCANCODE_RIGHT){
             int n=p->talk==2?3:2;
             p->option=(p->option+(k==SDL_SCANCODE_LEFT?n-1:1))%n;
-        }else choose(p,k!=SDL_SCANCODE_ESCAPE);
+        }else{
+            if(k!=SDL_SCANCODE_ESCAPE)discover(m,p->room-1,p->talk-1);
+            choose(p,k!=SDL_SCANCODE_ESCAPE);
+        }
         return 1;
     }
     if(m->player.talk==1 && e->type==SDL_KEYDOWN &&
@@ -563,7 +583,7 @@ int market_event(const SDL_Event *e)
     }
     if(k==SDL_SCANCODE_E && !m->help){
         int before=m->player.driver,room=m->player.room;
-        interact(&m->player);
+        if(!score_pickup(m))interact(&m->player);
         if(room!=m->player.room)threshold(m);
         if(m->player.driver!=before)center_view(m);
         if(m->player.talk){release_orbit(m);memset(m->keys,0,sizeof m->keys);}
@@ -608,7 +628,8 @@ unsigned market_service(unsigned interval)
     int remaining=SDL_min(ms,100u);
     while(!m->help && !m->map && !m->materials.picking && remaining>0){
         int step=SDL_min(remaining,12);
-        if(!m->player.talk)walk(&m->player,step*.001f,f,side,turn,run);
+        if(!m->player.talk && !m->score.page)walk(&m->player,step*.001f,f,side,turn,run);
+        m->score.until=fmaxf(0,m->score.until-step*.001f);
         m->time=fmodf(m->time+step*.001f,630.f);
         remaining-=step;
     }

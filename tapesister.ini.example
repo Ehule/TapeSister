@@ -11,8 +11,8 @@ CdpBinPath=
 [Games]
 ; No leaves existing Counterweight cards unbound and preserves their settings.
 counterweight=yes
-; Set yes to enable the walkable Low Market preview in F11 (G CITY).
-grand_theft_audio=no
+; Set yes to enable the Sestra in F11 (G).
+sestra=no
 
 [Startup]
 ; Install assets/tapesister_welcome.wav into bank 01 on a fresh launch.
