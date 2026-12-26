@@ -5,11 +5,12 @@
 enum { MARKET_LINE=2048, MARKET_TILES=6, MARKET_CHUNK=128 };
 typedef struct {
     float roof,lane,market,wet,sin_yaw,cos_yaw,bounce[4];
+    float inside,decay,damping,send,early;
 } MarketResponse;
 typedef struct {
     MarketResponse now,target;
     unsigned rate,stride,phase,write,ceiling,slap;
-    unsigned tap[4],last[4],next[4],cursor[4],length[4];
+    unsigned tap[5],last[5],next[5],cursor[4],length[4];
     float hz,sum,attack,release,rolloff,bass,blend,tone[4],output[3],delta[3];
     float history[MARKET_LINE],line[4][MARKET_LINE];
 } MarketRoom;
@@ -19,6 +20,8 @@ typedef struct {
     float filter, route, to_array, kick, snare, hat, bell[3], noise_low;
     double beat, phase[14];
     unsigned rate, step, random, live;
+    unsigned knock_id,knock_left,knock_random;
+    float knock_level,knock_low;
     MarketRoom room;
     /* The audio thread only owns its local chunk, never a bank pointer. */
     struct {

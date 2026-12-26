@@ -42,6 +42,13 @@ static float obstruction(const Walker *p,int i)
 static MarketSpace measure_space(const Walker *p)
 {
     MarketSpace a={0};
+    if(p->room){
+        const Venue *v=&venues[p->room-1];
+        a.wall[0]=v->half+p->x;a.wall[1]=v->half-p->x;
+        a.wall[2]=p->z;a.wall[3]=v->depth-p->z;
+        for(int i=0;i<VANS;i++)a.shadow[i]=1;
+        return a;
+    }
     /* Deck spans both streets. Blend before the lip and release beyond it. */
     a.bridge=soft_edge((3.85f-fabsf(p->z-14))/2.25f)*soft_edge((30-p->x)/2);
     a.market=soft_edge((5.2f-fabsf(p->x))/2)*soft_edge((6.2f-fabsf(p->z-7))/2);
@@ -76,7 +83,7 @@ static float wall_gain(float shadow)
 
 /* Bundle the room with the three bearings in the same publication epoch.
    Read one coherent snapshot or use the previous block's targets. */
-enum { ZONES, SHADOWS, WALLS, HEADING, ROOM_WORDS };
+enum { ZONES, SHADOWS, WALLS, HEADING, INDOORS, KNOCK, SILENT_CITY, ROOM_WORDS };
 static SDL_atomic_t space_pose[ROOM_WORDS];
 static unsigned pack_bytes(const float *values,int n,float scale)
 {
@@ -97,6 +104,10 @@ static void publish_space(const Market *m,float yaw)
     SDL_AtomicSet(&space_pose[SHADOWS],(int)pack_bytes(a->shadow,VANS,255));
     SDL_AtomicSet(&space_pose[WALLS],(int)pack_bytes(a->wall,4,16));
     SDL_AtomicSet(&space_pose[HEADING],(int)lroundf(yaw*4096));
+    int room=m->player.room;
+    SDL_AtomicSet(&space_pose[INDOORS],room?room+VENUES*treatment(&m->player):0);
+    SDL_AtomicSet(&space_pose[KNOCK],(int)m->knocks);
+    SDL_AtomicSet(&space_pose[SILENT_CITY],m->muted==7 && m->quiet_tiles);
 }
 static void room_prepare(MarketRoom *r,const unsigned *space,unsigned rate,int enabled)
 {
@@ -120,6 +131,25 @@ static void room_prepare(MarketRoom *r,const unsigned *space,unsigned rate,int e
     r->target.lane=unpack(space[ZONES],1);
     r->target.market=unpack(space[ZONES],2);
     r->target.wet=enabled?1:0;
+    /* Untreated / treated pairs. The same four delay lines keep their
+       history across a doorway or a change of material. */
+    static const struct { float decay,damping,send,early,roof; } presets[]={
+        {.50f,.45f,.23f,.21f,.31f},{.902f,.83f,.44f,.334f,.77f},{.764f,.94f,.29f,.303f,.51f},
+        {.23f,.21f,.102f,.08f,.084f},{.698f,.62f,.28f,.18f,.44f},{.546f,.41f,.18f,.162f,.26f}
+    };
+    unsigned venue=space[INDOORS];
+    r->target.inside=venue?1:0;
+    r->next[4]=r->ceiling;
+    if(venue && venue<=SDL_arraysize(presets)){
+        unsigned i=venue-1;
+        r->target.decay=presets[i].decay;
+        r->target.damping=presets[i].damping;
+        r->target.send=presets[i].send;
+        r->target.early=presets[i].early;
+        r->target.roof=presets[i].roof;
+        float path=2*(venues[i%VENUES].height-1.55f);
+        r->next[4]=(unsigned)lroundf(path*r->hz/343.f);
+    }
     for(int i=0;i<4;i++){
         float d=unpack(space[WALLS],i)*(255.f/16);
         r->target.bounce[i]=soft_edge((14-d)/5)/(1+.15f*d);
@@ -139,6 +169,11 @@ static void room_tick(MarketRoom *r,float input)
     a->roof+=(b->roof-a->roof)*(b->roof>a->roof?f:r->release);
     a->lane+=f*(b->lane-a->lane);
     a->market+=f*(b->market-a->market);
+    a->inside+=f*(b->inside-a->inside);
+    a->decay+=f*(b->decay-a->decay);
+    a->damping+=f*(b->damping-a->damping);
+    a->send+=f*(b->send-a->send);
+    a->early+=f*(b->early-a->early);
     a->sin_yaw+=f*(b->sin_yaw-a->sin_yaw);
     a->cos_yaw+=f*(b->cos_yaw-a->cos_yaw);
     a->wet+=f*3*(b->wet-a->wet);
@@ -147,7 +182,7 @@ static void room_tick(MarketRoom *r,float input)
     float feed=input-r->bass;
     r->history[r->write]=feed;
     if(r->blend>=1 || !r->tap[0]){
-        for(int i=0;i<4;i++){
+        for(int i=0;i<5;i++){
             r->last[i]=r->tap[i]?r->tap[i]:r->next[i];
             r->tap[i]=r->next[i];
         }
@@ -159,8 +194,9 @@ static void room_tick(MarketRoom *r,float input)
         float start=reflected_sample(r,r->last[i]),end=reflected_sample(r,r->tap[i]);
         wall[i]=(start+(end-start)*r->blend)*a->bounce[i];
     }
+    float old=reflected_sample(r,r->last[4]);
+    float roof=(old+(reflected_sample(r,r->tap[4])-old)*r->blend)*a->roof;
     r->blend+=50/r->hz;
-    float roof=reflected_sample(r,r->ceiling)*a->roof;
     float slap=reflected_sample(r,r->slap)*a->roof;
     r->write=(r->write+1)&(MARKET_LINE-1);
 
@@ -171,6 +207,9 @@ static void room_tick(MarketRoom *r,float input)
     float damping=.55f+.128f*a->lane-.21f*a->market;
     damping+=(.79f-damping)*a->roof;
     float send=.073f+.153f*a->lane+.042f*a->market+.386f*a->roof;
+    decay+=(a->decay-decay)*a->inside;
+    damping+=(a->damping-damping)*a->inside;
+    send+=(a->send-send)*a->inside;
     float half=0;
     for(int i=0;i<4;i++){
         float sample=r->line[i][r->cursor[i]];
@@ -183,6 +222,7 @@ static void room_tick(MarketRoom *r,float input)
         if(++r->cursor[i]>=r->length[i])r->cursor[i]=0;
     }
     float early=.185f+.117f*a->lane-.082f*a->market+.155f*a->roof;
+    early+=(a->early-early)*a->inside;
     float *t=r->tone;
     float front=early*(wall[3]-wall[2])+.54f*(t[3]-t[2]);
     float left=early*(wall[0]-wall[1])+.54f*(t[0]-t[1])+.21f*(roof-slap);
