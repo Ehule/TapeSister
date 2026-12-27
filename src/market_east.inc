@@ -76,7 +76,9 @@ static int east_line(int i){return i==0 || i==1?0:i==2 || i==4?1:2;}
 static int east_id(int h,int k){return k==0?halls[h].guide:k==1?halls[h].keeper:6+h;}
 static int east_near(const Walker *p)
 {
-    if(p->driver || p->room)return -1;
+    /* Keep every part of a shop doorway usable, even when the night
+       crew is sheltering a few steps away. */
+    if(p->driver || p->room || near_door(p)>=0)return -1;
     for(int i=0;i<6;i++){
         Address a=appointment(p->clock,i);
         if(hypotf(p->x-a.x,p->z-a.z)<2.68f)return i;

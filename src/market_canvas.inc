@@ -314,7 +314,7 @@ static void score_map(Market *m)
     Score *q=&m->score;
     char line[56];
     label(m,328,26,2,"SESTRA",GOLD);
-    label(m,328,51,1,"SEEK THE DOOR. MEET BOTH RESIDENTS.",CREAM);
+    label(m,328,51,1,"CHECK BOTH RESIDENTS OR THEIR TAPES.",CREAM);
     label(m,328,65,1,"TAKE THE LAST REEL FROM THE BACK.",CREAM);
     for(int i=0;i<VENUES;i++){
         int y=92+i*60;
@@ -456,7 +456,7 @@ static void chapter_hud(Market *m)
        near_station(p)>=0 || in_court(p)){
         hud(m);
         if(q->album && p->talk>=2 && missing(q,p->room-1,p->talk-1)){
-            field_card(m,trail[p->room-1][p->talk-1],"RESIDENT CARD   /   E  KEEP AND TAKE");
+            field_card(m,trail[p->room-1][p->talk-1],on_duty(p->clock,p->room-1,p->talk-2)?"RESIDENT CARD   /   E  KEEP AND TAKE":"COUNTER TAPE   /   E  KEEP AND TAKE");
             label(m,423,235,1,"E  KEEP AND TAKE CARD",GOLD);
         }
         return;

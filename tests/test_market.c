@@ -857,12 +857,16 @@ static void chapter_test(void)
     *q=(Score){.album=a,.page=SLEEVE,.selected=-1};
     Walker *p=&city->player;
     paint(city);press(SDL_SCANCODE_RETURN);
+    /* At midnight, reach all twelve cards via the doors and the six
+       unattended counters even with the night crew on Tape Row. */
+    set_clock(city,1440);
     assert(q->page==STREET && !export_chapter(q));
     for(int h=0;h<VENUES;h++){
         press(SDL_SCANCODE_TAB);paint(city);press((SDL_Scancode)(SDL_SCANCODE_7+h));
         press(SDL_SCANCODE_E);assert(!p->room && !missing(q,h,0));
         press(SDL_SCANCODE_E);assert(p->room==h+1);
         for(int j=0;j<2;j++){
+            assert(!on_duty(p->clock,h,j));
             p->x=j?.78f:-.78f;p->z=neighbours[j].z;
             assert(clear_at(p,p->x,p->z,.32f) && near_person(p)==j);
             press(SDL_SCANCODE_E);press(SDL_SCANCODE_ESCAPE);assert(missing(q,h,j+1));
@@ -873,6 +877,7 @@ static void chapter_test(void)
         press(SDL_SCANCODE_E);assert(!missing(q,h,3));
         press(SDL_SCANCODE_ESCAPE);
     }
+    set_clock(city,990);
     assert(q->progress.found==ALL_CARDS && !q->progress.placed);
     press(SDL_SCANCODE_I);assert(q->page==LOOM);
     assert(q->selected==-1 && q->column==INVENTORY && q->row==trail[2][3]);
@@ -989,6 +994,11 @@ static void weather_test(void)
     for(int t=0;t<FORECAST;t+=15){
         p->clock=t;
         assert(next_front(t,1)!=t && sky_at(next_front(t,1))==SKY_STORM);
+        for(int h=0;h<VENUES;h++){
+            assert(go_to_door(p,h) && near_door(p)==h && east_near(p)<0);
+            press(SDL_SCANCODE_E);assert(p->room==h+1);
+            press(SDL_SCANCODE_ESCAPE);assert(!p->room);
+        }
         for(int id=0;id<EAST_STOPS;id++){
             float x,z;east_stop(p,id,&x,&z);
             if(id<6)assert(clear_at(p,x,z,.32f));

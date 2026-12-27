@@ -137,7 +137,7 @@ static void house_hud(Market *m)
         label(m,231,322,2,line,v->light);
     }else{
         panel(m,202,318,236,28);
-        label(m,214,328,1,"WALK UP TO SOMEONE AND PRESS E",GOLD);
+        label(m,214,328,1,"E  TALK OR PLAY A COUNTER TAPE",GOLD);
     }
     int candidate=p->held?p->held-1:pickup(p);
     panel(m,460,318,166,28);

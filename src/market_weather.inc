@@ -56,12 +56,12 @@ static const Address rounds[SHIFTS][6]={
     {{"WEST LOCK",2,39},{"LOW MARKET",2,18},{"SALT CUT",87,28},
      {"FOUNDRY",65,18},{"GARDENS",19,53},{"NORTH LINE",45,63}},
     {{"BELL QUAY",109,4},{"CUT THROUGH",54,34.5f},{"HIGH WIRE",48,67},
-     {"ARC YARDS",110,40},{"ECHO COURT",28,37},{"TAPE ROW",8.8f,1.5f}},
+     {"ARC YARDS",110,40},{"ECHO COURT",28,37},{"TAPE ROW",13.5f,3.25f}},
     {{"GLASSHOUSE",16,47.1f},{"OLD BRIDGE",2,13},{"PUMP HOUSE",93,24},
      {"BELL QUAY",101,1},{"TRAM SHED",66,39},{"NORTH LINE",41,47}},
     {{"GLASSHOUSE",15,47.4f},{"LOW MARKET",1,18},{"ARC YARDS",112,47},
      {"KILN NINE",106,3},{"ECHO COURT",37,37},{"HIGH WIRE",45,67.4f}},
-    {{"SALT CUT",89,20},{"TAPE ROW",12,2},{"NORTH LINE",41,42},
+    {{"SALT CUT",89,20},{"TAPE ROW",12.8f,3.36f},{"NORTH LINE",41,42},
      {"CUT THROUGH",61,34},{"GARDENS",17,47},{"ECHO COURT",30,38}}
 };
 static Address appointment(int clock,int id)
