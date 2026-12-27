@@ -6,7 +6,7 @@ static const float van_width=1.17f,van_length=2.27f; /* half extents */
 typedef struct { float x,z,yaw,wheel; } Van;
 typedef struct {
     float x,z,angle,step; /* step is one full left/right cycle in radians */
-    int running;
+    int running,pace,clock; /* Clock in minutes within the repeating forecast. */
     int found,auto_walk,next,tiles;
     int talk,held,placed;
     int patch[RELAYS],solo; /* One-based tile and monitor IDs. Zero is off / full mix. */
@@ -70,9 +70,13 @@ static const Waypoint circuit[]={
     {66,67,0},{55,67,HIGH_WIRE+1},{0,67,0},{0,56,GLASSHOUSE+1},
     {0,45,0},{22,45,0},{22,34,0},{33,34,0}
 };
+enum { PACE_RECORD, PACE_WALK, PACE_JOG, PACE_RUN, PACES };
+static const float speeds[PACES]={1.15f,2.8f,4.2f,6.f};
+static const float strides[PACES]={1.42f,2.22f,2.8f,3.57f};
+static const char *const pace_names[PACES]={"SLOW","WALK","JOG","RUN"};
 static void reset_market(Walker *p)
 {
-    *p=(Walker){0};
+    *p=(Walker){.pace=PACE_WALK,.clock=990};
     memcpy(p->rig,parking,sizeof parking);
     for(int i=0;i<MARKET_TILES;i++){
         p->spot[i].x=objects[i].x;p->spot[i].z=objects[i].z;
@@ -225,6 +229,7 @@ static void tour(Walker *p,int kind)
     Walker saved=*p;
     int id=p->driver,found=p->found,tiles=p->tiles;
     reset_market(p);p->found=found;p->tiles=tiles;
+    p->pace=saved.pace;p->clock=saved.clock;
     memcpy(p->patch,saved.patch,sizeof p->patch);
     memcpy(p->visit,saved.visit,sizeof p->visit);
     /* A fresh tour brings all previously linked returns back up. */
@@ -314,7 +319,8 @@ static void walk(Walker *p,float dt,float forward,float sideways,float turn,int 
                 forward=fabsf(diff)<.08f;
             }
         }
-        float scale=dt*(run?4.2f:1.5f)/fmaxf(1,hypotf(forward,sideways));
+        int pace=p->auto_walk?PACE_WALK:run>0?PACE_RUN:run<0?PACE_RECORD:p->pace;
+        float scale=dt*speeds[pace]/fmaxf(1,hypotf(forward,sideways));
         float s=sinf(p->angle),c=cosf(p->angle),x=p->x,z=p->z;
         float nx=x+(s*forward+c*sideways)*scale,nz=z+(c*forward-s*sideways)*scale;
         if(clear_at(p,nx,z,.32f))p->x=nx;
@@ -323,9 +329,9 @@ static void walk(Walker *p,float dt,float forward,float sideways,float turn,int 
         /* Advance only by ground actually covered after clipping. A run has
            a longer stride, so Shift doesn't just spin the walk faster. */
         if(moved>0){
-            float stride=run?2.8f:1.6f;
+            float stride=strides[pace];
             p->step=fmodf(p->step+moved*(6.28318531f/stride),6.28318531f);
-            p->running=run;
+            p->running=pace>=PACE_JOG;
         }
         p->coast=approach(p->coast,moved>0?1:0,dt*8);
     }

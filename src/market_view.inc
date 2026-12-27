@@ -102,6 +102,7 @@ static void skyline(Market *m)
 }
 static void pavement(Market *m)
 {
+    int sky=sky_at(m->player.clock);
     int stride=m->quality==HIGH?2:3;
     int rw=m->w/stride,rh=rw*9/16;
     for(int y=0;y<m->h;y++){
@@ -152,6 +153,8 @@ static void pavement(Market *m)
                 Color reflected=m->reflection[row][col];
                 int wet=(edge<3?76:32)+(int)(patch%55)+(int)((n>>12)&31);
                 if((reflected>>16)>220)wet+=39;
+                if(sky==SKY_CLEAR)wet=wet*2/3;
+                if(sky==SKY_STORM)wet+=17;
                 c=mix(c,reflected,wet);
             }else if(edge>1.6f && edge<2.9f)c=mix(c,wx<0?GOLD:0xbd76a0,(int)(n%80));
             /* Local spill under the paper lanterns, anchored to the stalls. */
@@ -172,9 +175,54 @@ static Light average(Light a,Light b,Light c)
 {
     return (Light){(a.r+b.r*2+c.r)/4,(a.g+b.g*2+c.g)/4,(a.b+b.b*2+c.b)/4};
 }
+/* The bolt is drawn on the sky before the city, so roofs occlude it. */
+static void sky_bolt(Market *m)
+{
+    if(m->weather.bolt<=0)return;
+    unsigned seed=pattern(m->weather.strike*1327u);
+    int start=m->w/2+(int)(seed%(m->w/4))-m->w/8;
+    int h=m->h*9/20;
+    for(int branch=0;branch<3;branch++){
+        int x=start,step=m->h/24;
+        for(int y=0;y<h;y+=step){
+            int split=branch && y>=branch*step*3;
+            int bend=(int)(pattern(seed+y+(split?branch:0))%35)-17;
+            int next=x+bend+(split?(branch==1?-12:14):0);
+            if(!branch || split)for(int k=0;k<step;k++){
+                int u=x+(next-x)*k/step;
+                for(int i=-7;i<=7;i++){
+                    if(u+i<0 || u+i>=m->w)continue;
+                    int amp=(int)((abs(i)<(branch?1:2)?255:64-8*abs(i))*m->weather.bolt);
+                    Color *c=&m->rgb[y+k][u+i];
+                    *c=mix(*c,0xe2fdff,amp);
+                }
+            }
+            x=next;
+        }
+    }
+}
 static void finish(Market *m)
 {
     int w=m->w,h=m->h;
+    int sky=sky_at(m->player.clock),hour=m->player.clock/60%24;
+    int dark=night_at(m->player.clock),dawn=hour>=6 && hour<9;
+    Color tint=sky==SKY_STORM?0x081a38:dark?0x120c33:sky==SKY_RAIN?0x27304c:0xffc078;
+    int wet=sky==SKY_RAIN || sky==SKY_STORM;
+    int shade=(dark?92:dawn && !wet?29:0)+(sky==SKY_STORM?82:wet?44:0);
+    int flash=(int)(m->weather.bolt*m->weather.bolt*49);
+    if(!m->player.room && (shade || sky==SKY_FOG || flash)){
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            Color c=m->rgb[y][x];
+            int bright=(c>>16)>223 || ((c>>8)&255)>209;
+            c=mix(c,tint,bright?shade/4:shade);
+            if(sky==SKY_FOG){
+                int haze=(int)fmaxf(0,174-m->inv[y][x]*1080);
+                c=mix(c,dark?0x6b6488:0xcbb8c7,haze);
+            }
+            if(flash)c=add_light(c,flash/2,flash*3/4,flash);
+            m->rgb[y][x]=c;
+        }
+    }
     if(m->quality!=LITE){
         Light light[MAX_H/8+3][MAX_W/8+3]={0};
         for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2){
@@ -209,13 +257,14 @@ static void finish(Market *m)
 #undef GLOW
         }
     }
-    if(m->player.room)return;
+    if(m->player.room || !wet)return;
     int drops=m->quality==LITE?45:m->quality==STANDARD?128:335;
+    if(sky==SKY_STORM)drops*=3;
     for(int i=0;i<drops;i++){
         unsigned n=pattern(i*73);
         int t=(int)(m->time*(float)(210+n%280));
         int y=(int)((n+(unsigned)t)%h),x=(int)(((n>>8)-(unsigned)(t/5))%w);
-        int length=(2+i%4)*(m->quality==HIGH?2:1);
+        int length=(2+i%4)*(m->quality==HIGH?2:1)+(sky==SKY_STORM?5:0);
         for(int k=0;k<length && y+k<h && x>=k/4;k++){
             Color *c=&m->rgb[y+k][x-k/4];
             *c=mix(*c,0xffe2fd,20+(n>>16)%36);

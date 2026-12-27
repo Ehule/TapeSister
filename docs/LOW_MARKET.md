@@ -60,12 +60,63 @@ TapeSister/LowMarket preferences folder. **R** outside the board resets
 the city while keeping your work. **R** on the board followed by
 **Enter** resets the chapter. Previously exported files remain intact.
 
+## The Leaking Sky
+
+Press **Y** on the street for the clock, forecast and storm journal.
+One second of active play advances the city by one minute. The weather
+follows a repeating two-day forecast. The new game begins at 16:30.
+On day one the rain arrives at 17:00 and thunder at 18:00. The clock
+pauses on maps, during conversations and on puzzle screens.
+
+| In the forecast | Action |
+| --- | --- |
+| T | Wait for the next thunderstorm |
+| F | Advance to the next weather change |
+| D | Step to morning, noon, evening or night |
+| P | Hold or resume time, weather and shifts while sound keeps running |
+| A | Mute or restore weather and the residents' street instruments |
+| Left / Right | Choose a captured voice to lead the performance |
+| Enter | Wait for a storm, then travel to the next missing sound or the ring |
+| Y / Esc | Close the forecast |
+
+During a storm, the city grid plays three parts in D. You can find
+the musicians by ear, follow the illuminated cables or take the tram.
+Try **Y**, **T**, **P**, then **Enter**. On arrival, press **K** to
+catch the sound. **E** still starts a conversation. Press **Y** then
+**Enter** to travel to the next stop, or use the numbers in the journal.
+
+| Stop | Resident | Storm location | Voice |
+| --- | --- | --- | --- |
+| 2 | Nera | Glasshouse | Rain Glass |
+| 5 | Nika | Arc Yards | Arc Coil |
+| 7 | Tev | High Wire | Long Wire |
+| 0 | Echo Court | Centre ring | All three parts |
+
+With three voices, press **K** in the ring during a storm. The three
+columns mark the actual positions of the sound sources. Try walking
+between them, changing the lead in the forecast, or orbiting with the
+right mouse button. **F2** starts and stops a stereo take. Press **K**
+again, leave the court or let the storm pass to end the mix. The tapes
+carry over between storms. The forecast can hold a storm indefinitely.
+The storm has its own save, `sestra-sky.sav`, alongside the other
+Sestra saves. It also remembers your walking pace, clock, audio setting
+and hold choice. Reopening the game leaves the performance stopped.
+
+Listen for Jun's brass in clear mornings, Bram's bellows in the rain,
+Lark's pipe and Tev's wire in the mist, and Nika's coil at night.
+The six East Line residents change locations at shift and weather
+boundaries. The tram map **L** shows their current stops. The six
+residents inside the three original buildings keep shop hours. A tape
+left at an empty counter still gives access to the card and room controls.
+All three chapters can be played independently. The storm and East Line
+work with or without the Movement I pack.
+
 ## East Line · The Return
 
 On the street, press **L** for the tram map. **Enter** goes to the
 highlighted stop. Use a number for any stop, or walk or drive east along
 any of the four through streets. Step out of a van to use the tram.
-Press **E** to talk. Start with Jun at Echo Court, or follow the other
+Press **E** to talk. Start with Jun at stop 1, or follow the other
 leads in any order. This chapter also works without the album pack.
 
 | Neighbourhood | Clue | Sound keeper | Warehouse | Inputs |
@@ -146,7 +197,8 @@ material. Bring a tile through a door with **Q** and try setting it
 down. A matching tile in the room takes priority over its deck copy.
 
 **K** makes the same short knock in each building. For a listening
-test, mute the three vans with **1**, **2**, **3**, leave the deck
+test, silence weather with **Y** then **A** if needed, close the forecast,
+mute the three vans with **1**, **2**, **3**, leave the deck
 off and try a knock in each doorway. Try it again near a wall, then
 while the second resident changes the room. **V** switches between
 room and dry sound. **M** silences everything, including the knock.
@@ -224,9 +276,12 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | W / S or up / down | Forward / back | Accelerate / brake then reverse |
 | A / D | Sidestep | Steer |
 | Left / right | Turn | Steer |
-| Shift | Run | Brake |
+| Shift + 1 / 2 / 3 / 4 | Save slow / walk / jog / run | Select the next walking pace |
+| Hold Shift | Sprint | Brake |
+| Hold Ctrl | Slow walk | — |
+| Y | Forecast and storm journal | Forecast, step out for tram |
 | E | Talk, confirm, use a door or board a van | Step out when stopped |
-| K | Knock inside a building | — |
+| K | Catch or play a storm sound outdoors, knock indoors | — |
 | Q | Carry or place a tile | Step out first |
 | P | Start or stop a guided walk | Start or stop a guided drive |
 | J | Start or stop the relay walk | Start or stop the relay drive |
@@ -268,9 +323,12 @@ stay centered.
 
 ## Characters
 
-Press C on foot. Walk at 1.5 metres per second or hold Shift to run
-at 4.2 metres per second with a longer stride. The guided walk uses
-the same pace as manual walking. Steps follow actual movement, including
+Press C on foot. Tap **Shift + 1–4** to select a pace. Release both keys
+and use WASD or the arrows normally. Forward, backward and sidestep speeds
+match. The four speeds are 1.15, 2.8, 4.2 and 6 metres per second. A
+fresh game and the guided walk use the second speed. Hold **Ctrl** to
+creep for a recording or **Shift** to sprint temporarily. Plain numbers
+still operate the mixer. Steps follow actual movement, including
 diagonal travel and sliding along a wall. Orbiting switches between the
 rear walking sheet and the original Counterweight three-quarter poses.
 The market vendors, cat and crates use the original Counterweight sheets with depth testing and

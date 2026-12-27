@@ -107,10 +107,12 @@ static void house_hud(Market *m)
     if(p->talk>=2){
         who=p->talk-2;
         const char *msg=(p->visit[id].met&(1<<who))?v->returning[who]:v->line[who];
+        int away=!on_duty(p->clock,id,who);
+        if(away)msg=who?"I LEFT THE ROOM SWITCHES ON. TRY BOTH SETTINGS.":"I LEFT MY TAPES FOR YOU. PICK A REEL TO PLAY.";
         panel(m,14,222,612,127);
         portrait(m,id,who);
         label(m,125,231,2,v->person[who],v->light);
-        label(m,209,235,1,who?"ROOM ACOUSTICS":"LISTENING DECK",MINT);
+        label(m,209,235,1,away?"RECORDED MESSAGE":who?"ROOM ACOUSTICS":"LISTENING DECK",MINT);
         int n=SDL_min(40,(int)strlen(msg));
         if(msg[n])while(n>1 && msg[n]!=' ')n--;
         snprintf(line,sizeof line,"%.*s",n,msg);
@@ -129,7 +131,7 @@ static void house_hud(Market *m)
     panel(m,14,318,166,28);
     label(m,24,328,1,"ESC  STREET    TAB  MAP",MINT);
     if(who>=0 || (near_exit(p) && cosf(p->angle)<0)){
-        if(who>=0)snprintf(line,sizeof line,"E  TALK TO %s",v->person[who]);
+        if(who>=0)snprintf(line,sizeof line,on_duty(p->clock,id,who)?"E  TALK TO %s":"E  %s TAPE",v->person[who]);
         else snprintf(line,sizeof line,"E  STEP OUT");
         panel(m,214,312,212,34);
         label(m,231,322,2,line,v->light);
@@ -171,7 +173,7 @@ static void plot_city(Market *m,int full)
             label(m,208,248,1,"EAST LINE",GOLD);
             label(m,33,69,1,"L   EAST LINE TRAM AND WAREHOUSES",GOLD);
             for(int j=0;j<EAST_LINES;j++){
-                float u,v;east_stop(6+j,&u,&v);
+                float u,v;east_stop(p,6+j,&u,&v);
                 int a=left+(int)(u*scale),b=bottom-(int)(v*scale);
                 rect(m,a-5,b-9,11,7,halls[j].color);
                 rect(m,a-3,b-7,7,5,INK);
@@ -317,6 +319,11 @@ static void mission(Market *m)
         label(m,210,46,1,line,GOLD);
     }else if(in_court(p)){
         panel(m,199,14,242,50);
+        if(m->weather.playing){
+            label(m,210,22,2,"THE LEAKING SKY",MINT);
+            label(m,210,44,1,"Y  CHANGE LEAD    /    F2  RECORD",GOLD);
+            return;
+        }
         if(m->east.save.live && !p->auto_walk && (m->east.show || linked(p)!=RELAYS)){
             snprintf(line,sizeof line,"%d/3 HALLS LIVE",bit_count(m->east.save.live));
             label(m,210,22,2,m->east.show?"THE RETURN":line,MINT);
@@ -465,6 +472,7 @@ static void hud(Market *m)
     if(m->help){
         panel(m,99,16,442,328);
         label(m,118,31,2,"SESTRA / LOW MARKET",MINT);
+        label(m,352,20,1,"Y FORECAST  K SIGNAL  SHIFT RUN",GOLD);
         const char *lines[]={"I  MOSAIC    TAB THEN 7 8 9  DOORS",
             "RIGHT DRAG  ORBIT   WHEEL  ZOOM",
             "MIDDLE CLICK  RECENTER VIEW",
@@ -472,7 +480,7 @@ static void hud(Market *m)
             "O  MUTE TILES    N  ROLL SOUNDS",
             m->materials.provider?"F  WAV FOLDER   T  MOSAIC CARDS":"F  WAV FOLDER OR DROP FOLDER",
             "W S  MOVE    A D  STEP OR STEER","ARROWS  MOVE AND TURN",
-            "SHIFT RUN / BRAKE   E ENTER/EXIT",
+            "SHIFT 1-4  PACE    CTRL  SLOW",
             "P  MARKET TOUR    J  RELAY TOUR",
             "L  EAST LINE    X  PATCH / SOLO","4 5 6  SWAP SOUNDS IN ECHO COURT",
             "R  RESET     C  CHANGE CHARACTER",

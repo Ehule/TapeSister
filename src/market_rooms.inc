@@ -220,6 +220,16 @@ static void interior(Market *m)
     for(int i=0;i<2;i++){
         Block b=neighbours[i];
         if(in_front(m,b) && !p->talk)continue;
+        if(!on_duty(p->clock,id,i)){
+            box(m,b.x,0,b.z,.9f,1.12f,.69f,0x35253e);
+            box(m,b.x,1.12f,b.z,.94f,.06f,.72f,v->light);
+            box(m,b.x,1.18f,b.z,.85f,.65f,.35f,INK);
+            for(int k=-1;k<=1;k+=2){
+                disc(m,b.x+k*.2f,1.53f,b.z-.18f,.17f,GOLD);
+                disc(m,b.x+k*.2f,1.53f,b.z-.19f,.08f,INK);
+            }
+            marquee(m,b.x,1.99f,b.z,.041f,"TAPE",v->light);continue;
+        }
         shadow(m,b.x,b.z,.73f);
         if(m->art[RESIDENTS].bytes)sprite(m,RESIDENTS,id,i,b.x,-.036f,b.z,2.14f,i);
         else sprite(m,CROWD,0,1,b.x,0,b.z,2.14f,i);

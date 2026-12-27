@@ -36,9 +36,9 @@ static void east_chart(Market *m,int x,int y,float scale,int big)
         label(m,x+215,y-132,1,"EAST",HUSH);
     }
     for(int i=0;i<EAST_STOPS;i++){
-        float u,v;east_stop(i,&u,&v);
+        float u,v;east_stop(p,i,&u,&v);
         int a=x+(int)(u*scale),b=y-(int)(v*scale);
-        if(big && i==1){a+=6;b-=8;}
+        if(big && i<6 && in_court(&(Walker){.x=u,.z=v})){a+=u<33?-9:6;b-=10;}
         if(big && i==9)a-=4;
         Color c=i==9?MINT:halls[i<6?east_faces[i].line:i-6].color;
         if(i<6 && halls[east_faces[i].line].guide==i)c=GOLD;
@@ -71,7 +71,9 @@ static void east_guide(Market *m)
     label(m,240,30,1,line,MINT);
     label(m,487,30,1,"L / ESC   BACK",HUSH);
     rect(m,23,55,593,1,PLUM);
-    label(m,26,68,1,"NORTH    /    CITY TRAM",GOLD);
+    char when[12];time_text(when,sizeof when,p->clock);
+    snprintf(line,sizeof line,"TRAM     %s  /  %s",when,sky_names[sky_at(p->clock)]);
+    label(m,26,68,1,line,GOLD);
     label(m,218,68,1,"0  ECHO COURT",MINT);
     enamel(m,23,86,293,164,0x2d1e38);
     east_chart(m,36,233,2,1);
@@ -89,8 +91,9 @@ static void east_guide(Market *m)
             label(m,x+6,y+9,1,line,j?c:GOLD);
             if(id==next)focus_ring(m,x,y+2,width,20);
             const char *desc=j==2?(e->save.live&(1<<h)?"LIVE":east_ready(e,h)?"GO IN":"DOOR"):
-                (e->save.met&(1<<id))?"MET":j?"SOUND":"CLUE";
+                appointment(p->clock,id).place;
             label(m,x+6,y+26,1,desc,HUSH);
+            if(j<2 && (e->save.met&(1<<id)))rect(m,x+66,y+10,3,4,MINT);
         }
         for(int j=0;j<2;j++){
             int i=a->pair[j],x=345+101*j;
@@ -130,7 +133,15 @@ static void east_dialogue(Market *m)
     label(m,252,202,1,person->trade,hall->color);
     label(m,525,202,1,"ESC  BACK",HUSH);
     label(m,169,228,1,person->story,CREAM);
-    label(m,169,245,1,person->lead,GOLD);
+    char tip[74];
+    int h=person->line;
+    if(sky_at(m->player.clock)==SKY_STORM && voice_of(e->who)>=0)
+        snprintf(tip,sizeof tip,"ESC THEN K   /   CATCH %s WHILE THE GRID SINGS",circuit_voice[voice_of(e->who)].name);
+    else if(!keeper)
+        snprintf(tip,sizeof tip,"FIND %s AT %s. TRY %s.",east_name(hall->keeper),
+                 appointment(m->player.clock,hall->keeper).place,halls[h].name);
+    else SDL_strlcpy(tip,person->lead,sizeof tip);
+    label(m,169,245,1,tip,GOLD);
     if(keeper){
         for(int j=0;j<2;j++){
             int x=170+215*j,i=hall->pair[j];
@@ -246,7 +257,7 @@ static void east_hud(Market *m)
         label(m,24,258,1,"EAST LINE",GOLD);
         label(m,23,332,1,"L  TRAM MAP",MINT);
     }
-    if(!p->auto_walk && (e->failed || (!e->show && id<0 && !p->held && (!m->score.album || !complete(&m->score) || p->x>70)))){
+    if(!p->auto_walk && !m->weather.playing && (e->failed || (!e->show && id<0 && !p->held && (!m->score.album || !complete(&m->score) || p->x>70)))){
         if(!e->save.met && !e->save.loaded && !p->held)
             SDL_strlcpy(line,"L  EAST LINE    /    SIX SOUNDS NEED HOMES",sizeof line);
         else snprintf(line,sizeof line,"L  EAST LINE   %d/3   /   NEXT  %s",bit_count(e->save.live),east_name(next));
@@ -262,7 +273,7 @@ static void east_hud(Market *m)
         label(m,56,156,1,objects[i].name,GOLD);
         label(m,56,171,1,halls[east_line(i)].name,MINT);
     }
-    if(p->driver || p->auto_walk || (nearby(p)>=0 && !p->held && !e->show))return;
+    if(p->driver || p->auto_walk || m->weather.playing || (nearby(p)>=0 && !p->held && !e->show))return;
     if(id>=0 && id<6)snprintf(line,sizeof line,"E  TALK TO %s",east_name(id));
     else if(id>=6 && id<9){
         if(east_ready(e,id-6))SDL_strlcpy(line,"E  ENTER WAREHOUSE",sizeof line);

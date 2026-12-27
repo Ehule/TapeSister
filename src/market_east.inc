@@ -43,21 +43,20 @@ static const EastHall halls[EAST_LINES]={
 typedef struct {
     const char *name,*trade,*story,*lead;
     int line;
-    float x,z;
 } EastFace;
 static const EastFace east_faces[6]={
     {"NERA","LOCK KEEPER","MY FATHER BUILT THIS PUMP OUT OF AN OLD HORN.",
-     "PICK WATER OR BRASS. TAKE BOTH TO PUMP HOUSE.",0,86,26},
+     "PICK WATER OR BRASS. TAKE BOTH TO PUMP HOUSE.",0},
     {"JUN","STREET TRUMPET","THE COURT USED TO SING BACK. I MISS THE LOW NOTES.",
-     "FIND NERA AT SALT CUT. ASK ABOUT THE HORN IN THE PIPES.",0,36.9f,37.4f},
+     "FIND NERA AT SALT CUT. ASK ABOUT THE HORN IN THE PIPES.",0},
     {"NIKA","COIL WINDER","THIS WIRE HUMS EVEN WHEN I CUT THE POWER.",
-     "THE WIND LOFT NEEDS COIL AND WIND. TAKE ONE AT A TIME.",1,108,49},
+     "THE WIND LOFT NEEDS COIL AND WIND. TAKE ONE AT A TIME.",1},
     {"BRAM","GLASSBLOWER","WHEN THE LAST FIRE DIED I KEPT A LITTLE IN THIS JAR.",
-     "KILN NINE TAKES EMBER AND VOID. THE HUSH GOES IN TOO.",2,86,4},
+     "KILN NINE TAKES EMBER AND VOID. THE HUSH GOES IN TOO.",2},
     {"LARK","ROOF PIPER","ON A STILL NIGHT I PLAY THE ROOFS LIKE A FLUTE.",
-     "NIKA WINDS THE WIRE AT ARC YARDS. TRY THE WIND LOFT.",1,73,46},
+     "NIKA WINDS THE WIRE AT ARC YARDS. TRY THE WIND LOFT.",1},
     {"TEV","NIGHT ARCHIVIST","I SAVED A TAPE OF THE SILENCE AFTER THE LAST FIRING.",
-     "BRAM CARRIES THE OTHER HALF. MEET HIM AT BELL QUAY.",2,64,3}
+     "BRAM CARRIES THE OTHER HALF. MEET HIM AT BELL QUAY.",2}
 };
 static const float court_pad[6][2]={
     {29.6f,32.3f},{29.6f,35.7f},{31.3f,37.4f},{34.7f,37.4f},{36.4f,35.7f},{36.4f,32.3f}
@@ -78,7 +77,10 @@ static int east_id(int h,int k){return k==0?halls[h].guide:k==1?halls[h].keeper:
 static int east_near(const Walker *p)
 {
     if(p->driver || p->room)return -1;
-    for(int i=0;i<6;i++)if(hypotf(p->x-east_faces[i].x,p->z-east_faces[i].z)<2.68f)return i;
+    for(int i=0;i<6;i++){
+        Address a=appointment(p->clock,i);
+        if(hypotf(p->x-a.x,p->z-a.z)<2.68f)return i;
+    }
     for(int i=0;i<EAST_LINES;i++){
         Block b=blocks[FIRST_EAST+i];
         float dz=b.z-b.d*.5f-p->z;
@@ -90,9 +92,9 @@ static const char *east_name(int id)
 {
     return id<6?east_faces[id].name:id<9?halls[id-6].name:"ECHO COURT";
 }
-static void east_stop(int id,float *x,float *z)
+static void east_stop(const Walker *p,int id,float *x,float *z)
 {
-    if(id<6){*x=east_faces[id].x;*z=east_faces[id].z;}
+    if(id<6){Address a=appointment(p->clock,id);*x=a.x;*z=a.z;}
     else if(id<9){Block b=blocks[FIRST_EAST+id-6];*x=b.x;*z=b.z-.5f*b.d;}
     else{*x=33;*z=34;}
 }

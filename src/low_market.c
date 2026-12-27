@@ -53,6 +53,7 @@ static const Block furniture[]={
 #include "market_drive.inc"
 #include "market_folder.inc"
 #include "market_score.inc"
+#include "market_weather.inc"
 #include "market_east.inc"
 enum { LITE, STANDARD, HIGH, PRESETS };
 static const char *const graphics_names[]={"LITE","STANDARD","HIGH"};
@@ -76,6 +77,7 @@ typedef struct {
     Walker player;
     Score score;
     East east;
+    Weather weather;
     Orbit orbit;
     MarketSpace space;
     unsigned knocks;
@@ -271,6 +273,7 @@ static void release_orbit(Market *m);
 #include "market_chapter.inc"
 #include "market_canvas.inc"
 #include "market_east_ui.inc"
+#include "market_weather_ui.inc"
 
 static void paint(Market *m)
 {
@@ -281,7 +284,7 @@ static void paint(Market *m)
     if(m->player.room){
         viewport(m,w,0);
         interior(m);
-        chapter_props(m);finish(m);chapter_hud(m);east_hud(m);
+        chapter_props(m);finish(m);chapter_hud(m);east_hud(m);weather_hud(m);
         return;
     }
     if(m->quality!=LITE){
@@ -292,8 +295,8 @@ static void paint(Market *m)
         for(int y=0;y<m->h;y++)memcpy(m->reflection[y],m->rgb[y],m->w*sizeof(Color));
     }
     viewport(m,w,0);
-    skyline(m);pavement(m);scene(m);
-    chapter_props(m);finish(m);chapter_hud(m);east_hud(m);
+    skyline(m);sky_bolt(m);pavement(m);scene(m);
+    chapter_props(m);finish(m);chapter_hud(m);east_hud(m);weather_hud(m);
 }
 int market_active(void){return city!=NULL;}
 
@@ -359,6 +362,7 @@ void market_close(void)
 {
     if(!city)return;
     release_orbit(city);
+    if(city->weather.started)weather_io(&city->weather,&city->player,1);
     stop_take(city);
     publish_pose(NULL);
     atomic_store(&device_rate,0);
@@ -423,6 +427,7 @@ int market_open(void)
     m->seed=(unsigned)SDL_GetPerformanceCounter();
     populate(m);
     east_load(&m->east,&m->player);
+    weather_io(&m->weather,&m->player,0);m->weather.started=1;
     preference(m,0);m->initial_quality=m->quality;
     m->id=SDL_GetWindowID(m->window);
     m->score.album=load_album();
@@ -449,6 +454,7 @@ int market_open_standalone(void)
     return 1;
 }
 #include "market_east_input.inc"
+#include "market_weather_input.inc"
 static void patch_station(Market *m,int remote)
 {
     Walker *p=&m->player;
@@ -480,11 +486,11 @@ int market_event(const SDL_Event *e)
         case SDL_WINDOWEVENT_CLOSE:market_close();break;
         case SDL_WINDOWEVENT_HIDDEN:case SDL_WINDOWEVENT_MINIMIZED:
         case SDL_WINDOWEVENT_FOCUS_LOST:
-            m->score.drag=0;release_orbit(m);memset(m->keys,0,sizeof m->keys);break;
+            m->weather.changed=0;m->score.drag=0;release_orbit(m);memset(m->keys,0,sizeof m->keys);break;
         }
         return 1;
     }
-    if(east_event(m,e) || score_event(m,e) || orbit_event(m,e))return 1;
+    if(weather_event(m,e) || east_event(m,e) || score_event(m,e) || orbit_event(m,e))return 1;
     Materials *a=&m->materials;
     if(e->type==SDL_DROPFILE && e->drop.windowID==m->id){
         start_read(a,e->drop.file);SDL_free(e->drop.file);return 1;
@@ -594,7 +600,10 @@ int market_event(const SDL_Event *e)
         m->quality=(m->quality+1)%PRESETS;
     }
     if(k==SDL_SCANCODE_R){
+        m->weather.playing=0;
+        int pace=m->player.pace,clock=m->player.clock;
         reset_market(&m->player);center_view(m);m->radius=m->lift=0;
+        m->player.pace=pace;m->player.clock=clock;
         for(int i=0;i<6;i++)if(m->east.save.loaded&(1<<i))east_dock(&m->player,i);
     }
     if(k==SDL_SCANCODE_E && !m->help){
@@ -640,11 +649,12 @@ unsigned market_service(unsigned interval)
     int f=(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_UP])-(k[SDL_SCANCODE_S]||k[SDL_SCANCODE_DOWN]);
     int side=k[SDL_SCANCODE_D]-k[SDL_SCANCODE_A];
     int turn=k[SDL_SCANCODE_RIGHT]-k[SDL_SCANCODE_LEFT];
-    int run=k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT];
+    int run=movement_modifier(m);
     int remaining=SDL_min(ms,100u);
     while(!m->help && !m->map && !m->materials.picking && remaining>0){
         int step=SDL_min(remaining,12);
-        if(!m->player.talk && !m->score.page && !m->east.page)walk(&m->player,step*.001f,f,side,turn,run);
+        weather_tick(m,step*.001f);
+        if(!m->player.talk && !m->score.page && !m->east.page && !m->weather.page)walk(&m->player,step*.001f,f,side,turn,run);
         m->east.flash=fmaxf(0,m->east.flash-step*.001f);
         m->score.until=fmaxf(0,m->score.until-step*.001f);
         m->time=fmodf(m->time+step*.001f,630.f);

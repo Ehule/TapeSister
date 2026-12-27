@@ -362,7 +362,7 @@ static void score_hint(Market *m)
         else if(missing(q,h,1) || missing(q,h,2)){
             int person=near_person(p);
             int k=person>=0 && missing(q,h,person+1)?person:missing(q,h,1)?0:1;
-            snprintf(text,sizeof text,"MEET %s ON THE %s   /   E  TALK",venues[h].person[k],k?"RIGHT":"LEFT");
+            snprintf(text,sizeof text,on_duty(p->clock,h,k)?"MEET %s ON THE %s   /   E  TALK":"%s TAPE ON THE %s   /   E  HEAR",venues[h].person[k],k?"RIGHT":"LEFT");
         }else SDL_strlcpy(text,"WALK TO THE REEL AT THE BACK",sizeof text);
     }else{
         int house=0;
@@ -384,7 +384,8 @@ static void score_hint(Market *m)
         int spot=!p->room?0:at_reel(p)?3:who>=0?who+1:-1;
         if(spot>=0 && missing(q,h,spot))
             field_card(m,trail[h][spot],spot==0?"DOOR REEL   /   E  TAKE CARD":
-                       spot==3?"BACK REEL   /   E  TAKE CARD":"RESIDENT CARD   /   E  TALK");
+                       spot==3?"BACK REEL   /   E  TAKE CARD":on_duty(p->clock,h,spot-1)?
+                       "RESIDENT CARD   /   E  TALK":"RESIDENT TAPE   /   E  HEAR");
     }
 }
 /* Place an unclaimed card in the scene. Use the same waveform as the

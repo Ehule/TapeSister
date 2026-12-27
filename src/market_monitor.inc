@@ -21,7 +21,7 @@ static void publish_score(const Market *m)
             q->page==LISTEN || (q->page==STREET && complete(q) && q->playing),
             q->playing,q->seek,q->solo,(m->muted==7 && m->quiet_tiles) || m->east.page==EAST_FLOOR ||
                 (m->east.page==EAST_VISITOR && m->east.who==halls[m->east.hall].keeper) ||
-                (m->east.show && !q->page),q->tour};
+                ((m->east.show || (m->weather.playing && !m->weather.quiet)) && !q->page),q->tour};
     }else control=(Monitor){0};
     SDL_AtomicSet(&score_active,control.album!=NULL);
     SDL_AtomicUnlock(&score_lock);
