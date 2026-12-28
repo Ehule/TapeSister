@@ -15205,9 +15205,10 @@ int main(int argc, char **argv)
     SDL_EventState(SDL_DROPCOMPLETE, SDL_ENABLE);
 
     if (argc > 1 && !diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance) {
-        load_instrument(device, &audio, &ui, &instrument,
-                        &sample_pages, parked_instrument,
-                        record_bank_active, argv[1]);
+        if (load_instrument(device, &audio, &ui, &instrument,
+                            &sample_pages, parked_instrument,
+                            record_bank_active, argv[1]) && path_is_module(argv[1]))
+            tracker_startup_jump(&ui, argc, argv);
     } else if (!diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance &&
                ui.config.startup_welcome_sample) {
         char welcome_path[1024];
