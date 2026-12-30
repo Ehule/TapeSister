@@ -38,7 +38,7 @@ void ts_insert_init(TsInsert *s)
 
 void ts_insert_free(TsInsert *s)
 { free(s->matrix_input);s->matrix_input=NULL; }
-void ts_insert_matrix_read(TsInsert *s,TsStereoFrame input[TS_AUDIO_PAIR_CAPACITY])
+unsigned ts_insert_matrix_read(TsInsert *s,TsStereoFrame input[TS_AUDIO_PAIR_CAPACITY])
 {
     memset(input,0,TS_AUDIO_PAIR_CAPACITY*sizeof(*input));
     unsigned channels=s->duplex?s->duplex_channels:atomic_load(&s->matrix_channels);
@@ -50,6 +50,7 @@ void ts_insert_matrix_read(TsInsert *s,TsStereoFrame input[TS_AUDIO_PAIR_CAPACIT
             }
         } else if(s->matrix_input)input[p]=ts_input_monitor_read_frame(&s->matrix_input[p],s->sample_rate);
     }
+    return channels;
 }
 void ts_insert_prepare(TsInsert *s, unsigned rate)
 {

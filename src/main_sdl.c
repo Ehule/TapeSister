@@ -1571,7 +1571,14 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         TsStereoFrame tile_audition=matrix_tile_audition?buses.legacy_preview:(TsStereoFrame){0,0};
         if(matrix_tile_audition)buses.legacy_preview=(TsStereoFrame){0,0};
         uint64_t profile_voices = ts_profile_begin(TS_PROF_VOICES);
+        /* Consume each FIFO/duplex frame once. The ordinary input rows and
+           both sides of a Gallery fade see the identical hardware samples. */
+        if(matrix){
+            unsigned channels=ts_insert_matrix_read(&audio->sister.insert,sister_sources->matrix_input);
+            if(!audio->offline_stereo)ts_mosaic_input_frame(sister_sources->matrix_input,channels);
+        }
         runtime_note_render(audio, &buses, &synth_capture);
+        if(matrix)ts_mosaic_input_frame(NULL,0);
         if(audio->spectral && audio->spectral->sounding){
             float l,r;
             ts_spectral_mix(audio->spectral,audio->output_rate,&l,&r);
@@ -1678,7 +1685,6 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
                 if(ch&1)to->r+=value*gain;else to->l+=value*gain;
                 ts_source_route_graph_mark(routes,(unsigned)destination);
             }
-            ts_insert_matrix_read(&audio->sister.insert,sister_sources->matrix_input);
             for(int role=0;role<TS_TESSA_OUTPUTS;++role){
                 float v=base+at<du_return.count?du_return_sample(&du_return.frame[base+at],role):0.f;
                 sister_sources->tessa[role]=(TsStereoFrame){v,v};
@@ -19600,6 +19606,7 @@ int main(int argc, char **argv)
             ui.config.router_performance=audio.sister.router.performance;
             ui.config.insert = routing.insert;
             ui.insert_send_peak=routing.insert_send_peak;ui.insert_return_peak=routing.insert_return_peak;
+            ui.mosaic_input_channels=atomic_load(&audio.sister.insert.matrix_channels);
             ui.insert_inputs=routing.insert_inputs;ui.insert_outputs=routing.insert_outputs;
             ui.router_enabled = routing.router_enabled;ui.router_transition=routing.router_transition;
             memcpy(ui.router_peaks,routing.router_peaks,sizeof(ui.router_peaks));

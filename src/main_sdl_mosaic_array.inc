@@ -90,6 +90,7 @@ static int mosaic_array_sources(SDL_AudioDeviceID device,TsUiState *ui,
     ts_mosaic_checkpoint(m);mosaic_select_only(ui,0);
     for(int i=0,n=0;i<TS_MOSAIC_EVENTS && n<count;++i)if(!m->events[i].id) {
         TsMosaicEvent *e=&m->events[i];*e=stage[n++];e->id=m->next_id++;e->revision=1;
+        ts_mosaic_input_label(m,e);
         mosaic_select_add(ui,e->id);
     }
     ++m->revision;m->route_discontinuity=1;

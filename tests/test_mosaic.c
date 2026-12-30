@@ -442,9 +442,11 @@ static void test_source_preview_lifetime(void)
 #include "test_mosaic_live_pause.inc"
 
 #include "test_mosaic_video.inc"
+#include "test_mosaic_inputs.inc"
 int main(void)
 {
     test_mosaic_video();if(getenv("TS_VIDEO_ONLY"))return 0;
+    test_mosaic_inputs();test_input_storage();
     test_mosaic_live_envelope();test_mosaic_live_pause();test_mosaic_live_pause_routes();test_mosaic_reset_rearm();
     test_mosaic_live();test_mosaic_live_storage();test_mosaic_live_mix();
     test_mosaic_sequence();test_mosaic_finish();test_mosaic_sequence_storage();

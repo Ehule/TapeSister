@@ -34,7 +34,7 @@ static void mosaic_detail_envelope(const TsMosaicSource *s,size_t first,size_t l
    peaks grow and shrink during scrolling. Only visible rows are queried. */
 static void mosaic_detail_event_row(const TsMosaicEvent *e,int64_t row,double rate,float *peak,float *rms)
 {
-    double duration=e->source->pattern?e->source->pattern->duration:(double)(e->last-e->first)/e->source->sample.sample_rate;
+    double duration=e->source->input_first?e->duration:e->source->pattern?e->source->pattern->duration:(double)(e->last-e->first)/e->source->sample.sample_rate;
     double elapsed=fmax(0,(double)row/rate),span=1/rate;
     *peak=*rms=0;
     if(!e->looping && !e->live && elapsed>=duration)return;
@@ -79,6 +79,7 @@ static void mosaic_detail_card(TsUiWaveformDetail *d,const TsUiState *ui,
                                 const TsMosaicEvent *e,int selected,int dim,int ghost)
 {
     if(!e->source)return;
+    int input_slot=e->source->input_first && !ghost && !dim?(int)(e-ui->mosaic->events):-1;
     TsMosaicEvent preview;
     if(ui->mosaic_grab && selected && !ghost){ts_ui_mosaic_transform_event(ui,e,&preview);e=&preview;}
     double sx=(double)d->width/(ts_ui_mosaic_canvas_right(ui)-151),sy=(double)d->height/TS_MOSAIC_CANVAS_HEIGHT;
@@ -125,8 +126,9 @@ static void mosaic_detail_card(TsUiWaveformDetail *d,const TsUiState *ui,
     int last=(int)fmax(0,fmin(d->height,(double)bottom-mosaic_detail_pixel(style.footer*sy)));
     double a=fmax(0,(double)x+2*bx),b=fmin(d->width,(double)right-2*bx);
     double center=x+w*.5,half=fmax(0,(w-14*sx)*.43);
-    double duration=e->source->pattern?e->source->pattern->duration:(double)(e->last-e->first)/e->source->sample.sample_rate;
-    if(duration>0 && b>a)for(int py=first;py<last;++py) {
+    double duration=e->source->input_first?e->duration:e->source->pattern?e->source->pattern->duration:(double)(e->last-e->first)/e->source->sample.sample_rate;
+    if(e->source->input_first)mosaic_input_band(&fades,input_slot,x,w,first,last,color,fill);
+    else if(duration>0 && b>a)for(int py=first;py<last;++py) {
         int64_t row=py-y;
         if(ghost && ((int64_t)(row/sy)&1))continue;
         double elapsed=(double)row/rate;
@@ -187,8 +189,9 @@ static void mosaic_detail_card(TsUiWaveformDetail *d,const TsUiState *ui,
     }
     if(!style.compact && chars>=4 && h>mosaic_detail_pixel(38*sy)) {
         char repetitions[32];if(e->live)mosaic_live_length_label(e,repetitions,sizeof(repetitions));
-        const char *state=e->muted?"MUTE":e->solo?"SOLO":dim?(chars>=8?"SOLO OUT":"EXCL"):e->live?repetitions:e->looping?"LOOP":"ONCE";
-        mosaic_detail_text(d,tx,bottom-mosaic_detail_pixel(11*sy),state,color,sx,sy);
+        const char *state=e->muted?"MUTE":e->solo?"SOLO":dim?(chars>=8?"SOLO OUT":"EXCL"):e->source->input_first?mosaic_input_destination(ui,e,repetitions,sizeof(repetitions)):e->live?repetitions:e->looping?"LOOP":"ONCE";
+        snprintf(label,sizeof(label),"%.*s",chars,state);
+        mosaic_detail_text(d,tx,bottom-mosaic_detail_pixel(11*sy),label,color,sx,sy);
     }
     if(!style.compact && e->live && h>=mosaic_detail_pixel(28*sy) && w>=mosaic_detail_pixel(24*sx)) {
         const TsMosaicLive *l=mosaic_live_snapshot(ui,e);
@@ -297,6 +300,7 @@ static int mosaic_detail_cards(TsFramebuffer *fb,const TsUiState *ui,int any_sol
        card fragments underneath it; later controls/overlays use the compositor. */
     mosaic_detail_rect(d,0,0,d->width,d->height,ts_theme_color(active_palette(), TS_THEME_MOSAIC, TS_COLOR_BACKGROUND, RGB(11,13,16)));
     double sy=(double)d->height/TS_MOSAIC_CANVAS_HEIGHT,scale=ui->mosaic_scale>0?ui->mosaic_scale:24;
+    if(ui->mosaic)ts_mosaic_input_plot(ui->mosaic,any_solo,ui->mosaic_scroll,1/scale,TS_MOSAIC_CANVAS_HEIGHT,mosaic_input_plot);
     double rate=scale*sy;int64_t pan=mosaic_detail_pixel(ui->mosaic_scroll*rate);
     uint32_t tick_ink=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_PANEL,RGB(28,30,35));
     int64_t tick=(int64_t)floor(ui->mosaic_scroll/interval);

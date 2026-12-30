@@ -135,7 +135,7 @@ static int mosaic_keyboard_group_select(SDL_AudioDeviceID device,AudioState *aud
     int made=0,patterns=0;
     for(int i=0;i<count;++i) {
         const TsMosaicEvent *e=&c->picked_sources[i];TsMosaicSourceKey key=c->picked_keys[i];
-        if(e->source->pattern || e->source->video_path[0]){++patterns;continue;}
+        if(e->source->input_first || e->source->pattern || e->source->video_path[0]){++patterns;continue;}
         TsPerformancePreparedSource *to=&next[made];uint64_t hash=e->source->hash;
         if(audio->mosaic_source_epoch==ui->mosaic->epoch)for(int n=0;n<audio->mosaic_source_count;++n)
             if(mosaic_source_key_equal(key,audio->mosaic_source_keys[n]) && hash==audio->mosaic_source_hashes[n]) {
@@ -185,6 +185,14 @@ static int mosaic_sources_event(const SDL_Event *event,SDL_AudioDeviceID device,
     if(motion && sidebar && !c->drag && !c->mix_drag && !c->volume_drag && !c->pan_active) {
         int local=((y-74)/34)*2+(x-10)/49,n=ui->mosaic_source_offset+local;
         if(local<16 && (x-10)%49<44 && (y-74)%34<28 && n<ui->mosaic_source_count) {
+            if(ui->mosaic_sources[n].input_first){
+                unsigned first=ui->mosaic_sources[n].input_first,channels=ui->mosaic_sources[n].input_channels;
+                if(channels==2)snprintf(ui->mosaic_source_hover,sizeof(ui->mosaic_source_hover),
+                    "STEREO IN %u/%u / DRAG TO TIMELINE / F9 TO PATCH",first,first+1);
+                else snprintf(ui->mosaic_source_hover,sizeof(ui->mosaic_source_hover),
+                    "MONO IN %u / DRAG TO TIMELINE / F9 TO PATCH",first);
+                return 1;
+            }
             const TsSample *sample=ui->mosaic_sources[n].sample;
             if(sample) {
                 const char *name=ui->mosaic_sources[n].name;
@@ -224,6 +232,8 @@ static int mosaic_sources_event(const SDL_Event *event,SDL_AudioDeviceID device,
     }
     if(down && event->button.button==SDL_BUTTON_LEFT && sidebar) {
         int n=ui->mosaic_source_offset+((y-74)/34)*2+(x-10)/49;
+        if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS &&
+           (n>=ui->mosaic_source_count || !ui->mosaic_sources[n].input_first || (x-10)%49>=44 || (y-74)%34>=28))return 1;
         mosaic_drag_end(ui,c);mosaic_source_drag(ui,instrument,c,n);
         if(!c->source_drag.source)return 1;
         if(!ui->mosaic_source_keys && !(mod&(KMOD_CTRL|KMOD_SHIFT|KMOD_ALT|KMOD_GUI)))mosaic_keyboard_select(device,audio,ui,instrument,c,n);
@@ -243,7 +253,10 @@ static int mosaic_sources_event(const SDL_Event *event,SDL_AudioDeviceID device,
             } else if(at==c->picked_count)mosaic_picks_clear(ui,c);
             c->source_group=c->picked_count>0;
         }
-        if(!ui->mosaic_source_keys)snprintf(ui->status,sizeof(ui->status),"SOURCES: SHIFT CLICK ADD / DRAG ROW / CTRL+R SCATTER");return 1;
+        if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS)
+            snprintf(ui->status,sizeof(ui->status),"DROP ON TIMELINE / OVERLAP THE SAME INPUT TO CROSSFADE");
+        else if(!ui->mosaic_source_keys)snprintf(ui->status,sizeof(ui->status),"SOURCES: SHIFT CLICK ADD / DRAG ROW / CTRL+R SCATTER");
+        return 1;
     }
     if(c->drag!=3)return 0;
     if(motion) {
@@ -261,11 +274,15 @@ static int mosaic_sources_event(const SDL_Event *event,SDL_AudioDeviceID device,
                 for(int i=0;i<count;++i) {
                     TsMosaicEvent *preview=&ui->mosaic_ghosts[i];
                     TsMosaicEvent *e=ts_mosaic_add(ui->mosaic,preview->source,preview->start,preview->x);
-                    uint64_t id=e->id;*e=*preview;e->id=id;e->revision=1;mosaic_select_add(ui,id);
+                    uint64_t id=e->id;*e=*preview;e->id=id;e->revision=1;
+                    ts_mosaic_input_label(ui->mosaic,e);mosaic_select_add(ui,id);
                 }
                 if(device)SDL_UnlockAudioDevice(device);
                 if(!ui->mosaic_source_keys)mosaic_picks_clear(ui,c);
-                snprintf(ui->status,sizeof(ui->status),"%d CARDS ADDED / FIRST IS PRIMARY / CTRL+R SCATTER",count);
+                if(c->source_drag.source->input_first){
+                    ui->project_modified=1;
+                    snprintf(ui->status,sizeof(ui->status),"F9 / PATCH EACH INPUT CARD TO ITS OWN EFFECT");
+                } else snprintf(ui->status,sizeof(ui->status),"%d CARDS ADDED / FIRST IS PRIMARY / CTRL+R SCATTER",count);
             }
         } else if(!c->drag_moved && sidebar &&
             ui->mosaic_source_offset+((y-74)/34)*2+(x-10)/49==c->drag_slot) {

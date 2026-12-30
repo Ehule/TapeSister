@@ -194,4 +194,24 @@ static void gallery_view(void)
     assert(ts_gallery_remove(g,1,error,sizeof(error)));mx_rows(&pages,&bank);fx_build(&pages,&bank);
     assert(!fx_canvas.movement && gallery_cards()==1 && !mx_card(second));
     matrix_history_clear();
+    /* Input cards must be available to patch even before the player
+       connects an interface. Two windows on one jack are distinct rows. */
+    TsMosaic *scene=ts_gallery_active(g);
+    TsMosaicSource *port=ts_mosaic_input_source(scene,1,2);assert(port);
+    TsMosaicEvent *in[2]={0};MatrixRow rows[2];
+    for(int i=0;i<2;++i){in[i]=ts_mosaic_add(scene,port,4*i,100*i);assert(in[i]);}
+    fx_clear_selection();mx_rows(&pages,&bank);fx_build(&pages,&bank);assert(gallery_cards()==3);
+    for(int i=0;i<2;++i){
+        rows[i]=gallery_card(g->canvas[0].id,in[i]->id);assert(mx_card(rows[i])==in[i]);
+        assert(!ts_mosaic_input_patched(in[i]) && !fx_visible_gain(rows[i],TS_FX_MOSAIC_BUS,&pages,&bank));
+        w->selected=fx_source_at(rows[i]);assert(w->selected>=0);
+        TsSourceRoute route=mx_route(rows[i],&pages,&bank);int target=ts_fx_port(i?b:a);
+        assert(fx_source_patch(&w->controls,&route,target,1000));
+        mx_commit_route(0,&audio,&ui,&pages,&bank,route);
+        assert(fx_visible_gain(rows[i],target,&pages,&bank)==1000);
+    }
+    assert(!mx_same(rows[0],rows[1]) && !fx_visible_gain(rows[0],ts_fx_port(b),&pages,&bank));
+    for(int i=0;i<2;++i)ts_mosaic_delete(scene,in[i]->id);
+    mx_rows(&pages,&bank);fx_build(&pages,&bank);assert(gallery_cards()==1);
+    matrix_history_clear();
 }

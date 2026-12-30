@@ -7,6 +7,51 @@ Sister Machine and output recorder.
 
 ![Mosaic in the native renderer](images/mosaic.png)
 
+## Live input cards
+
+You can play a whole movement on an external instrument or microphone with
+an empty sample bank. Each input card marks **when** to send the instrument to
+a particular route. You supply the sound as you play.
+
+![Three windows on input 1/2 feeding three pedalboards. The tapered areas show how the signal moves between them.](images/mosaic-inputs.png)
+
+1. Select your interface and input range in the audio settings. In Mosaic,
+   open **INPUTS**. An underline indicates an open channel or pair. You can
+   arrange a set with the interface disconnected.
+2. Drag **STEREO 1/2** onto the timeline twice. The cards are named **IN 1/2 A**
+   and **IN 1/2 B**. For a single mic, drag **MONO IN 1** twice instead.
+   Drag a top or bottom edge to change the time window. New cards start at
+   eight seconds and show **PATCH F9** until connected.
+3. Press **F9** to open [FX Canvas](FX_CANVAS.md). Choose **+ Effect → Pedalboard**
+   twice. Connect A to the first board and B to the second. Connect each
+   board to Main. Double-click each board to choose its effects. Use the
+   individual Mosaic cards as sources. A separate cable from the hardware
+   input row or direct monitoring can leave a second path audible throughout.
+4. Return to Mosaic and press **Space** to play. Try A from 0 to 12 seconds
+   and B from 8 to 20 seconds. At 8 seconds the first board gets the whole
+   input. At 10 seconds each gets half. At 12 seconds the second gets it all.
+   Moving B earlier makes the transition longer. Leave a gap to stop sending
+   new sound to either board.
+
+The tapered area shows the automatic share of the input, before effects.
+Delays and reverbs can keep ringing after a card ends. The crossfade is
+linear so two identical transparent paths sum to the original level.
+Different effects can change the perceived loudness. Adjust each card's
+gain, pan and fades to shape the result.
+
+- Only windows on the **same** mono channel or stereo pair share a fade.
+  Mono 1 and stereo 1/2 are independent sources.
+- Two identical windows split the input equally. A shorter window fully
+  inside a longer one takes over and hands back at its midpoint. Muted
+  cards and cards excluded by solo do not take a share.
+- You can copy or rename cards, keep different routes in different Gallery
+  movements, and save the arrangement. Changing transport speed changes
+  timing while the instrument continues at its original pitch.
+- An input card stores its channel assignment and uses no audio file.
+  Missing inputs and offline rendering contribute silence. To keep a live
+  performance, use **REC FILE** with the final output selected. Projects
+  containing input cards require a version of TapeSister that supports them.
+
 ## Fast pitch edits and card grid
 
 With cards selected, **Ctrl+Shift+wheel** over the arrangement transposes every

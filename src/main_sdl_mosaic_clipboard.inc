@@ -6,12 +6,15 @@ static TsMosaicSource *mosaic_clipboard_source(TsMosaic *to,const TsMosaicSource
        remains independent of every canvas and keeps the copied generation. */
     for(TsMosaicSource *s=reuse?reuse->sources:NULL;s;s=s->next) {
         if(s->pattern || from->pattern || s->hash!=from->hash)continue;
-        if(from->video_path[0]) {
+        if(from->input_first){
+            if(s->input_first==from->input_first && s->input_channels==from->input_channels)return s;
+        } else if(from->video_path[0]) {
             if(s->video_pool==from->video_pool && !strcmp(s->video_path,from->video_path))return s;
         } else if(!s->video_path[0] && mosaic_same_audio(&s->sample,&from->sample) &&
             ((!s->eq_dry.data && !from->eq_dry.data) ||
              (mosaic_same_audio(&s->eq_dry,&from->eq_dry) && !memcmp(&s->eq,&from->eq,sizeof(s->eq)))))return s;
     }
+    if(from->input_first)return ts_mosaic_input_source(to,from->input_first,from->input_channels);
     if(from->video_path[0])return ts_mosaic_video_source(to,from->video_path,from->video_pool);
     if(!from->pattern)return ts_mosaic_source_eq(to,&from->sample,&from->eq_dry,&from->eq,error,size);
     TsMosaicSource *s=calloc(1,sizeof(*s));if(!s)return NULL;
@@ -109,6 +112,7 @@ static void mosaic_clipboard_paste(SDL_AudioDeviceID device,TsUiState *ui,Mosaic
     mosaic_select_only(ui,0);
     for(int i=0,j=0;i<TS_MOSAIC_EVENTS && j<count;++i)if(!m->events[i].id) {
         TsMosaicEvent *e=&m->events[i];*e=stage->events[j++];e->id=m->next_id++;e->revision=1;
+        ts_mosaic_input_label(m,e);
         e->start+=dt;e->x+=dx;mosaic_select_add(ui,e->id);
     }
     ++m->revision;m->route_discontinuity=1;

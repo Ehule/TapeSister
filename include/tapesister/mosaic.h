@@ -2,6 +2,7 @@
 #define TAPESISTER_MOSAIC_H
 
 #include "tapesister/audition.h"
+#include "tapesister/audio_channels.h"
 #include "tapesister/pattern_card.h"
 #include "tapesister/source_route.h"
 
@@ -30,7 +31,7 @@ void ts_mosaic_live_trim(TsMosaicTrim trim,void *context);
 /* The first two values also identify the legacy Audio/Pattern browser. */
 typedef enum {
     TS_MOSAIC_BROWSER_AUDIO, TS_MOSAIC_BROWSER_PATTERNS,
-    TS_MOSAIC_BROWSER_LOOPS, TS_MOSAIC_BROWSER_EVENTS, TS_MOSAIC_BROWSER_COUNT
+    TS_MOSAIC_BROWSER_LOOPS, TS_MOSAIC_BROWSER_EVENTS, TS_MOSAIC_BROWSER_INPUTS, TS_MOSAIC_BROWSER_COUNT
 } TsMosaicBrowserFilter;
 
 typedef enum {
@@ -85,6 +86,7 @@ typedef struct TsMosaicSource {
     TsSample sample,eq_dry;
     char video_path[1024]; /* Immutable file/folder reference; video owns no audio. */
     int video_pool;
+    unsigned input_first, input_channels; /* One-based mono or odd/even pair. Zero for media. */
     TsPatternCard *pattern;
     TsMasterEqControls eq;
     uint64_t hash,eq_dry_hash;
@@ -158,12 +160,20 @@ typedef struct {
     TsSourceRouteVoice output_route;
 } TsMosaicVoice;
 
+typedef struct {
+    int slot[TS_MOSAIC_EVENTS], copies[TS_MOSAIC_EVENTS];
+    double previous_end[TS_MOSAIC_EVENTS];
+    float gain[TS_MOSAIC_EVENTS];
+    int count, active, budget, dirty;
+} TsMosaicInputPlan;
+
 /* Audio-owned, allocation-free working set. Slots stay in storage order when
    mixing, preserving floating-point summation and per-card route ownership. */
 typedef struct {
     int active[TS_MOSAIC_EVENTS], pending[TS_MOSAIC_EVENTS];
     int active_count, pending_count, any_solo, valid;
     int live[TS_MOSAIC_EVENTS], live_count;
+    TsMosaicInputPlan inputs;
     double end, expected_time;
     TsMosaicRange marker_range;
     uint64_t revision;
@@ -271,6 +281,15 @@ void ts_mosaic_live_clock(TsMosaic *,int enabled,int running,double quarter,doub
 void ts_mosaic_update_pattern(TsMosaic *,TsMosaicEvent *,TsMosaicSource *);
 void ts_mosaic_pattern_retire(TsMosaic *); /* UI thread under audio exclusion. */
 TsMosaic *ts_mosaic_create(void);
+/* Borrow the current FX Canvas frame on the rendering thread only.
+   Pass NULL,0 after the read. Absent inputs and offline renders are silent. */
+void ts_mosaic_input_frame(const TsStereoFrame *pairs,unsigned channels);
+TsMosaicSource *ts_mosaic_input_source(TsMosaic *,unsigned first,unsigned channels);
+void ts_mosaic_input_defaults(TsMosaicEvent *);
+int ts_mosaic_input_patched(const TsMosaicEvent *);
+/* Card-major automatic input envelopes for the visible timeline. */
+void ts_mosaic_input_plot(const TsMosaic *,int solo,double start,double step,int rows,uint8_t *plot);
+void ts_mosaic_input_label(const TsMosaic *,TsMosaicEvent *);
 TsMosaicSource *ts_mosaic_video_source(TsMosaic *,const char *path,int pool);
 const TsMosaicEvent *ts_mosaic_video_at(const TsMosaic *,double time);
 int ts_mosaic_video_overridden(const TsMosaic *,const TsMosaicEvent *);

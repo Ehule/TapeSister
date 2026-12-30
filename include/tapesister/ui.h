@@ -722,8 +722,10 @@ typedef struct {
         TsMosaicSource *source;
         uint64_t event;
         int bank_slot, bank_page;
+        unsigned input_first, input_channels;
         uint64_t hash;
     } mosaic_sources[TS_MOSAIC_EVENTS + TS_BANK_SLOT_COUNT];
+    unsigned mosaic_input_channels;
     int mosaic_source_filter;
     int mosaic_source_filter_pages[TS_MOSAIC_BROWSER_COUNT];
     int mosaic_source_count, mosaic_source_page, mosaic_source_selected;

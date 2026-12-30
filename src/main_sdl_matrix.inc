@@ -670,7 +670,14 @@ static void mx_activate(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui
         const TsInstrument *page=ts_sample_pages_page(pages,bank,p);if(!page)continue;
         for(int i=0;i<TS_BANK_SLOT_COUNT;++i)if(page->bank[i].occupied)supported&=mx_importable_source(page->bank[i].output_route);
     }
-    for(int c=0;c<mx_scene_count();++c){TsMosaic *m=mx_scene_at(c);if(m)for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id)supported&=!m->events[i].output_route.matrix_enabled;}
+    for(int c=0;c<mx_scene_count();++c){
+        TsMosaic *m=mx_scene_at(c);if(!m)continue;
+        for(int i=0;i<TS_MOSAIC_EVENTS;++i){
+            const TsMosaicEvent *e=&m->events[i];
+            if(!e->id || (e->source && e->source->input_first && !ts_mosaic_input_patched(e)))continue;
+            supported&=!e->output_route.matrix_enabled;
+        }
+    }
     if(!supported){snprintf(w->status,sizeof(w->status),"UNCHANGED: CUSTOM SOURCE / MONITOR ROUTING CANNOT YET BE IMPORTED WITHOUT CHANGING THE SOUND.");return;}
     TsMatrixControls next;
     if(device)SDL_LockAudioDevice(device);

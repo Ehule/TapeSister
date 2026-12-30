@@ -18,6 +18,12 @@ Mosaic Bus, TrackSister Bus and Live Tile Bus represent their ordinary audio;
 explicit tile/track/card routing overrides appear as individual endpoints.
 Inherited track-to-tile routing remains visible under **Routing**.
 
+For timed routing, drag [live input cards](MOSAIC.md#live-input-cards) into
+Mosaic. Each appears as a separate source in FX Canvas, even before it is
+patched. Connect **IN 1/2 A** and **IN 1/2 B** to different effects and
+overlap them on the timeline to crossfade the input feeding those effects.
+The plain hardware **IN 1/2** row remains independent of the timeline.
+
 - Drag an output port on the right of a node to an input port on the left.
   Every destination sums its incoming connections. Fan out to multiple effects
   for parallel branches and reconnect their outputs to combine them.

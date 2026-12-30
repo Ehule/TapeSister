@@ -20,6 +20,7 @@ static void mosaic_pending_down(TsMosaic *m,int at)
 static void mosaic_schedule_prepare(TsMosaic *m)
 {
     TsMosaicSchedule *s=&m->schedule;
+    s->inputs.active=0;s->inputs.dirty=1;
     s->active_count=s->pending_count=s->any_solo=s->live_count=0;s->end=0;
     for(int i=0;i<TS_MOSAIC_EVENTS;++i) {
         const TsMosaicEvent *e=&m->events[i];
@@ -37,7 +38,10 @@ static void mosaic_schedule_prepare(TsMosaic *m)
                 continue;
             }
             if(m->time<end) {
-                if(m->time+1e-10>=e->start){s->active[s->active_count++]=i;continue;}
+                if(m->time+1e-10>=e->start){
+                    if(e->source->input_first)++s->inputs.active;
+                    s->active[s->active_count++]=i;continue;
+                }
                 s->pending[s->pending_count++]=i;
             }
         }
@@ -61,6 +65,8 @@ static void mosaic_schedule_start(TsMosaic *m)
             (void)ts_mosaic_live_launch(m,e->id,0);continue;
         }
         if(m->time>=e->start+e->duration)continue;
+        s->inputs.dirty=1;
+        if(e->source->input_first)++s->inputs.active;
         int at=s->active_count++;
         while(at>0 && s->active[at-1]>slot){s->active[at]=s->active[at-1];--at;}
         s->active[at]=slot;

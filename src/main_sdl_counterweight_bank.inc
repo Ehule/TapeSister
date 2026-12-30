@@ -149,7 +149,7 @@ static void cw_bank_request(SDL_AudioDeviceID device,TsCwBankRecipe recipe,unsig
         if(!ref)job->make|=1u<<i;
         else if(recipe.cards&(1u<<i)){
             TsMosaicEvent *e=cw.ui->mosaic?ts_mosaic_find(cw.ui->mosaic,ref):NULL;
-            if(e && e->source && !e->source->pattern && !e->source->video_path[0])
+            if(e && e->source && !e->source->input_first && !e->source->pattern && !e->source->video_path[0])
                 cw_bank_prepare(&job->bank,i,&e->source->sample,e->first,e->last,job->rate);
         }else{
             const TsBankSlot *slot=cw_find_tile(bank,ref);
@@ -281,7 +281,7 @@ static void cw_bank_action(int action,int dir,SDL_AudioDeviceID device,TsUiState
         uint64_t ids[TS_BANK_SLOT_COUNT]={0};int n=0;
         if(action==CW_REPLACE_CARD){
             TsMosaicEvent *e=ui->mosaic?ts_mosaic_find(ui->mosaic,ui->mosaic_selected):NULL;
-            if(e && e->source && !e->source->pattern && !e->source->video_path[0])ids[n++]=e->id;
+            if(e && e->source && !e->source->input_first && !e->source->pattern && !e->source->video_path[0])ids[n++]=e->id;
         }else if(bank)for(int j=0;j<TS_BANK_SLOT_COUNT;j++){
             const TsBankSlot *s=&bank->bank[j];
             if((action==CW_FROM_LIBRARY || j==bank->selected_slot) && s->occupied && s->sample.data)
