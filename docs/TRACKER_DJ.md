@@ -5,7 +5,7 @@ two ordinary Mosaic **Song** cards to try the controls without SampleSister.
 
 ## Prepare a set
 
-1. In SampleSister 1.4, open **DJ sets** and choose the folder with the original
+1. In SampleSister 1.4 or later, open **DJ sets** and choose the folder with the original
    modules. Scan it, or reopen its saved scan. Choose an opener and add matches.
    Check each song's patterns and timing before setting the entry and exit.
 2. Choose **Open in TapeSister** to save a new set folder and start the included
@@ -46,6 +46,71 @@ moves. The project stores card fades, cue offsets, clock ratios and channel
 masks. A project using the latter three settings needs a DJ-capable reader
 (Mosaic versions 30 and 31). Other projects retain their existing format.
 
+## Shared Memory
+
+In SampleSister 1.5, scan the original collection once to create played sample
+maps. Choose an opener, enable **Shared samples only**, then add a second
+song. Select that second song and choose **Find samples**. A match can have
+different instrument numbers, names, pitches or tracker channels in the
+two songs. **Link** aligns the chosen attacks, changing A's out and B's in.
+**Link whole set** plans adjacent pairs together. Check the length after
+linking. Shorter bridges and wider cue ranges can reveal more options.
+
+Start with 12 bars and a one-bar loop. The loop can be up to a sixth of
+the bridge. Short percussion hits work best when they recur within that
+loop. Watch for long rests, note cuts, pitch changes and effects. The
+scanner estimates channel roles and cannot predict every audible detail.
+
+| Part of the overlap | What happens |
+| --- | --- |
+| First third | A sheds its other voices. B plays silently from its cue. |
+| One third to halfway | A repeats its phrase with the shared sample exposed. |
+| Halfway to five sixths | B brings in percussion, low parts and other channels around A. |
+| Last sixth | A gives the common sound to B. B continues its own performance. |
+
+The loop replays the tracker phrase, including its notes, pitch and effects.
+It does not turn a short sample into a continuous pad. TapeSister identifies
+each playing voice by its decoded waveform, including a release tail when
+another instrument starts on the same channel. The fader can change the mix
+stage during the overlap. The phrase itself follows the scheduled time.
+
+Press **H** or **Hold Sample** before the solo begins. The timeline parks
+at that point while A loops. **Release** or **H** before the solo cancels
+the hold. During the solo it lets the active repetition finish. **Auto**
+also returns the mix to the timeline. Disable range and marker repeats
+before using Hold. Use **Preview −5s** and **Loop Mix** to rehearse an
+entire transition separately. Seeking clears a pending hold.
+
+Bridges are saved with the paired cards in Mosaic versions 32 and 33.
+Breaking the overlap or removing a required waveform disables the bridge.
+Rebuild in SampleSister after changing the cue, song, clock or channel
+assignments. The panel's manual fader and hold are performance gestures.
+Record live output if you want to keep those decisions.
+
+## Live control and rehearsal
+
+**Start live** in SampleSister opens an enrolled player paused at the start
+of the set. The local desk and the DJ panel can both operate the transport.
+See [the Skydive manual](SKYDIVE.txt), S17, for the same controls from a
+desktop agent. A normal file drop or opening a project leaves live control
+off. No network listener is added to TapeSister. The opt-in launch form
+is `tapesister --shared-live Set.tsdj session-directory`. Use the private
+session directory created by SampleSister. Commands are read on the UI
+thread and applied under the audio lock. A changed canvas ends the session.
+
+To render the saved arrangement without opening the performance UI, use a
+new output filename. Keep the numbered module files beside the manifest.
+
+~~~sh
+./tapesister --dj-render "/path/to/Set.tsdj" "/path/to/Rehearsal.wav"
+~~~
+
+Use `TapeSister.exe` on Windows. Output is 48 kHz stereo float WAV from the
+Mosaic song cards, including tracker effects and the scheduled bridges.
+Live holds, manual gestures, hardware routing and the master chain are
+outside this render. Split sets that exceed the standard WAV size limit
+(about 3 hours 6 minutes). Check levels before playback.
+
 ## Analysis and playback
 
 Grid BPM assumes four tracker rows per beat. The live display follows tempo
@@ -55,7 +120,7 @@ while samples play at their original note pitches. The timing of tick effects
 changes with the clock. A local tempo change or an unusual beat grouping can
 still move the drums out of alignment. Rehearse these points by ear.
 
-Overlaps use linear gain fades. The player limits each incoming fade to half
+Ordinary overlaps use linear gain fades. The player limits each incoming fade to half
 the incoming card and the unused part of the outgoing card, keeping the
 scheduled overlap to two songs. Explicitly trimming the last song adds an
 editable fade of up to two seconds. Full endings are left intact. A mismatch
@@ -91,3 +156,20 @@ of the music. It can be used offline once exported.
 
 The embedded Mosaic pattern test includes generated XM fixtures for the
 exchange, playback, UI, validation and project round trip.
+
+### Shared Memory records
+
+Header `TAPESISTER_DJ 2` permits one optional line immediately after each
+incoming song. Unlinked transitions still use the ordinary fades.
+
+~~~text
+MEMORY 2 1 6 3 1875 5 2 3 4 END
+~~~
+
+The fields give the outgoing instrument and slot, incoming instrument and
+slot (all one-based), loop period in milliseconds, then the percussion and
+low channel masks for A and the corresponding two masks for B. Bit zero
+selects channel 1. Masks on a deck must be disjoint. The literal END closes
+the record. The host compares both decoded waveforms byte for byte and
+checks the period (25–50,000 ms, up to a sixth of the overlap) and masks
+before installing any songs. The manifest contains no audio or commands.

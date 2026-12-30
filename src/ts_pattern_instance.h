@@ -8,6 +8,7 @@
 #include "ft2_fasttracks_core.h"
 typedef struct {
     const TsPatternCard *definition;
+    void *cue;
     instr_t *instruments[132];
 } thPatternSource;
 typedef struct {
@@ -18,6 +19,7 @@ typedef struct {
     uint16_t tpl[MAX_CHANNELS];
     bool started[MAX_CHANNELS],enabled,clutch[MAX_CHANNELS],transmission;
     uint32_t random, dj_mute;
+    TsMemoryMix memory;
     float dj_cut[MAX_CHANNELS];
     unsigned tick,total_ticks,sequence_tick,sequence_row;
     int bpm;

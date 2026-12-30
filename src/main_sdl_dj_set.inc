@@ -1,10 +1,11 @@
 /* SampleSister exports a text manifest and numbered sibling modules. No
    path, command or URI from a record is interpreted. Import is all-or-none. */
-#define DJ_MAX_SONGS 64
 typedef struct {
     char label[64];
     double in,out,fade,tempo,start,length;
     uint32_t mute;
+    unsigned from_inst,from_slot,to_inst,to_slot;
+    TsMemorySide from,to;
 } DjTrack;
 
 static int dj_path(const char *path)
@@ -43,6 +44,37 @@ static int dj_parse(char *line,DjTrack *d)
     for(const unsigned char *c=(const unsigned char*)title;*c;++c)if(*c<32 || *c>126)return 0;
     d->in=in*.001;d->out=out*.001;d->fade=ms*.001;d->tempo=tempo/10000.0;
     snprintf(d->label,sizeof(d->label),"%u.%u %.3s %.48s",bpm/10,bpm%10,line,title);
+    return 1;
+}
+
+/* In version two a MEMORY line follows its incoming song. Slot numbers
+   select audio assets. Never trust a display name or an external pointer. */
+static int dj_memory_parse(char *line,DjTrack *d)
+{
+    if(d->from_inst || !dj_number(&line,128,&d->from_inst) || !d->from_inst ||
+       !dj_number(&line,16,&d->from_slot) || !d->from_slot ||
+       !dj_number(&line,128,&d->to_inst) || !d->to_inst ||
+       !dj_number(&line,16,&d->to_slot) || !d->to_slot ||
+       !dj_number(&line,50000,&d->from.loop_ms) || d->from.loop_ms<25 ||
+       !dj_number(&line,UINT32_MAX,&d->from.drums) || !dj_number(&line,UINT32_MAX,&d->from.bass) ||
+       !dj_number(&line,UINT32_MAX,&d->to.drums) || !dj_number(&line,UINT32_MAX,&d->to.bass) ||
+       strcmp(line,"END") || (d->from.drums&d->from.bass) || (d->to.drums&d->to.bass))return 0;
+    d->to.loop_ms=d->from.loop_ms;
+    return 1;
+}
+
+static int dj_memory_bind(DjTrack *d,const TsPatternCard *a,const TsPatternCard *b)
+{
+    const TsPatternAsset *x=ts_pattern_slot(a,d->from_inst,d->from_slot);
+    const TsPatternAsset *y=ts_pattern_slot(b,d->to_inst,d->to_slot);
+    if(!x || !y || !x->waveform || x->waveform!=y->waveform ||
+       d->from.loop_ms*.006>d->fade+.003 ||
+       (a->score.channel_count<32 && (d->from.drums|d->from.bass)>>a->score.channel_count) ||
+       (b->score.channel_count<32 && (d->to.drums|d->to.bass)>>b->score.channel_count))return 0;
+    const TsSample *l=&x->audio->sample,*r=&y->audio->sample;
+    if(l->frames!=r->frames || l->channels!=r->channels ||
+       memcmp(l->data,r->data,l->frames*l->channels*sizeof(float)))return 0;
+    d->from.key=d->to.key=x->waveform;
     return 1;
 }
 

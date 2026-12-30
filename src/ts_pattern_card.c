@@ -23,13 +23,45 @@ TsStereoFrame ts_pattern_read_cached(void *engine,const TsPatternCard *p,const v
     return ts_pattern_read(engine,p,voice,generation,time,rate,speed,note,looping);
 }
 TsStereoFrame ts_pattern_read_dj(void *engine,const TsPatternCard *p,const void *voice,uint64_t generation,
-    double time,int rate,double speed,int note,int looping,unsigned *hint,double tempo,uint32_t mask)
+    double time,int rate,double speed,int note,int looping,unsigned *hint,double tempo,uint32_t mask,const TsMemoryMix *memory)
 {
     if(engine && p && p->prepared && backend.read_dj)
-        return backend.read_dj(engine,p,voice,generation,time,rate,speed,note,looping,hint,tempo,mask);
+        return backend.read_dj(engine,p,voice,generation,time,rate,speed,note,looping,hint,tempo,mask,memory);
     return ts_pattern_read_cached(engine,p,voice,generation,time,rate,speed,note,looping,hint);
 }
-int ts_pattern_prepare(TsPatternCard *p){if(p->mode && !p->sequence && !tracker_card_sequence(p))return 0;if(p->prepared)return 1;if(!backend.prepare)return 1;p->prepared=backend.prepare(p);return p->prepared!=NULL;}
+void ts_pattern_cue(const TsPatternCard *p,double start,int rate,double tempo)
+{
+    if(p && p->prepared && backend.cue && start>0 && rate>0 && tempo>0)
+        backend.cue(p,start,rate,tempo);
+}
+const TsPatternAsset *ts_pattern_slot(const TsPatternCard *p,unsigned instrument,unsigned slot)
+{
+    if(!p || !instrument || instrument>128 || !slot || slot>16)return NULL;
+    const TsTrackerInstrument *meta=&p->score.instruments[instrument];
+    TsTileId tile=meta->present?(slot<=meta->sample_count?meta->tiles[slot-1]:0):
+        slot==1?p->score.aliases[instrument]:0;
+    if(tile)for(int i=0;i<p->asset_count;++i)if(p->assets[i].tile==tile)return &p->assets[i];
+    return NULL;
+}
+int ts_pattern_prepare(TsPatternCard *p)
+{
+    if(p->mode && !p->sequence && !tracker_card_sequence(p))return 0;
+    if(p->prepared)return 1;
+    /* Only compute identities on the control thread. The import also checks
+       the full PCM buffers byte for byte before it accepts a bridge. */
+    if(p->mode==TS_CARD_SONG)for(int i=0;i<p->asset_count;++i){
+        TsPatternAsset *a=&p->assets[i];
+        if(!a->audio || a->waveform)continue;
+        const TsSample *s=&a->audio->sample;
+        const unsigned char *bytes=(const unsigned char *)s->data;
+        uint64_t key=UINT64_C(1469598103934665603)^(unsigned)s->channels;
+        for(size_t j=0;j<s->frames*s->channels*sizeof(float);++j)
+            key=(key^bytes[j])*UINT64_C(1099511628211);
+        a->waveform=key?key:1;
+    }
+    if(!backend.prepare)return 1;
+    p->prepared=backend.prepare(p);return p->prepared!=NULL;
+}
 void ts_pattern_free(TsPatternCard *p){if(!p)return;if(p->prepared && backend.free_source)backend.free_source(p->prepared);ts_sister_tracker_free(&p->score);free(p->patterns);free(p->sequence);free(p->assets);free(p);}
 static unsigned read_le(const unsigned char *p,int n){unsigned v=0;for(int i=0;i<n;++i)v|=(unsigned)p[i]<<(i*8);return v;}
 static void pattern_cells(TsPatternCard *p,const TsSisterTracker *t,const TsTrackerPattern *pattern)

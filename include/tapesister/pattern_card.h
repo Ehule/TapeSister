@@ -1,6 +1,7 @@
 #ifndef TAPESISTER_PATTERN_CARD_H
 #define TAPESISTER_PATTERN_CARD_H
 #include "tapesister/audition.h"
+#include "tapesister/shared_memory.h"
 #include "tapesister/sister_tracker.h"
 struct TsSamplePages;
 struct TsMosaic;
@@ -9,6 +10,7 @@ struct TsMosaicSource;
    the ordinary Mosaic source pool. Only runtime state belongs to instances. */
 typedef struct {
     TsTileId tile;
+    uint64_t waveform;
     struct TsMosaicSource *audio;
     TsTuning tuning;
     size_t first,last,crossfade;
@@ -52,7 +54,8 @@ typedef struct {
     TsStereoFrame (*read)(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int);
     /* Optional validated index hint. Null preserves the ordinary backend API. */
     TsStereoFrame (*read_cached)(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *);
-    TsStereoFrame (*read_dj)(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *,double,uint32_t);
+    TsStereoFrame (*read_dj)(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *,double,uint32_t,const TsMemoryMix *);
+    void (*cue)(const TsPatternCard *,double,int,double);
 } TsPatternBackend;
 void ts_pattern_backend(const TsPatternBackend *);
 void *ts_pattern_engine_create(void);
@@ -63,7 +66,7 @@ void ts_pattern_engine_frame(void *);
 int ts_pattern_engine_overflow(const void *);
 TsStereoFrame ts_pattern_read(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int);
 TsStereoFrame ts_pattern_read_cached(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *);
-TsStereoFrame ts_pattern_read_dj(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *,double,uint32_t);
+TsStereoFrame ts_pattern_read_dj(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *,double,uint32_t,const TsMemoryMix *);
 struct TsMosaicSource *ts_pattern_source(struct TsMosaic *,const struct TsSamplePages *,const TsInstrument *,TsPatternId,char *,size_t);
 struct TsMosaicSource *ts_tracker_card_source(struct TsMosaic *,const struct TsSamplePages *,
     const TsInstrument *,int,TsPatternId,char *,size_t);
@@ -73,6 +76,8 @@ size_t ts_tracker_card_row_at(const TsPatternCard *,double);
 void ts_pattern_link_legacy(struct TsMosaic *,TsSisterTracker *);
 void ts_pattern_free(TsPatternCard *);
 int ts_pattern_prepare(TsPatternCard *);
+void ts_pattern_cue(const TsPatternCard *,double,int,double);
+const TsPatternAsset *ts_pattern_slot(const TsPatternCard *,unsigned instrument,unsigned slot);
 int ts_pattern_save(const TsPatternCard *,const char *,int,char *,size_t);
 TsPatternCard *ts_pattern_load(struct TsMosaic *,const char *,int,char *,size_t);
 #endif
