@@ -1,3 +1,5 @@
+#include "main_sdl_dj_set.inc"
+
 typedef struct {
     char *path; /* SDL owns the allocation until the drop handler claims it. */
     TsMosaicSource *source;
@@ -16,6 +18,7 @@ typedef struct {
     double start, x;
     int count, overflow, ready, tiles_ready;
     char error[160];
+    DjTrack *dj;
     MosaicDropFile files[TS_MOSAIC_EVENTS];
 } MosaicDropBatch;
 
@@ -152,12 +155,18 @@ static int mosaic_drop_start(MosaicFileDrop *drop,SDL_Window *window,
 
 static int tracker_card_drop_batch(SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,
                                    const TsInstrument *,const MosaicDropBatch *);
+static int tracker_dj_load(SDL_AudioDeviceID,AudioState *,TsUiState *,TsSamplePages *,
+                           const TsInstrument *,const char *);
 static int mosaic_drop_finish(MosaicFileDrop *drop,SDL_Event *event,TsUiState *ui,
                               TsSamplePages *pages,const TsInstrument *instrument)
 {
     MosaicDropBatch *batch=drop->collecting;
     drop->collecting=NULL;
     if(!batch)return 0;
+    if(!batch->overflow && batch->count==1 && drop->audio && dj_path(batch->files[0].path)){
+        tracker_dj_load(drop->device?*drop->device:0,drop->audio,ui,pages,instrument,batch->files[0].path);
+        mosaic_drop_free(batch);return 1;
+    }
     int modules=0;
     for(int i=0;i<batch->count;++i)modules+=!!path_is_module(batch->files[i].path);
     if(!batch->overflow && modules && drop->audio){

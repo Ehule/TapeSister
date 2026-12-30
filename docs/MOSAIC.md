@@ -7,6 +7,13 @@ Sister Machine and output recorder.
 
 ![Mosaic in the native renderer](images/mosaic.png)
 
+## DJ sets
+
+Open **DJ** or press **Ctrl+J** to rehearse overlapping TrackSister Song cards,
+cue the next entry, repeat a transition and take over the crossfade. A
+[SampleSister DJ set](TRACKER_DJ.md) brings the songs, timing and channel cuts
+into an empty canvas in one step.
+
 ## Live input cards
 
 You can play a whole movement on an external instrument or microphone with

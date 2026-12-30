@@ -14584,6 +14584,7 @@ static int keyboard_sustain_event(const SDL_Event *event,SDL_Window *window,
 #undef tracker_event
 #undef tracker_refresh
 #include "main_sdl_tracker_embed.inc"
+#include "main_sdl_dj_load.inc"
 #include "main_sdl_offline_job.inc"
 #include "main_sdl_offline_ui.inc"
 #include "main_sdl_counterweight.inc"
@@ -15228,7 +15229,12 @@ int main(int argc, char **argv)
     SDL_EventState(SDL_DROPCOMPLETE, SDL_ENABLE);
 
     if (argc > 1 && !diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance) {
-        if (load_instrument(device, &audio, &ui, &instrument,
+        if(!strcmp(argv[1],"--dj-set") || dj_path(argv[1])){
+            const char *file=dj_path(argv[1])?argv[1]:(argc==3?argv[2]:NULL);
+            ui.mosaic_open=1;
+            if(!file || !tracker_dj_load(device,&audio,&ui,&sample_pages,&instrument,file))
+                fprintf(stderr,"DJ set: %s\n",ui.status);
+        }else if (load_instrument(device, &audio, &ui, &instrument,
                             &sample_pages, parked_instrument,
                             record_bank_active, argv[1]) && path_is_module(argv[1]))
             tracker_startup_jump(&ui, argc, argv);
@@ -16176,6 +16182,11 @@ int main(int argc, char **argv)
                 /* A score carries gestures. Keep it out of audio import. */
                 cw_show(window,device,&audio,&ui);
                 if(cw.window)cw_score_load(event.drop.file);
+                SDL_free(event.drop.file);
+            }
+            else if(event.type==SDL_DROPFILE && ui.mosaic_open && dj_path(event.drop.file)) {
+                if(mosaic_drop_workspace(&ui,&mosaic))
+                    tracker_dj_load(device,&audio,&ui,&sample_pages,&instrument,event.drop.file);
                 SDL_free(event.drop.file);
             }
             else if(event.type==SDL_DROPFILE && ui.mosaic_open && path_is_module(event.drop.file)) {

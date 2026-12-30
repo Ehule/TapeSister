@@ -52,6 +52,7 @@ typedef struct {
     TsStereoFrame (*read)(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int);
     /* Optional validated index hint. Null preserves the ordinary backend API. */
     TsStereoFrame (*read_cached)(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *);
+    TsStereoFrame (*read_dj)(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *,double,uint32_t);
 } TsPatternBackend;
 void ts_pattern_backend(const TsPatternBackend *);
 void *ts_pattern_engine_create(void);
@@ -62,6 +63,7 @@ void ts_pattern_engine_frame(void *);
 int ts_pattern_engine_overflow(const void *);
 TsStereoFrame ts_pattern_read(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int);
 TsStereoFrame ts_pattern_read_cached(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *);
+TsStereoFrame ts_pattern_read_dj(void *,const TsPatternCard *,const void *,uint64_t,double,int,double,int,int,unsigned *,double,uint32_t);
 struct TsMosaicSource *ts_pattern_source(struct TsMosaic *,const struct TsSamplePages *,const TsInstrument *,TsPatternId,char *,size_t);
 struct TsMosaicSource *ts_tracker_card_source(struct TsMosaic *,const struct TsSamplePages *,
     const TsInstrument *,int,TsPatternId,char *,size_t);

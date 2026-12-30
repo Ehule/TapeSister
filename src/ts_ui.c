@@ -1005,8 +1005,10 @@ static void sister_portal_render(TsFramebuffer *fb, const TsUiState *ui)
     if(ui->mosaic_open) {
         /* Separate labeled targets fit below the title without covering the
            Sister subtitle or the timeline's status line. Logo still opens Sister. */
-        rect(fb,55,17,46,13,border);rect(fb,56,18,44,11,background);
-        text(fb,60,20,"SISTER",subtitle,1);
+        rect(fb,55,17,25,13,border);rect(fb,56,18,23,11,background);
+        text(fb,59,20,"SIS",subtitle,1);
+        rect(fb,82,17,22,13,border);rect(fb,83,18,20,11,background);
+        text(fb,87,20,"DJ",ui->dj_open?PAL_VOLUME:PAL_TEXT,1);
     } else text(fb, 55, 18, "SISTER MACHINE", subtitle, 1);
     text(fb, 121, 7, TAPESISTER_BUILD_MARKER, PAL_EFFECT, 1);
     if (ui->sister_enabled && !ui->mosaic_open)

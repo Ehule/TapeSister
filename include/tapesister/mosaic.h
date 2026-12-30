@@ -108,6 +108,9 @@ typedef struct {
     int looping, note_count, notes[TS_MOSAIC_NOTES];
     int muted, solo;
     float gain, pan;
+    /* Zero defaults retain legacy timing. The cue uses source seconds. */
+    double dj_in, dj_tempo;
+    uint32_t dj_mute;
     double fade_in, fade_out; /* Seconds on the arrangement timeline. */
     TsSourceRoute output_route; /* matrix_enabled: custom; otherwise Mosaic bus. */
     /* Live audio loops are independent players, never extra timeline voices.
@@ -147,6 +150,7 @@ typedef struct {
     uint64_t attack;
     int active;
     float audible_gain, mix_left, mix_right;
+    float dj_delta;
     float target_left, target_right;
     double fade_in, fade_out, release_frames;
     float audible_ramp, mix_ramp;
@@ -219,6 +223,10 @@ typedef struct TsMosaic {
     float layer_curve[TS_FORM_POINTS];
     int section_transport; /* Gallery runtime owns the endpoint; never saved. */
     double section_end;
+    /* Momentary override, only during the indicated overlap. */
+    uint64_t dj_left, dj_right;
+    double dj_begin, dj_end;
+    float dj_fader;
     unsigned cue_serial; /* Runtime marker command, including repeated cues. */
     int marker_loop, marker_active; /* Performance state; active is a 1-based cue, not saved. */
     float gain;

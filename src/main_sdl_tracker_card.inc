@@ -169,7 +169,7 @@ static int tracker_card_drop_batch(SDL_AudioDeviceID device,AudioState *audio,Ts
     TsSamplePages *host,const TsInstrument *bank,const MosaicDropBatch *batch)
 {
     TsMosaic *scene=ui->mosaic;
-    if(batch->epoch!=scene->epoch || !batch->count)return 0;
+    if(batch->epoch!=scene->epoch || !batch->count || (batch->dj && batch->count>DJ_MAX_SONGS))return 0;
     int free_slots=0;
     for(int i=0;i<TS_MOSAIC_EVENTS;++i)free_slots+=!scene->events[i].id;
     if(batch->count>free_slots){snprintf(ui->status,sizeof(ui->status),"NOT ENOUGH ROOM FOR TRACKSISTER CARDS");return 0;}
@@ -179,12 +179,25 @@ static int tracker_card_drop_batch(SDL_AudioDeviceID device,AudioState *audio,Ts
     for(int i=0;i<batch->count;++i){
         TsSamplePages staged={0};
         const char *path=batch->files[i].path;
-        if(!ts_tapehead_module_prepare(path,&staged,ui->status,sizeof(ui->status)))goto fail;
-        snprintf(staged.tracker.module_name,sizeof(staged.tracker.module_name),"%s",path_basename(path));
+        if(!ts_tapehead_module_prepare(path,&staged,ui->status,sizeof(ui->status))){
+            if(batch->dj){
+                char detail[96];snprintf(detail,sizeof(detail),"%.95s",ui->status);
+                snprintf(ui->status,sizeof(ui->status),"DJ SONG %02d / %s",i+1,detail);
+            }
+            goto fail;
+        }
+        snprintf(staged.tracker.module_name,sizeof(staged.tracker.module_name),"%s",batch->dj?batch->dj[i].label:path_basename(path));
         sources[i]=ts_tracker_card_source(scene,&staged,staged.pages[0],TS_CARD_SONG,
             staged.tracker.orders[0],ui->status,sizeof(ui->status));
         ts_sample_pages_free(&staged);
         if(!sources[i])goto fail;
+        if(batch->dj){
+            if(!dj_place(&batch->dj[i],sources[i]->pattern,i)){
+                snprintf(ui->status,sizeof(ui->status),"CHECK DJ SONG %02d CUES / LENGTH / CHANNELS",i+1);
+                goto fail;
+            }
+            continue;
+        }
         if(start>86400){snprintf(ui->status,sizeof(ui->status),"PLAYLIST EXCEEDS MOSAIC TIMELINE");goto fail;}
         start+=sources[i]->pattern->duration;
     }
@@ -195,8 +208,11 @@ static int tracker_card_drop_batch(SDL_AudioDeviceID device,AudioState *audio,Ts
         snprintf(ui->status,sizeof(ui->status),"CANNOT ALLOCATE TRACKSISTER PLAYBACK");goto fail;
     }
     ts_mosaic_checkpoint(scene);mosaic_select_only(ui,0);start=batch->start;
+    if(batch->dj){scene->dj_left=scene->dj_right=0;ts_mosaic_seek(scene,0);}
     for(int i=0;i<batch->count;++i){
-        TsMosaicEvent *e=ts_mosaic_add(scene,sources[i],start,batch->x);
+        if(batch->dj)start=batch->dj[i].start;
+        TsMosaicEvent *e=ts_mosaic_add(scene,sources[i],start,batch->dj?12+205*(i%2):batch->x);
+        if(batch->dj)dj_apply(scene,e,batch->dj,i,batch->count);
         e->looping=0;mosaic_select_add(ui,e->id);start+=e->duration;
     }
     if(device)SDL_UnlockAudioDevice(device);

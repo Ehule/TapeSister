@@ -22,6 +22,13 @@ TsStereoFrame ts_pattern_read_cached(void *engine,const TsPatternCard *p,const v
         return backend.read_cached(engine,p,voice,generation,time,rate,speed,note,looping,hint);
     return ts_pattern_read(engine,p,voice,generation,time,rate,speed,note,looping);
 }
+TsStereoFrame ts_pattern_read_dj(void *engine,const TsPatternCard *p,const void *voice,uint64_t generation,
+    double time,int rate,double speed,int note,int looping,unsigned *hint,double tempo,uint32_t mask)
+{
+    if(engine && p && p->prepared && backend.read_dj)
+        return backend.read_dj(engine,p,voice,generation,time,rate,speed,note,looping,hint,tempo,mask);
+    return ts_pattern_read_cached(engine,p,voice,generation,time,rate,speed,note,looping,hint);
+}
 int ts_pattern_prepare(TsPatternCard *p){if(p->mode && !p->sequence && !tracker_card_sequence(p))return 0;if(p->prepared)return 1;if(!backend.prepare)return 1;p->prepared=backend.prepare(p);return p->prepared!=NULL;}
 void ts_pattern_free(TsPatternCard *p){if(!p)return;if(p->prepared && backend.free_source)backend.free_source(p->prepared);ts_sister_tracker_free(&p->score);free(p->patterns);free(p->sequence);free(p->assets);free(p);}
 static unsigned read_le(const unsigned char *p,int n){unsigned v=0;for(int i=0;i<n;++i)v|=(unsigned)p[i]<<(i*8);return v;}

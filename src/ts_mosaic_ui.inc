@@ -452,6 +452,7 @@ static void mosaic_context_render(TsFramebuffer *fb,const TsUiState *ui)
     }
     for(int i=0;i<9;++i)text(fb,x+10,y+9+i*24,i==8 && ui->tracker_card_target?"SONG / PATTERN...":items[i],PAL_TEXT,1);
 }
+#include "ts_dj_ui.inc"
 static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrument *instrument)
 {
     const TsMosaic *m=ui->mosaic;
@@ -698,6 +699,7 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
     mosaic_live_overlay(fb,ui,instrument);
     if(!ui->mosaic_gallery_detached)mosaic_gallery_overlay(fb,ui);
     mosaic_video_overlay(fb,ui);
+    if(ui->dj_open && !ui->mosaic_live_open && (!ui->mosaic_gallery_open || ui->mosaic_gallery_detached))dj_render(fb,ui);
     mosaic_grid_overlay(fb,ui);
     mosaic_array_overlay(fb,ui);
 }

@@ -622,6 +622,7 @@ typedef struct {
     uint64_t mosaic_selected, mosaic_editing;
     uint64_t mosaic_selection[TS_MOSAIC_EVENTS];
     uint64_t mosaic_selection_order[TS_MOSAIC_EVENTS], mosaic_selection_serial;
+    int dj_open, dj_index, dj_drag;
     int mosaic_open, mosaic_playing, mosaic_recording, mosaic_engine_stopped;
     struct TsMosaicGallery *mosaic_gallery; /* Non-owning transport registry. */
     int gallery_press_view,gallery_press_x,gallery_press_y,gallery_release_action;
