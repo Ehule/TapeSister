@@ -331,6 +331,40 @@ static int load_module_instrument(SDL_AudioDeviceID device,AudioState *audio,TsU
     snprintf(ui->status,sizeof(ui->status),"IMPORTED %s: %u TRACKS / PAGES %u-%u%s%s",ts_module_kind_name(ts_module_kind(path)),pages->tracker.channel_count,(unsigned)first+1,(unsigned)total,ts_module_kind(path)==TS_MODULE_IT?" - APPROXIMATE IT CONVERSION":"",resume?" / PLAYING":"");
     return 1;
 }
+/* tapesister file.xm --tracker-jump ORDER PATTERN ROW CHANNEL
+   Tracker positions are zero-based. Display channels start at 1. */
+static int tracker_startup_jump(TsUiState *state,int argc,char **argv)
+{
+    if(argc<3 || strcmp(argv[2],"--tracker-jump"))return 0;
+    unsigned pos[4]={0};
+    int valid=argc==7;
+    for(int i=0;valid && i<4;++i) {
+        const char *p=argv[i+3];
+        if(!*p)valid=0;
+        for(;*p;++p) {
+            if(*p<'0' || *p>'9') {valid=0;break;}
+            pos[i]=pos[i]*10u+(unsigned)(*p-'0');
+            if(pos[i]>255u) {valid=0;break;}
+        }
+    }
+    int landed=0;
+    if(valid && pos[3]) {
+        ts_tapehead_host_lock();
+        landed=ts_tapehead_focus_cell_locked(pos[0],pos[1],pos[2],pos[3]-1);
+        ts_tapehead_host_unlock();
+    }
+    if(landed) {
+        snprintf(state->status,sizeof(state->status),
+            "TRACKSISTER  ORDER %u  PATTERN %u  ROW %u  CHANNEL %u",pos[0],pos[1],pos[2],pos[3]);
+        ts_session_log_event("tracker_jump","order=%u pattern=%u row=%u channel=%u",
+                             pos[0],pos[1],pos[2],pos[3]);
+    } else {
+        snprintf(state->status,sizeof(state->status),"MODULE OPENED / TRACKSISTER LOCATION UNAVAILABLE");
+        ts_session_log_event("tracker_jump","location unavailable");
+    }
+    return landed;
+}
+
 static int save_xm_song(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui,
                         TsInstrument *instrument,TsSamplePages *pages,int record_active,
                         const char *path,char *error,size_t size) {

@@ -73,6 +73,8 @@ void ts_tapehead_clock(unsigned bpm);
 double ts_tapehead_native_quarter(unsigned bpm);
 /* Caller holds host exclusion. Explicit native order/row locate; keep playback. */
 int ts_tapehead_locate_locked(unsigned order,unsigned row);
+/* Stopped editor only. Zero-based coordinates. Caller holds host exclusion. */
+int ts_tapehead_focus_cell_locked(unsigned order,unsigned pattern_index,unsigned row,unsigned channel);
 int ts_tapehead_module_audition(void);
 void ts_tapehead_set_module_audition(int on);
 int ts_tapehead_selected_instrument(void);
