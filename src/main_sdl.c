@@ -15233,7 +15233,7 @@ int main(int argc, char **argv)
                             record_bank_active, argv[1]) && path_is_module(argv[1]))
             tracker_startup_jump(&ui, argc, argv);
     } else if (!diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance &&
-               ui.config.startup_welcome_sample) {
+               !SDL_getenv("SAMPLESISTER_LAUNCH") && ui.config.startup_welcome_sample) {
         char welcome_path[1024];
         if (runtime_asset_path("assets/tapesister_welcome.wav",
                                welcome_path, sizeof(welcome_path))) {
@@ -15410,6 +15410,10 @@ int main(int argc, char **argv)
         runtime_note_collect_snapshots(device,&audio);
         poll_import_worker(device, &audio, &ui, &instrument,
                            &pending_selection_load, &import_controller);
+        crate_poll(&ui, &instrument, &sample_pages, record_bank_active ||
+            external_capture_busy(&external_input) || external_input.mosaic_writer || external_input.loop_writer ||
+            audio.capture.state != TS_CAPTURE_IDLE || portal.worker || transform.worker ||
+            import_controller.worker || mosaic_file_drop.decoding || mosaic_file_drop.collecting || pending_file.active);
         poll_folder_import(device, &audio, &ui, &instrument, &sample_pages);
         mosaic_drop_poll(&mosaic_file_drop,device,&ui,&instrument,&mosaic);
         mosaic_canvas_queue_import(&ui,&pending_file);

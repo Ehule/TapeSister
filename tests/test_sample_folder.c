@@ -74,6 +74,7 @@ int main(void)
     TsSampleFolderSummary result = ts_sample_folder_summary(load);
     assert(result.imported == 17 && result.failed == 1 && result.skipped == 1031);
     assert(result.first_page == 1 && result.last_page == 2);
+    assert(result.first_slot == 2 && result.last_slot == 3 && result.last_id);
     assert(ts_sample_folder_publish(load, &pages, &active, error, sizeof(error)));
     assert(!ts_sample_folder_publish(load, &pages, &active, error, sizeof(error)));
     ts_sample_folder_dispose(load);
@@ -87,6 +88,7 @@ int main(void)
     assert(active.bank[2].loop_mode == TS_LOOP_PING_PONG);
     assert(active.bank[2].tuning.root_note == 60); /* Same unity-pitch contract as LOAD. */
     assert(!strcmp(second->bank[1].sample.name, "s14.WAV"));
+    assert(second->bank[result.last_slot].tile_id == result.last_id);
     assert(ts_sample_pages_validate_tile_ids(&pages, &active, error, sizeof(error)));
 
     /* A changed late destination rejects the entire publication, even earlier empty slots. */
