@@ -325,7 +325,7 @@ static void exchange_test(void)
     press(SDL_SCANCODE_E);press(SDL_SCANCODE_E);
     assert(p->tiles==1 && p->held==1 && !p->talk);
     press(SDL_SCANCODE_P);
-    for(int i=0;i<922;i++)walk(p,.01f,0,0,0,0);
+    for(int i=0;i<495;i++)walk(p,.01f,0,0,0,0);
     assert(p->auto_walk && p->held==1 && fabsf(p->z-14)<1);
     assert(p->spot[0].z==p->z);
     press(SDL_SCANCODE_P);press(SDL_SCANCODE_Q);
@@ -434,13 +434,13 @@ static void stride_test(void)
             }
             last=pose;
         }
-        assert(steps==(run?6:4));
-        assert(fabsf(p.z-(run?8.4f:3.f))<.001f);
+        assert(steps==(run?7:5));
+        assert(fabsf(p.z-(run?12.f:5.6f))<.001f);
     }
     reset_market(&p);
     for(int i=0;i<200;i++)walk(&p,.005f,1,1,0,0);
-    assert(fabsf(hypotf(p.x,p.z)-1.5f)<.001f);
-    assert(fabsf(p.step-1.5f*6.28318531f/1.6f)<.001f);
+    assert(fabsf(hypotf(p.x,p.z)-2.8f)<.001f);
+    assert(fabsf(p.step-fmodf(2.8f*6.28318531f/2.22f,6.28318531f))<.001f);
     float phase=p.step;
     p.x=0;p.z=-4.679f;
     for(int i=0;i<100;i++)walk(&p,.01f,-1,0,0,0);
@@ -737,7 +737,7 @@ static void visits_test(void)
         paint(m);
         press(SDL_SCANCODE_TAB);paint(m);press(SDL_SCANCODE_ESCAPE);
         assert(p->room && !m->map);
-        for(int j=0;j<151;j++)walk(p,.01f,1,-.49f,0,0);
+        for(int j=0;j<81;j++)walk(p,.01f,1,-.49f,0,0);
         assert(near_person(p)==0);
         int initial=p->tiles;
         press(SDL_SCANCODE_E);press(SDL_SCANCODE_RIGHT);
@@ -752,7 +752,7 @@ static void visits_test(void)
         press(SDL_SCANCODE_E);press(SDL_SCANCODE_RIGHT);
         assert(!deck_source(p));press(SDL_SCANCODE_ESCAPE);
         assert(deck_source(p)==1+v->input[0]);
-        for(int j=0;j<181;j++)walk(p,.01f,.225f,1,0,0);
+        for(int j=0;j<97;j++)walk(p,.01f,.225f,1,0,0);
         assert(near_person(p)==1);
         press(SDL_SCANCODE_E);assert(p->talk==3 && treatment(p));
         press(SDL_SCANCODE_LEFT);assert(!treatment(p));
@@ -857,12 +857,16 @@ static void chapter_test(void)
     *q=(Score){.album=a,.page=SLEEVE,.selected=-1};
     Walker *p=&city->player;
     paint(city);press(SDL_SCANCODE_RETURN);
+    /* At midnight, reach all twelve cards via the doors and the six
+       unattended counters even with the night crew on Tape Row. */
+    set_clock(city,1440);
     assert(q->page==STREET && !export_chapter(q));
     for(int h=0;h<VENUES;h++){
         press(SDL_SCANCODE_TAB);paint(city);press((SDL_Scancode)(SDL_SCANCODE_7+h));
         press(SDL_SCANCODE_E);assert(!p->room && !missing(q,h,0));
         press(SDL_SCANCODE_E);assert(p->room==h+1);
         for(int j=0;j<2;j++){
+            assert(!on_duty(p->clock,h,j));
             p->x=j?.78f:-.78f;p->z=neighbours[j].z;
             assert(clear_at(p,p->x,p->z,.32f) && near_person(p)==j);
             press(SDL_SCANCODE_E);press(SDL_SCANCODE_ESCAPE);assert(missing(q,h,j+1));
@@ -873,6 +877,7 @@ static void chapter_test(void)
         press(SDL_SCANCODE_E);assert(!missing(q,h,3));
         press(SDL_SCANCODE_ESCAPE);
     }
+    set_clock(city,990);
     assert(q->progress.found==ALL_CARDS && !q->progress.placed);
     press(SDL_SCANCODE_I);assert(q->page==LOOM);
     assert(q->selected==-1 && q->column==INVENTORY && q->row==trail[2][3]);
@@ -946,6 +951,153 @@ static void chapter_test(void)
     press(SDL_SCANCODE_R);press(SDL_SCANCODE_RETURN);
     assert(q->page==STREET && !q->progress.found && !cable_count(&q->progress));
     memset(city->keys,0,sizeof city->keys);
+}
+static void release(SDL_Scancode code)
+{
+    SDL_Event e={0};
+    e.type=SDL_KEYUP;e.key.windowID=city->id;e.key.keysym.scancode=code;
+    assert(market_event(&e));
+}
+static void weather_test(void)
+{
+    Market *m=city;
+    Walker *p=&m->player;
+    Weather *w=&m->weather;
+    EastSave east=m->east.save;
+    Wiring original=m->score.progress;
+    assert(p->pace==PACE_WALK && p->clock==990);
+    for(int pace=0;pace<PACES;pace++){
+        SDL_Scancode shift=pace%2?SDL_SCANCODE_LSHIFT:SDL_SCANCODE_RSHIFT;
+        press(shift);assert(movement_modifier(m)==1);
+        press((SDL_Scancode)(SDL_SCANCODE_1+pace));
+        assert(!movement_modifier(m) && !m->muted && p->pace==pace);
+        release(shift);assert(!movement_modifier(m));
+        for(int dir=1;dir<=3;dir++){
+            p->x=40;p->z=23;
+            for(int i=0;i<25;i++)walk(p,.01f,dir&1,(dir>>1)&1,0,0);
+            assert(fabsf(hypotf(p->x-40,p->z-23)-speeds[pace]*.25f)<.00016f);
+        }
+    }
+    press(SDL_SCANCODE_RCTRL);assert(movement_modifier(m)==-1);
+    release(SDL_SCANCODE_RCTRL);press(SDL_SCANCODE_2);assert(m->muted==2);press(SDL_SCANCODE_2);
+    press(SDL_SCANCODE_P);assert(p->auto_walk && p->pace==PACE_RUN);
+    press(SDL_SCANCODE_R);assert(p->pace==PACE_RUN && !p->auto_walk);
+    follow_van(p,0);press(SDL_SCANCODE_LCTRL);assert(!movement_modifier(m));
+    press(SDL_SCANCODE_LSHIFT);assert(movement_modifier(m)==1);
+    release(SDL_SCANCODE_LSHIFT);release(SDL_SCANCODE_LCTRL);press(SDL_SCANCODE_R);
+
+    /* Front changes, shift changes and night exceptions. Every advertised
+       stop needs an unobstructed spawn with the correct interaction. */
+    assert(on_duty(990,0,0) && !on_duty(0,0,0) && on_duty(1545,2,0));
+    assert(appointment(360,0).x!=appointment(990,0).x);
+    assert(appointment(1080,0).x!=appointment(2520,0).x);
+    for(int t=0;t<FORECAST;t+=15){
+        p->clock=t;
+        assert(next_front(t,1)!=t && sky_at(next_front(t,1))==SKY_STORM);
+        for(int h=0;h<VENUES;h++){
+            assert(go_to_door(p,h) && near_door(p)==h && east_near(p)<0);
+            press(SDL_SCANCODE_E);assert(p->room==h+1);
+            press(SDL_SCANCODE_ESCAPE);assert(!p->room);
+        }
+        for(int id=0;id<EAST_STOPS;id++){
+            float x,z;east_stop(p,id,&x,&z);
+            if(id<6)assert(clear_at(p,x,z,.32f));
+            if(!east_travel(m,id)){
+                fprintf(stderr,"Blocked tram stop %d at minute %d\n",id,t);
+                assert(0);
+            }
+            assert(east_near(p)==id && clear_at(p,p->x,p->z,.36f));
+        }
+    }
+    p->clock=FORECAST-1;w->fraction=.99f;w->grace=0;
+    weather_tick(m,.02f);assert(p->clock==0);
+    press(SDL_SCANCODE_Y);assert(w->page);
+    press(SDL_SCANCODE_LSHIFT);press(SDL_SCANCODE_1);release(SDL_SCANCODE_LSHIFT);
+    assert(w->page && p->pace==PACE_RECORD && !m->muted);
+    press(SDL_SCANCODE_RSHIFT);press(SDL_SCANCODE_4);release(SDL_SCANCODE_RSHIFT);
+    assert(w->page && p->pace==PACE_RUN);
+    press(SDL_SCANCODE_D);assert(p->clock==360);
+    press(SDL_SCANCODE_F);assert(p->clock==720);
+    press(SDL_SCANCODE_2);assert(!w->page && east_near(p)==0);
+    MarketAudio rain={0};
+    publish_pose(m);assert(market_audio_begin(&rain,48000,0));
+    assert(rain.sky.rain_target>0 && rain.sky.target[0][0]>0);
+    m->score.page=LOOM;publish_pose(m);assert(market_audio_begin(&rain,48000,0));
+    assert(!rain.sky.active);m->score.page=STREET;
+    press(SDL_SCANCODE_Y);
+    press(SDL_SCANCODE_T);assert(sky_at(p->clock)==SKY_STORM);
+    press(SDL_SCANCODE_P);assert(w->hold);paint(m);
+    visit_door(p,WINTER_GARDEN);
+    assert(p->room==WINTER_GARDEN+1);publish_pose(m);
+    assert(market_audio_begin(&rain,48000,0) && rain.sky.rain_target<.06f && rain.sky.target[0][0]>0);
+    visit_door(p,-1);
+    int hour=p->clock;
+    for(int i=0;i<3;i++){
+        int id=circuit_voice[i].person;
+        press(SDL_SCANCODE_RETURN);assert(!w->page && east_near(p)==id);
+        for(int j=0;j<90;j++)weather_tick(m,.1f);
+        assert(hour==p->clock && w->strike>0);
+        press(SDL_SCANCODE_K);assert(w->heard==(2<<i)-1 && w->lead==i);
+        press(SDL_SCANCODE_Y);
+        if(!i){
+            press(SDL_SCANCODE_F);press(SDL_SCANCODE_Y);press(SDL_SCANCODE_K);
+            assert(!w->playing && w->heard==1);
+            press(SDL_SCANCODE_Y);press(SDL_SCANCODE_RETURN);hour=p->clock;
+        }
+    }
+    press(SDL_SCANCODE_RETURN);assert(east_near(p)==EAST_COURT);
+    press(SDL_SCANCODE_K);assert(w->playing);paint(m);
+    press(SDL_SCANCODE_Y);press(SDL_SCANCODE_RIGHT);assert(w->lead==0);
+    press(SDL_SCANCODE_ESCAPE);assert(w->playing);
+    MarketAudio audio={0};
+    publish_pose(m);assert(market_audio_begin(&audio,48000,0));
+    assert(audio.sky.active && audio.sky.target[0][0]>audio.sky.target[2][0]);
+    assert(audio.sky.target[0][2]*audio.sky.target[2][2]<0 && audio.target[0][0]==0);
+    float bearing=audio.sky.target[0][2];
+    p->angle=3.14159265f;publish_pose(m);assert(market_audio_begin(&audio,48000,0));
+    assert(bearing*audio.sky.target[0][2]<0);
+    double power=0;
+    for(int t=0;t<48000;t++){
+        MarketFrame f=market_audio_frame(&audio);
+        assert(fabsf(f.left)<.99f && fabsf(f.right)<.99f);
+        power+=f.left*f.left+f.right*f.right;
+    }
+    assert(power>1 && audio.sky.tail>0);
+    press(SDL_SCANCODE_M);publish_pose(m);assert(market_audio_begin(&audio,48000,0));
+    for(int t=0;t<24000;t++)market_audio_frame(&audio);
+    assert(market_audio_begin(&audio,48000,0) && !audio.sky.active);
+    press(SDL_SCANCODE_M);press(SDL_SCANCODE_Y);press(SDL_SCANCODE_A);
+    publish_pose(m);assert(market_audio_begin(&audio,48000,0) && !audio.sky.active);
+    press(SDL_SCANCODE_A);press(SDL_SCANCODE_Y);
+    m->array=1;publish_pose(m);
+    assert(market_audio_begin(&audio,48000,0) && !audio.sky.active);
+    assert(market_audio_begin(&audio,48000,1) && audio.sky.active);
+    m->array=0;
+    unsigned rates[]={8000,44100,96000,384000};
+    for(unsigned i=0;i<SDL_arraysize(rates);i++){
+        publish_pose(m);assert(market_audio_begin(&audio,rates[i],0));
+        for(int t=0;t<8000;t++){
+            MarketFrame f=market_audio_frame(&audio);
+            assert(isfinite(f.left) && isfinite(f.right) && fabsf(f.left)<1 && fabsf(f.right)<1);
+        }
+    }
+    assert(!memcmp(&east,&m->east.save,sizeof east) && !memcmp(&original,&m->score.progress,sizeof original));
+    Uint8 saved[11];
+    SDL_RWops *io=SDL_RWFromMem(saved,sizeof saved);
+    assert(write_weather(io,w,p));SDL_RWclose(io);
+    Weather restored={0};
+    Walker other={0};
+    io=SDL_RWFromConstMem(saved,sizeof saved);assert(read_weather(io,&restored,&other));SDL_RWclose(io);
+    assert(other.pace==PACE_RUN && other.clock==p->clock && restored.hold && restored.heard==7 && !restored.playing);
+    io=SDL_RWFromConstMem(saved,sizeof saved-1);assert(!read_weather(io,&restored,&other));SDL_RWclose(io);
+    saved[6]=8;
+    io=SDL_RWFromConstMem(saved,sizeof saved);assert(!read_weather(io,&restored,&other));SDL_RWclose(io);
+    press(SDL_SCANCODE_K);assert(!w->playing);press(SDL_SCANCODE_K);assert(w->playing);
+    set_clock(m,990);assert(!w->playing && w->heard==STORM_FULL);
+    w->hold=0;w->grace=0;
+    p->talk=1;w->fraction=.99f;weather_tick(m,.02f);assert(p->clock==990);p->talk=0;
+    weather_tick(m,.02f);assert(p->clock==991);
+    memset(m->keys,0,sizeof m->keys);*w=(Weather){0};reset_market(p);center_view(m);publish_pose(m);
 }
 static void east_test(void)
 {
@@ -1062,7 +1214,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    east_test();stride_test();orbit_test();district_collision_test();district_test();relay_audio_test();
+    weather_test();east_test();stride_test();orbit_test();district_collision_test();district_test();relay_audio_test();
     visits_test();room_audio_test();
     acoustics_test();vehicle_test();discovery_test();source_test();exchange_test();take_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);

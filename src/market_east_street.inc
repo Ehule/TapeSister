@@ -68,10 +68,23 @@ static void east_street(Market *m)
     }
     for(int i=0;i<6;i++){
         const EastFace *f=&east_faces[i];
-        float x=f->x,z=f->z;
+        Address a=appointment(m->player.clock,i);
+        float x=a.x,z=a.z;
         if(hypotf(m->cx-x,m->cz-z)>34)continue;
         int keeper=i==halls[f->line].keeper;
         Color c=keeper?halls[f->line].color:GOLD;
+        int part=voice_of(i);
+        if(part>=0 && sky_at(m->player.clock)==SKY_STORM){
+            c=circuit_voice[part].color;
+            Vec prev={x,3.22f,z};
+            for(int j=1;j<=13;j++){
+                unsigned n=pattern(137u*j+part+(int)(m->time*5));
+                Vec v={x+((int)(n%17)-8)*.037f,3.22f+j*.34f,z};
+                taper(m,prev,v,.017f,.024f,1,c);prev=v;
+            }
+            for(int j=-5;j<=5;j++)
+                box(m,x+.14f*j,.034f,z+.31f,.12f,.024f,.78f,c);
+        }
         shadow(m,x,z,.69f);
         sprite(m,m->art[EAST_FOLK].bytes?EAST_FOLK:RESIDENTS,i%3,i/3,x,-.037f,z,2.15f,0);
         float y=2.27f+.076f*sinf(m->time*2+i);
@@ -88,6 +101,24 @@ static void east_street(Market *m)
         }
     }
     if(hypotf(33-m->cx,34-m->cz)>42)return;
+    if(m->weather.playing){
+        /* The columns and the audio returns occupy the same triangle. */
+        for(int i=0;i<STORM_PARTS;i++){
+            float x=sky_return[i][0],z=sky_return[i][1];
+            int lead=m->weather.lead==i;
+            Color c=circuit_voice[i].color;
+            model(m,x,z,m->heading);
+            for(int k=-5;k<=5;k++){
+                float t=.5f+.5f*sinf(m->time*(3.1f+i)+k*.76f);
+                float h=(lead?2.85f:1.39f)*(.18f+.82f*t)*(1-.088f*abs(k));
+                box(m,k*.15f,.04f,0,.105f,h,.13f,mix(c,INK,43));
+                box(m,k*.15f,.08f+h,0,.116f,.065f,.14f,0xffefd4);
+            }
+            marquee(m,0,3.47f,0,.039f,circuit_voice[i].name,c);
+            world(m);
+        }
+        return;
+    }
     for(int h=0;h<EAST_LINES;h++)if(e->save.live&(1<<h))for(int k=0;k<2;k++){
         int n=2*h+k,i=halls[h].pair[k^((e->save.reverse>>h)&1)];
         float x,z;east_speaker(e,n,m->time,&x,&z);

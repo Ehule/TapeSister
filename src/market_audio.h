@@ -22,6 +22,14 @@ typedef struct {
     unsigned change;
     float blend,duck,warm[2],high[2],chunk[MARKET_CHUNK][2];
 } ScorePlayer;
+typedef struct {
+    unsigned random,strike,step;
+    int active;
+    double phase[9];
+    float target[3][4],current[3][4],low[3],ring[3],body[3];
+    float flute,brass,furnace,to_flute,to_brass,to_furnace;
+    float rain,rain_target,drip[2],tail,delay,air,bass,roll,crack,wind;
+} WeatherAudio;
 /* One state per output callback. No references into the SDL window. */
 typedef struct {
     float target[3][4], current[3][4], low[3];
@@ -32,6 +40,7 @@ typedef struct {
     float knock_level,knock_low;
     MarketRoom room;
     ScorePlayer score;
+    WeatherAudio sky;
     /* The audio thread only owns its local chunk, never a bank pointer. */
     struct {
         float target[4],current[4],low,pcm[MARKET_CHUNK];

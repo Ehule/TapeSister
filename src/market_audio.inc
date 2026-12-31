@@ -18,13 +18,44 @@ static unsigned point_word(const Walker *p,float yaw,float x,float z,int carried
     unsigned shade=p->room?0:(unsigned)lroundf(obstruction_at(p,dx,dz)*63);
     return 1|(angle<<1)|(range<<14)|(shade<<26);
 }
+static SDL_atomic_t sky_pose[5];
+static void weather_positions(const Market *m,float yaw,int silent,int concert,unsigned *pose)
+{
+    if(!m)return;
+    const Walker *p=&m->player;
+    const Weather *s=&m->weather;
+    pose[1]=s->strike;
+    if(silent || (m->quiet_tiles && m->muted==7) || m->score.page || s->quiet)return;
+    int sky=sky_at(p->clock),wet=sky==SKY_RAIN || sky==SKY_STORM;
+    pose[0]=sky | (!!p->room<<2) | (concert<<3) | (s->lead<<4);
+    if(p->room){
+        if(wet && p->room==WINTER_GARDEN+1)
+            pose[2]=point_word(p,yaw,-.8f,6.8f,0);
+        return;
+    }
+    for(int i=0;i<3;i++){
+        /* The dry city has a morning brass call, a night coil and a
+           mist drone. Rain brings out the Glasshouse roof in D. */
+        int id=sky==SKY_STORM?circuit_voice[i].person:
+               sky==SKY_FOG && i==0?4:sky==SKY_RAIN && i==1?3:
+               wet && i==0?0:sky==SKY_FOG && i==2?5:
+               night_at(p->clock) && i==1?2:
+               sky==SKY_CLEAR && !night_at(p->clock) && p->clock%CITY_DAY<720 && i==0?1:-1;
+        if(id<0)continue;
+        Address a=appointment(p->clock,id);
+        float x=concert?sky_return[i][0]:a.x,z=concert?sky_return[i][1]:a.z;
+        if(hypotf(x-p->x,z-p->z)<26)pose[2+i]=point_word(p,yaw,x,z,0);
+    }
+}
 static void publish_pose(Market *m)
 {
     publish_score(m);
     int floor=m && m->east.page==EAST_FLOOR;
     int preview=m && m->east.page==EAST_VISITOR && m->east.who==halls[m->east.hall].keeper;
     int concert=m && m->east.show && !m->player.room && in_court(&m->player);
-    int isolate=floor || preview || concert;
+    int storm=m && m->weather.playing && !m->player.room && in_court(&m->player) &&
+        !m->score.page && !m->weather.quiet && !concert && !floor && !preview;
+    int isolate=floor || preview || concert || storm;
     if(floor){
         int n=m->east.deck[m->east.hall].pos.player;
         float x=n%8*1.65f,z=n/8*1.65f;
@@ -35,7 +66,7 @@ static void publish_pose(Market *m)
     unsigned tiles[MARKET_TILES]={0},deck=0;
     int input=0;
     unsigned relay[RELAYS][2]={{0}};
-    if(m && !m->quiet_tiles){
+    if(m && !m->quiet_tiles && !storm){
         const Walker *p=&m->player;
         const East *e=&m->east;
         if(floor){
@@ -76,7 +107,10 @@ static void publish_pose(Market *m)
                 relay[i][1]=point_word(p,yaw,r.x+(33-r.x)*.28f,r.z+(34-r.z)*.28f,0);
         }
     }
+    unsigned sky[5]={0};
+    weather_positions(m,yaw,floor || preview || concert,storm,sky);
     SDL_AtomicAdd(&pose_epoch,1);
+    for(int i=0;i<5;i++)SDL_AtomicSet(&sky_pose[i],(int)sky[i]);
     if(m)publish_space(m,yaw);
     else SDL_AtomicSet(&space_pose[INDOORS],0);
     SDL_AtomicSet(&deck_pose,(int)deck);SDL_AtomicSet(&deck_tile,input);
@@ -127,6 +161,7 @@ static void add_tile_point(float *t,unsigned word,int acoustics,float level,unsi
     for(int j=0;j<3;j++)t[j]+=(float)e.matrix[j][0]*gain;
     t[3]=fmaxf(t[3],1-expf(-6.28318531f*(480+10000*gain*(1-shade))/rate));
 }
+#include "market_weather_audio.inc"
 int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
 {
     if(rate<8000 || rate>384000)return 0;
@@ -143,6 +178,8 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     int input=SDL_AtomicGet(&deck_tile);
     for(int i=0;i<RELAYS;i++)for(int j=0;j<2;j++)
         relay[i][j]=(unsigned)SDL_AtomicGet(&repeats[i][j]);
+    unsigned sky[5];
+    for(int i=0;i<5;i++)sky[i]=(unsigned)SDL_AtomicGet(&sky_pose[i]);
     /* Retain the last smooth targets for one block if a publish overlapped. */
     if((epoch&1) || SDL_AtomicGet(&pose_epoch)!=epoch)return s->live;
     unsigned word=pose[0];
@@ -158,7 +195,7 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     int acoustics=word && unpack(space[ZONES],3)>.5f;
     int inside=word && space[INDOORS];
     int monitor=!(s->to_array && !canvas);
-    int audible=0;
+    int audible=weather_prepare(s,sky,monitor,acoustics);
     for(int i=0;i<VANS;i++){
         float d=((pose[i]>>16)&16383u)/(float)VAN_UNITS;
         float bearing=((pose[i]>>1)&32767u)/4096.f-3.14159265f;
@@ -208,7 +245,7 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     }
     s->knock_id=space[KNOCK];
     room_prepare(&s->room,space,rate,acoustics && (audible || listen));
-    if(!word && !s->playing && s->current[0][0]+s->current[1][0]+s->current[2][0]<.00001f){
+    if(!word && !s->sky.active && !s->playing && s->current[0][0]+s->current[1][0]+s->current[2][0]<.00001f){
         memset(s,0,sizeof *s);return 0;
     }
     s->score.monitor=monitor;
@@ -277,6 +314,7 @@ MarketFrame market_audio_frame(MarketAudio *s)
         s->low[i]+=c[3]*(raw[i]-s->low[i]);
         for(int j=0;j<3;j++)field[j]+=c[j]*s->low[i];
     }
+    if(s->sky.active)weather_mix(s,field);
     if(s->playing)mix_tiles(s,field);
     else s->cursor=0;
     if(s->knock_left){

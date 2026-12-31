@@ -208,7 +208,10 @@ static void crowd(Market *m)
     };
     if(!m->art[CROWD].bytes)return;
     for(unsigned i=0;i<SDL_arraysize(paths);i++){
-        float speed=1.02f+i%4*.12f,length=paths[i].dx+paths[i].dz;
+        int weather=sky_at(m->player.clock);
+        if((night_at(m->player.clock) && i%3==0) || (weather==SKY_STORM && i%4) ||
+           (weather==SKY_RAIN && i%5==0))continue;
+        float speed=1.02f+i%4*.12f+(weather==SKY_STORM?.55f:0),length=paths[i].dx+paths[i].dz;
         float cycle=fmodf(paths[i].start*2+m->time*speed/length,2);
         float dir=cycle<1?1:-1,t=cycle<1?cycle:2-cycle;
         float x=paths[i].x+paths[i].dx*t,z=paths[i].z+paths[i].dz*t;

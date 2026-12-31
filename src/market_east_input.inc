@@ -11,7 +11,7 @@ static int east_travel(Market *m,int id)
 {
     Walker *p=&m->player;
     if(p->driver)return 0;
-    float x,z;east_stop(id,&x,&z);
+    float x,z;east_stop(p,id,&x,&z);
     Walker trial=*p;trial.room=trial.auto_walk=trial.running=0;
     trial.angle=trial.step=trial.coast=0;
     /* Approach from the south and face the contact. Never place a traveller
@@ -22,7 +22,8 @@ static int east_travel(Market *m,int id)
         if(!clear_at(&trial,trial.x,trial.z,.36f) || east_near(&trial)!=id ||
            (nearby(&trial)>=0 && !trial.held))continue;
         *p=trial;carry_along(p);
-        m->east.show=0;east_page(m,EAST_OUTSIDE);threshold(m);
+        m->east.show=0;m->weather.playing=0;m->weather.grace=5;
+        east_page(m,EAST_OUTSIDE);threshold(m);
         return 1;
     }
     return 0;

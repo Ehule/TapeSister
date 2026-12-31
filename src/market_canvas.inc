@@ -314,7 +314,7 @@ static void score_map(Market *m)
     Score *q=&m->score;
     char line[56];
     label(m,328,26,2,"SESTRA",GOLD);
-    label(m,328,51,1,"SEEK THE DOOR. MEET BOTH RESIDENTS.",CREAM);
+    label(m,328,51,1,"CHECK BOTH RESIDENTS OR THEIR TAPES.",CREAM);
     label(m,328,65,1,"TAKE THE LAST REEL FROM THE BACK.",CREAM);
     for(int i=0;i<VENUES;i++){
         int y=92+i*60;
@@ -362,7 +362,7 @@ static void score_hint(Market *m)
         else if(missing(q,h,1) || missing(q,h,2)){
             int person=near_person(p);
             int k=person>=0 && missing(q,h,person+1)?person:missing(q,h,1)?0:1;
-            snprintf(text,sizeof text,"MEET %s ON THE %s   /   E  TALK",venues[h].person[k],k?"RIGHT":"LEFT");
+            snprintf(text,sizeof text,on_duty(p->clock,h,k)?"MEET %s ON THE %s   /   E  TALK":"%s TAPE ON THE %s   /   E  HEAR",venues[h].person[k],k?"RIGHT":"LEFT");
         }else SDL_strlcpy(text,"WALK TO THE REEL AT THE BACK",sizeof text);
     }else{
         int house=0;
@@ -384,7 +384,8 @@ static void score_hint(Market *m)
         int spot=!p->room?0:at_reel(p)?3:who>=0?who+1:-1;
         if(spot>=0 && missing(q,h,spot))
             field_card(m,trail[h][spot],spot==0?"DOOR REEL   /   E  TAKE CARD":
-                       spot==3?"BACK REEL   /   E  TAKE CARD":"RESIDENT CARD   /   E  TALK");
+                       spot==3?"BACK REEL   /   E  TAKE CARD":on_duty(p->clock,h,spot-1)?
+                       "RESIDENT CARD   /   E  TALK":"RESIDENT TAPE   /   E  HEAR");
     }
 }
 /* Place an unclaimed card in the scene. Use the same waveform as the
@@ -455,7 +456,7 @@ static void chapter_hud(Market *m)
        near_station(p)>=0 || in_court(p)){
         hud(m);
         if(q->album && p->talk>=2 && missing(q,p->room-1,p->talk-1)){
-            field_card(m,trail[p->room-1][p->talk-1],"RESIDENT CARD   /   E  KEEP AND TAKE");
+            field_card(m,trail[p->room-1][p->talk-1],on_duty(p->clock,p->room-1,p->talk-2)?"RESIDENT CARD   /   E  KEEP AND TAKE":"COUNTER TAPE   /   E  KEEP AND TAKE");
             label(m,423,235,1,"E  KEEP AND TAKE CARD",GOLD);
         }
         return;
