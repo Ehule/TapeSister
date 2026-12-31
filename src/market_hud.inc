@@ -45,6 +45,12 @@ static void hud(Market *m)
     for(int i=0;i<3;i++)for(int j=0;j<9;j++)rect(m,147+i*6-j/3,23+j,4,1,i<count?GOLD:0x5a445f);
     snprintf(line,sizeof line,"2034   /   %d OF 3 FOUND",count);
     label(m,23,43,1,count==3?"ALL SOUND SYSTEMS FOUND":line,count==3?MINT:GOLD);
+    const MarketSpace *a=&m->space;
+    const char *zone=m->dry?"DRY":a->bridge>.5f?"BRIDGE":
+                     a->market>.5f?"MARKET":a->lane>.5f?"LANE":"OPEN AIR";
+    panel(m,14,61,159,26);
+    label(m,23,70,1,"V",GOLD);
+    label(m,41,67,2,zone,m->dry?0xc9b4c5:a->bridge>.5f?GOLD:MINT);
     panel(m,506,14,120,67);
     label(m,516,22,1,m->array?"D  /  ARRAY":"D  /  STEREO",MINT);
     label(m,598,22,1,"92",GOLD);
@@ -53,7 +59,10 @@ static void hud(Market *m)
         int y=39+i*14,audible=!(m->muted&(1<<i));
         snprintf(line,sizeof line,"%d %s",i+1,voices_ui[i]);
         label(m,516,y,1,line,audible?accents[i]:0x74617c);
-        for(int j=0;j<9;j++)rect(m,566+6*j,y,4,7,audible && range_gain(d)*9>j?accents[i]:0x48354e);
+        float shadow=m->dry?0:a->shadow[i];
+        if(audible && shadow>.45f)label(m,559,y,1,"X",GOLD);
+        float gain=(p->driver==i+1?.65f:range_gain(d))*wall_gain(shadow);
+        for(int j=0;j<9;j++)rect(m,567+6*j,y,4,7,audible && gain*9>j?accents[i]:0x48354e);
     }
     panel(m,14,H-99,86,85);
     for(int j=0;j<2;j++){
@@ -94,8 +103,9 @@ static void hud(Market *m)
             "P  TOUR FROM START  /  STOP TOUR","R  RESTORE VANS AND RESET",
             "1 2 3  MUTE VAN    M  MUTE ALL",
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
+            "V  CITY / DRY    X  OBSTRUCTED",
             "G  CHANGE GRAPHICS    H  RETURN"};
-        for(int i=0;i<10;i++)label(m,118,101+i*19,2,lines[i],i==0?GOLD:0xe3cddd);
+        for(int i=0;i<(int)SDL_arraysize(lines);i++)label(m,118,99+i*18,2,lines[i],i==0?GOLD:0xe3cddd);
         snprintf(line,sizeof line,"%s   %d X %d",graphics_names[m->quality],m->w,m->h);
         label(m,398,76,1,line,GOLD);
     }

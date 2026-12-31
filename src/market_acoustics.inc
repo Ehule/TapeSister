@@ -1,0 +1,195 @@
+/* All visibility work runs at simulation cadence. Clipping a source ray
+   against a footprint gives a continuous thickness near building corners. */
+static float soft_edge(float x)
+{
+    x=SDL_clamp(x,0.f,1.f);
+    return x*x*(3-2*x);
+}
+static int clip_span(float offset,float delta,float radius,float *start,float *end)
+{
+    if(fabsf(delta)<.00001f)return fabsf(offset)<radius;
+    float a=(-radius-offset)/delta,b=(radius-offset)/delta;
+    *start=fmaxf(*start,fminf(a,b));*end=fminf(*end,fmaxf(a,b));
+    return *end>*start;
+}
+static float obstruction(const Walker *p,int i)
+{
+    if(p->driver==i+1)return 0;
+    float dx=p->rig[i].x-p->x,dz=p->rig[i].z-p->z,len=hypotf(dx,dz);
+    if(len<.5f)return 0;
+    float blocked=0;
+    /* Sample across the width of the speaker bank to soften pillar edges. */
+    for(int ray=-2;ray<=2;ray++){
+        float x=dx+.34f*ray*dz/len,z=dz-.34f*ray*dx/len;
+        float depth=0;
+        for(unsigned k=0;k<SDL_arraysize(blocks);k++){
+            Block b=blocks[k];
+            float a=0,t=1;
+            if(!clip_span(p->x-b.x,x,b.w*.5f,&a,&t) ||
+               !clip_span(p->z-b.z,z,b.d*.5f,&a,&t))continue;
+            /* Fabric and an open counter screen less sound than masonry. */
+            float density=b.h<3?.17f:b.h<=5?.66f:1;
+            depth+=density*(t-a)*len;
+        }
+        blocked+=.2f*(1-expf(-.92f*depth));
+    }
+    return fminf(1,blocked);
+}
+static MarketSpace measure_space(const Walker *p)
+{
+    MarketSpace a={0};
+    /* Deck spans both streets. Blend before the lip and release beyond it. */
+    a.bridge=soft_edge((3.85f-fabsf(p->z-14))/2.25f);
+    a.market=soft_edge((5.2f-fabsf(p->x))/2)*soft_edge((6.2f-fabsf(p->z-7))/2);
+    a.lane=soft_edge((5-fabsf(p->x-22))/2)*soft_edge((9-fabsf(p->z-11))/3);
+    for(int i=0;i<VANS;i++)a.shadow[i]=obstruction(p,i);
+    /* Probe the first surface west, east, south and north of the listener. */
+    for(int i=0;i<4;i++)a.wall[i]=14;
+    for(unsigned i=0;i<SDL_arraysize(blocks);i++){
+        Block b=blocks[i];
+        float x=b.x-p->x,z=b.z-p->z;
+        if(fabsf(z)<b.d*.5f){
+            int k=x>0;
+            a.wall[k]=fminf(a.wall[k],fabsf(x)-b.w*.5f);
+        }
+        if(fabsf(x)<b.w*.5f){
+            int k=2+(z>0);
+            a.wall[k]=fminf(a.wall[k],fabsf(z)-b.d*.5f);
+        }
+    }
+    return a;
+}
+static float wall_gain(float shadow)
+{
+    return 1-.82f*shadow;
+}
+
+/* Bundle the room with the three bearings in the same publication epoch.
+   Read one coherent snapshot or use the previous block's targets. */
+enum { ZONES, SHADOWS, WALLS, HEADING, ROOM_WORDS };
+static SDL_atomic_t space_pose[ROOM_WORDS];
+static unsigned pack_bytes(const float *values,int n,float scale)
+{
+    unsigned word=0;
+    for(int i=0;i<n;i++)
+        word|=(unsigned)SDL_clamp((int)lroundf(values[i]*scale),0,255)<<(i*8);
+    return word;
+}
+static float unpack(unsigned word,int index)
+{
+    return ((word>>(index*8))&255u)/255.f;
+}
+static void publish_space(const Market *m)
+{
+    const MarketSpace *a=&m->space;
+    float zones[]={a->bridge,a->lane,a->market,(float)!m->dry};
+    SDL_AtomicSet(&space_pose[ZONES],(int)pack_bytes(zones,4,255));
+    SDL_AtomicSet(&space_pose[SHADOWS],(int)pack_bytes(a->shadow,VANS,255));
+    SDL_AtomicSet(&space_pose[WALLS],(int)pack_bytes(a->wall,4,16));
+    SDL_AtomicSet(&space_pose[HEADING],(int)lroundf(m->player.angle*4096));
+}
+static void room_prepare(MarketRoom *r,const unsigned *space,unsigned rate,int enabled)
+{
+    /* Only the diffuse/echo path is rate limited. The original source,
+       filtering and FOA bus always run at the device sample rate. */
+    if(r->rate!=rate){
+        memset(r,0,sizeof *r);
+        r->rate=rate;r->stride=(rate+23999)/24000;
+        r->hz=(float)rate/r->stride;
+        r->attack=1-expf(-25/r->hz);
+        r->release=1-expf(-4.5f/r->hz);
+        r->rolloff=1-expf(-6.2831853f*85/r->hz);
+        const float times[]={.0297f,.0371f,.0463f,.0617f};
+        for(int i=0;i<4;i++)r->length[i]=(unsigned)lroundf(times[i]*r->hz);
+        r->ceiling=(unsigned)lroundf(7.f*r->hz/343.f);
+        r->slap=(unsigned)lroundf(.071f*r->hz);
+    }
+    float yaw=(int)space[HEADING]/4096.f;
+    r->target.sin_yaw=sinf(yaw);r->target.cos_yaw=cosf(yaw);
+    r->target.roof=unpack(space[ZONES],0);
+    r->target.lane=unpack(space[ZONES],1);
+    r->target.market=unpack(space[ZONES],2);
+    r->target.wet=enabled?1:0;
+    for(int i=0;i<4;i++){
+        float d=unpack(space[WALLS],i)*(255.f/16);
+        r->target.bounce[i]=soft_edge((14-d)/5)/(1+.15f*d);
+        r->next[i]=(unsigned)lroundf(fmaxf(.3f,d)*2*r->hz/343.f);
+    }
+}
+/* Read-only taps crossfade between measured round-trip times. Simply
+   slewing their read positions would bend sustained pitches on every turn. */
+static float reflected_sample(const MarketRoom *r,unsigned age)
+{
+    return r->history[(r->write-age)&(MARKET_LINE-1)];
+}
+static void room_tick(MarketRoom *r,float input)
+{
+    MarketResponse *a=&r->now,*b=&r->target;
+    float f=r->attack;
+    a->roof+=(b->roof-a->roof)*(b->roof>a->roof?f:r->release);
+    a->lane+=f*(b->lane-a->lane);
+    a->market+=f*(b->market-a->market);
+    a->sin_yaw+=f*(b->sin_yaw-a->sin_yaw);
+    a->cos_yaw+=f*(b->cos_yaw-a->cos_yaw);
+    a->wet+=f*3*(b->wet-a->wet);
+    if(fabsf(a->wet-b->wet)<.00005f)a->wet=b->wet;
+    r->bass+=r->rolloff*(input-r->bass);
+    float feed=input-r->bass;
+    r->history[r->write]=feed;
+    if(r->blend>=1 || !r->tap[0]){
+        for(int i=0;i<4;i++){
+            r->last[i]=r->tap[i]?r->tap[i]:r->next[i];
+            r->tap[i]=r->next[i];
+        }
+        r->blend=0;
+    }
+    float wall[4];
+    for(int i=0;i<4;i++){
+        a->bounce[i]+=f*(b->bounce[i]-a->bounce[i]);
+        float start=reflected_sample(r,r->last[i]),end=reflected_sample(r,r->tap[i]);
+        wall[i]=(start+(end-start)*r->blend)*a->bounce[i];
+    }
+    r->blend+=50/r->hz;
+    float roof=reflected_sample(r,r->ceiling)*a->roof;
+    float slap=reflected_sample(r,r->slap)*a->roof;
+    r->write=(r->write+1)&(MARKET_LINE-1);
+
+    /* Four incommensurate, damped delay lines with an orthogonal Householder
+       feedback matrix. Bound the loop gain even where zones overlap. */
+    float decay=.39f+.184f*a->lane-.114f*a->market;
+    decay+=(.835f-decay)*a->roof;
+    float damping=.55f+.128f*a->lane-.21f*a->market;
+    damping+=(.79f-damping)*a->roof;
+    float send=.073f+.153f*a->lane+.042f*a->market+.386f*a->roof;
+    float half=0;
+    for(int i=0;i<4;i++){
+        float sample=r->line[i][r->cursor[i]];
+        r->tone[i]+=damping*(sample-r->tone[i]);
+        half+=.5f*r->tone[i];
+    }
+    for(int i=0;i<4;i++){
+        float out=feed*send*(i==1?-.5f:.5f)+decay*(r->tone[i]-half);
+        r->line[i][r->cursor[i]]=fabsf(out)<1e-15f?0:out;
+        if(++r->cursor[i]>=r->length[i])r->cursor[i]=0;
+    }
+    float early=.185f+.117f*a->lane-.082f*a->market+.155f*a->roof;
+    float *t=r->tone;
+    float front=early*(wall[3]-wall[2])+.54f*(t[3]-t[2]);
+    float left=early*(wall[0]-wall[1])+.54f*(t[0]-t[1])+.21f*(roof-slap);
+    float mono=early*(wall[0]+wall[1]+wall[2]+wall[3])+.41f*roof+.29f*slap+.83f*half;
+    float next[]={.70710678f*mono,front*a->cos_yaw-left*a->sin_yaw,
+                  front*a->sin_yaw+left*a->cos_yaw};
+    for(int k=0;k<3;k++)r->delta[k]=(next[k]*a->wet-r->output[k])/r->stride;
+}
+static void room_process(MarketRoom *r,float field[3])
+{
+    r->sum+=field[0]*1.41421356f;
+    if(++r->phase==r->stride){
+        room_tick(r,r->sum/r->stride);
+        r->phase=0;r->sum=0;
+    }
+    for(int j=0;j<3;j++){
+        r->output[j]+=r->delta[j];
+        field[j]+=r->output[j];
+    }
+}

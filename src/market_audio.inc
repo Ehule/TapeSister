@@ -4,9 +4,11 @@
 /* Publish each bearing and distance together in the listener's frame. The
    audio thread never follows a pointer into the city or waits for the UI. */
 static SDL_atomic_t source_pose[VANS],pose_epoch;
-static void publish_pose(const Market *m)
+static void publish_pose(Market *m)
 {
+    if(m)m->space=measure_space(&m->player);
     SDL_AtomicAdd(&pose_epoch,1);
+    if(m)publish_space(m);
     for(int i=0;i<VANS;i++){
         unsigned word=0;
         if(m){
@@ -31,12 +33,13 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
 {
     if(rate<8000 || rate>384000)return 0;
     int epoch=SDL_AtomicGet(&pose_epoch);
-    unsigned pose[VANS];
+    unsigned pose[VANS],space[ROOM_WORDS];
     for(int i=0;i<VANS;i++)pose[i]=(unsigned)SDL_AtomicGet(&source_pose[i]);
+    if(!pose[0] && !s->live)return 0;
+    for(int i=0;i<ROOM_WORDS;i++)space[i]=(unsigned)SDL_AtomicGet(&space_pose[i]);
     /* Retain the last smooth targets for one block if a publish overlapped. */
     if((epoch&1) || SDL_AtomicGet(&pose_epoch)!=epoch)return s->live;
     unsigned word=pose[0];
-    if(!word && !s->live)return 0;
     if(rate!=s->rate){
         s->rate=rate;s->filter=1.f-expf(-80.f/rate);
     }
@@ -45,6 +48,8 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
         s->random=0x5a7bde31u;s->beat=1;s->step=31;s->live=1;
         s->route=s->to_array;
     }
+    int acoustics=word && unpack(space[ZONES],3)>.5f;
+    int audible=0;
     for(int i=0;i<VANS;i++){
         float d=((pose[i]>>16)&16383u)/256.f;
         float bearing=((pose[i]>>1)&32767u)/4096.f-3.14159265f;
@@ -53,10 +58,15 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
         /* The on-board rig stays centred, leaving space for passing sources. */
         float gain=d==0?.65f:range_gain(d);
         if(!word || (pose[i]&(1u<<30)) || (s->to_array && !canvas))gain=0;
+        if(gain>0)audible=1;
+        float occlusion=acoustics?unpack(space[SHADOWS],i):0;
+        gain*=wall_gain(occlusion);
         for(int k=0;k<3;k++)s->target[i][k]=(float)e.matrix[k][0]*gain;
         float cutoff=(1900+13900*gain)*(.74f+.26f*cosf(bearing));
+        cutoff+=(480-cutoff)*occlusion;
         s->target[i][3]=1-expf(-6.28318531f*cutoff/rate);
     }
+    room_prepare(&s->room,space,rate,acoustics && audible);
     if(!word && s->current[0][0]+s->current[1][0]+s->current[2][0]<.00001f){
         memset(s,0,sizeof *s);return 0;
     }
@@ -125,11 +135,22 @@ MarketFrame market_audio_frame(MarketAudio *s)
         s->low[i]+=c[3]*(raw[i]-s->low[i]);
         for(int j=0;j<3;j++)field[j]+=c[j]*s->low[i];
     }
+    room_process(&s->room,field);
     s->route+=s->filter*(s->to_array-s->route);
     if(fabsf(s->to_array-s->route)<.00005f)s->route=s->to_array;
     float mid=.94f*field[0]+.17f*field[1],side=.47f*field[2];
     MarketFrame out={.left=(mid+side)*(1-s->route),.right=(mid-side)*(1-s->route)};
     for(int j=0;j<3;j++)out.field[j]=field[j]*s->route;
+    /* A cluster of vans under the deck can sum above full scale. Link
+       the soft knee across both ears and the whole field to preserve bearing. */
+    float peak=fmaxf(fabsf(out.left),fabsf(out.right));
+    for(int j=0;j<3;j++)peak=fmaxf(peak,fabsf(out.field[j]));
+    if(peak>.82f){
+        float over=peak-.82f;
+        float trim=(.82f+.16f*over/(.16f+over))/peak;
+        out.left*=trim;out.right*=trim;
+        for(int j=0;j<3;j++)out.field[j]*=trim;
+    }
     return out;
 }
 void market_audio_callback(void *state,Uint8 *out,int bytes)

@@ -1,12 +1,25 @@
 #ifndef TS_MARKET_AUDIO_H
 #define TS_MARKET_AUDIO_H
 #include <SDL2/SDL.h>
+/* Each delay fits 85 ms at the maximum internal room rate of 24 kHz. */
+enum { MARKET_LINE=2048 };
+typedef struct {
+    float roof,lane,market,wet,sin_yaw,cos_yaw,bounce[4];
+} MarketResponse;
+typedef struct {
+    MarketResponse now,target;
+    unsigned rate,stride,phase,write,ceiling,slap;
+    unsigned tap[4],last[4],next[4],cursor[4],length[4];
+    float hz,sum,attack,release,rolloff,bass,blend,tone[4],output[3],delta[3];
+    float history[MARKET_LINE],line[4][MARKET_LINE];
+} MarketRoom;
 /* One state per output callback. No references into the SDL window. */
 typedef struct {
     float target[3][4], current[3][4], low[3];
     float filter, route, to_array, kick, snare, hat, bell[3], noise_low;
     double beat, phase[14];
     unsigned rate, step, random, live;
+    MarketRoom room;
 } MarketAudio;
 typedef struct { float left,right,field[3]; } MarketFrame;
 int market_audio_begin(MarketAudio *s,unsigned rate,int canvas);

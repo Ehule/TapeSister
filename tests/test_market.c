@@ -65,6 +65,90 @@ static void sound_test(void)
     }
     assert(!market_audio_begin(s,44100,1) && !s->live);
 }
+/* Feed the room an impulse independently of the synth. Check the return in
+   all three FOA components and require the diffuse tail to decay. */
+static double impulse(float x,float z,int dry,unsigned rate)
+{
+    MarketAudio s={0};
+    city->player.x=x;city->player.z=z;city->dry=dry;
+    publish_pose(city);
+    assert(market_audio_begin(&s,rate,1));
+    for(unsigned i=0;i<rate/2;i++){
+        float field[3]={0};
+        room_process(&s.room,field);
+    }
+    double energy=0,late=0,side=0;
+    for(unsigned i=0;i<rate*2;i++){
+        float field[3]={i?0.f:.70710678f,0,0};
+        room_process(&s.room,field);
+        if(!i)field[0]-=.70710678f;
+        for(int k=0;k<3;k++){
+            assert(isfinite(field[k]) && fabsf(field[k])<1);
+            double q=field[k]*field[k];
+            if(i<rate/1000)assert(!q);
+            if(i>=rate*3/2)late+=q;
+            if(k==2)side+=q;
+            energy+=q;
+        }
+    }
+    assert(late<.00001);
+    if(!dry)assert(side>1e-8);
+    return energy;
+}
+static void acoustics_test(void)
+{
+    Walker *p=&city->player;reset_market(p);
+    assert(impulse(0,14,1,48000)==0);
+    unsigned rates[]={8000,44100,48000,96000,192000,384000};
+    for(unsigned i=0;i<SDL_arraysize(rates);i++){
+        double bridge=impulse(0,14,0,rates[i]);
+        double square=impulse(0,23,0,rates[i]);
+        assert(bridge>square*3 && bridge>.00001);
+    }
+    MarketAudio s={0};
+    p->x=0;p->z=14;publish_pose(city);
+    assert(city->space.bridge==1 && !city->space.market);
+    p->z=7;publish_pose(city);
+    assert(city->space.market==1 && !city->space.bridge);
+    p->x=22;publish_pose(city);
+    assert(city->space.lane==1 && !city->space.market);
+    p->z=14;publish_pose(city);
+    assert(city->space.bridge==1);
+    /* Moving north of the rail pier restores the direct path. */
+    p->x=0;p->z=14;p->rig[2]=(Van){6,14,0,0};
+    assert(obstruction(p,2)>.3f);
+    p->z=20;p->rig[2]=(Van){6,20,0,0};
+    assert(obstruction(p,2)==0);
+    reset_market(p);
+    p->rig[2]=(Van){22,22,0,0};
+    publish_pose(city);
+    assert(city->space.shadow[2]>.98f && city->space.shadow[0]<.01f);
+    assert(market_audio_begin(&s,48000,1));
+    float blocked=s.target[2][0],cutoff=s.target[2][3],direct=s.target[0][0];
+    for(int i=0;i<17000;i++)market_audio_frame(&s);
+    double phase=s.phase[0];
+    press(SDL_SCANCODE_V);publish_pose(city);
+    assert(city->dry && market_audio_begin(&s,48000,1));
+    assert(s.phase[0]==phase && s.target[0][0]==direct);
+    assert(s.target[2][0]>4*blocked && s.target[2][3]>2*cutoff);
+    for(int i=0;i<12000;i++)market_audio_frame(&s);
+    assert(s.room.now.wet==0);
+    press(SDL_SCANCODE_V);publish_pose(city);
+    assert(!city->dry && market_audio_begin(&s,48000,1));
+    assert(s.target[2][0]==blocked);
+    /* Changing the device rate invalidates old delay times, not the clock. */
+    phase=s.phase[0];assert(market_audio_begin(&s,96000,1));
+    assert(s.room.rate==96000 && !s.room.write && s.phase[0]==phase);
+    reset_market(p);
+    for(int i=0;i<VANS;i++)p->rig[i]=(Van){(i-1)*2.52f,14,0,0};
+    follow_van(p,1);publish_pose(city);
+    assert(market_audio_begin(&s,48000,1));
+    for(int i=0;i<48000*6;i++){
+        MarketFrame f=market_audio_frame(&s);
+        assert(fabsf(f.left)<.98f && fabsf(f.right)<.98f);
+    }
+    reset_market(p);publish_pose(city);
+}
 static void vehicle_test(void)
 {
     Walker *p=&city->player;
@@ -139,7 +223,7 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    vehicle_test();display_test();market_service(100);
+    acoustics_test();vehicle_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
     press(SDL_SCANCODE_W);
     city->last=SDL_GetTicks()-50;
