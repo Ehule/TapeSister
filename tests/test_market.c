@@ -873,12 +873,49 @@ static void chapter_test(void)
     }
     assert(q->progress.found==ALL_CARDS && !q->progress.placed);
     press(SDL_SCANCODE_I);assert(q->page==LOOM);
+    assert(q->selected==-1 && q->column==INVENTORY && q->row==trail[2][3]);
     press(SDL_SCANCODE_H);assert(q->hint);
-    select_card(q,0);press(SDL_SCANCODE_RETURN);assert(!q->progress.placed);
+    select_card(q,0);
+    assert(q->column==SOCKETS && !q->row);
+    press(SDL_SCANCODE_K);assert(q->solo==a->order[0]+1 && q->selected==0);
+    press(SDL_SCANCODE_J);assert(q->solo==1 && q->selected==0);
+    press(SDL_SCANCODE_RETURN);assert(!q->progress.placed);
     press(SDL_SCANCODE_UP);press(SDL_SCANCODE_RETURN);assert(q->progress.placed==1);
     press(SDL_SCANCODE_DOWN);press(SDL_SCANCODE_RETURN);assert(!cable_count(&q->progress));
     press(SDL_SCANCODE_UP);press(SDL_SCANCODE_RETURN);assert(cable_count(&q->progress)==1);
-    for(int i=0;i<PRESETS;i++){city->quality=i;paint(city);}
+    /* A wired and hinted jack, an unconnected hint and a blank jack
+       each need an unmistakable frame at every quality setting. */
+    for(int i=0;i<PRESETS;i++){
+        city->quality=i;
+        for(int hint=0;hint<2;hint++){
+            for(int port=0;port<JACKS;port++){
+                assert(q->column==PORTS && q->row==port && q->selected==0);
+                paint(city);
+                int y=FX_Y+FX_H*port;
+                assert(city->rgb[px(city,y-2)][px(city,JACK_X+20)]==FOCUS_INK);
+                assert(city->rgb[px(city,y+17)][px(city,JACK_X-19)]==FOCUS_INK);
+                assert(city->rgb[px(city,45)][px(city,500)]==FOCUS_INK);
+                press(SDL_SCANCODE_DOWN);
+            }
+            press(SDL_SCANCODE_H);
+        }
+        press(SDL_SCANCODE_LEFT);paint(city);
+        assert(q->row==a->cards[0].lane && q->column==SOCKETS);
+        assert(city->rgb[px(city,FIRST_ROW+q->row*ROW_H-1)][px(city,218)]==FOCUS_INK);
+        press(SDL_SCANCODE_LEFT);paint(city);
+        assert(q->row==0 && q->column==INVENTORY);
+        assert(city->rgb[px(city,FIRST_ROW-1)][px(city,33)]==FOCUS_INK);
+        press(SDL_SCANCODE_E);
+    }
+    assert(q->selected==0 && q->column==PORTS && q->hint);
+    /* Selecting an occupied lane by mistake must not replace the card. */
+    select_card(q,1);
+    int placed_y=FIRST_ROW+ROW_H*a->cards[0].lane+6;
+    score_click(city,174,placed_y,0);score_click(city,174,placed_y,1);
+    assert(q->selected==1 && q->column==SOCKETS && q->row==a->cards[0].lane);
+    assert(q->progress.placed==1 && cable_count(&q->progress)==1);
+    press(SDL_SCANCODE_DOWN);assert(!q->until && q->selected==1);
+    select_card(q,0);
     MarketAudio audio={0};
     publish_pose(city);assert(market_audio_begin(&audio,48000,0));
     double level=0;
@@ -896,6 +933,7 @@ static void chapter_test(void)
         score_click(city,530,FX_Y+10,0);score_click(city,530,FX_Y+10,0);
         assert(cable_count(&q->progress)==2*i+1);
         score_click(city,530,FX_Y+2*FX_H+8,0);
+        if(i<CARDS-1)assert(q->selected==-1 && q->column==INVENTORY && q->row==i+1);
     }
     assert(complete(q) && valid_patch(a,&q->progress) && q->page==LISTEN);
     press(SDL_SCANCODE_T);press(SDL_SCANCODE_J);

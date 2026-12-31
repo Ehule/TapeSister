@@ -15,17 +15,27 @@ Press **Tab**, then **7**, **8** or **9** to reach a building. **E** takes
 a door reel. Press **E** again to go in. Approach both residents, press **E**
 to talk and **E** to accept a choice. Look on the back counter for another
 reel. **Esc** leaves a conversation or room. The map tracks all four items
-per building. Return at any time, in any order.
+per building. Floating waveforms mark unclaimed cards. Look at the top of
+the screen for the card name, waveform and pins as you collect it.
 
-Press **I** to bring up Mosaic. Click a found card, then its matching
-waveform in the middle. The horizontal strip shows the timed occurrences
-of that sound. The five pin positions on each card read left to right in
-the same order as the five jacks from top to bottom. Click each matching
-jack or drag from the socket. A pin with a dark centre is connected.
-Only correct routes latch. Arrow keys and **E** also operate the board.
-**K** auditions the highlighted card or a discovered socket. **H**
-shows a clue, **P** pauses or plays the patch, and the time ruler seeks.
-**I** puts the board away.
+Press **I** to open the board. The white frame and pointer follow the arrow
+keys. The highlighted heading tells you which column has the cursor.
+
+1. In Cards, press **E** on a found card. The card turns gold. Its name
+   and waveform stay in the strip below the board as you move the cursor.
+2. In Mosaic, compare the short waveform beside each row number. **K**
+   previews a discovered row and **J** replays your selected card. The
+   long bars show when the sound plays. Press **E** to place your card.
+3. In FX Canvas, read the five pins from left to right and the five jacks
+   from top to bottom. Move up or down and press **E** to connect each
+   matching jack. **H** marks the matching row or the jacks still needed.
+   Wired jacks stay labelled until you switch cards. Finishing a card
+   returns the frame to Cards. Press **E** to select the next one.
+
+You can also click each target or drag a card onto a row and drag a cable
+from the row to a jack. **P** pauses or plays the patch. Click the time
+ruler to seek. Press **I** to return to the city. Progress saves after
+each correct step. The previous chapter pack and existing saves still work.
 
 The board groups 23 events by their 12 sources, retaining each event's
 time, pitch, pan, fades and subset of the 24 leads. Each pedalboard uses

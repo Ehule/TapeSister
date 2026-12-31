@@ -223,6 +223,8 @@ static void interior(Market *m)
         shadow(m,b.x,b.z,.73f);
         if(m->art[RESIDENTS].bytes)sprite(m,RESIDENTS,id,i,b.x,-.036f,b.z,2.14f,i);
         else sprite(m,CROWD,0,1,b.x,0,b.z,2.14f,i);
+        /* Movement I shows a waveform over residents with a card. */
+        if(m->score.album)continue;
         Color c=(p->visit[id].met&(1<<i))?MINT:GOLD;
         float y=2.32f+.053f*sinf(m->time*3+i);
         box(m,b.x,y,b.z,.1f,.093f,.1f,c);

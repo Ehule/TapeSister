@@ -67,6 +67,101 @@ static void panel_pins(Market *m,int x,int y,const Fragment *c,int wired)
         if(wired&(1<<i))rect(m,x+i*6+1,y-1,2,3,NIGHT);
     }
 }
+/* The focus ring is the last layer. A clue, patch or playhead must
+   never paint over it. Use geometry as well as colour for every state. */
+enum { FOCUS_INK=0xfffbea };
+static void cursor_tip(Market *m,int x,int y)
+{
+    for(int i=0;i<6;i++)rect(m,x+i,y-5+i,1,11-2*i,FOCUS_INK);
+}
+static void focus_ring(Market *m,int x,int y,int w,int h)
+{
+    rect(m,x,y,w,2,FOCUS_INK);rect(m,x,y+h-2,w,2,FOCUS_INK);
+    rect(m,x,y,2,h,FOCUS_INK);rect(m,x+w-2,y,2,h,FOCUS_INK);
+}
+static void desk_cursor(Market *m,const Score *q)
+{
+    int y=FIRST_ROW+q->row*ROW_H;
+    if(q->column==INVENTORY){
+        focus_ring(m,11,y-1,139,18);cursor_tip(m,3,y+8);
+    }else if(q->column==SOCKETS){
+        focus_ring(m,156,y-1,236,18);cursor_tip(m,149,y+8);
+    }else{
+        y=FX_Y+q->row*FX_H;
+        focus_ring(m,JACK_X-11,y-2,143,40);
+        rect(m,JACK_X-23,y+9,12,17,INK);cursor_tip(m,JACK_X-19,y+17);
+    }
+}
+static void desk_title(Market *m,int col,int x,int w,const char *title,Color color)
+{
+    int active=col==m->score.column;
+    if(active)enamel(m,x,42,w,17,FOCUS_INK);
+    label(m,x+6,47,1,title,active?INK:color);
+}
+static void desk_guide(Market *m,int head)
+{
+    const Score *q=&m->score;
+    const Wiring *w=&q->progress;
+    int id=q->selected,row=q->row;
+    const Fragment *c=id>=0?&q->album->cards[id]:NULL;
+    int placed=c && (w->placed&(1u<<id)),live=placed && c->needed==w->leads[id];
+    char cursor[36],line[96];
+    const char *action="E  SELECT";
+    if(q->column==INVENTORY){
+        int found=w->found&(1u<<row);
+        snprintf(cursor,sizeof cursor,"CARD %02d  %s",row+1,found?q->album->cards[row].name:"MISSING");
+        if(!found)action="E  LOCATE";
+    }else if(q->column==SOCKETS){
+        int taken=w->placed&(1u<<q->album->order[row]);
+        snprintf(cursor,sizeof cursor,"MOSAIC %02d  %s",row+1,taken?"SET":"OPEN");
+        if(taken && c && !placed)action="ROW TAKEN";
+        else if(!taken)action=c && !placed?"E  PLACE":"CHOOSE CARD";
+    }else{
+        snprintf(cursor,sizeof cursor,"FX  %s",jack_names[row]);
+        action=!c?"CHOOSE CARD":!placed?"PLACE FIRST":(w->leads[id]&(1u<<row))?"WIRED":"E  CONNECT";
+    }
+    rect(m,11,286,618,37,0x34213c);
+    rect(m,11,286,3,18,FOCUS_INK);
+    label(m,21,292,1,cursor,FOCUS_INK);
+    snprintf(line,sizeof line,"SELECTED  %s",c?c->name:"-");
+    label(m,185,292,1,line,c?GOLD:HUSH);
+    if(c){
+        waveform(m,321,295,c,GOLD);
+        panel_pins(m,364,295,c,w->leads[id]);
+    }
+    if(c && placed){
+        snprintf(line,sizeof line,"ROW %02d    %d/%d WIRED",c->lane+1,bit_count(w->leads[id]),bit_count(c->needed));
+        label(m,419,292,1,line,live?MINT:CREAM);
+    }else if(c && q->hint){
+        snprintf(line,sizeof line,"CLUE   MATCH ROW %02d",c->lane+1);
+        label(m,419,292,1,line,MINT);
+    }
+    rect(m,11,304,618,19,0x24192f);
+    if(q->failed)SDL_strlcpy(line,"CANNOT SAVE   /   CHECK YOUR PROFILE FOLDER",sizeof line);
+    else if(q->until>0)SDL_strlcpy(line,q->notice,sizeof line);
+    else if(complete(q))SDL_strlcpy(line,"ALL SIGNALS CONNECTED    /    U  OPEN LISTENING ROOM",sizeof line);
+    else if(!w->found)SDL_strlcpy(line,"FIND A CARD   /   I  CITY    THEN   TAB  7   FOR THE TAPE SHOP",sizeof line);
+    else if(q->column==INVENTORY && next_card(q,0)<0)
+        SDL_strlcpy(line,"ALL FOUND CARDS LIVE   /   I  RETURN TO CITY    TAB  MAP",sizeof line);
+    else if(q->column==INVENTORY)
+        SDL_strlcpy(line,"ARROWS  MOVE THE WHITE FRAME     E  SELECT A CARD     GOLD  SELECTED CARD",sizeof line);
+    else if(!c)SDL_strlcpy(line,"CHOOSE A CARD IN THE LEFT COLUMN FIRST   /   ARROWS  MOVE    E  SELECT",sizeof line);
+    else if(!placed)SDL_strlcpy(line,q->column==PORTS?"LEFT  RETURN TO MOSAIC    /    PLACE YOUR CARD FIRST":
+        (w->placed&(1u<<q->album->order[row]))?"ROW TAKEN   /   FIND AN OPEN ROW FOR YOUR SELECTED CARD":
+        "MATCH THE WAVEFORM   /   K  HEAR ROW    J  HEAR CARD    E  PLACE",sizeof line);
+    else if(live)SDL_strlcpy(line,"CARD LIVE   /   CHOOSE ANOTHER CARD OR PRESS I TO WALK",sizeof line);
+    else if(q->column==SOCKETS)SDL_strlcpy(line,"CARD PLACED   /   RIGHT  MOVE TO FX CANVAS",sizeof line);
+    else if(q->column==PORTS && (w->leads[id]&(1<<row)))
+        SDL_strlcpy(line,"CONNECTED   /   UP OR DOWN  CHOOSE ANOTHER JACK",sizeof line);
+    else SDL_strlcpy(line,"PINS LEFT TO RIGHT MATCH JACKS TOP TO BOTTOM   /   E  CONNECT",sizeof line);
+    label(m,21,310,1,line,q->until>0?GOLD:MINT);
+    snprintf(line,sizeof line,"P  %s %d:%02d",q->playing?"PAUSE":"PLAY",head/60,head%60);
+    label(m,16,336,1,line,MINT);
+    label(m,137,336,1,q->hint?"H  HIDE CLUE":"H  CLUE",q->hint?MINT:CREAM);
+    label(m,237,336,1,q->column==SOCKETS?"K  HEAR ROW":"K  PREVIEW",CREAM);
+    label(m,344,336,1,"J  HEAR CARD",c?GOLD:HUSH);
+    label(m,447,336,1,action,FOCUS_INK);label(m,565,336,1,"I  CITY",CREAM);
+}
 static void mixing_desk(Market *m)
 {
     Score *q=&m->score;
@@ -83,12 +178,12 @@ static void mixing_desk(Market *m)
              bit_count(w->found),bit_count(w->placed),cable_count(w));
     label(m,302,20,1,line,MINT);
     label(m,568,20,1,"I  CITY",CREAM);
-    label(m,17,48,1,"01   CARDS",GOLD);
-    label(m,151,48,1,"02 MOSAIC",MINT);
-    label(m,496,48,1,"03   FX CANVAS",GOLD);
+    desk_title(m,INVENTORY,11,139,"01   CARDS",GOLD);
+    desk_title(m,SOCKETS,156,83,"02   MOSAIC",MINT);
+    desk_title(m,PORTS,493,136,"03   FX CANVAS",GOLD);
     for(int i=0;i<6;i++){
         int x=209+30*i;
-        snprintf(line,sizeof line,"%d:00",i);label(m,x,47,1,line,HUSH);
+        if(i>0){snprintf(line,sizeof line,"%d:00",i);label(m,x+3,47,1,line,HUSH);}
         rect(m,x,58,1,222,0x50314b);
     }
     for(int i=0;i<CARDS;i++){
@@ -96,10 +191,10 @@ static void mixing_desk(Market *m)
         int found=w->found&(1u<<i),placed=w->placed&(1u<<i);
         int y=FIRST_ROW+i*ROW_H,focus=q->column==INVENTORY && i==q->row;
         int live=w->leads[i]==c->needed;
-        Color ink=id==i?CREAM:live?MINT:found?GOLD:0x937692;
-        enamel(m,12,y,137,16,id==i?0x794052:found?0x3e2744:0x24182e);
-        if(focus)rect(m,12,y+1,3,14,CREAM);
-        if(placed)rect(m,16,y+5,2,6,live?MINT:GOLD);
+        Color ink=id==i?GOLD:live?MINT:found?CREAM:0x937692;
+        enamel(m,12,y,137,16,id==i?0x714029:focus?0x604660:found?0x3e2744:0x24182e);
+        if(id==i)rect(m,14,y+2,4,12,GOLD);
+        else if(placed)rect(m,16,y+5,2,6,live?MINT:GOLD);
         if(found){
             label(m,21,y+5,1,c->name,ink);
             waveform(m,78,y+8,c,ink);
@@ -113,9 +208,9 @@ static void mixing_desk(Market *m)
         int src=a->order[i],set=w->placed&(1u<<src);
         int match=q->hint && src==id;
         focus=q->column==SOCKETS && q->row==i;
-        Color col=set?MINT:match?GOLD:focus?CREAM:0xb192a9;
-        rect(m,157,y,49,16,focus?0x664063:0x39233d);
-        rect(m,207,y+1,174,14,id==src && set?0x53334e:0x24192f);
+        Color col=(set && id==src) || match?GOLD:set?MINT:focus?CREAM:0xb192a9;
+        rect(m,157,y,49,16,match && !set?0x714029:focus?0x664063:0x39233d);
+        rect(m,207,y+1,174,14,id==src && set?0x53334e:focus?0x503550:0x24192f);
         for(int d=0;d<6;d++)rect(m,209+d*30,y+1,1,14,0x442f48);
         snprintf(line,sizeof line,"%02d",i+1);label(m,159,y+5,1,line,col);
         waveform(m,172,y+8,&a->cards[src],col);
@@ -129,7 +224,10 @@ static void mixing_desk(Market *m)
             rect(m,x,up,width,4,0x181223);rect(m,x,up,width,3,trace);
             rect(m,x,up,1,3,set?CREAM:HUSH);
         }
-        if(match || focus)rect(m,157,y+15,224,1,col);
+        if(match && !set){
+            rect(m,343,y+2,36,12,GOLD);
+            label(m,346,y+5,1,"MATCH",INK);
+        }
         stud(m,385,y+8,4,src==id && set?GOLD:set?MINT:0x6c4d63);
     }
     rect(m,209+head/2,59,1,222,q->playing?CREAM:0x795266);
@@ -145,37 +243,21 @@ static void mixing_desk(Market *m)
     for(int i=0;i<JACKS;i++){
         int y=FX_Y+i*FX_H;
         int lit=id>=0 && (w->leads[id]&(1<<i));
-        int hint=q->hint && id>=0 && (a->cards[id].needed&(1<<i));
-        int focus=q->column==PORTS && q->row==i,count=0;
-        for(int j=0;j<CARDS;j++)if(w->leads[j]&(1<<i))count++;
+        int hint=q->hint && id>=0 && (w->placed&(1u<<id)) && (a->cards[id].needed&(1<<i));
+        int focus=q->column==PORTS && q->row==i;
         Color c=jack_colors[i];
-        enamel(m,JACK_X,y,129,36,lit?mix(c,NIGHT,169):0x37233e);
-        if(focus || hint)rect(m,JACK_X+4,y,121,2,hint?c:CREAM);
+        enamel(m,JACK_X,y,129,36,focus?0x5c3958:lit?mix(c,NIGHT,185):0x37233e);
         stud(m,JACK_X+1,y+17,7,c);
         if(lit)rect(m,JACK_X-1,y+15,5,5,CREAM);
-        label(m,JACK_X+16,y+6,2,jack_names[i],c);
+        label(m,JACK_X+16,y+5,2,jack_names[i],c);
         label(m,JACK_X+16,y+24,1,jack_roles[i],CREAM);
-        for(int j=0;j<count;j++)rect(m,JACK_X+69+j*4,y+25,2,5,c);
+        if(lit || hint){
+            rect(m,JACK_X+74,y+21,49,13,lit?MINT:c);
+            label(m,JACK_X+81,y+24,1,lit?"WIRED":"NEEDED",INK);
+        }
     }
-    rect(m,12,286,616,27,0x362339);
-    if(q->failed)SDL_strlcpy(line,"CANNOT SAVE   /   CHECK YOUR PROFILE FOLDER",sizeof line);
-    else if(q->until>0)SDL_strlcpy(line,q->notice,sizeof line);
-    else if(complete(q))SDL_strlcpy(line,"ALL SIGNALS CONNECTED    /    U  OPEN LISTENING ROOM",sizeof line);
-    else if(id<0)SDL_strlcpy(line,w->found?"CHOOSE A FOUND CARD ON THE LEFT   /   K  HEAR":
-        "FIND A REEL   /   I  CITY    THEN   TAB  7   FOR THE TAPE SHOP",sizeof line);
-    else{
-        const Fragment *c=&a->cards[id];
-        if(q->hint)snprintf(line,sizeof line,"%s   /   LANE %02d   /   LIT JACKS SHOW ITS ROUTE",c->name,c->lane+1);
-        else if(!(w->placed&(1u<<id)))snprintf(line,sizeof line,"%s   /   CLICK THE MATCHING WAVE IN MOSAIC   /   K  LISTEN",c->name);
-        else if(w->leads[id]==c->needed)snprintf(line,sizeof line,"%s LIVE   /   PICK ANOTHER CARD OR PRESS I TO RETURN TO THE CITY",c->name);
-        else snprintf(line,sizeof line,"%s   /   MATCH THE FIVE PINS TO THE JACKS FROM TOP TO BOTTOM   /   %d LEFT",
-                      c->name,bit_count(c->needed^w->leads[id]));
-    }
-    label(m,22,296,1,line,GOLD);
-    snprintf(line,sizeof line,"P  %s %d:%02d",q->playing?"PAUSE":"PLAY",head/60,head%60);
-    label(m,18,330,1,line,MINT);label(m,154,330,1,q->hint?"H  HIDE CLUE":"H  SHOW CLUE",CREAM);
-    label(m,282,330,1,"K  HEAR    ARROWS / E  PATCH",HUSH);label(m,508,330,1,"I  RETURN TO CITY",MINT);
-    rect(m,12,349,616,1,0x624058);
+    desk_cursor(m,q);
+    desk_guide(m,head);
 }
 static void listening_room(Market *m)
 {
@@ -250,6 +332,20 @@ static void score_map(Market *m)
     label(m,328,295,1,"I  MOSAIC AND FX CANVAS",MINT);
     label(m,328,315,1,m->player.driver?"STEP OUT OF VAN TO VISIT":"7 8 9  TRAVEL     TAB  RETURN",GOLD);
 }
+static void field_card(Market *m,int id,const char *caption)
+{
+    const Fragment *c=&m->score.album->cards[id];
+    int x=198,y=14;
+    enamel(m,x,y,284,45,GOLD);
+    enamel(m,x+2,y+2,280,41,0x29192f);
+    label(m,x+11,y+8,1,caption,GOLD);
+    label(m,x+11,y+21,2,c->name,CREAM);
+    waveform(m,x+157,y+28,c,MINT);
+    panel_pins(m,x+199,y+28,c,0);
+    char count[8];
+    snprintf(count,sizeof count,"%02d/12",bit_count(m->score.progress.found));
+    label(m,x+242,y+25,1,count,CREAM);
+}
 static void score_hint(Market *m)
 {
     Score *q=&m->score;
@@ -260,9 +356,9 @@ static void score_hint(Market *m)
     else if(complete(q))SDL_strlcpy(text,q->playing?"I   NOW PLAYING   /   MOVEMENT I":"I   OPEN LISTENING ROOM",sizeof text);
     else if(q->progress.found==ALL_CARDS)SDL_strlcpy(text,"I   PLACE CARDS AND PATCH FX",sizeof text);
     else if(h>=0 && !p->room && (missing(q,h,0) || missing(q,h,1) || missing(q,h,2) || missing(q,h,3)))
-        SDL_strlcpy(text,missing(q,h,0)?"E   TAKE THE DOOR REEL":"E   STEP INSIDE",sizeof text);
+        SDL_strlcpy(text,missing(q,h,0)?"E   TAKE CARD FROM DOOR REEL":"E   STEP INSIDE",sizeof text);
     else if(h>=0 && (missing(q,h,1) || missing(q,h,2) || missing(q,h,3))){
-        if(at_reel(p) && missing(q,h,3))SDL_strlcpy(text,"E   TAKE THE BACK REEL",sizeof text);
+        if(at_reel(p) && missing(q,h,3))SDL_strlcpy(text,"E   TAKE CARD FROM BACK REEL",sizeof text);
         else if(missing(q,h,1) || missing(q,h,2)){
             int person=near_person(p);
             int k=person>=0 && missing(q,h,person+1)?person:missing(q,h,1)?0:1;
@@ -281,6 +377,33 @@ static void score_hint(Market *m)
     snprintf(line,sizeof line,"I   MOSAIC     %02d/12 CARDS    %02d/24 CABLES",bit_count(q->progress.found),cable_count(&q->progress));
     label(m,208,y+9,1,line,MINT);
     label(m,208,y+27,1,q->failed?"CHECK SAVE FOLDER   /   PROGRESS UNSAVED":text,GOLD);
+    if(q->failed)return;
+    if(q->until>0 && q->selected>=0)field_card(m,q->selected,q->notice);
+    else if(h>=0 && !complete(q)){
+        int who=near_person(p);
+        int spot=!p->room?0:at_reel(p)?3:who>=0?who+1:-1;
+        if(spot>=0 && missing(q,h,spot))
+            field_card(m,trail[h][spot],spot==0?"DOOR REEL   /   E  TAKE CARD":
+                       spot==3?"BACK REEL   /   E  TAKE CARD":"RESIDENT CARD   /   E  TALK");
+    }
+}
+/* Place an unclaimed card in the scene. Use the same waveform as the
+   board, with the scene depth buffer for occlusion by walls and actors. */
+static void card_marker(Market *m,const Fragment *c,float x,float y,float z)
+{
+    Vec v=eye(m,(Vec){x,y,z});
+    if(v.z<1.1f || v.z>17.f || fabsf(v.x)>v.z+1.f)return;
+    model(m,x,z,m->heading);
+    y+=.055f*sinf(m->time*2.6f);
+    box(m,0,y,0,.76f,.40f,.038f,GOLD);
+    box(m,0,y+.026f,-.022f,.704f,.35f,.016f,NIGHT);
+    for(int j=0;j<16;j++){
+        float h=.019f+.019f*c->wave[2*j];
+        float a=(j-8)*.039f,b=a+.030f;
+        face(m,(Vec){a,y+.20f-h,-.034f},(Vec){b,y+.20f-h,-.034f},
+               (Vec){b,y+.20f+h,-.034f},(Vec){a,y+.20f+h,-.034f},MINT);
+    }
+    world(m);
 }
 static void chapter_props(Market *m)
 {
@@ -289,12 +412,17 @@ static void chapter_props(Market *m)
     const Walker *p=&m->player;
     int live=0;
     for(int i=0;i<CARDS;i++)live|=q->progress.leads[i];
+    if(p->room)for(int i=0;i<2;i++)if(missing(q,p->room-1,i+1)){
+        const Block *b=&neighbours[i];
+        card_marker(m,&q->album->cards[trail[p->room-1][i+1]],b->x,2.29f,b->z);
+    }
     for(int h=0;h<VENUES;h++){
         const Venue *v=&venues[h];
         if(p->room && p->room!=h+1)continue;
         float x=p->room?0:v->x,y=p->room?2.25f:1.62f,z=p->room?v->depth-1.91f:v->z-.71f;
         if(hypotf(p->x-x,p->z-z)>32)continue;
         if(missing(q,h,p->room?3:0)){
+            card_marker(m,&q->album->cards[trail[h][p->room?3:0]],x+(p->room?.89f:1.09f),y+.08f,z);
             model(m,x,z,.4f*sinf(m->time*1.7f));
             y+=.085f*sinf(m->time*2.8f);
             box(m,0,y,0,.74f,.53f,.08f,0xffb352);
@@ -326,15 +454,17 @@ static void chapter_hud(Market *m)
     if(!q->album || m->help || p->talk || m->materials.picking || p->driver || p->auto_walk ||
        near_station(p)>=0 || in_court(p)){
         hud(m);
-        if(q->album && p->talk>=2 && missing(q,p->room-1,p->talk-1))
+        if(q->album && p->talk>=2 && missing(q,p->room-1,p->talk-1)){
+            field_card(m,trail[p->room-1][p->talk-1],"RESIDENT CARD   /   E  KEEP AND TAKE");
             label(m,423,235,1,"E  KEEP AND TAKE CARD",GOLD);
+        }
         return;
     }
     if(m->map){city_map(m);return;}
     if(p->room){
         hud(m);
         if(at_reel(p) && missing(q,p->room-1,3)){
-            panel(m,199,312,241,35);label(m,222,322,2,"E   TAKE REEL",GOLD);
+            panel(m,199,312,241,35);label(m,222,322,2,"E   TAKE CARD",GOLD);
         }
     }else{
         panel(m,14,14,161,45);label(m,23,21,2,district_name(p),CREAM);
@@ -344,7 +474,7 @@ static void chapter_hud(Market *m)
         panel(m,14,248,92,98);plot_city(m,0);
         panel(m,14,228,92,19);label(m,24,234,1,"TAB  MAP",MINT);
         int d=near_door(p);
-        const char *prompt=d>=0?(missing(q,d,0)?"E  TAKE DOOR REEL":"E  ENTER"):nearby(p)>=0?"E  DRIVE":
+        const char *prompt=d>=0?(missing(q,d,0)?"E  TAKE CARD":"E  ENTER"):nearby(p)>=0?"E  DRIVE":
             at_stall(p)?"E  TALK":p->held || pickup(p)>=0?"Q  MOVE TILE":"WASD  WALK";
         panel(m,176,315,283,31);label(m,192,323,2,prompt,GOLD);
         label(m,478,329,1,"RIGHT DRAG  ORBIT",CREAM);
