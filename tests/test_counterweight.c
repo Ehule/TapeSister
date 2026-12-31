@@ -5,6 +5,7 @@
 #define main tapesister_application_main
 #include "../src/main_sdl.c"
 #undef main
+#include "../src/game_host.inc"
 #include <assert.h>
 
 static AudioState sound;
@@ -1688,20 +1689,8 @@ int main(int argc,char **argv)
     SDL_setenv("TAPESISTER_CAPTURES","cw-test-takes",1);
     assert(!SDL_Init(SDL_INIT_AUDIO|SDL_INIT_VIDEO|SDL_INIT_TIMER));
     host=SDL_CreateWindow("Test",0,0,640,400,0);assert(host);
-    ts_ui_init(&view);ts_live_ui=&view;ts_live_config=&view.config;
-    ts_note_bank_init(&sound.notes);ts_performance_init(&sound.performance);
-    ts_capture_init(&sound.capture);ts_keyboard_sequence_init(&sound.keyboard_sequence);
-    ts_tracker_playback_init(&sound.tracker);ts_sister_runtime_init(&sound.sister);
-    ts_audio_mixer_init(&sound.mixer);tapeLinkReaderInit(&sound.live_link);
-    ts_instrument_init(&bank);sound.output_rate=48000;sound.output_device_channels=2;
-    sound.output_range=(TsAudioChannelRange){1,0};sound.fm_output_gain=sound.fm_output_target=1;
-    ts_speakers_default(&sound.speakers);char error[256];
-    assert(ts_sister_runtime_reconfigure(&sound.sister,48000,2,error,sizeof error));
-    view.mosaic=sound.mosaic=ts_mosaic_create();assert(view.mosaic);
-    SDL_AudioSpec wanted={0},obtained;
-    wanted.freq=48000;wanted.samples=256;wanted.channels=2;wanted.format=AUDIO_F32SYS;
-    wanted.callback=audio_callback;wanted.userdata=&sound;
-    device=ts_audio_open_device(NULL,0,&wanted,&obtained,0);assert(device);
+    device=game_host_open(&sound,&view,&bank);
+    assert(device);
     if(echo)echo_controls_test();
     else if(branch)score_branch_test();
     else{
@@ -1716,7 +1705,7 @@ int main(int argc,char **argv)
         card_links_test();
         score_test();
     }
-    ts_audio_close_device(device);performance_close();SDL_DestroyWindow(host);
-    ts_mosaic_free(sound.mosaic);project_audio_free(&sound);ts_instrument_free(&bank);
+    game_host_close(device,&sound,&bank);
+    SDL_DestroyWindow(host);
     SDL_Quit();puts("Counterweight OK");return 0;
 }
