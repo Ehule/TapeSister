@@ -137,7 +137,8 @@ static void runtime_matrix_prepare(TsSisterRuntime *r,const TsSisterSourceFrames
     }
     live[TS_MATRIX_FM-TS_MATRIX_NODES]=ts_stereo_frame_sanitize_inline(s->fm);live[TS_MATRIX_LINK-TS_MATRIX_NODES]=ts_stereo_frame_sanitize_inline(s->tapehead);
     live[TS_MATRIX_MOSAIC-TS_MATRIX_NODES]=s->mosaic;
-    live[TS_MATRIX_TILES-TS_MATRIX_NODES]=frame_add(ts_stereo_frame_sanitize_inline(s->live_tiles),frame_scale(frame.keyboard_dry,s->matrix_program_gain));
+    live[TS_MATRIX_TILES-TS_MATRIX_NODES]=sums->timeline && sums->timeline->tiles_taken?(TsStereoFrame){0}:
+        frame_add(ts_stereo_frame_sanitize_inline(s->live_tiles),frame_scale(frame.keyboard_dry,s->matrix_program_gain));
     /* Only the ordinary tracker mix reaches this bus. Explicit track/tile
        routes have already been removed by the voice router and stay direct. */
     for(int role=0;role<TS_TESSA_OUTPUTS;++role)

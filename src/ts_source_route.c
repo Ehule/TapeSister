@@ -220,6 +220,7 @@ void ts_source_route_mix_reuse(TsSourceRouteMix *mix,const TsSourceRouteMix *map
 }
 void ts_source_route_graph_copy(TsSourceRouteMix *to,const TsSourceRouteMix *from)
 {
+    to->timeline=from->timeline;
     if(from->graph_mask==UINT64_MAX || from->graph_mask_high==UINT64_MAX)
         memcpy(to->graph,from->graph,sizeof(to->graph));
     else {

@@ -94,6 +94,8 @@ void ts_matrix_process_span(TsRoutingMatrix *m,TsMatrixSpan *span,unsigned frame
         }
         if(sc>=0)m->sidechain=key[frames-1];
         fn(context,n,input,key,output,frames);
+        if(n>=TS_MATRIX_EFFECT_BASE)for(unsigned j=0;j<frames;++j)
+            output[j]=ts_timeline_output(span->sums[j].timeline,n,0,output[j]);
         if(rack) {
             for(unsigned j=0;j<frames;++j)output[j]=ts_stereo_frame_sanitize_inline(output[j]);
             ts_rack_row(rack,n,output,frames);ts_rack_flush(rack,n,span->sums,frames);

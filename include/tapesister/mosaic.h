@@ -82,11 +82,18 @@ typedef enum {
 
 /* Sources are immutable. Model mutations require the host's audio lock;
    source allocation, collection, project IO and editor work stay on the UI thread. */
+enum { TS_MOSAIC_TILES=TS_AUDIO_CHANNEL_CAPACITY+1, TS_MOSAIC_CARD,
+       TS_MOSAIC_GROUPS=32, TS_MOSAIC_DRAW_POINTS=65 };
+enum { TS_FADE_LINEAR, TS_FADE_POWER, TS_FADE_EXP, TS_FADE_S, TS_FADE_DRAW };
+typedef struct {
+    uint64_t donor; /* Stable Mosaic card id. Never a voice index. */
+    uint8_t group,curve,post,draw[TS_MOSAIC_DRAW_POINTS];
+} TsMosaicRouting;
 typedef struct TsMosaicSource {
     TsSample sample,eq_dry;
     char video_path[1024]; /* Immutable file/folder reference; video owns no audio. */
     int video_pool;
-    unsigned input_first, input_channels; /* One-based mono or odd/even pair. Zero for media. */
+    unsigned input_first, input_channels; /* Physical channel or internal input. Zero for media. */
     TsPatternCard *pattern;
     TsMasterEqControls eq;
     uint64_t hash,eq_dry_hash;
@@ -112,6 +119,7 @@ typedef struct {
     double dj_in, dj_tempo;
     uint32_t dj_mute;
     TsMemorySide memory_in,memory_out;
+    TsMosaicRouting routing;
     double fade_in, fade_out; /* Seconds on the arrangement timeline. */
     TsSourceRoute output_route; /* matrix_enabled: custom; otherwise Mosaic bus. */
     /* Live audio loops are independent players, never extra timeline voices.
@@ -173,6 +181,19 @@ typedef struct {
     int count, active, budget, dirty;
 } TsMosaicInputPlan;
 
+/* Resolved once per schedule. CARD inputs run after both ordinary and INF
+   players so slot order never affects phase or adds a block of latency. */
+typedef struct {
+    int donor[TS_MOSAIC_EVENTS],deferred[TS_MOSAIC_EVENTS],pending,tiles;
+    int tapped[TS_MOSAIC_EVENTS],tap_count,claimed[TS_MOSAIC_EVENTS];
+    int solo[TS_MOSAIC_EVENTS],post[TS_MOSAIC_EVENTS],post_count;
+    TsTimelineReturn returns[TS_MOSAIC_EVENTS];
+    TsStereoFrame sample[TS_MOSAIC_EVENTS];
+    float target[TS_MOSAIC_EVENTS];
+    double time;
+    unsigned offset;
+} TsMosaicRoutingPlan;
+
 /* Audio-owned, allocation-free working set. Slots stay in storage order when
    mixing, preserving floating-point summation and per-card route ownership. */
 typedef struct {
@@ -180,6 +201,7 @@ typedef struct {
     int active_count, pending_count, any_solo, valid;
     int live[TS_MOSAIC_EVENTS], live_count;
     TsMosaicInputPlan inputs;
+    TsMosaicRoutingPlan routing;
     double end, expected_time;
     TsMosaicRange marker_range;
     uint64_t revision;
@@ -300,6 +322,9 @@ TsMosaic *ts_mosaic_create(void);
 void ts_mosaic_input_frame(const TsStereoFrame *pairs,unsigned channels);
 TsMosaicSource *ts_mosaic_input_source(TsMosaic *,unsigned first,unsigned channels);
 void ts_mosaic_input_defaults(TsMosaicEvent *);
+void ts_mosaic_fade_pair(const TsMosaicRouting *,float t,float *in,float *out);
+int ts_mosaic_can_feed(const TsMosaicEvent *);
+int ts_mosaic_post_target(const TsMosaic *,const TsMosaicEvent *,TsTimelineReturn *);
 int ts_mosaic_input_patched(const TsMosaicEvent *);
 /* Card-major automatic input envelopes for the visible timeline. */
 void ts_mosaic_input_plot(const TsMosaic *,int solo,double start,double step,int rows,uint8_t *plot);

@@ -21,8 +21,15 @@ Inherited track-to-tile routing remains visible under **Routing**.
 For timed routing, drag [live input cards](MOSAIC.md#live-input-cards) into
 Mosaic. Each appears as a separate source in FX Canvas, even before it is
 patched. Connect **IN 1/2 A** and **IN 1/2 B** to different effects and
-overlap them on the timeline to crossfade the input feeding those effects.
-The plain hardware **IN 1/2** row remains independent of the timeline.
+overlap them on the timeline. The plain hardware **IN 1/2** row remains
+independent. **LIVE TILES** and **FROM CARD** can supply a performance or
+one looping phrase in place of a physical input.
+
+Double-click the incoming card in Mosaic to [draw the crossfade](MOSAIC.md#timeline-routing).
+PRE controls what enters an effect. POST controls the entire return of the
+directly connected numbered effect. Give each POST path a dedicated board
+and keep unrelated cables off its input. The FX Canvas detail shows the
+effective mode. A shared destination on the same canvas falls back to PRE.
 
 - Drag an output port on the right of a node to an input port on the left.
   Every destination sums its incoming connections. Fan out to multiple effects

@@ -187,7 +187,10 @@ static int mosaic_sources_event(const SDL_Event *event,SDL_AudioDeviceID device,
         if(local<16 && (x-10)%49<44 && (y-74)%34<28 && n<ui->mosaic_source_count) {
             if(ui->mosaic_sources[n].input_first){
                 unsigned first=ui->mosaic_sources[n].input_first,channels=ui->mosaic_sources[n].input_channels;
-                if(channels==2)snprintf(ui->mosaic_source_hover,sizeof(ui->mosaic_source_hover),
+                if(first>TS_AUDIO_CHANNEL_CAPACITY)snprintf(ui->mosaic_source_hover,sizeof(ui->mosaic_source_hover),"%s",
+                    first==TS_MOSAIC_CARD?"SELECT AN AUDIO CARD OR LIVE LOOP THEN DRAG CARD / F9 TO PATCH":
+                    "LIVE TILES / PLAY THE SAMPLE BANK OR LAUNCH LOOPS / F9 TO PATCH");
+                else if(channels==2)snprintf(ui->mosaic_source_hover,sizeof(ui->mosaic_source_hover),
                     "STEREO IN %u/%u / DRAG TO TIMELINE / F9 TO PATCH",first,first+1);
                 else snprintf(ui->mosaic_source_hover,sizeof(ui->mosaic_source_hover),
                     "MONO IN %u / DRAG TO TIMELINE / F9 TO PATCH",first);
@@ -232,6 +235,11 @@ static int mosaic_sources_event(const SDL_Event *event,SDL_AudioDeviceID device,
     }
     if(down && event->button.button==SDL_BUTTON_LEFT && sidebar) {
         int n=ui->mosaic_source_offset+((y-74)/34)*2+(x-10)/49;
+        if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS && y>=311 && y<327){
+            const TsMosaicEvent *input=ts_mosaic_find(ui->mosaic,ui->mosaic_selected);
+            if(input && input->source->input_first)return mosaic_enter(device,audio,ui,instrument,c,input->id);
+            snprintf(ui->status,sizeof(ui->status),"SELECT A ROUTING CARD FIRST / DOUBLE CLICK IT TO EDIT");return 1;
+        }
         if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS &&
            (n>=ui->mosaic_source_count || !ui->mosaic_sources[n].input_first || (x-10)%49>=44 || (y-74)%34>=28))return 1;
         mosaic_drag_end(ui,c);mosaic_source_drag(ui,instrument,c,n);
@@ -254,7 +262,7 @@ static int mosaic_sources_event(const SDL_Event *event,SDL_AudioDeviceID device,
             c->source_group=c->picked_count>0;
         }
         if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS)
-            snprintf(ui->status,sizeof(ui->status),"DROP ON TIMELINE / OVERLAP THE SAME INPUT TO CROSSFADE");
+            snprintf(ui->status,sizeof(ui->status),"DROP ON TIMELINE / OVERLAP TO FADE / DOUBLE CLICK TO EDIT");
         else if(!ui->mosaic_source_keys)snprintf(ui->status,sizeof(ui->status),"SOURCES: SHIFT CLICK ADD / DRAG ROW / CTRL+R SCATTER");
         return 1;
     }

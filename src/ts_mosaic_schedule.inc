@@ -21,6 +21,7 @@ static void mosaic_schedule_prepare(TsMosaic *m)
 {
     TsMosaicSchedule *s=&m->schedule;
     s->inputs.active=0;s->inputs.dirty=1;
+    mosaic_routing_prepare(m);
     s->active_count=s->pending_count=s->any_solo=s->live_count=0;s->end=0;
     for(int i=0;i<TS_MOSAIC_EVENTS;++i) {
         const TsMosaicEvent *e=&m->events[i];

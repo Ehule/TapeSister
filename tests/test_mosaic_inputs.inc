@@ -102,3 +102,101 @@ static void test_input_storage(void)
     assert(!ts_mosaic_load(loaded,dir,error,sizeof(error)) && ts_mosaic_hash(loaded)==before);
     remove("mosaic-input-storage/mosaic.tsm");RMDIR(dir);ts_mosaic_free(m);ts_mosaic_free(loaded);
 }
+
+static void test_routing_curves(void)
+{
+    TsMosaic *m=ts_mosaic_create();assert(m);m->gain=1;
+    TsMosaicEvent *a=ts_mosaic_add(m,ts_mosaic_input_source(m,1,2),0,0);
+    TsMosaicEvent *b=ts_mosaic_add(m,ts_mosaic_input_source(m,3,2),1,0);
+    TsMosaicEvent *c=ts_mosaic_add(m,ts_mosaic_input_source(m,5,2),0,0);
+    a->duration=b->duration=2;
+    a->output_route.matrix_gain[17]=b->output_route.matrix_gain[18]=c->output_route.matrix_gain[19]=1000;
+    TsStereoFrame pairs[]={{.5f,-.25f},{-.25f,.5f},{.1f,-.2f}};
+    ts_mosaic_input_frame(pairs,6);
+    TsSourceRouteMix mix=input_at(m,1.5);
+    assert(mix.graph[17].l==.5f && mix.graph[18].l==-.25f);
+    a->routing.group=b->routing.group=7;
+    const float expected[]={.25f,.38268343f,.03205860f,.15625f,192/255.f};
+    b->routing.draw[16]=192;b->routing.draw[32]=96;b->routing.draw[64]=255;
+    for(int shape=0;shape<=TS_FADE_DRAW;++shape){
+        b->routing.curve=shape;
+        mix=input_at(m,1.25);
+        float in=expected[shape],out=shape==TS_FADE_POWER?.92387953f:1-in;
+        assert(fabsf(mix.graph[17].l-.5f*out)<1e-5f && fabsf(mix.graph[18].r-.5f*in)<1e-5f);
+        assert(mix.graph[19].l==.1f && mix.graph[19].r==-.2f);
+        uint8_t band[TS_MOSAIC_EVENTS]={0};ts_mosaic_input_plot(m,0,1.25,.001,1,band);
+        assert(band[1]==(uint8_t)(255*in+.5f));
+    }
+    mix=input_at(m,1.5);assert(fabsf(mix.graph[18].r-.5f*96/255)<1e-5f);
+    b->routing.post=1;assert(ts_mosaic_post_target(m,b,NULL));
+    c->output_route.matrix_gain[18]=1000;assert(!ts_mosaic_post_target(m,b,NULL));
+    c->output_route.matrix_gain[18]=0;
+    TsMosaicEvent *tiles=ts_mosaic_add(m,ts_mosaic_input_source(m,TS_MOSAIC_TILES,2),0,0);
+    assert(tiles);tiles->output_route.matrix_gain[20]=1000;
+    TsTimelineReturn wet[4];TsTimelineFrame host={.tiles={.3f,-.2f},.returns=wet,.capacity=4};
+    ts_mosaic_seek(m,1.49);m->playing=1;ts_mosaic_begin_block(m,11);
+    for(int i=0;i<11;++i){
+        host.count=0;mix=(TsSourceRouteMix){.timeline=&host};ts_mosaic_read_routed(m,1000,&mix);
+    }
+    assert(host.tiles_taken && mix.graph[20].l==.3f && mix.graph[20].r==-.2f);
+    assert(host.count==1 && mix.graph[18].r==.5f && fabsf(wet[0].gain-96/255.f)<1e-5f);
+    ts_mosaic_input_frame(NULL,0);
+    char error[160];const char *dir="mosaic-routing-storage";MKDIR(dir);
+    TsMosaic *loaded=ts_mosaic_create();
+    assert(ts_mosaic_save(m,dir,error,sizeof(error)) && ts_mosaic_load(loaded,dir,error,sizeof(error)));
+    assert(ts_mosaic_hash(loaded)==ts_mosaic_hash(m));
+    assert(!memcmp(&loaded->events[1].routing,&b->routing,sizeof(b->routing)));
+    assert(loaded->events[3].source->input_first==TS_MOSAIC_TILES);
+    uint64_t before=ts_mosaic_hash(loaded);
+    FILE *f=fopen("mosaic-routing-storage/mosaic.tsm","r+b");assert(f);char line[4096];long at=0;
+    while(fgets(line,sizeof(line),f) && strncmp(line,"ROUTING ",8))at=ftell(f);
+    assert(!fseek(f,at,SEEK_SET) && fputs("ROUTING 0 0 9 ",f)>=0 && !fclose(f));
+    assert(!ts_mosaic_load(loaded,dir,error,sizeof(error)) && ts_mosaic_hash(loaded)==before);
+    remove("mosaic-routing-storage/mosaic.tsm");RMDIR(dir);ts_mosaic_free(m);ts_mosaic_free(loaded);
+}
+
+/* Compare the sum of both paths with an independent uninterrupted voice,
+   across multiple wraps, including an INF player scheduled after the inputs. */
+static void test_card_tap(int live)
+{
+    TsMosaic *m=live_fixture(),*ref=live_fixture();
+    TsMosaicEvent *feed=&m->events[0],*original=&ref->events[0];
+    feed->live=original->live=live;feed->looping=original->looping=!live;
+    feed->duration=original->duration=live?.25:3.4;
+    feed->gain=original->gain=.68f;feed->pan=original->pan=.4f;
+    TsMosaicSource *src=ts_mosaic_input_source(m,TS_MOSAIC_CARD,2);assert(src);
+    TsMosaicEvent *a=ts_mosaic_add(m,src,0,0);a->duration=2;
+    a->routing.donor=feed->id;a->output_route.matrix_gain[17]=1000;
+    TsMosaicEvent *b=ts_mosaic_copy(m,a->id,1,0);assert(b);b->duration=2.5;
+    b->output_route.matrix_gain[17]=0;b->output_route.matrix_gain[18]=1000;
+    /* Put the source last and let the same timeline launch it normally. */
+    m->events[3]=*feed;*feed=(TsMosaicEvent){0};feed=&m->events[3];
+    if(live)original->duration=3.5;
+    m->playing=ref->playing=1;double energy=0;
+    for(int n=0;n<3400;++n){
+        if(n%127==0){ts_mosaic_begin_block(m,127);ts_mosaic_begin_block(ref,127);}
+        TsTimelineFrame host={0};TsSourceRouteMix mix={.timeline=&host};
+        TsStereoFrame dry=ts_mosaic_read_routed(m,1000,&mix),raw=ts_mosaic_read(ref,1000);
+        assert(!dry.l && !dry.r);
+        float share=fmaxf(0,fminf(1,n/1000.f-1));
+        assert(fabsf(mix.graph[17].l-raw.l*(1-share))<.00001f);
+        assert(fabsf(mix.graph[18].r-raw.r*share)<.00001f);
+        energy+=fabs(raw.r);
+    }
+    assert(energy>25);
+    if(live){
+        char error[160];const char *dir="mosaic-route-loop";MKDIR(dir);
+        TsMosaic *loaded=ts_mosaic_create();
+        assert(ts_mosaic_save(m,dir,error,sizeof(error)) && ts_mosaic_load(loaded,dir,error,sizeof(error)));
+        TsMosaicEvent *card=ts_mosaic_find(loaded,a->id);
+        assert(card && card->routing.donor==feed->id && ts_mosaic_find(loaded,card->routing.donor)->live);
+        ts_mosaic_free(loaded);remove("mosaic-route-loop/mosaic.tsm");remove("mosaic-route-loop/mosaic-001.wav");RMDIR(dir);
+    }
+    feed->muted=1;
+    for(int i=0;i<12;++i){
+        TsTimelineFrame host={0};TsSourceRouteMix mix={.timeline=&host};
+        ts_mosaic_read_routed(m,1000,&mix);
+        if(i>6)assert(!mix.graph[18].l && !mix.graph[18].r);
+    }
+    ts_mosaic_free(ref);ts_mosaic_free(m);
+}

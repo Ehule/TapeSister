@@ -891,6 +891,8 @@ typedef struct CwTrack {
 typedef struct {
     TsAudioBuses buses;
     TsSourceRouteMix routes;
+    TsTimelineFrame timeline;
+    TsTimelineReturn returns[2*TS_MOSAIC_EVENTS];
     TsStereoFrame clean_reference;
     TsStereoFrame synth, performance_input, keyboard_dry, source_dry, raw_mix;
     unsigned tracker_flags;
@@ -1574,6 +1576,19 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         /* Consume each FIFO/duplex frame once. The ordinary input rows and
            both sides of a Gallery fade see the identical hardware samples. */
         if(matrix){
+            saved->timeline=(TsTimelineFrame){.tiles=tile_audition,.returns=saved->returns,.capacity=2*TS_MOSAIC_EVENTS};
+            audio->clean.timeline=&saved->timeline;
+            /* A sounding Sister keyboard bank forces chronological playback.
+               Read it before Mosaic so TILES also hears notes begun with
+               POWER on. The runtime consumes these routes exactly once. */
+            if(count==1){
+                TsSourceRouteMix *manual=&audio->sister.manual_routes;
+                ts_source_route_mix_reuse(manual,&audio->sister.clean_output);
+                TsStereoFrame keys=ts_performance_read_routed(&audio->sister.performance,NULL,manual);
+                saved->timeline.manual_keys=keys;saved->timeline.manual_ready=1;
+                saved->timeline.tiles.l+=keys.l*audio->sister.performance_gain_current[3];
+                saved->timeline.tiles.r+=keys.r*audio->sister.performance_gain_current[3];
+            }
             unsigned channels=ts_insert_matrix_read(&audio->sister.insert,sister_sources->matrix_input);
             if(!audio->offline_stereo)ts_mosaic_input_frame(sister_sources->matrix_input,channels);
         }
@@ -1639,8 +1654,10 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         sister_sources->mosaic = buses.mosaic;
         sister_sources->live_tiles = buses.live_tiles;
         if(matrix_tile_audition) {
-            sister_sources->live_tiles.l+=tile_audition.l;
-            sister_sources->live_tiles.r+=tile_audition.r;
+            if(!saved->timeline.tiles_taken){
+                sister_sources->live_tiles.l+=tile_audition.l;
+                sister_sources->live_tiles.r+=tile_audition.r;
+            }
             /* Retain the original pre-routing audition tap for CAPTURE. */
             buses.legacy_preview.l+=tile_audition.l;
             buses.legacy_preview.r+=tile_audition.r;
