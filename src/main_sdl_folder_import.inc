@@ -1,4 +1,6 @@
+typedef struct CrateDelivery CrateDelivery;
 typedef struct {
+    CrateDelivery *delivery;
     SDL_Thread *thread;
     SDL_atomic_t cancel, done;
     TsSampleFolderImport *load;
@@ -13,10 +15,12 @@ static int folder_import_cancelled(void *userdata)
     return SDL_AtomicGet(&((FolderImportWorker *)userdata)->cancel) != 0;
 }
 
-static int folder_import_main(void *userdata)
+#include "main_sdl_crate.inc"
+
+static int SDLCALL folder_import_main(void *userdata)
 {
     FolderImportWorker *worker = userdata;
-    worker->ok = ts_sample_folder_decode(worker->load, worker->directory,
+    worker->ok = worker->delivery ? crate_decode(worker) : ts_sample_folder_decode(worker->load, worker->directory,
         folder_import_cancelled, worker, worker->error, sizeof(worker->error));
     SDL_AtomicSet(&worker->done, 1);
     return 0;
@@ -25,9 +29,14 @@ static int folder_import_main(void *userdata)
 static void discard_folder_import(void)
 {
     FolderImportWorker *worker = folder_import_worker;
-    if (!worker) return;
+    if (!worker) { crate_stop(); return; }
     SDL_AtomicSet(&worker->cancel, 1);
     SDL_WaitThread(worker->thread, NULL);
+    if (worker->delivery) {
+        crate_ack(worker->delivery,0,"TapeSister closed before import");
+        free(worker->delivery);
+    }
+    crate_stop();
     ts_sample_folder_dispose(worker->load);
     free(worker);
     folder_import_worker = NULL;
@@ -82,6 +91,11 @@ static void poll_folder_import(SDL_AudioDeviceID device, AudioState *audio,
     if (!worker || !SDL_AtomicGet(&worker->done)) return;
     SDL_WaitThread(worker->thread, NULL);
     int ok = worker->ok && !SDL_AtomicGet(&worker->cancel);
+    if (ok && worker->delivery && (worker->delivery->serial != crate_receiver.serial ||
+        audio->capture.state != TS_CAPTURE_IDLE || pages->mosaic_bank)) {
+        snprintf(worker->error, sizeof(worker->error), "Project or recording state changed");
+        ok = 0;
+    }
     if (ok) {
         lock_edit(device, audio);
         ok = ts_sample_folder_publish(worker->load, pages, instrument,
@@ -90,7 +104,18 @@ static void poll_folder_import(SDL_AudioDeviceID device, AudioState *audio,
     }
     ui->file_busy = 0;
     ui->file_busy_label[0] = '\0';
-    if (ok) {
+    if (worker->delivery) {
+        CrateDelivery *d = worker->delivery;
+        crate_ack(d,ok,SDL_AtomicGet(&worker->cancel) ? "Crate cancelled" : worker->error);
+        if (ok) {
+            ui->sample_page_count=(int)pages->page_count;
+            ts_ui_reset_parent_view(ui,instrument->parent.frames);
+            snprintf(ui->status,sizeof(ui->status),"SAMPLESISTER +%u / PAGE %zu TILE %d TO PAGE %zu TILE %d",
+                d->count,d->at[0].page,d->at[0].slot+1,d->at[d->count-1].page,d->at[d->count-1].slot+1);
+        } else snprintf(ui->status,sizeof(ui->status),"CRATE NOT LOADED - %.122s",
+            SDL_AtomicGet(&worker->cancel) ? "CANCELLED" : worker->error);
+        free(d);
+    } else if (ok) {
         TsSampleFolderSummary result = ts_sample_folder_summary(worker->load);
         ui->sample_page_count = (int)pages->page_count;
         ui->load_bank_slot = -1;

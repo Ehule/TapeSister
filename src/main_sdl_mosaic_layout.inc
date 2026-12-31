@@ -6,7 +6,7 @@ static int mosaic_layout_active(void)
 {
     const TsUiState *ui=main_layout_ui;
     return ui && ui->mosaic_open && !ui->tracker_open && !ui_dialog_open(ui) &&
-        !ui->master_eq_open && !ui->router_open && !ui->mosaic_live_open &&
+        !ui->master_eq_open && !ui->router_open && !ui->dj_open && !ui->mosaic_live_open &&
         !ui->mosaic_marker_open && !ui->mosaic_views_open && !ui->mosaic_grid_open &&
         !ui->mosaic_array_open && !ui->mosaic_video_open && !ui->mosaic_context_open &&
         !ui->mosaic_loop_open && !ui->mosaic_align_open && !ui->mosaic_scatter_open &&

@@ -59,7 +59,7 @@ static void mosaic_card_info(TsFramebuffer *fb,const TsUiState *ui)
     text(fb,164,24,e->name,ink,1);if(!hovering)return;
     char line[100];
     unsigned minutes=(unsigned)(e->start/60);double seconds=e->start-minutes*60;
-    const char *state=e->muted?"MUTE":e->solo?"SOLO":e->source && e->source->video_path[0]?"VISUAL":e->live?"LIVE":e->looping?"LOOP":"ONCE";
+    const char *state=e->muted?"MUTE":e->solo?"SOLO":e->source && e->source->video_path[0]?"VISUAL":e->source && e->source->input_first?"INPUT":e->live?"LIVE":e->looping?"LOOP":"ONCE";
     if(ui->mosaic_seconds_only)snprintf(line,sizeof(line),"CARD %llu / %.3FS / %.3FS / %s",
         (unsigned long long)e->id,e->start,e->duration,state);
     else snprintf(line,sizeof(line),"CARD %llu / %02u:%06.3F / %.3FS / %s",

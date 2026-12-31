@@ -46,7 +46,7 @@ static int mosaic_pitch_wheel(const SDL_Event *event,SDL_AudioDeviceID device,Ts
     int delta=wheel_event_detents(event,0),low=-127,high=127,count=0;
     if(!delta)return 1; /* SDL accumulates fractional wheel motion into detents. */
     for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(mosaic_chosen(ui,i)) {
-        const TsMosaicEvent *e=&ui->mosaic->events[i];if(e->source->video_path[0])continue;
+        const TsMosaicEvent *e=&ui->mosaic->events[i];if(e->source->input_first || e->source->video_path[0])continue;
         ++count;for(int n=0;n<e->note_count;++n){low=SDL_max(low,-e->notes[n]);high=SDL_min(high,127-e->notes[n]);}
     }
     /* Clamp the whole selection together to preserve every interval. */
@@ -56,7 +56,7 @@ static int mosaic_pitch_wheel(const SDL_Event *event,SDL_AudioDeviceID device,Ts
     if(device)SDL_LockAudioDevice(device);
     ts_mosaic_checkpoint(ui->mosaic);
     for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(mosaic_chosen(ui,i)) {
-        TsMosaicEvent *e=&ui->mosaic->events[i];if(e->source->video_path[0])continue;
+        TsMosaicEvent *e=&ui->mosaic->events[i];if(e->source->input_first || e->source->video_path[0])continue;
         for(int n=0;n<e->note_count;++n)e->notes[n]+=delta;
         ++e->revision;
     }

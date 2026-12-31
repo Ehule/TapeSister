@@ -45,7 +45,7 @@ void ts_insert_default(TsInsertControls *controls);
 int ts_insert_valid(const TsInsertControls *controls);
 void ts_insert_init(TsInsert *insert);
 void ts_insert_free(TsInsert *insert);
-void ts_insert_matrix_read(TsInsert *insert,TsStereoFrame input[TS_AUDIO_PAIR_CAPACITY]);
+unsigned ts_insert_matrix_read(TsInsert *insert,TsStereoFrame input[TS_AUDIO_PAIR_CAPACITY]);
 void ts_insert_prepare(TsInsert *insert, unsigned sample_rate);
 /* Master callback, before processing its frames. Sizes the RETURN bridge in
    capture-rate frames and publishes the producer burst size for separate SEND. */

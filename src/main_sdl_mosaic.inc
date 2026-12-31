@@ -1,3 +1,4 @@
+#include "tapesister/dj.h"
 static void mosaic_gallery_snapshot(TsUiState *,const TsMosaicGallery *);
 static void mosaic_scale_motion(TsUiState *,MosaicController *,int,int,SDL_Keymod);
 static TsMosaicEvent *mosaic_card_at(const TsUiState *,int,int);
@@ -31,6 +32,10 @@ static void mosaic_poll(SDL_AudioDeviceID device,TsUiState *ui,
 
     if(!ui->mosaic_open || c->active)c->mix_drag=c->mix_changed=c->volume_drag=c->pan_active=ui->mosaic_loop_drag=ui->mosaic_marker_drag=0;
     if(device)SDL_LockAudioDevice(device);
+    if(!ui->mosaic_open || c->active){
+        ui->dj_open=ui->dj_drag=0;
+        ui->mosaic->dj_left=ui->mosaic->dj_right=0;
+    }
     ts_mosaic_pattern_retire(ui->mosaic);
     for(int i=0;i<TS_MOSAIC_EVENTS;++i)ui->mosaic_pattern_pending[i]=ui->mosaic->pattern_retired[i]!=NULL;
     int release_preview=!ui->mosaic->audition_id && ui->mosaic->audition_source.source!=NULL;
@@ -429,6 +434,13 @@ static void mosaic_source_drag(TsUiState *ui,const TsInstrument *instrument,Mosa
     if(n<0 || n>=ui->mosaic_source_count)return;
     char error[160];TsMosaicEvent *e=ts_mosaic_find(ui->mosaic,ui->mosaic_sources[n].event);
     if(e)c->source_drag=*e;
+    else if(ui->mosaic_sources[n].input_first){
+        TsMosaicSource *source=ts_mosaic_input_source(ui->mosaic,
+            ui->mosaic_sources[n].input_first,ui->mosaic_sources[n].input_channels);
+        if(!source)return;
+        c->source_drag=(TsMosaicEvent){.source=source,.note_count=1,.notes={60},.gain=1,.tuning={60,0}};
+        ts_mosaic_input_defaults(&c->source_drag);ts_mosaic_input_label(ui->mosaic,&c->source_drag);
+    }
     else if(ui->mosaic_sources[n].bank_page==-3 || (ui->mosaic_sources[n].source && ui->mosaic_sources[n].source->pattern)){
         TsMosaicSource *source=ui->mosaic_sources[n].source;
         if(!source)source=tracker_card_blank(ui->mosaic,ui->status,sizeof(ui->status));
@@ -467,7 +479,7 @@ static void mosaic_source_drag(TsUiState *ui,const TsInstrument *instrument,Mosa
         if(d->crossfade>(d->last-d->first)/2)d->crossfade=(d->last-d->first)/2;
         snprintf(d->name,sizeof(d->name),"%.63s",sample->name);
     }
-    if(!e)c->source_drag.duration=c->source_drag.source->pattern?c->source_drag.source->pattern->duration:(double)(c->source_drag.last-c->source_drag.first)/c->source_drag.source->sample.sample_rate;
+    if(!e && !c->source_drag.source->input_first)c->source_drag.duration=c->source_drag.source->pattern?c->source_drag.source->pattern->duration:(double)(c->source_drag.last-c->source_drag.first)/c->source_drag.source->sample.sample_rate;
     c->source_drag.muted=c->source_drag.solo=0;
     ++c->source_drag.source->pins;c->drag_epoch=ui->mosaic->epoch;c->drag=3;c->drag_slot=n;
     ui->mosaic_source_selected=n;
@@ -482,7 +494,7 @@ static void mosaic_keyboard_select(SDL_AudioDeviceID device,AudioState *a,TsUiSt
     const TsInstrument *instrument,MosaicController *c,int n)
 {
     if(!ui->mosaic_live_open || n<0 || n>=ui->mosaic_source_count || !c->source_drag.source ||
-       (c->source_drag.source->pattern || c->source_drag.source->video_path[0]))return;
+       (c->source_drag.source->input_first || c->source_drag.source->pattern || c->source_drag.source->video_path[0]))return;
     TsMosaicSourceKey key=mosaic_source_key(ui,n);
     int reuse=a->mosaic_keyboard_sample && a->mosaic_keyboard_epoch==ui->mosaic->epoch &&
         a->mosaic_keyboard_hash==c->source_drag.source->hash;
@@ -525,6 +537,7 @@ static void mosaic_keyboard_select(SDL_AudioDeviceID device,AudioState *a,TsUiSt
 #include "main_sdl_mosaic_loop.inc"
 #include "main_sdl_mosaic_navigation.inc"
 #include "main_sdl_mosaic_markers.inc"
+#include "main_sdl_dj.inc"
 #include "main_sdl_mosaic_controls.inc"
 #include "main_sdl_mosaic_fades.inc"
 #include "main_sdl_mosaic_volume.inc"
@@ -548,8 +561,15 @@ static void tracker_card_replace(SDL_AudioDeviceID device,TsUiState *ui,TsMosaic
 {
     if(device)SDL_LockAudioDevice(device);
     ts_mosaic_checkpoint(ui->mosaic);
-    if(fabs(e->duration-e->source->pattern->duration)<1e-7){
-        e->duration=s->pattern->duration;
+    double old_length=(e->source->pattern->duration-e->dj_in)/(e->dj_tempo>0?e->dj_tempo:1);
+    if(s->pattern->mode!=TS_CARD_SONG){
+        e->dj_in=e->dj_tempo=0;e->dj_mute=0;
+    } else {
+        if(e->dj_in>=s->pattern->duration)e->dj_in=0;
+        if(s->pattern->score.channel_count<32)e->dj_mute&=(1u<<s->pattern->score.channel_count)-1;
+    }
+    if(fabs(e->duration-old_length)<1e-7){
+        e->duration=(s->pattern->duration-e->dj_in)/(e->dj_tempo>0?e->dj_tempo:1);
         e->fade_in=fmin(e->fade_in,e->duration);e->fade_out=fmin(e->fade_out,e->duration);
     }
     if(!strcmp(e->name,e->source->sample.name))snprintf(e->name,sizeof(e->name),"%s",s->sample.name);
@@ -787,6 +807,7 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
         return 0;
     }
     if(!ui->mosaic_open)return 0;
+    if(dj_event(event,device,audio,ui,c,x,y,mod))return 1;
     if(motion || down || event->type==SDL_MOUSEWHEEL) {
         c->hover_valid=1;c->hover_x=x;c->hover_y=y;mosaic_hover(ui,c);
     }
@@ -972,6 +993,11 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
             else if(x>=TS_MOSAIC_FIT_X && x<TS_MOSAIC_FIT_X+TS_MOSAIC_FIT_W)mosaic_fit_all(ui,c);
             else if(x>=TS_MOSAIC_ZOOM_OUT_X && x<TS_MOSAIC_ZOOM_OUT_X+TS_MOSAIC_ZOOM_W){ui->mosaic_scale=fmax(.003,ui->mosaic_scale/1.4);ui->mosaic_hscale=fmax(.02,horizontal/1.4);}
             else if(x>=TS_MOSAIC_ZOOM_IN_X && x<TS_MOSAIC_ZOOM_IN_X+TS_MOSAIC_ZOOM_W){ui->mosaic_scale=fmin(1200,ui->mosaic_scale*1.4);ui->mosaic_hscale=fmin(4,horizontal*1.4);}
+            return 1;
+        }
+        if(x>=10 && x<59 && y>=62 && y<74){
+            mosaic_source_filter_set(ui,instrument,c,TS_MOSAIC_BROWSER_INPUTS);
+            snprintf(ui->status,sizeof(ui->status),"DRAG INPUT TO TIMELINE / F9 TO PATCH / OVERLAP TO FADE");
             return 1;
         }
         if(x>=10 && x<110 && y>=33 && y<62){

@@ -13,6 +13,7 @@ and examples. The musician's current request sets the task.
   S06  Arrange in Mosaic             S14  Tessa Duet and diagnostics
   S07  Patterns, songs and imports   S15  Visuals and Counterweight
   S08  Gallery, shows and form       S16  Recovery and session notes
+  S17  Shared Memory and live DJ sets
 
 For "write a short piece", choose S05 for notes and pulse or S06 for
 overlapping textures. Use S07 to combine them. Build sounds with S02-S04.
@@ -522,3 +523,57 @@ When resuming, verify that note against the screen before editing.
 For other tasks consult the matching file in this build's docs directory.
 Start with QUICK_REFERENCE.md for gestures and USER_MANUAL.md for workflow.
 If a label differs, use the running interface and identify the mismatch.
+
+S17  Performing Shared Memory with SampleSister
+-----------------------------------------------
+Open DJ sets in SampleSister 1.5. Scan the original modules or open a saved
+1.5 scan. Use Shared samples only to find a partner. Select the incoming
+song, choose Find samples, then Link. Start with a sound that sustains or
+recurs. A short click can leave a whole bar almost empty. Check each side
+using Played samples and preview the overlap before the performance.
+See docs/TRACKER_DJ.md for the signal path, format and offline render.
+
+Choose Start live and wait for Paused. The desk follows the current pair.
+Use the buttons, or use the local session code under Live / Skydive on
+the same computer. From the SampleSister folder, use the appropriate
+executable and replace CODE with the displayed code.
+
+    ./SampleSister -session CODE -action status
+    .\SampleSister.exe -session CODE -action status
+
+Read the reply before acting. Position, Start and End are milliseconds.
+Pair is the one-based outgoing song. Count counts songs. Active means the
+pair is using Shared Memory. Hold includes an armed or releasing hold.
+Serial and Accepted report the last consumed command. A failed command
+returns a nonzero exit status. Read status again before deciding to retry.
+
+Example performance with a musician directing the release
+
+1. Check the intended pair. For a rehearsal, cue moves to five seconds
+   before B and next jumps to the start of B. Both seek the main output.
+   For a continuous performance leave the transport where it is.
+2. Use play. Check Active and the current pair. Before the solo, send hold
+   once. The position will park a third of the way into the overlap. Let
+   the musician hear the repeated sample alone.
+3. When the musician signals, send release once. Let TapeSister count the
+   loop boundary and bring in B. Check that Hold returns to zero and the
+   position advances. Do not send fader moves on every beat.
+4. Use mix with -value 0 through 100 for a manual mix stage. Use auto to
+   release a hold and restore scheduled movement. Use mute-b or open-b
+   with -value 1 for channel 1 of B. The same controls exist for A.
+   Channel changes are saved edits. Restore temporary cuts when finished.
+5. Before an overlap, plain bypasses that bridge and arm restores it.
+   Use this for the current pair. One bypass is available at a time.
+   Use pause to pause. The local operator can use Space or H on the DJ
+   panel. Closing TapeSister ends the session. A hold stays in effect
+   until released, cancelled or cleared by a seek.
+
+    ./SampleSister -session CODE -action play
+    ./SampleSister -session CODE -action hold
+    ./SampleSister -session CODE -action release
+
+The optional -pair 2 addresses the transition from song 2 into song 3.
+Status always describes the playing pair. Commands may be declined while
+editing, dragging, recording into Mosaic, running a show or in a dialog.
+The agent needs local desktop or command access. TapeSister handles the
+audio clock and can perform the exported set on its own.

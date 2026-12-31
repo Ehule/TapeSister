@@ -76,6 +76,39 @@ static void test_fade(void)
     assert(!ts_gallery_switch(g,0,error,sizeof(error)) && g->active==1 && b->time==2.5);
     free_gallery(g);ts_mosaic_free(ra);ts_mosaic_free(rb);
 }
+static void test_input_movements(void)
+{
+    char error[160];TsMosaic *a=ts_mosaic_create(),*b=ts_mosaic_create();assert(a && b);
+    TsMosaicEvent *one=ts_mosaic_add(a,ts_mosaic_input_source(a,1,2),0,0);
+    TsMosaicEvent *two=ts_mosaic_add(b,ts_mosaic_input_source(b,1,2),0,0);
+    assert(one && two && one->id==two->id);
+    one->output_route.matrix_gain[TS_MATRIX_BOARD]=1000;
+    two->output_route.matrix_gain[TS_MATRIX_PRISM]=1000;
+    a->gain=b->gain=1;a->playing=1;
+    TsMosaicGallery *g=ts_gallery_create(a);assert(g && ts_gallery_append_prepared(g,b,error,sizeof(error)));
+    TsStereoFrame input={.25f,-.5f};ts_mosaic_input_frame(&input,2);
+    g->fade_seconds=.1;render(g,50);assert(ts_gallery_switch(g,1,error,sizeof(error)));
+    ts_gallery_begin_block(g,100);
+    for(int i=0;i<100;++i){
+        TsSourceRouteMix mix={0};float t=i/100.f;
+        TsStereoFrame bus=ts_gallery_read(g,1000,&mix);
+        assert(!bus.l && !bus.r);
+        if(i<3)continue;
+        assert(fabsf(mix.graph[TS_MATRIX_BOARD].l-.25f*(1-t))<1e-6f);
+        assert(fabsf(mix.graph[TS_MATRIX_PRISM].r+.5f*t)<1e-6f);
+        assert(fabsf(mix.reference.l-.25f)<1e-6f);
+    }
+    assert(g->outgoing<0 && !a->playing && b->playing);
+    ts_mosaic_input_frame(NULL,0);
+    /* The portable project uses shared assets. No recording is required,
+       even when the movement is the only content of the project. */
+    TsMosaicCanvas copy={0};
+    assert(ts_sample_pages_export_canvas(&g->canvas[1],"Input/Input.tsr",error,sizeof(error)));
+    assert(ts_sample_pages_load_canvas("Input/Input.tsr",0,&copy,error,sizeof(error)));
+    assert(copy.scene && !copy.scene->playing && ts_mosaic_hash(copy.scene)==ts_mosaic_hash(b));
+    assert(!copy.scene->events[0].source->sample.data);
+    ts_mosaic_free(copy.scene);free_gallery(g);
+}
 static void test_loop_resume(void)
 {
     char error[160];TsMosaic *a=scene(.25f,1,0),*b=scene(.5f,0,0);
@@ -384,6 +417,6 @@ int main(void)
     assert(created && !GALLERY_CHDIR(run));
     test_score_transport();test_gallery_form();test_gallery_sets();test_gallery_marker_plan();test_section_clock();test_section_same_canvas();test_section_cuts_and_loop_range();test_section_edits_storage();test_section_audio_routes();
     test_section_live_arrangement();test_section_edit_during_fade_audio();
-    test_effect_ownership(0);test_effect_ownership(1);test_fade();test_loop_resume();test_pages();test_move_replace();test_storage();test_canvas_transfer();test_routed_transfer();
+    test_effect_ownership(0);test_effect_ownership(1);test_fade();test_input_movements();test_loop_resume();test_pages();test_move_replace();test_storage();test_canvas_transfer();test_routed_transfer();
     puts("Mosaic Gallery fades, routes, loop resume, entry points, identity and transactional project storage passed");return 0;
 }

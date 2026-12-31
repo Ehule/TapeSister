@@ -992,6 +992,14 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
                     layer=ts_movement_layer(title,w->gallery->canvas[c].name);
                 snprintf(compact,sizeof(compact),"%s",layer);
                 detail=source->muted?"MUTED / M: TOGGLE":source->solo?"SOLO / ALT+S: TOGGLE":"M: MUTE / ALT+S: SOLO";}
+            char input_detail[64];
+            if(source && source->source && source->source->input_first && !source->muted && !source->solo){
+                const TsMosaicSource *port=source->source;
+                const char *state=port->input_first+port->input_channels-1>w->inputs?"NOT OPEN":
+                    !ts_mosaic_input_patched(source)?"PATCH OUTPUT":fx_row_playing(n->row)?"ACTIVE":"TIMELINE";
+                snprintf(input_detail,sizeof(input_detail),"%.24s / %s",port->sample.name,state);
+                detail=input_detail;
+            }
             uint32_t color=c && !c->enabled?FX_MUTED:fx_source_color(n->row);
             float peak=n->level;
             int sounding=peak>.0001f && n->row.kind<=3 && n->row.kind!=2;

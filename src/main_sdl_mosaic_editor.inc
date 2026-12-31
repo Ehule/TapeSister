@@ -210,6 +210,28 @@ static void mosaic_sources_refresh(TsUiState *ui,const TsInstrument *instrument,
     }
     ui->mosaic_bank_count=banks;mosaic_selection_repair(ui);
     mosaic_pattern_cache(ui,instrument,c);
+    if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS){
+        /* Keep physical addresses stable even when authoring without the
+           stage interface. Allocate a source only when dragging a card. */
+        int selected=ui->mosaic_source_selected;
+        int key=selected>=0 && selected<ui->mosaic_source_count?ui->mosaic_sources[selected].bank_slot:-1;
+        memset(ui->mosaic_sources,0,sizeof(ui->mosaic_sources));
+        ui->mosaic_source_selected=-1;ui->mosaic_source_offset=0;
+        ui->mosaic_source_pages=(TS_AUDIO_CHANNEL_CAPACITY+7)/8;
+        ui->mosaic_source_page=SDL_clamp(ui->mosaic_source_page,0,ui->mosaic_source_pages-1);
+        unsigned base=8*(unsigned)ui->mosaic_source_page;
+        ui->mosaic_source_count=12;
+        for(int n=0;n<12;++n){
+            unsigned first=base+1+(n<4?2*n:n-4),channels=n<4?2:1;
+            if(first+channels-1>TS_AUDIO_CHANNEL_CAPACITY)continue;
+            ui->mosaic_sources[n].input_first=first;
+            ui->mosaic_sources[n].input_channels=channels;
+            ui->mosaic_sources[n].bank_page=-4;
+            ui->mosaic_sources[n].bank_slot=(int)(first+256*(channels-1));
+            if(ui->mosaic_sources[n].bank_slot==key)ui->mosaic_source_selected=n;
+        }
+        return;
+    }
     if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_PATTERNS) {
         mosaic_pattern_sources(ui,instrument,c);return;
     }
@@ -271,6 +293,12 @@ static void mosaic_sources_refresh(TsUiState *ui,const TsInstrument *instrument,
 static void mosaic_source_select_event(TsUiState *ui,const TsMosaicEvent *e)
 {
     ui->mosaic_source_selected=-1;
+    if(ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS){
+        if(e->source->input_first)for(int n=0;n<ui->mosaic_source_count;++n)
+            if(ui->mosaic_sources[n].input_first==e->source->input_first &&
+               ui->mosaic_sources[n].input_channels==e->source->input_channels)ui->mosaic_source_selected=n;
+        return;
+    }
     /* Selecting a timeline card never changes the chosen library/filter. */
     for(int n=0;n<ui->mosaic_source_count;++n) {
         int match=ui->mosaic_source_filter>=TS_MOSAIC_BROWSER_LOOPS?
@@ -601,6 +629,13 @@ static int mosaic_enter(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui
                            TsInstrument *instrument,MosaicController *c,uint64_t id)
 {
     TsMosaicEvent *e=ts_mosaic_find(ui->mosaic,id);if(!e)return 0;
+    if(e->source->input_first){
+        mosaic_source_filter_set(ui,instrument,c,TS_MOSAIC_BROWSER_INPUTS);
+        ui->mosaic_source_page=(int)(e->source->input_first-1)/8;
+        mosaic_sources_refresh(ui,instrument,c);mosaic_source_select_event(ui,e);
+        snprintf(ui->status,sizeof(ui->status),"%.24s / DRAG ANOTHER INPUT OR PATCH IN F9",e->source->sample.name);
+        return 1;
+    }
     if(e->source->video_path[0]){ui->mosaic_video_id=e->id;ui->mosaic_video_epoch=ui->mosaic->epoch;ui->mosaic_video_open=1;return 1;}
     if(e->source->pattern && e->source->pattern->mode)
         return tracker_card_open(device,audio,ui,instrument,c,e);

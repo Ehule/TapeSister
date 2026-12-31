@@ -57,7 +57,7 @@ static void mosaic_scatter_preview(TsUiState *ui,MosaicController *c)
             else if(n==1)e->fade_out=fmin(e->duration,value);
             else e->pan=(float)(value/100);
         }
-        if(choice_count && !e->source->video_path[0]) {
+        if(choice_count && !e->source->input_first && !e->source->video_path[0]) {
             int pick=i%choice_count;
             if(pitch->order==TS_MOSAIC_PITCH_RANDOM)pick=(int)(mosaic_scatter_random(&note_seed)*choice_count);
             else if(pitch->order==TS_MOSAIC_PITCH_DESCENDING)pick=choice_count-1-pick;
@@ -171,7 +171,8 @@ static void mosaic_scatter_apply(SDL_AudioDeviceID device,TsUiState *ui,MosaicCo
         TsMosaicEvent *preview=&ui->mosaic_ghosts[i],*e=NULL;
         if(ui->mosaic_scatter_copies) {
             for(int j=0;j<TS_MOSAIC_EVENTS;++j)if(!ui->mosaic->events[j].id) {
-                e=&ui->mosaic->events[j];*e=*preview;e->id=ui->mosaic->next_id++;e->revision=1;break;
+                e=&ui->mosaic->events[j];*e=*preview;e->id=ui->mosaic->next_id++;e->revision=1;
+                ts_mosaic_input_label(ui->mosaic,e);break;
             }
         } else {
             e=ts_mosaic_find(ui->mosaic,preview->id);

@@ -2,6 +2,7 @@
 #define TAPESISTER_MOSAIC_H
 
 #include "tapesister/audition.h"
+#include "tapesister/audio_channels.h"
 #include "tapesister/pattern_card.h"
 #include "tapesister/source_route.h"
 
@@ -30,7 +31,7 @@ void ts_mosaic_live_trim(TsMosaicTrim trim,void *context);
 /* The first two values also identify the legacy Audio/Pattern browser. */
 typedef enum {
     TS_MOSAIC_BROWSER_AUDIO, TS_MOSAIC_BROWSER_PATTERNS,
-    TS_MOSAIC_BROWSER_LOOPS, TS_MOSAIC_BROWSER_EVENTS, TS_MOSAIC_BROWSER_COUNT
+    TS_MOSAIC_BROWSER_LOOPS, TS_MOSAIC_BROWSER_EVENTS, TS_MOSAIC_BROWSER_INPUTS, TS_MOSAIC_BROWSER_COUNT
 } TsMosaicBrowserFilter;
 
 typedef enum {
@@ -85,6 +86,7 @@ typedef struct TsMosaicSource {
     TsSample sample,eq_dry;
     char video_path[1024]; /* Immutable file/folder reference; video owns no audio. */
     int video_pool;
+    unsigned input_first, input_channels; /* One-based mono or odd/even pair. Zero for media. */
     TsPatternCard *pattern;
     TsMasterEqControls eq;
     uint64_t hash,eq_dry_hash;
@@ -106,6 +108,10 @@ typedef struct {
     int looping, note_count, notes[TS_MOSAIC_NOTES];
     int muted, solo;
     float gain, pan;
+    /* Zero defaults retain legacy timing. The cue uses source seconds. */
+    double dj_in, dj_tempo;
+    uint32_t dj_mute;
+    TsMemorySide memory_in,memory_out;
     double fade_in, fade_out; /* Seconds on the arrangement timeline. */
     TsSourceRoute output_route; /* matrix_enabled: custom; otherwise Mosaic bus. */
     /* Live audio loops are independent players, never extra timeline voices.
@@ -145,6 +151,8 @@ typedef struct {
     uint64_t attack;
     int active;
     float audible_gain, mix_left, mix_right;
+    float dj_delta;
+    int memory_in_ok,memory_out_ok;
     float target_left, target_right;
     double fade_in, fade_out, release_frames;
     float audible_ramp, mix_ramp;
@@ -158,12 +166,20 @@ typedef struct {
     TsSourceRouteVoice output_route;
 } TsMosaicVoice;
 
+typedef struct {
+    int slot[TS_MOSAIC_EVENTS], copies[TS_MOSAIC_EVENTS];
+    double previous_end[TS_MOSAIC_EVENTS];
+    float gain[TS_MOSAIC_EVENTS];
+    int count, active, budget, dirty;
+} TsMosaicInputPlan;
+
 /* Audio-owned, allocation-free working set. Slots stay in storage order when
    mixing, preserving floating-point summation and per-card route ownership. */
 typedef struct {
     int active[TS_MOSAIC_EVENTS], pending[TS_MOSAIC_EVENTS];
     int active_count, pending_count, any_solo, valid;
     int live[TS_MOSAIC_EVENTS], live_count;
+    TsMosaicInputPlan inputs;
     double end, expected_time;
     TsMosaicRange marker_range;
     uint64_t revision;
@@ -209,6 +225,14 @@ typedef struct TsMosaic {
     float layer_curve[TS_FORM_POINTS];
     int section_transport; /* Gallery runtime owns the endpoint; never saved. */
     double section_end;
+    /* Momentary override, only during the indicated overlap. */
+    uint64_t dj_left, dj_right;
+    double dj_begin, dj_end;
+    float dj_fader;
+    /* Live hold is armed ahead of time. It never changes the project loop. */
+    uint64_t memory_hold,memory_skip;
+    double memory_begin,memory_end,memory_elapsed;
+    int memory_release;
     unsigned cue_serial; /* Runtime marker command, including repeated cues. */
     int marker_loop, marker_active; /* Performance state; active is a 1-based cue, not saved. */
     float gain;
@@ -271,6 +295,15 @@ void ts_mosaic_live_clock(TsMosaic *,int enabled,int running,double quarter,doub
 void ts_mosaic_update_pattern(TsMosaic *,TsMosaicEvent *,TsMosaicSource *);
 void ts_mosaic_pattern_retire(TsMosaic *); /* UI thread under audio exclusion. */
 TsMosaic *ts_mosaic_create(void);
+/* Borrow the current FX Canvas frame on the rendering thread only.
+   Pass NULL,0 after the read. Absent inputs and offline renders are silent. */
+void ts_mosaic_input_frame(const TsStereoFrame *pairs,unsigned channels);
+TsMosaicSource *ts_mosaic_input_source(TsMosaic *,unsigned first,unsigned channels);
+void ts_mosaic_input_defaults(TsMosaicEvent *);
+int ts_mosaic_input_patched(const TsMosaicEvent *);
+/* Card-major automatic input envelopes for the visible timeline. */
+void ts_mosaic_input_plot(const TsMosaic *,int solo,double start,double step,int rows,uint8_t *plot);
+void ts_mosaic_input_label(const TsMosaic *,TsMosaicEvent *);
 TsMosaicSource *ts_mosaic_video_source(TsMosaic *,const char *path,int pool);
 const TsMosaicEvent *ts_mosaic_video_at(const TsMosaic *,double time);
 int ts_mosaic_video_overridden(const TsMosaic *,const TsMosaicEvent *);
@@ -294,6 +327,7 @@ int ts_mosaic_import_source(TsInstrument *doc,const TsMosaicSource *source,int l
    events/history/pins cannot be retained by callback voices. */
 void ts_mosaic_collect(TsMosaic *m);
 void ts_mosaic_checkpoint(TsMosaic *m);
+int ts_memory_pair(const TsMosaicEvent *,const TsMosaicEvent *);
 int ts_mosaic_undo(TsMosaic *m, int redo);
 TsMosaicEvent *ts_mosaic_add(TsMosaic *m, TsMosaicSource *source,
                             double start, double x);

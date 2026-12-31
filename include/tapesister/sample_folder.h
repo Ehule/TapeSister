@@ -8,6 +8,8 @@ typedef struct TsSampleFolderImport TsSampleFolderImport;
 typedef struct {
     size_t imported, skipped, failed;
     size_t first_page, last_page; /* One-based destination page numbers. */
+    int last_slot;
+    TsTileId last_id;
     int first_slot; /* Zero-based slot on first_page. */
 } TsSampleFolderSummary;
 

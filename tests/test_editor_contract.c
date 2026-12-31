@@ -22,6 +22,8 @@ static int execute(TsInstrument *instrument, int slot, TsUiBankAction action,
 
 int main(void)
 {
+    /* Each case runs once. Keep its full UI, instrument and pixel buffers
+       out of the test thread's stack, including in unoptimized builds. */
     CONTRACT("master_limiter_hit",
              ts_ui_master_limiter_contains(TS_UI_MASTER_LIMITER_X,
                                            TS_UI_MASTER_LIMITER_Y));
@@ -42,9 +44,9 @@ int main(void)
              ts_ui_master_output_normalized_from_x(
                  TS_UI_MASTER_OUTPUT_X + TS_UI_MASTER_OUTPUT_W) == 1.0f);
     {
-        TsInstrument portal_instrument;
-        TsUiState portal_ui;
-        TsFramebuffer portal_fb;
+        static TsInstrument portal_instrument;
+        static TsUiState portal_ui;
+        static TsFramebuffer portal_fb;
         uint32_t rolling_color;
         ts_instrument_init(&portal_instrument);
         ts_ui_init(&portal_ui);
@@ -78,15 +80,15 @@ int main(void)
                  portal_ui.palette.colors[TS_PALETTE_PATTERN_TUNING]);
         ts_instrument_free(&portal_instrument);
     }
-    TsInstrument instrument;
-    TsNoteBank notes;
+    static TsInstrument instrument;
+    static TsNoteBank notes;
     TsAuditionPlan plan;
     char error[160];
     uint64_t tile_hash[4];
 
     {
-        TsInstrument locked;
-        TsUiState locked_ui;
+        static TsInstrument locked;
+        static TsUiState locked_ui;
         TsSample clipboard;
         size_t clipboard_origin = 0;
         ts_instrument_init(&locked);
@@ -270,9 +272,9 @@ int main(void)
                  TS_WAVE_X - 7, 120));
 
     {
-        TsInstrument visual;
-        TsUiState visual_ui;
-        TsFramebuffer visual_fb;
+        static TsInstrument visual;
+        static TsUiState visual_ui;
+        static TsFramebuffer visual_fb;
         int waveform_y = TS_WAVE_Y + TS_WAVE_H / 2 -
                          (int)(0.5f * (TS_WAVE_H / 2 - 6));
         ts_instrument_init(&visual);
@@ -291,9 +293,9 @@ int main(void)
     }
 
     {
-        TsInstrument visual;
-        TsUiState visual_ui;
-        TsFramebuffer visual_fb;
+        static TsInstrument visual;
+        static TsUiState visual_ui;
+        static TsFramebuffer visual_fb;
         const char *readout = "CANVAS 1.000 S (+0.500 S)";
         int draw_x = TS_WAVE_X + TS_WAVE_W - 54;
         int readout_width = (int)strlen(readout) * 6 - 1;
@@ -317,9 +319,9 @@ int main(void)
     }
 
     {
-        TsInstrument visual;
-        TsUiState visual_ui;
-        TsFramebuffer visual_fb;
+        static TsInstrument visual;
+        static TsUiState visual_ui;
+        static TsFramebuffer visual_fb;
         int lane_height = TS_WAVE_H / 2;
         int left_middle = TS_WAVE_Y + lane_height / 2;
         int right_middle = TS_WAVE_Y + lane_height +
@@ -350,11 +352,11 @@ int main(void)
     }
 
     {
-        TsInstrument visual;
-        TsUiState visual_ui;
-        TsFramebuffer full_fb;
-        TsFramebuffer zoom_fb;
-        TsFramebuffer snap_fb;
+        static TsInstrument visual;
+        static TsUiState visual_ui;
+        static TsFramebuffer full_fb;
+        static TsFramebuffer zoom_fb;
+        static TsFramebuffer snap_fb;
         size_t target = 500;
         int y = TS_WAVE_Y + 35;
         int full_x = TS_WAVE_X + (int)(target * TS_WAVE_W / 1600u);

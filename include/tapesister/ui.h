@@ -622,6 +622,7 @@ typedef struct {
     uint64_t mosaic_selected, mosaic_editing;
     uint64_t mosaic_selection[TS_MOSAIC_EVENTS];
     uint64_t mosaic_selection_order[TS_MOSAIC_EVENTS], mosaic_selection_serial;
+    int dj_open, dj_index, dj_drag;
     int mosaic_open, mosaic_playing, mosaic_recording, mosaic_engine_stopped;
     struct TsMosaicGallery *mosaic_gallery; /* Non-owning transport registry. */
     int gallery_press_view,gallery_press_x,gallery_press_y,gallery_release_action;
@@ -722,8 +723,10 @@ typedef struct {
         TsMosaicSource *source;
         uint64_t event;
         int bank_slot, bank_page;
+        unsigned input_first, input_channels;
         uint64_t hash;
     } mosaic_sources[TS_MOSAIC_EVENTS + TS_BANK_SLOT_COUNT];
+    unsigned mosaic_input_channels;
     int mosaic_source_filter;
     int mosaic_source_filter_pages[TS_MOSAIC_BROWSER_COUNT];
     int mosaic_source_count, mosaic_source_page, mosaic_source_selected;

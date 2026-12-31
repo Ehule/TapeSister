@@ -3,6 +3,7 @@
 #endif
 #include "tapesister/matrix_effects.h"
 #include "tapesister/fx_rack.h"
+#include "tapesister/mosaic.h"
 #include "tapesister/profile.h"
 #include <assert.h>
 #include "tapesister/matrix_modulation.h"
@@ -193,6 +194,42 @@ static void tails(void)
         assert(!memcmp(reference+i,&out,sizeof(out)));
     }
 }
+/* One stereo instrument through 20 actual pedalboard instances. Send
+   each transparent board to a separate output so swapped or doubled
+   paths are visible, including the transition across slots 16 and 17. */
+static void input_pedalboards(void)
+{
+    ts_matrix_default(&controls);controls.enabled=1;memset(live,0,sizeof(live));
+    TsMosaic *scene=ts_mosaic_create();assert(scene);scene->gain=1;
+    TsMosaicSource *input=ts_mosaic_input_source(scene,1,2);assert(input);
+    for(int i=0;i<20;++i){
+        int slot=ts_matrix_effect_add(&controls,TS_MATRIX_FX_PEDALBOARD);assert(slot==i);
+        int port=ts_fx_port(slot);
+        assert(ts_fx_connect(&controls,port,ts_matrix_output_destination(i+1),1000)==1);
+        TsMosaicEvent *card=ts_mosaic_add(scene,input,.02*i,0);assert(card);card->duration=.03;
+        if(slot<TS_MATRIX_EFFECT_CAPACITY)card->output_route.matrix_gain[port]=1000;
+        else assert(ts_source_fx_set(&card->output_route,ts_matrix_effect_at(&controls,slot)->id,0,1000));
+    }
+    restore(&controls);
+    TsFxMixScratch *previous=ts_source_fx_bind(ts_rack_scratch(&fx));
+    TsStereoFrame stereo={.25f,-.125f};ts_mosaic_input_frame(&stereo,2);scene->playing=1;
+    for(int n=0;n<19680;++n){
+        if(!(n%127))ts_mosaic_begin_block(scene,127);
+        TsSourceRouteMix sum={0};
+        TsStereoFrame bus=ts_mosaic_read_routed(scene,48000,&sum);
+        ts_matrix_process_sparse(&m,&sum,live,pass,NULL);
+        assert(!bus.l && !bus.r && !m.output[0].l && !m.output[0].r);
+        if(n<100 || n>=19580)continue;
+        for(int j=0;j<20;++j){
+            int at=n-960*j;
+            float in=j?at/480.f:1.f,out=j<19?(1440-at)/480.f:1.f;
+            float share=fmaxf(0,fminf(1,fminf(in,out)));
+            assert(fabsf(m.output[j+1].l-.25f*share)<.0002f);
+            assert(fabsf(m.output[j+1].r+.125f*share)<.0002f);
+        }
+    }
+    ts_mosaic_input_frame(NULL,0);ts_source_fx_bind(previous);ts_mosaic_free(scene);
+}
 static void direct_sources(void)
 {
     populated();memset(live,0,sizeof(live));
@@ -276,7 +313,7 @@ static void dynamic_profile(void)
 int main(void)
 {
     ts_matrix_effects_init(&fx);
-    insert_and_image();graph();growth();audio_types();tails();direct_sources();dynamic_profile();attraction_audio();attraction_routing();
+    insert_and_image();graph();growth();audio_types();tails();direct_sources();input_pedalboards();dynamic_profile();attraction_audio();attraction_routing();
     negative_audio();negative_routing();
     ts_matrix_effects_free(&fx);
     puts("Dynamic FX routing, spans, image release, 129 cards, audio types, delay tails and recall passed");

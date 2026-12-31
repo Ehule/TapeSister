@@ -1,3 +1,4 @@
+#include "tapesister/fx_rack.h"
 /* Mosaic uses the native pixel renderer and the same master strip. Geometry
    is time in seconds vertically; horizontal space carries no audio meaning. */
 static void mosaic_filter_button(TsFramebuffer *fb,int x,int y,int width,const char *label,int selected,int placed)
@@ -25,8 +26,38 @@ uint32_t ts_ui_mosaic_card_color(const TsPalette *palette,const TsMosaicEvent *e
 static const char *mosaic_live_state_name(const TsUiState *,const TsMosaicEvent *);
 static void mosaic_live_length_label(const TsMosaicEvent *e,char *label,size_t size)
 {snprintf(label,size,"X%.3G %s",e->duration/fmax(.000001,ts_mosaic_live_cycle(e)),e->live_finite?"END":"INF");}
+/* Show the actual destination on a live card so the player can check
+   upcoming changes without opening a second window. */
+static const char *mosaic_input_destination(const TsUiState *ui,const TsMosaicEvent *e,char *label,size_t size)
+{
+    const TsSourceRoute *r=&e->output_route;
+    const TsMatrixControls *matrix=&ui->config.matrix;
+    int bus=r->matrix_enabled!=TS_ROUTE_MATRIX;
+    int count=bus+(r->fx?(int)r->fx->count:0),port=-1;
+    for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)if(r->matrix_gain[d]){port=d;++count;}
+    if(!count)return "PATCH F9";
+    if(count>1){snprintf(label,size,"%d ROUTES",count);return label;}
+    if(bus)return "MOSAIC BUS";
+    int slot=port<0?ts_fx_find(matrix,r->fx->send[0].id):ts_matrix_effect_index(port);
+    const TsMatrixEffectControls *fx=ts_matrix_effect_at(matrix,slot);
+    if(fx && fx->id){
+        snprintf(label,size,"%.12s #%u",ts_matrix_effect_short_name(fx->type),(unsigned)fx->id);
+        return label;
+    }
+    if(port<0 || slot>=0)return "CHECK F9";
+    int pair=ts_matrix_output_pair(port);
+    if(pair>=0){snprintf(label,size,"OUT %d/%d",2*pair+1,2*pair+2);return label;}
+    if(port>=TS_MATRIX_EFFECT_SC_BASE)return "SIDECHAIN";
+    return ts_matrix_node_name(port);
+}
 static void mosaic_pattern_label(const TsUiState *ui,const TsMosaicEvent *e,char *label,size_t size)
 {
+    if(e->source->input_first){
+        const char *base=e->source->sample.name;
+        if(!strncmp(e->name,base,strlen(base)))snprintf(label,size,"%s %.2fS",e->source->input_channels==1?"MONO":"STEREO",e->duration);
+        else snprintf(label,size,"%s / %.24s",e->source->input_channels==1?"MONO":"ST",base);
+        return;
+    }
     if(e->live){snprintf(label,size,"%s",mosaic_live_state_name(ui,e));return;}
     if(e->source->video_path[0]){snprintf(label,size,"VISUAL %s",e->video_random_start?"RANDOM START":"FROM START");return;}
     if(!e->source->pattern)return;
@@ -135,6 +166,24 @@ static void mosaic_envelope(const TsMosaicSource *s,size_t first,size_t last,flo
 #include "ts_mosaic_array_ui.inc"
 #include "ts_canvas_tiny_text.inc"
 
+/* UI scratch in logical rows. Draw the automatic handoff as a tapered
+   band, leaving the independent, editable IN/OUT handles on top. */
+static uint8_t mosaic_input_plot[TS_MOSAIC_EVENTS*TS_MOSAIC_CANVAS_HEIGHT];
+static void mosaic_input_band(const MosaicFadeSurface *s,int slot,int64_t x,int64_t w,
+    int top,int bottom,uint32_t color,uint32_t fill)
+{
+    int64_t pad=(int64_t)ceil(6*s->sx),thickness=(int64_t)ceil(s->sx);
+    if(w<=2*pad || slot<0)return;
+    uint32_t tint=mosaic_mix_color(color,fill,.72f);
+    for(int y=top;y<bottom;++y){
+        int row=(int)((y-s->top)/s->sy);
+        if(row<0 || row>=TS_MOSAIC_CANVAS_HEIGHT)continue;
+        int64_t edge=x+pad+(w-2*pad)*mosaic_input_plot[slot*TS_MOSAIC_CANVAS_HEIGHT+row]/255;
+        mosaic_fade_rect(s,x+pad,y,edge,y+1,tint);
+        mosaic_fade_rect(s,edge-thickness,y,edge,y+1,color);
+    }
+}
+
 static void mosaic_card_edges(const MosaicFadeSurface *s,int64_t x,int64_t y,int64_t right,int64_t bottom,
     uint32_t accent,uint32_t edge,int selected)
 {
@@ -149,6 +198,7 @@ static void mosaic_card_edges(const MosaicFadeSurface *s,int64_t x,int64_t y,int
 static void mosaic_card(TsFramebuffer *fb,const TsUiState *ui,const TsMosaicEvent *e,int selected,int dim,int ghost)
 {
     if(!e->source)return;
+    int input_slot=e->source->input_first && !ghost && !dim?(int)(e-ui->mosaic->events):-1;
     TsMosaicEvent preview;
     if(ui->mosaic_grab && selected && !ghost){ts_ui_mosaic_transform_event(ui,e,&preview);e=&preview;}
     double horizontal=ui->mosaic_hscale>0?ui->mosaic_hscale:1,scale=ui->mosaic_scale;
@@ -185,9 +235,10 @@ static void mosaic_card(TsFramebuffer *fb,const TsUiState *ui,const TsMosaicEven
         if(!ghost && style.focused)mosaic_resize_handles(&fades,ui,e,x,(int64_t)top,x+w,(int64_t)bottom,selected);
         return;
     }
-    double duration=e->source->pattern?e->source->pattern->duration:(double)(e->last-e->first)/e->source->sample.sample_rate;
+    double duration=e->source->input_first?e->duration:e->source->pattern?e->source->pattern->duration:(double)(e->last-e->first)/e->source->sample.sample_rate;
     int first_row=(int)fmax(66,top+(tiny?7:style.header)),last_row=(int)fmin(TS_MOSAIC_CANVAS_BOTTOM,bottom-style.footer);
-    for(int yy=first_row;yy<last_row;++yy) {
+    if(e->source->input_first)mosaic_input_band(&fades,input_slot,x,w,first_row,last_row,color,fill);
+    else for(int yy=first_row;yy<last_row;++yy) {
         if(ghost && (yy&1))continue;
         double elapsed=fmax(0,ui->mosaic_scroll+(yy-66)/scale-e->start);
         if(!e->looping && !e->live && elapsed>=duration)continue;
@@ -253,7 +304,7 @@ static void mosaic_card(TsFramebuffer *fb,const TsUiState *ui,const TsMosaicEven
     if(!style.compact && h>38 && bottom<TS_MOSAIC_CANVAS_BOTTOM && x>=151 && x+36<ts_ui_mosaic_canvas_right(ui) && w>=36) {
         int chars=(int)fmax(0,((x+w>ts_ui_mosaic_canvas_right(ui)?ts_ui_mosaic_canvas_right(ui)-x:w)-30)/6);
         char repetitions[32];if(e->live)mosaic_live_length_label(e,repetitions,sizeof(repetitions));
-        const char *state=e->muted?"MUTE":e->solo?"SOLO":dim?(chars>=8?"SOLO OUT":"EXCL"):e->live?repetitions:e->looping?"LOOP":"ONCE";
+        const char *state=e->muted?"MUTE":e->solo?"SOLO":dim?(chars>=8?"SOLO OUT":"EXCL"):e->source->input_first?mosaic_input_destination(ui,e,repetitions,sizeof(repetitions)):e->live?repetitions:e->looping?"LOOP":"ONCE";
         snprintf(label,sizeof(label),"%.*s",chars,state);text(fb,x+6,end-11,label,color,1);
     }
     if(!style.compact && e->live && top>=66 && bottom-top>=28 && w>=24) {
@@ -401,6 +452,7 @@ static void mosaic_context_render(TsFramebuffer *fb,const TsUiState *ui)
     }
     for(int i=0;i<9;++i)text(fb,x+10,y+9+i*24,i==8 && ui->tracker_card_target?"SONG / PATTERN...":items[i],PAL_TEXT,1);
 }
+#include "ts_dj_ui.inc"
 static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrument *instrument)
 {
     const TsMosaic *m=ui->mosaic;
@@ -420,9 +472,12 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
     mosaic_filter_button(fb,10,48,44,"LOOPS",ui->mosaic_source_filter==TS_MOSAIC_BROWSER_LOOPS,1);
     mosaic_filter_button(fb,56,48,54,"EVENTS",ui->mosaic_source_filter==TS_MOSAIC_BROWSER_EVENTS,1);
     char label[100];
-    static const char *const browser_names[]={"BANK","PAT","LOOP","EVT"};
-    snprintf(label,sizeof(label),"%s %02d",browser_names[ui->mosaic_source_filter],ui->mosaic_source_page+1);
-    text(fb,12,65,label,ts_theme_color(active_palette(), TS_THEME_MOSAIC, TS_COLOR_DIM, RGB(133,127,141)),1);
+    int inputs=ui->mosaic_source_filter==TS_MOSAIC_BROWSER_INPUTS;
+    uint32_t input_ink=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_DATA2,RGB(129,206,200));
+    uint32_t input_dim=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_DIM,RGB(166,155,178));
+    rect(fb,10,62,49,11,inputs?input_ink:ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_EDGE,RGB(74,70,82)));
+    rect(fb,11,63,47,9,ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_PANEL,RGB(31,28,38)));
+    text(fb,17,64,"INPUTS",input_ink,1);
     uint32_t live_ink=ui->mosaic_live_open || ui->mosaic_live_loops || ui->mosaic_live_recording?RGB(245,184,91):
         ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_DIM,RGB(178,163,189));
     rect(fb,TS_MOSAIC_LIVE_BUTTON_X,TS_MOSAIC_LIVE_BUTTON_Y,TS_MOSAIC_LIVE_BUTTON_W,TS_MOSAIC_LIVE_BUTTON_H,live_ink);
@@ -473,6 +528,25 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
     (void)instrument;
     for(int i=0;i<16;++i) {
         int x=10+(i%2)*49,y=74+(i/2)*34,n=ui->mosaic_source_offset+i;
+        if(inputs){
+            if(i>=12)break;
+            unsigned ch=ui->mosaic_sources[n].input_first,count=ui->mosaic_sources[n].input_channels;
+            if(!ch)continue;
+            int selected=mosaic_source_selection(ui,n);
+            int open=ch+count-1<=ui->mosaic_input_channels &&
+                ts_audio_range_contains(ui->config.audio_input_range,ch-1,ui->mosaic_input_channels) &&
+                ts_audio_range_contains(ui->config.audio_input_range,ch+count-2,ui->mosaic_input_channels);
+            uint32_t ink=open?input_ink:input_dim;
+            uint32_t bg=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_PANEL,RGB(40,36,44));
+            rect(fb,x,y,44,28,selected?mosaic_selection_color(ui,selected==2):bg);
+            if(selected)rect(fb,x+2,y+2,40,24,bg);
+            text(fb,x+4,y+4,count==2?"STEREO":"MONO",ink,1);
+            if(count==2)snprintf(label,sizeof(label),"%u/%u",ch,ch+1);
+            else snprintf(label,sizeof(label),"IN %u",ch);
+            text(fb,x+(44-(int)strlen(label)*6)/2,y+16,label,ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_TEXT,RGB(224,214,233)),1);
+            if(open)rect(fb,x+2,y+26,40,1,input_ink);
+            continue;
+        }
         const TsSample *sample=n<ui->mosaic_source_count?ui->mosaic_sources[n].sample:NULL;
         int selected=sample?mosaic_source_selection(ui,n):0;
         uint32_t color=sample?mosaic_color(ui->mosaic_sources[n].source?mosaic_source_color(ui->mosaic_sources[n].source):ui->mosaic_sources[n].hash):ts_theme_color(active_palette(), TS_THEME_MOSAIC, TS_COLOR_DATA2, RGB(135,171,174));
@@ -510,6 +584,12 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
                 rect(fb,x+4+px,y+23-b,1,1+a+b,color);
             }
         }
+    }
+    if(inputs){
+        text(fb,11,281,"DRAG TO MOSAIC",input_ink,1);
+        text(fb,11,293,"F9 TO PATCH",input_ink,1);
+        text(fb,11,307,"OVERLAP TO FADE",input_dim,1);
+        text(fb,11,319,ui->mosaic_input_channels?"LIT = OPEN":"NO OPEN INPUT",input_dim,1);
     }
     int pages=ui->mosaic_source_pages;if(pages<1)pages=1;
     mosaic_button(fb,10,TS_MOSAIC_SOURCE_PAGE_Y,22,"<",0,1);mosaic_button(fb,86,TS_MOSAIC_SOURCE_PAGE_Y,22,">",0,1);
@@ -583,6 +663,7 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
     if(m)for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id && !m->events[i].source->video_path[0])any_solo|=m->events[i].solo;
     if(!mosaic_detail_cards(fb,ui,any_solo,interval)) {
         /* Keep the logical renderer for disabled/unavailable native surfaces. */
+        if(m)ts_mosaic_input_plot(m,any_solo,ui->mosaic_scroll,1/scale,TS_MOSAIC_CANVAS_HEIGHT,mosaic_input_plot);
         for(int i=0;i<ui->mosaic_ghost_count;++i)mosaic_card(fb,ui,&ui->mosaic_ghosts[i],0,0,1);
         if(m)for(int i=0;i<TS_MOSAIC_EVENTS;++i) {
             const TsMosaicEvent *e=&m->events[i];if(!e->id || e->id==ui->mosaic_selected)continue;
@@ -618,6 +699,7 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
     mosaic_live_overlay(fb,ui,instrument);
     if(!ui->mosaic_gallery_detached)mosaic_gallery_overlay(fb,ui);
     mosaic_video_overlay(fb,ui);
+    if(ui->dj_open && !ui->mosaic_live_open && (!ui->mosaic_gallery_open || ui->mosaic_gallery_detached))dj_render(fb,ui);
     mosaic_grid_overlay(fb,ui);
     mosaic_array_overlay(fb,ui);
 }
