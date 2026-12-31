@@ -48,6 +48,14 @@ behind it. Active dialogs keep focus until resolved. Number-key lower-panel shor
 apply to the main canvas. Navigation and audition stop leave Mosaic playback running.
 While SisterTracker owns focus, grave / Shift+grave adjust STEP instead.
 
+## Tracker DJ sets
+
+Drop **Set.tsdj** onto a stopped, empty Mosaic. Press **Ctrl+J** for the
+decks and **Space** for playback. On a Shared Memory pair, press **H**
+before the solo to hold the phrase, then **H** again to release it on the
+next loop boundary. See [Tracker DJ](TRACKER_DJ.md) for controls and the
+headless renderer, and [Skydive S17](SKYDIVE.txt) for live sessions.
+
 ## TrackSister
 
 F10 opens embedded TapeHead. Choose a tile in the mini canvas; use **Play ptn.**,

@@ -13,6 +13,8 @@ static double pattern_difference(const TsStereoFrame *a,const TsStereoFrame *b,i
 
 #include "test_mosaic_pattern_updates.inc"
 #include "test_mosaic_tracker_cards.inc"
+#include "test_mosaic_dj.inc"
+#include "test_mosaic_memory.inc"
 static void gallery_pattern_crossfade(void)
 {
     TsMosaic *m=ts_mosaic_create();assert(m);m->gain=1;
@@ -47,6 +49,8 @@ static void gallery_pattern_crossfade(void)
 }
 static void mosaic_patterns(void)
 {
+    mosaic_memory();
+    mosaic_dj_set();
     mosaic_tracker_cards();
     mosaic_pattern_updates();
     audit_blank_song(16);

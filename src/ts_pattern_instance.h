@@ -1,4 +1,5 @@
 #pragma once
+#define TH_PATTERN_BUFFER 64
 /* Host-owned pattern instances reuse FT2's channel effects and mixer, under
    the existing audio callback exclusion. No UI/transport work is dispatched. */
 #include "tapesister/pattern_card.h"
@@ -7,6 +8,7 @@
 #include "ft2_fasttracks_core.h"
 typedef struct {
     const TsPatternCard *definition;
+    void *cue;
     instr_t *instruments[132];
 } thPatternSource;
 typedef struct {
@@ -16,7 +18,9 @@ typedef struct {
     int rows[MAX_CHANNELS],accumulator[MAX_CHANNELS],direction[MAX_CHANNELS];
     uint16_t tpl[MAX_CHANNELS];
     bool started[MAX_CHANNELS],enabled,clutch[MAX_CHANNELS],transmission;
-    uint32_t random;
+    uint32_t random, dj_mute;
+    TsMemoryMix memory;
+    float dj_cut[MAX_CHANNELS];
     unsigned tick,total_ticks,sequence_tick,sequence_row;
     int bpm;
     int global_volume,released;

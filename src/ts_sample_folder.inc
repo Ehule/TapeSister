@@ -149,6 +149,8 @@ int ts_sample_folder_stage_audio(TsSampleFolderImport *load, const TsAudioImport
         load->summary.first_slot = slot;
     }
     load->summary.last_page = page + 1;
+    load->summary.last_slot = slot;
+    load->summary.last_id = bank->bank[slot].tile_id;
     ++load->summary.imported;
     return 1;
 }

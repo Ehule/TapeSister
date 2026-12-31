@@ -108,6 +108,10 @@ typedef struct {
     int looping, note_count, notes[TS_MOSAIC_NOTES];
     int muted, solo;
     float gain, pan;
+    /* Zero defaults retain legacy timing. The cue uses source seconds. */
+    double dj_in, dj_tempo;
+    uint32_t dj_mute;
+    TsMemorySide memory_in,memory_out;
     double fade_in, fade_out; /* Seconds on the arrangement timeline. */
     TsSourceRoute output_route; /* matrix_enabled: custom; otherwise Mosaic bus. */
     /* Live audio loops are independent players, never extra timeline voices.
@@ -147,6 +151,8 @@ typedef struct {
     uint64_t attack;
     int active;
     float audible_gain, mix_left, mix_right;
+    float dj_delta;
+    int memory_in_ok,memory_out_ok;
     float target_left, target_right;
     double fade_in, fade_out, release_frames;
     float audible_ramp, mix_ramp;
@@ -219,6 +225,14 @@ typedef struct TsMosaic {
     float layer_curve[TS_FORM_POINTS];
     int section_transport; /* Gallery runtime owns the endpoint; never saved. */
     double section_end;
+    /* Momentary override, only during the indicated overlap. */
+    uint64_t dj_left, dj_right;
+    double dj_begin, dj_end;
+    float dj_fader;
+    /* Live hold is armed ahead of time. It never changes the project loop. */
+    uint64_t memory_hold,memory_skip;
+    double memory_begin,memory_end,memory_elapsed;
+    int memory_release;
     unsigned cue_serial; /* Runtime marker command, including repeated cues. */
     int marker_loop, marker_active; /* Performance state; active is a 1-based cue, not saved. */
     float gain;
@@ -313,6 +327,7 @@ int ts_mosaic_import_source(TsInstrument *doc,const TsMosaicSource *source,int l
    events/history/pins cannot be retained by callback voices. */
 void ts_mosaic_collect(TsMosaic *m);
 void ts_mosaic_checkpoint(TsMosaic *m);
+int ts_memory_pair(const TsMosaicEvent *,const TsMosaicEvent *);
 int ts_mosaic_undo(TsMosaic *m, int redo);
 TsMosaicEvent *ts_mosaic_add(TsMosaic *m, TsMosaicSource *source,
                             double start, double x);

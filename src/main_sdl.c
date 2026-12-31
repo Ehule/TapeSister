@@ -14584,6 +14584,7 @@ static int keyboard_sustain_event(const SDL_Event *event,SDL_Window *window,
 #undef tracker_event
 #undef tracker_refresh
 #include "main_sdl_tracker_embed.inc"
+#include "main_sdl_dj_load.inc"
 #include "main_sdl_offline_job.inc"
 #include "main_sdl_offline_ui.inc"
 #include "main_sdl_counterweight.inc"
@@ -14722,6 +14723,7 @@ static int keyboard_note_key_event(const SDL_Event *event, SDL_Window *window,
 #include "main_sdl_project.inc"
 #include "main_sdl_live_test.inc"
 #include "main_sdl_offline_engine.inc"
+#include "main_sdl_dj_render.inc"
 
 #include "main_sdl_recall_send.inc"
 #include "main_sdl_duet_network.inc"
@@ -14754,6 +14756,8 @@ static int main_exit_requested(const SDL_Event *event,SDL_Window *window,const T
 #include "main_sdl_gallery_form_audit.inc"
 int main(int argc, char **argv)
 {
+    if(argc>1 && !strcmp(argv[1],"--dj-render"))
+        return argc==4?dj_render_set(argv[2],argv[3]):2;
     int offline_mode=offline_dispatch(argc,argv);
     if(offline_mode>=0)return offline_mode;
     int visual_dispatch = ts_mandala_dispatch(argc, argv);
@@ -15228,12 +15232,24 @@ int main(int argc, char **argv)
     SDL_EventState(SDL_DROPCOMPLETE, SDL_ENABLE);
 
     if (argc > 1 && !diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance) {
-        if (load_instrument(device, &audio, &ui, &instrument,
+        if(!strcmp(argv[1],"--shared-live")){
+            ui.mosaic_open=1;
+            if(argc==4 && strlen(argv[3])<sizeof(dj_session.dir) &&
+               tracker_dj_load(device,&audio,&ui,&sample_pages,&instrument,argv[2])){
+                snprintf(dj_session.dir,sizeof(dj_session.dir),"%s",argv[3]);
+                dj_session.epoch=ui.mosaic->epoch;
+            }else fprintf(stderr,"Shared Memory session failed. %s\\n",ui.status);
+        }else if(!strcmp(argv[1],"--dj-set") || dj_path(argv[1])){
+            const char *file=dj_path(argv[1])?argv[1]:(argc==3?argv[2]:NULL);
+            ui.mosaic_open=1;
+            if(!file || !tracker_dj_load(device,&audio,&ui,&sample_pages,&instrument,file))
+                fprintf(stderr,"DJ set: %s\n",ui.status);
+        }else if (load_instrument(device, &audio, &ui, &instrument,
                             &sample_pages, parked_instrument,
                             record_bank_active, argv[1]) && path_is_module(argv[1]))
             tracker_startup_jump(&ui, argc, argv);
     } else if (!diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance &&
-               ui.config.startup_welcome_sample) {
+               !SDL_getenv("SAMPLESISTER_LAUNCH") && ui.config.startup_welcome_sample) {
         char welcome_path[1024];
         if (runtime_asset_path("assets/tapesister_welcome.wav",
                                welcome_path, sizeof(welcome_path))) {
@@ -15410,6 +15426,10 @@ int main(int argc, char **argv)
         runtime_note_collect_snapshots(device,&audio);
         poll_import_worker(device, &audio, &ui, &instrument,
                            &pending_selection_load, &import_controller);
+        crate_poll(&ui, &instrument, &sample_pages, record_bank_active ||
+            external_capture_busy(&external_input) || external_input.mosaic_writer || external_input.loop_writer ||
+            audio.capture.state != TS_CAPTURE_IDLE || portal.worker || transform.worker ||
+            import_controller.worker || mosaic_file_drop.decoding || mosaic_file_drop.collecting || pending_file.active);
         poll_folder_import(device, &audio, &ui, &instrument, &sample_pages);
         mosaic_drop_poll(&mosaic_file_drop,device,&ui,&instrument,&mosaic);
         mosaic_canvas_queue_import(&ui,&pending_file);
@@ -16172,6 +16192,11 @@ int main(int argc, char **argv)
                 /* A score carries gestures. Keep it out of audio import. */
                 cw_show(window,device,&audio,&ui);
                 if(cw.window)cw_score_load(event.drop.file);
+                SDL_free(event.drop.file);
+            }
+            else if(event.type==SDL_DROPFILE && ui.mosaic_open && dj_path(event.drop.file)) {
+                if(mosaic_drop_workspace(&ui,&mosaic))
+                    tracker_dj_load(device,&audio,&ui,&sample_pages,&instrument,event.drop.file);
                 SDL_free(event.drop.file);
             }
             else if(event.type==SDL_DROPFILE && ui.mosaic_open && path_is_module(event.drop.file)) {
@@ -19439,6 +19464,7 @@ int main(int argc, char **argv)
         if(device)SDL_UnlockAudioDevice(device);
         gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
         int looper_flash_before=ui.mosaic_live_flash;
+        if(dj_live_poll(device,&audio,&ui))main_paint_invalid=1;
         mosaic_poll(device,&ui,&instrument,&mosaic);
         if(looper_flash_before!=ui.mosaic_live_flash)main_paint_invalid=1;
         mosaic_live_keyboard_snapshot(&audio,&ui,&instrument);

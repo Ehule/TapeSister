@@ -10,6 +10,7 @@
 #include <string.h>
 #include "ts_mosaic_pitch.inc"
 #include "ts_mosaic_input.inc"
+#include "ts_mosaic_memory.inc"
 
 /* The host brackets Mosaic/Gallery rendering on the audio thread. No retained
    engine pointer in saved canvases, and independent offline workers stay local. */
@@ -246,6 +247,7 @@ int ts_mosaic_undo(TsMosaic *m,int redo)
     int spacing=m->auto_space;m->auto_space=m->history_auto_space[at];m->history_auto_space[at]=spacing;
     int repeat=m->repeat;m->repeat=m->history_repeat[at];m->history_repeat[at]=repeat;
     for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(!m->events[i].live || m->events[i].id!=m->live[i].id)m->live[i]=(TsMosaicLive){0};
+    m->dj_left=m->dj_right=m->memory_hold=0;
     m->history_cursor+=redo?1:-1;m->route_discontinuity=1;mosaic_reset_voices(m);++m->revision;return 1;
 }
 /* Called by control-thread mutations under the same exclusion as events.
@@ -328,7 +330,7 @@ double ts_mosaic_end(const TsMosaic *m)
 void ts_mosaic_seek(TsMosaic *m,double time)
 {
     if(m){double at=isfinite(time)?fmax(0,time):0;const TsMosaicEvent *cue=ts_mosaic_video_at(m,at);m->video_id=cue?cue->id:0;m->video_trigger_floor=at;++m->video_serial;}
-    if(m){m->marker_active=0;m->schedule.valid=0;m->route_discontinuity=1;m->time=isfinite(time)?fmax(0,time):0;m->live_trigger_floor=m->time-1e-9;
+    if(m){m->memory_hold=0;m->marker_active=0;m->schedule.valid=0;m->route_discontinuity=1;m->time=isfinite(time)?fmax(0,time):0;m->live_trigger_floor=m->time-1e-9;
         ts_mosaic_live_transport(m,2);mosaic_reset_voices(m);
         m->transition_from=m->last_output;m->transition_total=m->transition_remaining=(unsigned)(m->rate>0?m->rate/500:0);
         double end=ts_mosaic_end(m);m->volume_current=ts_mosaic_volume_at(m,end>0?m->time/end:0);}
@@ -554,7 +556,7 @@ static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,Ts
     if(!v->active || v->id!=e->id || v->revision!=e->revision || v->start!=e->start) {
         int entering=!v->active || v->id!=e->id || v->start!=e->start;
         voice_begin(v,e,fmax(0,time-e->start),rate);
-        v->audible_gain=target;
+        v->audible_gain=target;v->dj_delta=0;
         if(entering && target>0 && level>0 && e->gain>0 && routes)
             ts_matrix_recall_note(recall_capture,&e->output_route);
     }
@@ -567,6 +569,10 @@ static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,Ts
         v->base_mode=ts_loop_base_mode(e->mode);v->starts_at_sample=ts_loop_starts_at_sample(e->mode);
         /* Fades are stable within this buffer; editing them retains voice phase. */
         ts_mosaic_event_fades(e,&v->fade_in,&v->fade_out);
+        v->memory_in_ok=e->memory_in.peer && scene && scene->memory_skip!=e->memory_in.peer &&
+            ts_memory_pair(ts_mosaic_find(scene,e->memory_in.peer),e);
+        v->memory_out_ok=e->memory_out.peer && scene && scene->memory_skip!=e->id &&
+            ts_memory_pair(e,ts_mosaic_find(scene,e->memory_out.peer));
         if(routes && (!v->output_route.ready || v->output_route.rate!=(unsigned)rate ||
            memcmp(&v->output_route.route,&e->output_route,sizeof(e->output_route))))
             ts_source_route_set(&v->output_route,e->output_route,(unsigned)rate);
@@ -592,7 +598,30 @@ static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,Ts
     /* The overlap is itself an attack/release. Limit it by the click guard
        at exposed edges instead of fading a crossfade a second time. */
     float gain=e->source->input_first?level*fminf(envelope,v->audible_gain):level*envelope*v->audible_gain;
-    gain*=event_fade(e,v,time-e->start);
+    float fade=event_fade(e,v,time-e->start);
+    if(scene && (scene->dj_left || v->dj_delta!=0)){
+        float goal=0;
+        if(scene->dj_left && time>=scene->dj_begin && time<scene->dj_end){
+            if(e->id==scene->dj_left)goal=1-scene->dj_fader-fade;
+            if(e->id==scene->dj_right)goal=scene->dj_fader-fade;
+            /* Return both lanes to the scheduled seam before A disappears. */
+            goal*=(float)fmin(1,(scene->dj_end-time)/.005);
+        }
+        const float step=1.0f/(.004f*rate);
+        v->dj_delta+=fmaxf(-step,fminf(step,goal-v->dj_delta));
+        fade=fmaxf(0,fminf(1,fade+v->dj_delta));
+    }
+    TsMemoryMix mix;
+    const TsMemoryMix *memory=NULL;
+    if(v->memory_in_ok && time<e->start+v->fade_in){
+        mix=(TsMemoryMix){e->memory_in,fade,0,1};memory=&mix;
+    }else if(v->memory_out_ok && time>=e->start+e->duration-v->fade_out){
+        double start=e->duration-2*v->fade_out/3;
+        mix=(TsMemoryMix){e->memory_out,1-fade,e->dj_in+start*(e->dj_tempo?e->dj_tempo:1),0};
+        memory=&mix;
+    }
+    /* Per-voice gains replace the deck fade only inside a verified bridge. */
+    if(!memory)gain*=fade;
     TsStereoFrame card={0,0};
     if(e->source->input_first){
         TsStereoFrame frame=mosaic_input_read(e->source);
@@ -600,7 +629,16 @@ static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,Ts
     } else if(e->note_count!=1)gain/=e->note_count;
     if(!e->source->input_first)for(int n=0;n<e->note_count;++n) {
         if(e->source->pattern){
-            TsStereoFrame f=ts_pattern_read_cached(pattern_engine,v->pattern_source->pattern,v->pattern_owner?v->pattern_owner:v,v->generation,fmax(0,time-e->start-v->pattern_origin),rate,speed,e->notes[n],e->looping,&v->pattern_player[n]);
+            double local=fmax(0,time-e->start-v->pattern_origin);
+            if(scene && scene->memory_hold==e->id && time>=scene->memory_begin)
+                local+=scene->memory_elapsed;
+            const void *owner=v->pattern_owner?v->pattern_owner:v;
+            double tempo=e->dj_tempo>0?e->dj_tempo:1;
+            TsStereoFrame f=(memory || e->dj_in || e->dj_tempo || e->dj_mute)?
+                ts_pattern_read_dj(pattern_engine,v->pattern_source->pattern,owner,v->generation,
+                    e->dj_in+local*tempo,rate,speed,e->notes[n],e->looping,&v->pattern_player[n],tempo,e->dj_mute,memory):
+                ts_pattern_read_cached(pattern_engine,v->pattern_source->pattern,owner,v->generation,
+                    local,rate,speed,e->notes[n],e->looping,&v->pattern_player[n]);
             card.l+=f.l*gain*v->mix_left;card.r+=f.r*gain*v->mix_right;continue;
         }
         TsStereoFrame f;
@@ -667,6 +705,21 @@ static TsStereoFrame mosaic_read(TsMosaic *m,int rate,TsSourceRouteMix *routes)
     TsMosaicRange range=cue_repeat?m->schedule.marker_range:m->loop_range;
     double loop_start=range.start,loop_end=range.end;
     int range_repeat=cue_repeat || (!m->section_transport && !m->marker_loop && m->repeat && loop_end>loop_start);
+    /* Park the clock as the isolated phrase begins. Advance only the
+       outgoing tracker through its cached loop. Seeking the whole scene on
+       every repeat would chase both tracker scores from row zero. */
+    int held=m->memory_hold && m->time>=m->memory_begin;
+    if(held){
+        double span=m->memory_end-m->memory_begin;
+        if(m->memory_elapsed>=span || !m->memory_elapsed || range_repeat || m->section_transport){
+            TsMosaicEvent *a=ts_mosaic_find(m,m->memory_hold);
+            if((m->memory_release && m->memory_elapsed>=span) || !a ||
+               !ts_memory_pair(a,ts_mosaic_find(m,a->memory_out.peer)) ||
+               span<=0 || range_repeat || m->section_transport){
+                m->memory_hold=0;held=0;
+            }else m->memory_elapsed=fmod(m->memory_elapsed,span);
+        }
+    }
     if(range_repeat && (m->time<loop_start || m->time>=loop_end)) {
         /* Preserve fractional overshoot so repeated passages never drift.
            seek reconstructs crossing cards at their elapsed source phase and
@@ -719,7 +772,10 @@ static TsStereoFrame mosaic_read(TsMosaic *m,int rate,TsSourceRouteMix *routes)
         out.l=out.l*(1-gain)+m->transition_from.l*gain;
         out.r=out.r*(1-gain)+m->transition_from.r*gain;
     }
-    m->video_trigger_floor=m->time;m->live_trigger_floor=m->time;m->time+=speed/rate;m->schedule.expected_time=m->time;m->last_output=ts_stereo_frame_sanitize(out);return m->last_output;
+    m->video_trigger_floor=m->time;m->live_trigger_floor=m->time;
+    if(held)m->memory_elapsed+=speed/rate;
+    else m->time+=speed/rate;
+    m->schedule.expected_time=m->time;m->last_output=ts_stereo_frame_sanitize(out);return m->last_output;
 }
 void ts_mosaic_audition(TsMosaic *m,uint64_t id)
 {
@@ -826,6 +882,16 @@ uint64_t ts_mosaic_hash(const TsMosaic *m)
             const TsSourceFxSend *s=&r->fx->send[j];
             hash^=((uint64_t)s->id<<32)|((uint64_t)s->key<<16)|s->gain;hash*=1099511628211ull;
         }
+        if(e->memory_in.peer || e->memory_out.peer){
+            for(int side=0;side<2;++side){
+                char data[120];memory_line(data,sizeof(data),side?&e->memory_out:&e->memory_in);
+                for(const unsigned char *p=(const unsigned char *)data;*p;++p){hash^=*p;hash*=1099511628211ull;}
+            }
+        }
+        if(e->dj_in || e->dj_tempo || e->dj_mute){
+            char dj[96];snprintf(dj,sizeof(dj),"DJ %.17g %.17g %u",e->dj_in,e->dj_tempo,e->dj_mute);
+            for(const unsigned char *p=(const unsigned char *)dj;*p;++p){hash^=*p;hash*=1099511628211ull;}
+        }
         char mix[128];snprintf(mix,sizeof(mix),"%.9g %.17g %.17g",e->pan,e->fade_in,e->fade_out);
         for(const unsigned char *p=(const unsigned char *)mix;*p;++p){hash^=*p;hash*=1099511628211ull;}
         hash^=(uint64_t)(e->muted | (e->solo<<1));hash*=1099511628211ull;
@@ -865,6 +931,16 @@ uint64_t ts_mosaic_hash(const TsMosaic *m)
 
 static int mosaic_layout_valid(double x)
 {return isfinite(x) && x>=0 && x<=TS_MOSAIC_LAYOUT_LIMIT;}
+static int mosaic_dj_valid(const TsMosaicEvent *e)
+{
+    const TsPatternCard *p=e->source->pattern;
+    if(!e->dj_in && !e->dj_tempo && !e->dj_mute)return 1;
+    return p && p->mode==TS_CARD_SONG && isfinite(e->dj_in) && e->dj_in>=0 &&
+        e->dj_in<p->duration && isfinite(e->dj_tempo) &&
+        (e->dj_tempo==0 || (e->dj_tempo>=.5 && e->dj_tempo<=2)) &&
+        p->score.channel_count>0 && p->score.channel_count<=32 &&
+        (p->score.channel_count==32 || !(e->dj_mute>>p->score.channel_count));
+}
 static int mosaic_marker_valid(const TsMosaicMarker *v)
 {
     if((v->stored!=0 && v->stored!=1) || !isfinite(v->time) || v->time<0 || v->time>1000000 ||
@@ -905,7 +981,17 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
     if(m->live_envelope<0 || m->live_envelope>1){snprintf(error,size,"Invalid looper envelope policy");return 0;}
     int extended=0;for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id)extended|=ts_source_route_extended(m->events[i].output_route.matrix_gain);
     if(!ts_mosaic_grid_valid(m->grid)){snprintf(error,size,"Invalid Mosaic grid settings");return 0;}
-    int input_format=0;
+    int dj_format=0,memory_format=0;
+    for(int i=0;i<TS_MOSAIC_EVENTS;++i){
+        const TsMosaicEvent *e=&m->events[i];
+        if(e->id && (e->memory_in.peer || e->memory_out.peer))memory_format=dj_format=1;
+        if(!e->id || !(e->dj_in || e->dj_tempo || e->dj_mute))continue;
+        if(!mosaic_dj_valid(e)){
+            snprintf(error,size,"Invalid tracker cue, tempo or lane mask");return 0;
+        }
+        dj_format=1;
+    }
+    int input_format=dj_format;
     for(int i=0;i<TS_MOSAIC_EVENTS;++i){
         const TsMosaicEvent *e=&m->events[i];
         if(!e->id || !e->source->input_first)continue;
@@ -936,7 +1022,7 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
     live_format|=m->live_capture.source || m->live_capture.continuous || m->live_capture.units || m->live_capture.length!=4 || m->live_capture.quantize;
     int sequence_format=0;for(int i=0;i<TS_MOSAIC_EVENTS;++i)sequence_format|=m->events[i].id && (m->events[i].live_order || m->events[i].finish_fade);
     sequence_format|=video_format;live_format|=sequence_format || m->live_envelope;
-    if(fprintf(f,"TAPESISTER_MOSAIC %d\nSETTINGS %d %.9g %.17g\nSPACING %d\n",input_format?(shared_audio?29:28):fx_format?(shared_audio?27:26):color_format?(shared_audio?25:24):grid_format?(shared_audio?23:22):extended?(shared_audio?21:20):shared_audio?19:video_format?18:m->live_envelope?17:sequence_format?16:live_format?15:14,m->repeat,m->gain,m->speed,m->auto_space)<0)goto close_failed;
+    if(fprintf(f,"TAPESISTER_MOSAIC %d\nSETTINGS %d %.9g %.17g\nSPACING %d\n",memory_format?(shared_audio?33:32):dj_format?(shared_audio?31:30):input_format?(shared_audio?29:28):fx_format?(shared_audio?27:26):color_format?(shared_audio?25:24):grid_format?(shared_audio?23:22):extended?(shared_audio?21:20):shared_audio?19:video_format?18:m->live_envelope?17:sequence_format?16:live_format?15:14,m->repeat,m->gain,m->speed,m->auto_space)<0)goto close_failed;
     if(grid_format && fprintf(f,"GRID %d %d %d\n",m->grid.enabled,m->grid.unit,m->grid.division)<0)goto close_failed;
     if(live_format && fprintf(f,"LOOPER %d %d %d %d %d\n",m->live_capture.source,m->live_capture.continuous,m->live_capture.units,m->live_capture.length,m->live_capture.quantize)<0)goto close_failed;
     if((m->live_envelope || video_format) && fprintf(f,"ENVELOPE %d\n",m->live_envelope)<0)goto close_failed;
@@ -968,6 +1054,8 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
                    !(shared_audio?ts_audio_assets_save_ref(&e->source->eq_dry,path,error,size):ts_sample_save_wav32f(&e->source->eq_dry,path,error,size)))goto close_failed;
             }
         }
+        if(memory_format && (!memory_write(f,&e->memory_in) || !memory_write(f,&e->memory_out)))goto close_failed;
+        if(dj_format && fprintf(f,"DJ %.17g %.17g %u\n",e->dj_in,e->dj_tempo,e->dj_mute)<0)goto close_failed;
         if(input_format && fprintf(f,"INPUT %u %u\n",e->source->input_first,e->source->input_channels)<0)goto close_failed;
         if(color_format && fprintf(f,"COLOR %u\n",e->color)<0)goto close_failed;
         if(video_format) {
@@ -1027,7 +1115,7 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
         line[length-2]='\n';line[length-1]='\0';
     }
     int version=0;
-    for(int i=1;i<=29;++i){
+    for(int i=1;i<=33;++i){
         char header[48];snprintf(header,sizeof(header),"TAPESISTER_MOSAIC %d\n",i);
         if(!strcmp(line,header)){version=i;break;}
     }
@@ -1098,6 +1186,10 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
         if(count==TS_MOSAIC_EVENTS)goto failed;
         TsMosaicEvent e={0};char video_path[1024]={0};int video_pool=0;
         unsigned first=0,channels=0;
+        if(version>=32 && (!memory_parse(line,&e.memory_in) || !fgets(line,sizeof(line),f) ||
+           !memory_parse(line,&e.memory_out) || !fgets(line,sizeof(line),f)))goto failed;
+        if(version>=30 && (sscanf(line,"DJ %lf %lf %u %c",&e.dj_in,&e.dj_tempo,&e.dj_mute,&trailing)!=3 ||
+            !fgets(line,sizeof(line),f)))goto failed;
         if(version>=28){
             if(sscanf(line,"INPUT %u %u %c",&first,&channels,&trailing)!=2 ||
                ((first || channels) && !mosaic_input_valid(first,channels)) || !fgets(line,sizeof(line),f))goto failed;
@@ -1188,6 +1280,7 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
             }
         }
         e.source=sources[source];
+        if(!mosaic_dj_valid(&e))goto failed;
         if(pattern_source!=(e.source->pattern!=NULL) || (e.live && pattern_source))goto failed;
         if(!first && !video_path[0] && (e.source->input_first || e.source->video_path[0] || e.first>=e.last || e.last>e.source->sample.frames || e.crossfade>(e.last-e.first)/2))goto failed;
         if(version>=5) {
