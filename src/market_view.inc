@@ -1,0 +1,150 @@
+/* Smooth yaw only on the chase rig. Pitch up over walls instead of snapping
+   through the driver's seat when there is no space for a horizontal boom. */
+static void camera(Market *m)
+{
+    Walker *p=&m->player;
+    int driving=p->driver!=0;
+    float desire=driving?7.6f+.1f*fabsf(p->speed):4.15f;
+    float rate=m->radius==0?1:.22f;
+    float delta=remainderf(p->angle-m->heading,6.28318531f);
+    m->heading=remainderf(m->heading+delta*(driving?rate:1),6.28318531f);
+    m->s=sinf(m->heading);m->c=cosf(m->heading);
+    m->radius+=rate*(desire-m->radius);
+    float pitch=driving?.31f:.145f;
+    float reach=m->radius*cosf(pitch),dist=0;
+    while(dist+.08f<=reach && clear_at(p,p->x-(dist+.08f)*m->s,p->z-(dist+.08f)*m->c,.15f))
+        dist+=.08f;
+    float extra=dist+.08f>=reach?0:acosf(dist/m->radius)-pitch;
+    m->lift=fmaxf(extra,m->lift-.065f);
+    float angle=fminf(1.5707963f,pitch+m->lift);
+    m->tilt=sinf(angle);m->level=cosf(angle);
+    m->cx=p->x-m->radius*m->level*m->s;m->cz=p->z-m->radius*m->level*m->c;
+    m->cy=(driving?2.11f:1.72f)+m->radius*m->tilt;
+    world(m);
+}
+static void viewport(Market *m,int w,int mirror)
+{
+    m->w=w;m->h=w*9/16;m->mirror=mirror;
+    m->focal=w*(m->player.driver?.52f:.55f);
+    for(int y=0;y<m->h;y++)memset(m->inv[y],0,w*sizeof(float));
+}
+static void skyline(Market *m)
+{
+    int w=m->w,h=m->h;
+    for(int y=0;y<h;y++){
+        int q=SDL_min(256,y*510/h);
+        fill(m,0,y,w,1,mix(0x87569e,0xf3b0bf,q));
+    }
+    if(m->mirror || m->level<.72f)return;
+    int horizon=h/2-(int)(m->focal*m->tilt/m->level);
+    for(int layer=0;layer<2;layer++)for(int i=0;i<188;i++){
+        unsigned n=pattern(201*layer+i);
+        float angle=remainderf(i*(6.28318531f/188)-m->heading,6.28318531f);
+        if(fabsf(angle)>1)continue;
+        int x=w/2+(int)(tanf(angle)*m->focal);
+        int span=w*(9+(int)(n%25))/640;
+        int top=horizon-(int)((36+(n>>8)%96)*w/(layer?910:650));
+        Color col=mix(layer?0x745381:0x996da2,0xf2bfde,(n>>16)%60);
+        fill(m,x,top,span,horizon-top+1,col);
+        fill(m,x+span/3,top-7,span/2,9,col);
+        fill(m,x+span/3,top-17,1,20,col);
+        fill(m,x+span/3,top-17,2,2,0xff769e);
+        for(int j=top+4;j<horizon;j+=5)
+            if(pattern((unsigned)j+n)%4==0)fill(m,x+2,j,span/3,2,0xffbf99);
+    }
+}
+static void pavement(Market *m)
+{
+    int stride=m->quality==HIGH?2:3;
+    int rw=m->w/stride,rh=rw*9/16;
+    for(int y=0;y<m->h;y++){
+        float a=(y-m->h*.5f)/m->focal;
+        float q=(m->tilt+a*m->level)/m->cy;
+        if(q<.007f)continue;
+        float z=1/q,d=z*(m->level-a*m->tilt),u=z/m->focal;
+        float wx=m->cx+d*m->s-u*m->c*m->w*.5f,wz=m->cz+d*m->c+u*m->s*m->w*.5f;
+        float dx=u*m->c,dz=-u*m->s;
+        int fog=SDL_clamp((int)(z*5.8f)-25,0,240);
+        for(int x=0;x<m->w;x++,wx+=dx,wz+=dz){
+            float nx=fminf(fabsf(wx),fabsf(wx-22)),nz=fminf(fabsf(wz-23),fabsf(wz-1));
+            float edge=fminf(nx,nz);
+            unsigned i=(unsigned)((wx+256)*36),j=(unsigned)((wz+256)*36);
+            unsigned n=pattern(i*193+j*311);
+            unsigned patch=pattern((i/18)*19+(j/10)*277);
+            Color c=edge<3?0x32263f:0x55445f;
+            if(edge>3 && (i%54<2 || j%54<2))c=0x221d31;
+            if(edge<3 && (i%153<1 || j%158<1))c=0x1e152d;
+            if(edge<.065f && (nx<nz?j:i)%119u<57 && fmaxf(nx,nz)>2.8f)c=0xbf8978;
+            if(fabsf(edge-2.74f)<.055f)c=0xbb8f9e;
+            if(nx<2.2f && wz>17 && wz<20.1f && j%21<10)c=0xa392ac;
+            int noise=(n&15)+(patch&7);
+            c=add_light(c,noise,noise,noise);
+            if(m->quality!=LITE){
+                int ripple=(int)((n>>8)&15)-7;
+                int row=SDL_clamp((y+ripple+(int)(patch%13)-6)/stride,0,rh-1);
+                int col=SDL_clamp((x+(int)((n>>16)%5)-2)/stride,0,rw-1);
+                Color reflected=m->reflection[row][col];
+                int wet=(edge<3?82:32)+(int)(patch%55)+(int)((n>>12)&31);
+                if((reflected>>16)>220)wet+=39;
+                c=mix(c,reflected,wet);
+            }else if(edge>1.6f && edge<2.9f)c=mix(c,wx<0?GOLD:0xbd76a0,(int)(n%80));
+            m->rgb[y][x]=mix(c,0xc29dca,fog);
+            m->inv[y][x]=q;
+        }
+    }
+}
+/* Bounded, separable glow on a coarse light grid. */
+typedef struct { int r,g,b; } Light;
+static Light average(Light a,Light b,Light c)
+{
+    return (Light){(a.r+b.r*2+c.r)/4,(a.g+b.g*2+c.g)/4,(a.b+b.b*2+c.b)/4};
+}
+static void finish(Market *m)
+{
+    int w=m->w,h=m->h;
+    if(m->quality!=LITE){
+        Light light[MAX_H/8+3][MAX_W/8+3]={0};
+        for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2){
+            Color c=m->rgb[y][x];
+            int r=c>>16,g=(c>>8)&255,b=c&255;
+            if(r<229 && g<216)continue;
+            Light *l=&light[1+y/8][1+x/8];
+            l->r+=r;l->g+=g;l->b+=b;
+        }
+        for(int k=0;k<3;k++){
+            for(int j=1;j<=h/8+1;j++){
+                Light last={0};
+                for(int i=1;i<=w/8;i++){
+                    Light t=light[j][i];
+                    light[j][i]=average(last,t,light[j][i+1]);last=t;
+                }
+            }
+            for(int i=1;i<=w/8;i++){
+                Light last={0};
+                for(int j=1;j<=h/8+1;j++){
+                    Light t=light[j][i];
+                    light[j][i]=average(last,t,light[j+1][i]);last=t;
+                }
+            }
+        }
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int i=(x+4)/8,j=(y+4)/8,u=(x+4)%8,v=(y+4)%8;
+            Light a=light[j][i],b=light[j][i+1],c=light[j+1][i],d=light[j+1][i+1];
+            if(!(a.r|b.r|c.r|d.r))continue;
+#define GLOW(k) ((((8-u)*a.k+u*b.k)*(8-v)+((8-u)*c.k+u*d.k)*v)>>11)
+            m->rgb[y][x]=add_light(m->rgb[y][x],GLOW(r),GLOW(g),GLOW(b));
+#undef GLOW
+        }
+    }
+    int drops=m->quality==LITE?45:m->quality==STANDARD?128:335;
+    for(int i=0;i<drops;i++){
+        unsigned n=pattern(i*73);
+        int t=(int)(m->time*(float)(210+n%280));
+        int y=(int)((n+(unsigned)t)%h),x=(int)(((n>>8)-(unsigned)(t/5))%w);
+        int length=(2+i%4)*(m->quality==HIGH?2:1);
+        for(int k=0;k<length && y+k<h && x>=k/4;k++){
+            Color *c=&m->rgb[y+k][x-k/4];
+            *c=mix(*c,0xffe2fd,20+(n>>16)%36);
+        }
+    }
+}

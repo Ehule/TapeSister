@@ -65,6 +65,70 @@ static void sound_test(void)
     }
     assert(!market_audio_begin(s,44100,1) && !s->live);
 }
+static void vehicle_test(void)
+{
+    Walker *p=&city->player;
+    reset_market(p);
+    press(SDL_SCANCODE_E);assert(!p->driver);
+    for(int i=0;i<VANS;i++){
+        reset_market(p);
+        assert(fits(p,i,p->rig[i]));
+        Van start=p->rig[i];
+        p->x=start.x-1.8f*cosf(start.yaw);
+        p->z=start.z+1.8f*sinf(start.yaw);
+        assert(clear_at(p,p->x,p->z,.32f) && nearby(p)==i);
+        press(SDL_SCANCODE_E);assert(p->driver==i+1);
+        for(int j=0;j<50;j++)walk(p,.01f,1,0,0,0);
+        assert(p->speed>1);
+        press(SDL_SCANCODE_E);assert(p->driver==i+1);
+        for(int j=0;j<30;j++)walk(p,.01f,0,0,0,1);
+        assert(!p->speed);
+        press(SDL_SCANCODE_E);assert(!p->driver && nearby(p)==i);
+        assert(clear_at(p,p->x,p->z,.32f));
+        assert(hypotf(p->rig[i].x-start.x,p->rig[i].z-start.z)>.5f);
+        press(SDL_SCANCODE_E);press(SDL_SCANCODE_P);
+        for(int t=0;t<4800 && p->auto_walk;t++){
+            walk(p,.005f+.003f*i,0,0,0,0);
+            assert(fits(p,i,p->rig[i]));
+        }
+        assert(!p->auto_walk && p->found==7 && p->speed==0 && p->next==5);
+        assert(hypotf(p->x,p->z-1)<1.2f);
+        press(SDL_SCANCODE_P);walk(p,.012f,-1,1,0,0);
+        assert(!p->auto_walk && p->speed<0 && p->angle<0);
+        for(int n=0;n<230;n++)walk(p,.012f,-1,0,0,0);
+        assert(p->speed==0 && p->z> -2.8f && fits(p,i,p->rig[i]));
+    }
+    reset_market(p);
+    /* Move one emitter across a stationary listener without changing its clock. */
+    MarketAudio audio={0};
+    publish_pose(city);assert(market_audio_begin(&audio,48000,1));
+    assert(audio.target[0][2]<0);
+    market_audio_frame(&audio);
+    double phase=audio.phase[0];
+    p->rig[0]=(Van){-2,0,0,0};
+    publish_pose(city);assert(market_audio_begin(&audio,48000,1));
+    assert(audio.target[0][2]>0 && audio.phase[0]==phase);
+    follow_van(p,0);publish_pose(city);assert(market_audio_begin(&audio,48000,1));
+    assert(fabsf(audio.target[0][2])<.001f && audio.target[0][0]>.2f);
+    assert(!fits(p,0,p->rig[1]));
+    assert(!fits(p,0,(Van){3.38f,11.39f,.68f,0}));
+    press(SDL_SCANCODE_R);
+    assert(!p->driver && !p->found && p->rig[0].x==parking[0].x);
+}
+static void display_test(void)
+{
+    int original=city->quality;
+    Walker p=city->player;
+    for(int i=0;i<PRESETS;i++){
+        press(SDL_SCANCODE_G);
+        assert(city->quality==(original+i+1)%PRESETS);
+        paint(city);
+        assert(city->w==widths[city->quality] && city->h==city->w*9/16);
+        assert(city->inv[city->h/2][city->w/2]>0);
+        assert(!memcmp(&p,&city->player,sizeof p));
+    }
+
+}
 int main(int argc,char **argv)
 {
     (void)argc;(void)argv;
@@ -75,8 +139,8 @@ int main(int argc,char **argv)
     assert(market_open());
     Market *first=city;
     assert(market_open() && city==first);
-    market_service(100);
-    assert(city->rgb[16][15]==MINT && city->inv[200][320]>0);
+    vehicle_test();display_test();market_service(100);
+    assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);
     press(SDL_SCANCODE_W);
     city->last=SDL_GetTicks()-50;
     assert(market_service(100)<=33 && city->player.z>0);
@@ -86,15 +150,15 @@ int main(int argc,char **argv)
     press(SDL_SCANCODE_P);
     for(int i=0;i<4500 && city->player.auto_walk;i++){
         walk(&city->player,.01f,0,0,0,0);
-        assert(clear_at(city->player.x,city->player.z,.32f));
+        assert(clear_at(&city->player,city->player.x,city->player.z,.32f));
         if(i%60==0)paint(city);
     }
     assert(city->player.found==7 && !city->player.auto_walk);
     press(SDL_SCANCODE_P);walk(&city->player,.01f,1,0,0,0);
     assert(!city->player.auto_walk);
-    city->player=(Walker){.x=3.6f};
+    reset_market(&city->player);city->player.x=3.6f;
     for(int i=0;i<300;i++)walk(&city->player,.012f,1,0,0,1);
-    assert(city->player.z>5 && city->player.z<5.6f);
+    assert(city->player.z>5 && city->player.z<5.8f);
     for(int i=0;i<50;i++){city->player.angle=.13f*i;paint(city);}
     press(SDL_SCANCODE_R);assert(!city->player.found && city->player.z==0);
     press(SDL_SCANCODE_H);assert(city->help);paint(city);

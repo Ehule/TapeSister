@@ -1,0 +1,102 @@
+/* The instruments use a 640 by 360 design grid on every display preset. */
+static int px(Market *m,int v){return (v*m->w+W/2)/W;}
+static void rect(Market *m,int x,int y,int w,int h,Color c)
+{
+    fill(m,px(m,x),px(m,y),SDL_max(1,px(m,x+w)-px(m,x)),SDL_max(1,px(m,y+h)-px(m,y)),c);
+}
+static void label(Market *m,int x,int y,int scale,const char *s,Color color)
+{
+    static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/";
+    static const unsigned char glyph[][5]={
+        {126,9,9,9,126},{127,73,73,73,54},{62,65,65,65,34},{127,65,65,34,28},
+        {127,73,73,73,65},{127,9,9,9,1},{62,65,73,73,122},{127,8,8,8,127},
+        {0,65,127,65,0},{32,64,65,63,1},{127,8,20,34,65},{127,64,64,64,64},
+        {127,2,12,2,127},{127,4,8,16,127},{62,65,65,65,62},{127,9,9,9,6},
+        {62,65,81,33,94},{127,9,25,41,70},{38,73,73,73,50},{1,1,127,1,1},
+        {63,64,64,64,63},{31,32,64,32,31},{127,32,24,32,127},{99,20,8,20,99},
+        {3,4,120,4,3},{97,81,73,69,67},{62,81,73,69,62},{0,66,127,64,0},
+        {98,81,73,73,70},{34,65,73,73,54},{24,20,18,127,16},{39,69,69,69,57},
+        {62,73,73,73,50},{1,113,9,5,3},{54,73,73,73,54},{38,73,73,73,62},
+        {8,8,8,8,8},{32,16,8,4,2}};
+    int start=px(m,x),pos=0;
+    for(;*s;s++,x+=6*scale,pos++){
+        const char *g=strchr(alphabet,*s);
+        if(!g)continue;
+        for(int i=0;i<5;i++)for(int j=0;j<7;j++)if(glyph[g-alphabet][i]&(1<<j)){
+            if(m->quality==LITE && scale==1)fill(m,start+pos*5+i,px(m,y)+j,1,1,color);
+            else rect(m,x+i*scale,y+j*scale,scale,scale,color);
+        }
+    }
+}
+static void panel(Market *m,int x,int y,int w,int h)
+{
+    rect(m,x,y,w,h,INK);
+    rect(m,x,y,2,h,MINT);
+    rect(m,x+2,y,w-2,1,0x87697e);
+    rect(m,x+w-6,y+h-1,6,1,GOLD);
+}
+static void hud(Market *m)
+{
+    Walker *p=&m->player;
+    int count=(p->found&1)+((p->found>>1)&1)+((p->found>>2)&1);
+    char line[80];
+    panel(m,14,14,159,44);
+    label(m,23,21,2,"LOW MARKET",MINT);
+    for(int i=0;i<3;i++)for(int j=0;j<9;j++)rect(m,147+i*6-j/3,23+j,4,1,i<count?GOLD:0x5a445f);
+    snprintf(line,sizeof line,"2034   /   %d OF 3 FOUND",count);
+    label(m,23,43,1,count==3?"ALL SOUND SYSTEMS FOUND":line,count==3?MINT:GOLD);
+    panel(m,506,14,120,67);
+    label(m,516,22,1,m->array?"D  /  ARRAY":"D  /  STEREO",MINT);
+    label(m,598,22,1,"92",GOLD);
+    for(int i=0;i<VANS;i++){
+        float d=hypotf(p->rig[i].x-p->x,p->rig[i].z-p->z);
+        int y=39+i*14,audible=!(m->muted&(1<<i));
+        snprintf(line,sizeof line,"%d %s",i+1,voices_ui[i]);
+        label(m,516,y,1,line,audible?accents[i]:0x74617c);
+        for(int j=0;j<9;j++)rect(m,566+6*j,y,4,7,audible && range_gain(d)*9>j?accents[i]:0x48354e);
+    }
+    panel(m,14,H-99,86,85);
+    for(int j=0;j<2;j++){
+        rect(m,28+44*j,H-93,12,72,0x513851);
+        rect(m,21,H-82+44*j,73,12,0x513851);
+    }
+    for(int i=0;i<VANS;i++){
+        int x=34+(int)(p->rig[i].x*2),y=H-30-(int)(p->rig[i].z*2);
+        if(i+1==p->driver)continue;
+        rect(m,x-4,y-4,9,9,INK);rect(m,x-3,y-3,7,7,accents[i]);
+        if(p->found&(1<<i))rect(m,x-1,y-1,3,3,INK);
+    }
+    int x=34+(int)(p->x*2),y=H-30-(int)(p->z*2);
+    for(int j=0;j<8;j++)for(int i=-j/2;i<=j/2;i++)
+        rect(m,x+(int)((6-j)*m->s+i*m->c),y+(int)((j-6)*m->c+i*m->s),2,2,0xffedc5);
+    panel(m,401,319,225,27);
+    snprintf(line,sizeof line,"P %s   G %s   H HELP",p->auto_walk?"STOP TOUR":p->driver?"DRIVE TOUR":"WALK TOUR",graphics_names[m->quality]);
+    label(m,411,329,1,line,0xf1d6ca);
+    int close=nearby(p);
+    if(p->driver){
+        panel(m,461,278,165,35);
+        snprintf(line,sizeof line,"%02d", (int)(fabsf(p->speed)*3.6f+.5f));
+        label(m,470,288,2,line,accents[p->driver-1]);
+        label(m,498,291,1,p->speed<0?"REV":"KM/H",GOLD);
+        label(m,535,285,1,voices_ui[p->driver-1],accents[p->driver-1]);
+        label(m,535,298,1,p->blocked?"MOVE TO EXIT":fabsf(p->speed)>.55f?"SHIFT BRAKE":"E STEP OUT",0xf1d6ca);
+    }else if(close>=0 && !m->help){
+        panel(m,232,290,176,30);
+        snprintf(line,sizeof line,"E DRIVE %s",voices_ui[close]);
+        label(m,244,298,2,line,accents[close]);
+    }
+    if(m->help){
+        panel(m,99,53,442,256);
+        label(m,118,72,2,"GRAND THEFT AUDIO",MINT);
+        const char *lines[]={"FIND THE THREE SPEAKER VANS",
+            "W S  WALK OR DRIVE    A D  STEER","ARROWS  MOVE AND TURN",
+            "SHIFT  RUN OR BRAKE","E  ENTER OR LEAVE WHEN STOPPED",
+            "P  TOUR FROM START  /  STOP TOUR","R  RESTORE VANS AND RESET",
+            "1 2 3  MUTE VAN    M  MUTE ALL",
+            m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
+            "G  CHANGE GRAPHICS    H  RETURN"};
+        for(int i=0;i<10;i++)label(m,118,101+i*19,2,lines[i],i==0?GOLD:0xe3cddd);
+        snprintf(line,sizeof line,"%s   %d X %d",graphics_names[m->quality],m->w,m->h);
+        label(m,398,76,1,line,GOLD);
+    }
+}

@@ -1,18 +1,27 @@
 #include "tapesister/spatial_encoder.h"
 #include <stdint.h>
 
-/* The UI publishes one complete pose in a single word. A closing window can
-   be freed immediately. The device owns oscillators, filtering and fades. */
-static SDL_atomic_t listener;
+/* Publish each bearing and distance together in the listener's frame. The
+   audio thread never follows a pointer into the city or waits for the UI. */
+static SDL_atomic_t source_pose[VANS],pose_epoch;
 static void publish_pose(const Market *m)
 {
-    if(!m){SDL_AtomicSet(&listener,0);return;}
-    const Walker *p=&m->player;
-    unsigned x=(unsigned)lroundf((p->x+6)*14),z=(unsigned)lroundf((p->z+6)*14);
-    int heading=(int)lroundf(remainderf(p->angle,6.28318531f)*(512/6.28318531f));
-    unsigned word=x|(z<<9)|(((unsigned)heading&511u)<<18)|
-                  ((unsigned)m->muted<<27)|((unsigned)m->array<<30);
-    SDL_AtomicSet(&listener,(int)word);
+    SDL_AtomicAdd(&pose_epoch,1);
+    for(int i=0;i<VANS;i++){
+        unsigned word=0;
+        if(m){
+            const Walker *p=&m->player;
+            float dx=p->rig[i].x-p->x,dz=p->rig[i].z-p->z;
+            int cabin=p->driver==i+1;
+            float angle=cabin?0:remainderf(p->angle-atan2f(dx,dz),6.28318531f);
+            unsigned bearing=(unsigned)lroundf((angle+3.14159265f)*4096);
+            unsigned range=(unsigned)lroundf(hypotf(dx,dz)*256);
+            word=1|(bearing<<1)|(range<<16)|(((m->muted>>i)&1u)<<30);
+            if(m->array)word|=0x80000000u;
+        }
+        SDL_AtomicSet(&source_pose[i],(int)word);
+    }
+    SDL_AtomicAdd(&pose_epoch,1);
 }
 static float range_gain(float distance)
 {
@@ -20,27 +29,30 @@ static float range_gain(float distance)
 }
 int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
 {
-    unsigned word=(unsigned)SDL_AtomicGet(&listener);
-    if((!word && !s->live) || rate<8000 || rate>384000)return 0;
+    if(rate<8000 || rate>384000)return 0;
+    int epoch=SDL_AtomicGet(&pose_epoch);
+    unsigned pose[VANS];
+    for(int i=0;i<VANS;i++)pose[i]=(unsigned)SDL_AtomicGet(&source_pose[i]);
+    /* Retain the last smooth targets for one block if a publish overlapped. */
+    if((epoch&1) || SDL_AtomicGet(&pose_epoch)!=epoch)return s->live;
+    unsigned word=pose[0];
+    if(!word && !s->live)return 0;
     if(rate!=s->rate){
         s->rate=rate;s->filter=1.f-expf(-80.f/rate);
     }
+    if(word)s->to_array=(float)(word>>31);
     if(!s->live){
         s->random=0x5a7bde31u;s->beat=1;s->step=31;s->live=1;
-        s->route=(float)(word>>30);
+        s->route=s->to_array;
     }
-    float x=(word&511)/14.f-6,z=((word>>9)&511)/14.f-6;
-    float angle=((word>>18)&511)*(6.28318531f/512);
-    if(word)s->to_array=(float)(word>>30);
-    for(int i=0;i<3;i++){
-        Block b=blocks[11+i];
-        float dx=b.x-x,dz=b.z-z,d=hypotf(dx,dz);
-        /* Listener +Z is forward, heading increases clockwise. FuMa Y is left. */
-        float bearing=angle-atan2f(dx,dz);
+    for(int i=0;i<VANS;i++){
+        float d=((pose[i]>>16)&16383u)/256.f;
+        float bearing=((pose[i]>>1)&32767u)/4096.f-3.14159265f;
         TsFoaEncoder e={0};
         ts_foa_encoder_prepare(&e,TS_RPP_ENCODER_POINT,1,bearing,0,0);
-        float gain=range_gain(d);
-        if(!word || (word&(1u<<(27+i))) || (s->to_array && !canvas))gain=0;
+        /* The on-board rig stays centred, leaving space for passing sources. */
+        float gain=d==0?.65f:range_gain(d);
+        if(!word || (pose[i]&(1u<<30)) || (s->to_array && !canvas))gain=0;
         for(int k=0;k<3;k++)s->target[i][k]=(float)e.matrix[k][0]*gain;
         float cutoff=(1900+13900*gain)*(.74f+.26f*cosf(bearing));
         s->target[i][3]=1-expf(-6.28318531f*cutoff/rate);
