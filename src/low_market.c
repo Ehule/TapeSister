@@ -18,6 +18,7 @@ static const Block blocks[]={
     {4,14,1,2,5},{-4,14,1,2,5},{19,14,1,2,5},{25,14,1,2,5}
 };
 #include "market_drive.inc"
+#include "market_folder.inc"
 enum { LITE, STANDARD, HIGH, PRESETS };
 static const char *const graphics_names[]={"LITE","STANDARD","HIGH"};
 static const int widths[]={512,640,960};
@@ -38,6 +39,7 @@ typedef struct {
     Atlas art[ART_COUNT];
     int avatar,quiet_tiles;
     unsigned seed;
+    Materials materials;
     float cx,cz,cy,s,c,tilt,level,focal;
     float time,heading,radius,lift;
     int w,h,mirror,local;
@@ -49,6 +51,7 @@ typedef struct {
 static Market *city;
 #include "market_acoustics.inc"
 #include "market_tiles.inc"
+#include "market_import.inc"
 #include "market_audio.inc"
 static Color mix(Color a,Color b,int k)
 {
@@ -226,6 +229,8 @@ void market_close(void)
 {
     if(!city)return;
     publish_pose(NULL);
+    finish_read(&city->materials,1);
+    clear_entries(&city->materials.folders);
     swap_bank(NULL);
     free_art(city);
     if(city->quality!=city->initial_quality)preference(city,1);
@@ -289,6 +294,12 @@ int market_open(void)
     m->last=SDL_GetTicks()-34;
     return 1;
 }
+int market_open_with_materials(MarketProvider provider,void *owner)
+{
+    if(!market_open())return 0;
+    city->materials.provider=provider;city->materials.owner=owner;
+    return 1;
+}
 int market_open_standalone(void)
 {
     if(!market_open())return 0;
@@ -307,9 +318,19 @@ int market_event(const SDL_Event *e)
         }
         return 1;
     }
+    Materials *a=&m->materials;
+    if(e->type==SDL_DROPFILE && e->drop.windowID==m->id){
+        start_read(a,e->drop.file);SDL_free(e->drop.file);return 1;
+    }
     if((e->type!=SDL_KEYDOWN && e->type!=SDL_KEYUP) || e->key.windowID!=m->id)return 0;
     int k=e->key.keysym.scancode;
+    if(a->picking && e->type==SDL_KEYDOWN && picker_key(a,k,e->key.repeat))return 1;
     switch(k){
+    case SDL_SCANCODE_T:if(!a->provider)return 0;break;
+    case SDL_SCANCODE_F:case SDL_SCANCODE_PAGEUP:case SDL_SCANCODE_PAGEDOWN:
+    case SDL_SCANCODE_L:case SDL_SCANCODE_RETURN:
+        if(k!=SDL_SCANCODE_F && !a->picking)return 0;
+        break;
     case SDL_SCANCODE_W:case SDL_SCANCODE_S:case SDL_SCANCODE_A:case SDL_SCANCODE_D:
     case SDL_SCANCODE_UP:case SDL_SCANCODE_DOWN:case SDL_SCANCODE_LEFT:case SDL_SCANCODE_RIGHT:
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
@@ -321,9 +342,15 @@ int market_event(const SDL_Event *e)
     default:return 0; /* Keep TapeSister transport and panic available. */
     }
     m->keys[k]=e->type==SDL_KEYDOWN;
+    if(a->picking){m->keys[k]=0;return 1;}
     if(!m->keys[k] || e->key.repeat)return 1;
+    if(k==SDL_SCANCODE_F)picker_open(m);
+    if(k==SDL_SCANCODE_T)use_project(a);
     if(k>=SDL_SCANCODE_1 && k<=SDL_SCANCODE_3)m->muted^=1<<(k-SDL_SCANCODE_1);
-    if(k==SDL_SCANCODE_N)populate(m);
+    if(k==SDL_SCANCODE_N && !a->worker){
+        populate(m);
+        notify_source(a,"SIX NEW SOUNDS");
+    }
     if(k==SDL_SCANCODE_O)m->quiet_tiles^=1;
     if(k==SDL_SCANCODE_M){
         m->quiet_tiles=!(m->muted==7 && m->quiet_tiles);
@@ -355,6 +382,7 @@ unsigned market_service(unsigned interval)
 {
     Market *m=city;
     if(!m)return interval;
+    finish_read(&m->materials,0);
     Uint32 now=SDL_GetTicks(),ms=now-m->last;
     if(SDL_GetWindowFlags(m->window)&(SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)){
         m->last=now;return interval;
@@ -367,7 +395,7 @@ unsigned market_service(unsigned interval)
     int turn=k[SDL_SCANCODE_RIGHT]-k[SDL_SCANCODE_LEFT];
     int run=k[SDL_SCANCODE_LSHIFT]||k[SDL_SCANCODE_RSHIFT];
     int remaining=SDL_min(ms,100u);
-    while(!m->help && remaining>0){
+    while(!m->help && !m->materials.picking && remaining>0){
         int step=SDL_min(remaining,12);
         walk(&m->player,step*.001f,f,side,turn,run);
         m->time=fmodf(m->time+step*.001f,630.f);

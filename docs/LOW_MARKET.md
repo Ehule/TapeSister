@@ -33,7 +33,9 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | R | Reset the street and discoveries | Leave the vehicle and reset |
 | 1 / 2 / 3 | Toggle drone / percussion / FM bells | Same |
 | O | Mute or restore the discovered tiles | Same |
-| N | Repopulate with new sounds and keep discoveries | Same |
+| N | Repopulate with generated sounds and keep discoveries | Same |
+| F | Pick a folder of WAV files | Same |
+| T | Use the current Mosaic scene in TapeSister | Same |
 | M | Mute or restore all city sources | Same |
 | V | Switch city acoustics / dry sound | Same |
 | B | Stereo / speaker array in TapeSister | Same |
@@ -104,6 +106,34 @@ Coil, Ember, Wind and Void each have a different synthesis recipe. The loops
 share a clock and join the mix in phase when discovered. Mute the three
 vans with 1, 2 and 3 to hear just the objects. The city holds its own
 discovery state and leaves existing Mosaic cards, tiles and mutes alone.
+
+### Use your own recordings
+
+Drop a folder onto the city window or press F. Use Up and Down to
+choose a folder, Enter to open it, Left for the parent and L to load
+the current folder. Press Esc to cancel. On Windows go up from a drive
+root to see other drives. Page Up and Page Down move nine entries.
+The picker shows folders only. It displays non-ASCII characters as
+question marks but uses the original paths when reading files.
+
+The worker reads up to six usable WAVs in alphabetical order in the
+selected folder. It skips subfolders, silent clips, unsupported formats
+and files over 32 MiB. For very large folders it lists up to 4096
+matching entries and tries the first 128 WAV names. Use mono or stereo,
+8–192 kHz, at least 50 ms long.
+
+In TapeSister, T takes up to six distinct sample ranges from audio cards
+in the active Mosaic scene. This is a one-time copy in card slot order,
+including muted cards. It skips video and pattern cards. It does not
+reproduce automation, effects or the running arrangement. Press T again
+after changing the arrangement to refresh the sounds.
+
+Both imports take up to eight seconds per source, fold to mono at
+24 kHz, remove DC and soften the loop edges. Your recordings keep their
+own pitch and tempo. With fewer than six clips the assignments repeat.
+An empty selection leaves the previous sounds playing. Switching sources
+keeps discoveries and the van parts. R clears discovery, N restores
+generated material. Imported audio and paths are local to this window.
 
 ## Audio routing
 

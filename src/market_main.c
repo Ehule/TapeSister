@@ -19,14 +19,15 @@ int main(int argc,char **argv)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Low Market audio",SDL_GetError(),NULL);
         market_close();SDL_Quit();return 1;
     }
+    SDL_EventState(SDL_DROPFILE,SDL_ENABLE);
     SDL_PauseAudioDevice(output,0);
     while(market_active()){
         SDL_Event e;
         unsigned delay=market_service(33);
         if(SDL_WaitEventTimeout(&e,(int)delay)){
             if(e.type==SDL_QUIT)break;
+            if(market_event(&e))continue;
             if(e.type==SDL_DROPFILE || e.type==SDL_DROPTEXT)SDL_free(e.drop.file);
-            else market_event(&e);
         }
     }
     market_close();
