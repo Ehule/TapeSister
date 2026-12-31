@@ -1,3 +1,5 @@
+enum { TAPE_SHOP, CASTING_HALL, WINTER_GARDEN, VENUES };
+typedef struct { int deck,treated,met; } Visit;
 /* Distances are metres. Local +Z is forward and heading increases clockwise. */
 enum { VANS=3, MARKET_TOUR=1, CITY_TOUR=2 };
 static const float van_width=1.17f,van_length=2.27f; /* half extents */
@@ -8,7 +10,10 @@ typedef struct {
     int found,auto_walk,next,tiles;
     int talk,held,placed;
     int patch[RELAYS],solo; /* One-based tile and monitor IDs. Zero is off / full mix. */
-    struct { float x,z; } spot[MARKET_TILES];
+    int room,option;
+    float street_x,street_z;
+    Visit visit[VENUES];
+    struct { float x,z; int room; } spot[MARKET_TILES];
     Van rig[VANS];
     int driver; /* zero on foot, otherwise 1..3 */
     float speed,steer,coast;
@@ -19,6 +24,8 @@ static const SoundObject objects[MARKET_TILES]={
     {-1.69f,5.62f,"WATER"},{1.53f,16.7f,"BRASS"},{8,24.52f,"COIL"},
     {23.34f,18.35f,"EMBER"},{20.58f,7.1f,"WIND"},{10,2.47f,"VOID"}
 };
+static int clear_above(const Walker *p,float x,float z,float r,float height);
+#include "market_visits.inc"
 typedef struct { const char *name; int pair[2]; float yaw; } Station;
 static const Station stations[RELAYS]={
     {"FOUNDRY",{3,5},-1.5707963f},{"GLASSHOUSE",{0,1},1.5707963f},
@@ -26,6 +33,7 @@ static const Station stations[RELAYS]={
 };
 static int near_station(const Walker *p)
 {
+    if(p->room)return -1;
     for(int i=0;i<RELAYS;i++){
         Block b=blocks[FIRST_RELAY+i];
         if(hypotf(p->x-b.x,p->z-b.z)<5.8f)return i;
@@ -81,6 +89,7 @@ static float distance_to_van(const Van *v,float x,float z)
 }
 static int nearby(const Walker *p)
 {
+    if(p->room)return -1;
     int best=-1;
     float range=2.57f;
     for(int i=0;i<VANS;i++){
@@ -95,6 +104,7 @@ static Block obstacle(unsigned i)
 }
 static int clear_above(const Walker *p,float x,float z,float r,float height)
 {
+    if(p->room)return clear_room(p,x,z,r,height);
     if(x<WEST_EDGE+r || x>EAST_EDGE-r || z<SOUTH_EDGE+r || z>NORTH_EDGE-r)return 0;
     for(unsigned i=0;i<SDL_arraysize(blocks)+SDL_arraysize(furniture);i++){
         Block b=obstacle(i);
@@ -141,13 +151,13 @@ static void follow_van(Walker *p,int id)
 }
 static int at_stall(const Walker *p)
 {
-    return !p->driver && hypotf(p->x+2.11f,p->z-2.47f)<3.32f;
+    return !p->room && !p->driver && hypotf(p->x+2.11f,p->z-2.47f)<3.32f;
 }
 static int pickup(const Walker *p)
 {
     int best=-1;
     float distance=2.35f;
-    for(int i=0;i<MARKET_TILES;i++)if(p->tiles&(1<<i)){
+    for(int i=0;i<MARKET_TILES;i++)if(p->spot[i].room==p->room && (p->tiles&(1<<i))){
         float d=hypotf(p->spot[i].x-p->x,p->spot[i].z-p->z);
         if(d<distance){distance=d;best=i;}
     }
@@ -156,7 +166,7 @@ static int pickup(const Walker *p)
 static void hold_tile(Walker *p,int i)
 {
     p->tiles|=1<<i;p->placed&=~(1<<i);p->held=i+1;
-    p->spot[i].x=p->x;p->spot[i].z=p->z;
+    carry_along(p);
 }
 static void take_gift(Walker *p)
 {
@@ -168,7 +178,8 @@ static int move_tile(Walker *p)
         float x=p->x+1.13f*sinf(p->angle),z=p->z+1.13f*cosf(p->angle);
         int i=p->held-1;
         if(!clear_at(p,x,z,.41f))return 0;
-        for(int j=0;j<MARKET_TILES;j++)if(j!=i && hypotf(p->spot[j].x-x,p->spot[j].z-z)<.87f)return 0;
+        for(int j=0;j<MARKET_TILES;j++)if(j!=i && p->spot[j].room==p->room &&
+            hypotf(p->spot[j].x-x,p->spot[j].z-z)<.87f)return 0;
         p->spot[i].x=x;p->spot[i].z=z;
         p->placed|=1<<i;p->held=0;
     }else{
@@ -180,6 +191,14 @@ static int move_tile(Walker *p)
 static void interact(Walker *p)
 {
     p->auto_walk=0;
+    if(p->room){
+        int who=near_person(p);
+        if(who>=0)meet(p,who);
+        else if(near_exit(p))visit_door(p,-1);
+        return;
+    }
+    int door=near_door(p);
+    if(door>=0){visit_door(p,door);return;}
     if(!p->driver){
         int i=nearby(p);
         if(i<0 && at_stall(p))p->talk=1;
@@ -207,6 +226,7 @@ static void tour(Walker *p,int kind)
     int id=p->driver,found=p->found,tiles=p->tiles;
     reset_market(p);p->found=found;p->tiles=tiles;
     memcpy(p->patch,saved.patch,sizeof p->patch);
+    memcpy(p->visit,saved.visit,sizeof p->visit);
     /* A fresh tour brings all previously linked returns back up. */
     if(id){
         p->rig[id-1]=(Van){0,1,0,0};
@@ -216,7 +236,8 @@ static void tour(Walker *p,int kind)
     /* The tour restores van parking. Keep carried material and moves
        unless a returning vehicle is parked over a custom position. */
     for(int i=0;i<MARKET_TILES;i++){
-        if((saved.placed&(1<<i)) && clear_at(p,saved.spot[i].x,saved.spot[i].z,.41f)){
+        if((saved.placed&(1<<i)) && (saved.spot[i].room ||
+                                     clear_at(p,saved.spot[i].x,saved.spot[i].z,.41f))){
             p->spot[i]=saved.spot[i];
             p->placed|=1<<i;
         }
@@ -275,6 +296,7 @@ static void drive(Walker *p,float dt,float throttle,float turn,int brake)
 }
 static void walk(Walker *p,float dt,float forward,float sideways,float turn,int run)
 {
+    if(p->talk)return;
     if(turn || forward || sideways || run)p->auto_walk=0;
     if(p->driver){
         drive(p,dt,forward,SDL_clamp(turn+sideways,-1.f,1.f),run);
@@ -307,10 +329,10 @@ static void walk(Walker *p,float dt,float forward,float sideways,float turn,int 
         }
         p->coast=approach(p->coast,moved>0?1:0,dt*8);
     }
-    if(p->held){
-        p->spot[p->held-1].x=p->x;p->spot[p->held-1].z=p->z;
-    }
+    carry_along(p);
+    if(p->room)return;
     for(int i=0;i<MARKET_TILES;i++){
+        if(p->spot[i].room)continue;
         float x=p->x-p->spot[i].x,z=p->z-p->spot[i].z;
         if(x*x+z*z<2.35f*2.35f)p->tiles|=1<<i;
     }

@@ -78,11 +78,76 @@ static void exchange_hud(Market *m)
     label(m,498,306,1,gift?"WATER  /  01":"LOW MARKET",GOLD);
     label(m,498,325,1,gift?"E  TAKE TILE":"E  BACK",MINT);
 }
+static void portrait(Market *m,int id,int who)
+{
+    const Atlas *a=&m->art[RESIDENTS];
+    int side=px(m,87),r=a->cell,x=px(m,24),y=px(m,253);
+    if(!a->bytes)return;
+    rect(m,24,253,87,87,venues[id].trim);
+    for(int j=0;j<side;j++)for(int i=0;i<side;i++){
+        int u=id*r+r/5+(3*r*i)/(5*side),v=who*r+(3*r*j)/(5*side);
+        const Uint8 *p=a->bytes+4*(v*a->w+u);
+        if(p[3]>115)m->rgb[y+j][x+i]=(p[0]<<16)|(p[1]<<8)|p[2];
+    }
+}
+static void house_hud(Market *m)
+{
+    Walker *p=&m->player;
+    int id=p->room-1,who=near_person(p),source=deck_source(p);
+    const Venue *v=&venues[id];
+    char line[64];
+    panel(m,14,14,177,47);
+    label(m,24,22,2,v->name,v->light);
+    snprintf(line,sizeof line,"V  %s    K  KNOCK",m->dry?"DRY":v->setting[treatment(p)]);
+    label(m,24,44,1,line,MINT);
+    panel(m,491,14,135,47);
+    snprintf(line,sizeof line,"DECK  /  %s",source?objects[source-1].name:"OFF");
+    label(m,502,23,1,line,GOLD);
+    label(m,502,42,1,m->quiet_tiles?"O  TILES MUTED":m->materials.origin,MINT);
+    if(p->talk>=2){
+        who=p->talk-2;
+        const char *msg=(p->visit[id].met&(1<<who))?v->returning[who]:v->line[who];
+        panel(m,14,222,612,127);
+        portrait(m,id,who);
+        label(m,125,231,2,v->person[who],v->light);
+        label(m,209,235,1,who?"ROOM ACOUSTICS":"LISTENING DECK",MINT);
+        int n=SDL_min(40,(int)strlen(msg));
+        if(msg[n])while(n>1 && msg[n]!=' ')n--;
+        snprintf(line,sizeof line,"%.*s",n,msg);
+        label(m,125,252,2,line,0xffe9d4);
+        if(msg[n])label(m,125,270,2,msg+n+1,0xffe9d4);
+        for(int i=0;i<(who?2:3);i++){
+            int x=125+i*(who?162:111),selected=i==p->option;
+            const char *opt=who?v->setting[i]:i?objects[v->input[i-1]].name:"STOP";
+            rect(m,x,292,who?154:103,25,selected?v->light:0x3c2949);
+            label(m,x+9,298,2,opt,selected?INK:0xffe9d4);
+        }
+        if(m->dry || m->quiet_tiles)label(m,473,301,1,m->dry?"V  HEAR ROOM":"O  UNMUTE TILES",GOLD);
+        label(m,125,327,1,"LEFT / RIGHT  PREVIEW    E  KEEP    ESC  CANCEL    K  KNOCK",MINT);
+        return;
+    }
+    panel(m,14,318,166,28);
+    label(m,24,328,1,"ESC  STREET    TAB  MAP",MINT);
+    if(who>=0 || (near_exit(p) && cosf(p->angle)<0)){
+        if(who>=0)snprintf(line,sizeof line,"E  TALK TO %s",v->person[who]);
+        else snprintf(line,sizeof line,"E  STEP OUT");
+        panel(m,214,312,212,34);
+        label(m,231,322,2,line,v->light);
+    }else{
+        panel(m,202,318,236,28);
+        label(m,214,328,1,"WALK UP TO SOMEONE AND PRESS E",GOLD);
+    }
+    int candidate=p->held?p->held-1:pickup(p);
+    panel(m,460,318,166,28);
+    if(candidate>=0)snprintf(line,sizeof line,"Q  %s %s",p->held?"PLACE":"CARRY",objects[candidate].name);
+    else snprintf(line,sizeof line,"F2  RECORD    H  HELP");
+    label(m,470,328,1,line,candidate>=0?GOLD:MINT);
+}
 static void plot_city(Market *m,int full)
 {
     const Walker *p=&m->player;
     float scale=full?3.5f:1.08f;
-    int left=full?45:23,bottom=full?298:336;
+    int left=full?45:23,bottom=full?287:336;
     int edge=(int)(scale*3);
     int size=full?7:4;
     rect(m,left-edge,bottom-(int)(67*scale)-edge,2*edge+(int)(66*scale),
@@ -100,7 +165,7 @@ static void plot_city(Market *m,int full)
         rect(m,cx-size+1,cy-size+1,2*size-1,2*size-1,INK);
         if(full){
             label(m,cx-15,cy-21,1,"COURT",MINT);
-            label(m,65,252,1,"MARKET",0xffd6b3);
+            label(m,65,241,1,"MARKET",0xffd6b3);
         }
     }
     if(full || p->auto_walk==CITY_TOUR){
@@ -128,13 +193,13 @@ static void plot_city(Market *m,int full)
             int u=left+(int)(blocks[FIRST_LANDMARK+i].x*scale);
             int v=bottom-(int)(blocks[FIRST_LANDMARK+i].z*scale);
             char name[2]={(char)('A'+i),0};
-            label(m,u-5,v-6,2,name,color);
+            label(m,u-5,v-12,2,name,color);
         }
     }
     for(int i=0;i<MARKET_TILES;i++){
         int x=left+(int)(p->spot[i].x*scale),y=bottom-(int)(p->spot[i].z*scale);
         Color c=p->tiles&(1<<i)?MINT:GOLD;
-        if(p->held==i+1)continue;
+        if(p->held==i+1 || p->spot[i].room)continue;
         int r=full?3:1;
         rect(m,x-r,y-r,2*r+1,2*r+1,INK);
         rect(m,x-r,y,2*r+1,1,c);rect(m,x,y-r,1,2*r+1,c);
@@ -154,7 +219,18 @@ static void plot_city(Market *m,int full)
         rect(m,x-r-1,y-r-1,2*r+3,2*r+3,INK);rect(m,x-r,y-r,2*r+1,2*r+1,accents[i]);
         if(p->found&(1<<i))rect(m,x-1,y-1,3,3,INK);
     }
-    int x=left+(int)(p->x*scale),y=bottom-(int)(p->z*scale);
+    for(int i=0;i<VENUES;i++){
+        int u=left+(int)(venues[i].x*scale),v=bottom-(int)(venues[i].z*scale);
+        Color c=p->visit[i].met==3?MINT:venues[i].light;
+        if(full){
+            char num[2]={(char)('7'+i),0};
+            rect(m,u-6,v-14,13,13,c);
+            rect(m,u-5,v-13,11,11,INK);
+            label(m,u-2,v-11,1,num,c);
+        }else rect(m,u-1,v-3,3,3,c);
+    }
+    int x=left+(int)((p->room?p->street_x:p->x)*scale);
+    int y=bottom-(int)((p->room?p->street_z:p->z)*scale);
     if(fabsf(m->orbit.yaw)>.08f)
         for(int j=8;j<13;j++)rect(m,x+(int)(j*m->s),y-(int)(j*m->c),2,2,MINT);
     float s=sinf(p->angle),c=cosf(p->angle);
@@ -169,7 +245,8 @@ static void city_map(Market *m)
     label(m,36,25,2,"LOW MARKET",0xffe1c3);
     label(m,213,31,1,"NORTH   /   2034",MINT);
     plot_city(m,1);
-    label(m,36,323,1,"SQUARES  VANS    CROSSES  TILES    DOTS  TOUR",0xd6b9cb);
+    label(m,36,311,1,"7 TAPE SHOP   8 CASTING HALL   9 GLASSHOUSE",GOLD);
+    label(m,36,326,1,"SQUARES  VANS    CROSSES  TILES    DOTS  TOUR",0xd6b9cb);
     rect(m,310,25,1,306,0x634563);
     snprintf(line,sizeof line,"RELAYS   %d / 3",linked(p));
     label(m,329,25,2,line,MINT);
@@ -196,7 +273,8 @@ static void city_map(Market *m)
           "LINK ALL THREE TO UNLOCK SOLO LISTENING",MINT);
     label(m,329,282,1,"J  RELAY TOUR FROM START / STOP",GOLD);
     label(m,329,297,1,"P  ORIGINAL MARKET TOUR / STOP",0xd6b9cb);
-    label(m,329,322,1,"TAB  BACK TO THE STREET",MINT);
+    label(m,329,313,1,p->driver?"STEP OUT OF VAN TO VISIT":"7 / 8 / 9  GO TO DOOR ON FOOT",GOLD);
+    label(m,329,328,1,"TAB  BACK",MINT);
     if(take_writer)label(m,524,322,1,"F2  REC",0xff8280);
 }
 static const char *district_name(const Walker *p)
@@ -257,6 +335,7 @@ static void hud(Market *m)
         panel(m,267,68,107,20);
         label(m,279,74,1,timecode,0xff8280);
     }
+    if(p->room && !m->help){house_hud(m);sources_hud(m);return;}
     if(p->talk){exchange_hud(m);return;}
     int count=(p->found&1)+((p->found>>1)&1)+((p->found>>2)&1);
     char line[80];
@@ -289,7 +368,7 @@ static void hud(Market *m)
     float closest=150;
     for(int i=0;i<MARKET_TILES;i++){
         float length=hypotf(p->spot[i].x-p->x,p->spot[i].z-p->z);
-        if(length<closest){closest=length;nearest=i;}
+        if(!p->spot[i].room && length<closest){closest=length;nearest=i;}
         if(p->tiles&(1<<i))found++;
     }
     panel(m,506,84,120,54);
@@ -314,7 +393,7 @@ static void hud(Market *m)
     panel(m,14,H-107,92,93);
     plot_city(m,0);
     panel(m,14,H-128,92,19);
-    label(m,24,H-122,1,"TAB  CITY MAP",MINT);
+    label(m,18,H-122,1,"TAB MAP/DOORS",MINT);
     if(!take_writer && !m->help){
         panel(m,14,H-149,92,19);
         label(m,24,H-143,1,"F2   RECORD",GOLD);
@@ -331,6 +410,11 @@ static void hud(Market *m)
         label(m,498,291,1,p->speed<0?"REV":"KM/H",GOLD);
         label(m,535,285,1,voices_ui[p->driver-1],accents[p->driver-1]);
         label(m,535,298,1,p->blocked?"MOVE TO EXIT":fabsf(p->speed)>.55f?"SHIFT BRAKE":"E STEP OUT",0xf1d6ca);
+    }else if(near_door(p)>=0 && !m->help){
+        int id=near_door(p);
+        panel(m,173,284,294,35);
+        snprintf(line,sizeof line,"E  ENTER %s",venues[id].name);
+        label(m,187,295,2,line,venues[id].light);
     }else if(close>=0 && !m->help){
         panel(m,232,290,176,30);
         snprintf(line,sizeof line,"E DRIVE %s",voices_ui[close]);
@@ -362,7 +446,7 @@ static void hud(Market *m)
     if(m->help){
         panel(m,99,16,442,328);
         label(m,118,31,2,"GRAND THEFT AUDIO",MINT);
-        const char *lines[]={"FIND 3 VANS AND 6 GOLD TILES",
+        const char *lines[]={"TAB THEN 7 8 9  VISIT BUILDINGS",
             "RIGHT DRAG  ORBIT   WHEEL  ZOOM",
             "MIDDLE CLICK  RECENTER VIEW",
             "Q  CARRY / PLACE   E  TALK",
@@ -375,7 +459,7 @@ static void hud(Market *m)
             "R  RESET     C  CHANGE CHARACTER",
             "1 2 3  MUTE VAN    M  MUTE ALL",
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
-            "V  CITY / DRY    X  OBSTRUCTED",
+            "V  ROOM / DRY    K  KNOCK INSIDE",
             "F2  RECORD WAV    F3  OPEN TAKES",
             "G  CHANGE GRAPHICS    H  RETURN"};
         for(int i=0;i<(int)SDL_arraysize(lines);i++)label(m,118,54+i*16,2,lines[i],i==0?GOLD:0xe3cddd);

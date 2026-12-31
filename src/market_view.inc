@@ -14,6 +14,7 @@ static int clear_shoulder(const Market *m,float aim,float offset)
 static void camera(Market *m)
 {
     Walker *p=&m->player;
+    if(p->room){room_camera(m);return;}
     if(p->talk){
         m->heading=-.386f;m->cx=-1.95f;m->cy=1.42f;m->cz=.31f;
         m->s=sinf(m->heading);m->c=cosf(m->heading);
@@ -208,6 +209,7 @@ static void finish(Market *m)
 #undef GLOW
         }
     }
+    if(m->player.room)return;
     int drops=m->quality==LITE?45:m->quality==STANDARD?128:335;
     for(int i=0;i<drops;i++){
         unsigned n=pattern(i*73);
