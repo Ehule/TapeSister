@@ -73,14 +73,24 @@ static inline int ts_window_fullscreen(SDL_Window *window,int enabled)
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS,"0");
     return SDL_SetWindowFullscreen(window,enabled?SDL_WINDOW_FULLSCREEN_DESKTOP:0u);
 }
-/* SDL2's logical-size renderer already maps queued mouse events. Only polled
-   pointer positions (and wheel positions before SDL 2.26) need conversion. */
+/* SDL maps queued buttons and motion. Wheel coordinates appeared in 2.26,
+   but SDL_render.c only started scaling them in 2.30.1. Check the linked
+   runtime since the distribution may update it independently of headers. */
 static inline void ts_window_logical_pointer(SDL_Renderer *renderer,const SDL_Event *e,int *x,int *y)
 {
     if(e->type==SDL_MOUSEBUTTONDOWN || e->type==SDL_MOUSEBUTTONUP){*x=e->button.x;*y=e->button.y;return;}
     if(e->type==SDL_MOUSEMOTION){*x=e->motion.x;*y=e->motion.y;return;}
 #if SDL_VERSION_ATLEAST(2,26,0)
-    if(e->type==SDL_MOUSEWHEEL){*x=e->wheel.mouseX;*y=e->wheel.mouseY;return;}
+    if(e->type==SDL_MOUSEWHEEL){
+        SDL_version v;SDL_GetVersion(&v);
+        *x=e->wheel.mouseX;*y=e->wheel.mouseY;
+        if(v.major==2 && (v.minor<30 || (v.minor==30 && !v.patch))){
+            float lx,ly;
+            SDL_RenderWindowToLogical(renderer,*x,*y,&lx,&ly);
+            *x=(int)lx;*y=(int)ly;
+        }
+        return;
+    }
 #endif
     int px,py;float lx,ly;SDL_GetMouseState(&px,&py);
     SDL_RenderWindowToLogical(renderer,px,py,&lx,&ly);*x=(int)lx;*y=(int)ly;

@@ -169,6 +169,16 @@ static int copy_value(char *destination, const char *value,
     return 1;
 }
 
+static int game_switch(const char *value)
+{
+    char word[4]={0};
+    if(strlen(value)>3)return -1;
+    for(int i=0;value[i];i++)word[i]=(char)tolower((unsigned char)value[i]);
+    if(!strcmp(word,"yes") || !strcmp(word,"1"))return 1;
+    if(!strcmp(word,"no") || !strcmp(word,"0"))return 0;
+    return -1;
+}
+
 static int parse_boolean(const char *value, int *destination)
 {
     if (strcmp(value, "0") == 0) { *destination = 0; return 1; }
@@ -314,7 +324,15 @@ static int config_load_file(TsConfig *config, const char *path,
         *equals = '\0';
         value = trim(equals + 1);
         key = trim(key);
-        if (!strncmp(key,"Speakers.",9)) {
+        if(!strcmp(key,"counterweight") || !strcmp(key,"grand_theft_audio")){
+            int on=game_switch(value);
+            if(on<0){
+                snprintf(error,error_size,"Expected yes/no on game config line %d",line_number);
+                fclose(file);return 0;
+            }
+            if(!strcmp(key,"counterweight"))loaded.counterweight_disabled=!on;
+            else loaded.grand_theft_audio_enabled=on;
+        } else if (!strncmp(key,"Speakers.",9)) {
             if(ts_speakers_read(&loaded.speakers,key,value)<0) {fclose(file);set_error(error,error_size,"Invalid speaker setup");return 0;}
         } else if (!strncmp(key,"Spatial.",8)) {
             if(ts_spatial_read(&loaded.spatial,key,value)<0) {
@@ -654,6 +672,9 @@ int ts_config_save(const TsConfig *config, const char *path,
                 "ExchangePath=%s\n"
                 "; Optional development/runtime override containing compatible CDP8 executables.\n"
                 "CdpBinPath=%s\n"
+                "\n[Games]\n"
+                "counterweight=%s\n"
+                "grand_theft_audio=%s\n"
                 "\n[Startup]\n"
                 "startup_welcome_sample=%d\n"
                 "startup_welcome_autoplay=%d\n"
@@ -795,6 +816,8 @@ int ts_config_save(const TsConfig *config, const char *path,
                 "; SAVE/UPDATE writes normalized macro values here.\n",
                 config->sample_path, config->fasttracker_path,
                 config->exchange_path, config->cdp_bin_path,
+                config->counterweight_disabled?"no":"yes",
+                config->grand_theft_audio_enabled?"yes":"no",
                 config->startup_welcome_sample,
                 config->startup_welcome_autoplay, config->exit_credits, config->playhead_zero_snap,
                 config->rotate_wheel_fine,

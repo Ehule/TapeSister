@@ -585,8 +585,16 @@ static void cw_store_patch(SDL_AudioDeviceID device,AudioState *a,TsUiState *ui)
     ui->project_modified=1;cw_note("STORED SOUND AND ROOM START / SAVE THE PROJECT TO KEEP");
 }
 
+static int cw_allowed(TsUiState *ui)
+{
+    if(!ui->config.counterweight_disabled)return 1;
+    snprintf(ui->status,sizeof ui->status,"COUNTERWEIGHT DISABLED IN TAPESISTER.INI");
+    return 0;
+}
+
 static void cw_show(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a,TsUiState *ui)
 {
+    if(!cw_allowed(ui))return;
     if(cw.window){
         if(SDL_GetWindowFlags(cw.window)&SDL_WINDOW_MINIMIZED)SDL_RestoreWindow(cw.window);
         SDL_RaiseWindow(cw.window);return;
@@ -1529,7 +1537,7 @@ static void cw_open_card(SDL_Window *host,SDL_AudioDeviceID device,AudioState *a
 {
     const TsMatrixControls *c=&a->sister.matrix.controls;
     const TsMatrixEffectControls *v=ts_matrix_effect_at(c,ts_fx_find(c,id));
-    if(!v || v->type!=TS_MATRIX_FX_COUNTERWEIGHT)return;
+    if(!v || v->type!=TS_MATRIX_FX_COUNTERWEIGHT || !cw_allowed(ui))return;
     CwWindow *p=cw_cards;
     while(p && p->track.id!=id)p=p->next_card;
     if(!p){

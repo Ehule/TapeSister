@@ -176,7 +176,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: ctest --test-dir build --output-on-failure -R test_identity_packaging
       - name: Run full release regression suite
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'games/03-')
         run: ctest --test-dir build --output-on-failure
       - name: Assemble archive
         run: |
@@ -275,7 +275,7 @@ jobs:
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure -R test_identity_packaging
       - name: Run full release regression suite
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'games/03-')
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
       # Match powershell.exe used by the documented MSYS2 build command.

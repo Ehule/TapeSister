@@ -153,6 +153,9 @@ static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiS
 {
     MatrixWindow *w=&matrix_window;if(!mx_editable())return;
     if(!w->controls.enabled){snprintf(w->status,sizeof(w->status),"SELECT USE CANVAS IN ROUTING FIRST, THEN ADD AN EFFECT.");return;}
+    if(type==TS_MATRIX_FX_COUNTERWEIGHT && ui->config.counterweight_disabled){
+        snprintf(w->status,sizeof w->status,"COUNTERWEIGHT DISABLED IN TAPESISTER.INI");return;
+    }
     TsMatrixControls next=w->controls;int slot=ts_matrix_port_add(&next,type);
     if(slot<0)slot=ts_rack_add(&next,type,patch);
     if(slot<0){snprintf(w->status,sizeof(w->status),"%s","COULD NOT RESERVE EFFECT STORAGE. MIX UNCHANGED.");return;}
