@@ -8,7 +8,7 @@ static TsSpectralRecipe sp_tuning_recipe(void);
 #define FX_INSPECT_ACTION (FX_BOTTOM-38)
 static TsUiRect fx_inspector_replace_rect(void)
 {return ts_ui_control_rect(fx_inspector_x()+(fx_inspector_width()<202?0:98),FX_TOP+62+(fx_inspector_width()<202?34:0),"REPLACE",2,0);}
-enum { FX_CONTROL_AUTOPAN,FX_CONTROL_EFFECT, FX_CONTROL_MACRO, FX_CONTROL_SUNVOX, FX_CONTROL_FILTER,
+enum { FX_CONTROL_ORBIT,FX_CONTROL_AUTOPAN,FX_CONTROL_EFFECT, FX_CONTROL_MACRO, FX_CONTROL_SUNVOX, FX_CONTROL_FILTER,
     FX_CONTROL_POWER, FX_CONTROL_VOICE, FX_CONTROL_TUNING, FX_CONTROL_ACT, FX_CONTROL_EXTERNAL, FX_CONTROL_EQ, FX_CONTROL_EQ_SOLO,
     FX_CONTROL_LIMITER, FX_CONTROL_COMPRESSOR, FX_CONTROL_PARAMETER,
     FX_CONTROL_INTEGER, FX_CONTROL_BYTE, FX_CONTROL_HEADROOM, FX_CONTROL_BOARD_MODE,
@@ -115,7 +115,18 @@ static int fx_inspector_build(void)
         const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,slot);TsMatrixEffectControls defaults;
         ts_matrix_effect_default(&defaults,c->type,c->id);
         if(c->act)ts_act_setup(&defaults,c->act);
-        if(c->type==TS_MATRIX_FX_SUNVOX) {
+        if(c->type==TS_MATRIX_FX_ORBIT){
+            ts_orbit_load(&defaults.orbit,&defaults.mix,c->orbit.preset);
+            unsigned a=ts_orbit_preset(c->orbit.preset)->algorithm;
+            snprintf(label,sizeof label,"A/B MORPH %.0f%%",100*c->orbit.morph);
+            fx_control(FX_CONTROL_ORBIT,slot,0,c->orbit.morph,0,0,label);
+            for(unsigned j=1;j<ts_orbit_count(a);j++){
+                char value[32];ts_orbit_format(value,sizeof value,a,j,c->orbit.a[j-1]);
+                snprintf(label,sizeof label,"A  %s %s",ts_orbit_label(a,j),value);
+                fx_control(FX_CONTROL_ORBIT,slot,j,c->orbit.a[j-1],defaults.orbit.a[j-1],
+                           a==TS_ORB_TREMOLO && j==6?6:0,label);
+            }
+        }else if(c->type==TS_MATRIX_FX_SUNVOX) {
             for(int i=0;i<ts_sunvox_parameter_count(&c->sunvox);++i) {
                 TsSunVoxParameter p;if(!ts_sunvox_parameter(&c->sunvox,i,&p))continue;
                 float v=fx_sunvox_value(&c->sunvox,i,&p);fx_sunvox_label(label,sizeof(label),&p,v);
@@ -137,7 +148,7 @@ static int fx_inspector_build(void)
                 fx_control(FX_CONTROL_FILTER,slot,i,c->filter.value[i],defaults.filter.value[i],steps,label);
             }
         }
-        int first=c->type==TS_MATRIX_FX_META || c->type==TS_MATRIX_FX_FILTER?3:0;
+        int first=c->type==TS_MATRIX_FX_META || c->type==TS_MATRIX_FX_FILTER || c->type==TS_MATRIX_FX_ORBIT?3:0;
         for(int i=first;i<mx_effect_controls(c);++i) {
             mx_effect_label(label,sizeof(label),c,i);
             fx_control(FX_CONTROL_EFFECT,slot,i,mx_effect_value(c,i),mx_effect_value(&defaults,i),c->type==TS_MATRIX_FX_SPECTRAL && i==2?1:0,label);
@@ -326,6 +337,7 @@ static void fx_inspector_controls_paint(void)
     }else if(c && c->type==TS_MATRIX_FX_SUNVOX)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("BROWSE SUNVOX",2,0)),"BROWSE SUNVOX",0);
     else if(c && c->type==TS_MATRIX_FX_PEDALBOARD)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN BOARD",2,0)),"OPEN BOARD",0);
     else if(c && c->type==TS_MATRIX_FX_COUNTERWEIGHT)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN BOARD",2,0)),"OPEN BOARD",0);
+    else if(c && c->type==TS_MATRIX_FX_ORBIT)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT ORBIT",2,0)),"EDIT ORBIT",0);
     else if(c && c->type==TS_MATRIX_FX_NEGATIVE_SPACE)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT CARVE",2,0)),"EDIT CARVE",0);
     else if(c && c->type==TS_MATRIX_FX_ATTRACTION)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("EDIT ATTRACTION",2,0)),"EDIT ATTRACTION",0);
     else if(c && c->type==TS_MATRIX_FX_SPECTRAL)fx_button(x,FX_INSPECT_ACTION,SDL_min(width,ts_ui_control_width("OPEN SPECTRAL",2,0)),"OPEN SPECTRAL",0);
@@ -355,7 +367,10 @@ static void fx_inspector_set(const FxInspectorControl *control,float value,int r
             if(c->type!=TS_MATRIX_FX_EQ)return;
             if(kind==FX_CONTROL_EQ_MODE)c->eq.mode=(int)lroundf(v);
             else ts_program_eq_set(&c->eq,k,v*ts_program_eq_max(k));
-        } else if(kind==FX_CONTROL_EFFECT)mx_effect_value_set(c,k,v);
+        }else if(kind==FX_CONTROL_ORBIT){
+            if(!k)c->orbit.morph=v;
+            else c->orbit.a[k-1]=v;
+        }else if(kind==FX_CONTROL_EFFECT)mx_effect_value_set(c,k,v);
         else if(kind==FX_CONTROL_MACRO)ts_meta_macro_set(&c->meta,k,v);
         else if(kind==FX_CONTROL_SUNVOX)c->sunvox.value[k]=reset?-1:(int)lroundf(v*32768);
         else if(kind==FX_CONTROL_AUTOPAN)c->autopan.value[k-3]=v;
@@ -645,10 +660,11 @@ static int fx_inspector_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDevice
             if(x>=left_x && x<left_x+width && mx_editable())fx_load_tiles(c,x>=left_x+width-74,device,audio,pages,bank);
             return 1;
         }
-        int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_COUNTERWEIGHT?"OPEN BOARD":c->type==TS_MATRIX_FX_NEGATIVE_SPACE?"EDIT CARVE":c->type==TS_MATRIX_FX_ATTRACTION?"EDIT ATTRACTION":c->type==TS_MATRIX_FX_SPECTRAL?"OPEN SPECTRAL":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
+        int action_width=SDL_min(width,ts_ui_control_width(c->type==TS_MATRIX_FX_SUNVOX?"BROWSE SUNVOX":c->type==TS_MATRIX_FX_COUNTERWEIGHT?"OPEN BOARD":c->type==TS_MATRIX_FX_ORBIT?"EDIT ORBIT":c->type==TS_MATRIX_FX_NEGATIVE_SPACE?"EDIT CARVE":c->type==TS_MATRIX_FX_ATTRACTION?"EDIT ATTRACTION":c->type==TS_MATRIX_FX_SPECTRAL?"OPEN SPECTRAL":c->type==TS_MATRIX_FX_FERRITE?"EDIT FERRITE":"OPEN CHAIN",2,0));
         if(x<left_x || x>=left_x+action_width)return 1;
         if(c->type==TS_MATRIX_FX_PEDALBOARD)sister_board_open(c->id);else if(c->type==TS_MATRIX_FX_SUNVOX)svfx_open(c->id);else if(c->type==TS_MATRIX_FX_META)fx_canvas.meta=c->id;
         else if(c->type==TS_MATRIX_FX_COUNTERWEIGHT)cw_open_card(w->window,device,audio,ui,c->id);
+        else if(c->type==TS_MATRIX_FX_ORBIT)fx_orbit_open(c->id);
         else if(c->type==TS_MATRIX_FX_NEGATIVE_SPACE)fx_negative_open(c->id);
         else if(c->type==TS_MATRIX_FX_ATTRACTION)fx_attraction_open(c->id);
         else if(c->type==TS_MATRIX_FX_SPECTRAL)spectral_show(w->window);

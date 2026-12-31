@@ -70,6 +70,11 @@ int ts_mod_field_available(const TsMatrixEffectControls *c,uint32_t child,unsign
     if(child && (i<0 || !type))return 0;
     if(field==TS_MOD_MIX)return 1;
     if(field==TS_MOD_GAIN)return child || c->type!=TS_MATRIX_FX_COMPRESSOR;
+    if(c->type==TS_MATRIX_FX_ORBIT){
+        const TsOrbitPreset *p=ts_orbit_preset(c->orbit.preset);
+        return !child && p && (field==TS_MOD_ORBIT_MORPH ||
+            (field>=TS_MOD_ORBIT && field<TS_MOD_ORBIT+ts_orbit_count(p->algorithm)-1));
+    }
     if(!child && c->type==TS_MATRIX_FX_PARTIALS && field>=TS_MOD_PAIR && field<TS_MOD_PART_FADE+8)
         return field<TS_MOD_PART_LEVEL || c->tuning.custom;
     if(!child && ts_matrix_voice(c->type))return field<3 || act_knob(c,field)>=0;
@@ -187,6 +192,10 @@ void ts_mod_parameter_name(const TsMatrixEffectControls *c,uint32_t child,unsign
     }
     if(field==TS_MOD_MIX){snprintf(s,size,c->type==TS_MATRIX_FX_MODULATOR?"INFLUENCE":"MIX");return;}
     if(field==TS_MOD_GAIN){snprintf(s,size,"OUTPUT");return;}
+    if(c->type==TS_MATRIX_FX_ORBIT && ts_mod_field_available(c,child,field)){
+        snprintf(s,size,"%s",field==TS_MOD_ORBIT_MORPH?"A/B MORPH":
+            ts_orbit_label(ts_orbit_preset(c->orbit.preset)->algorithm,field-TS_MOD_ORBIT+1));return;
+    }
     if(!child && c->type==TS_MATRIX_FX_PARTIALS && field>=TS_MOD_PART_LEVEL && field<TS_MOD_PART_FADE+8){
         const char *label=field>=TS_MOD_PART_FADE?"FADE":field>=TS_MOD_PART_PAN?"PAN":"LEVEL";
         snprintf(s,size,"PARTIAL %u %s",1+(field-TS_MOD_PART_LEVEL)%8,label);return;
@@ -233,6 +242,10 @@ void ts_mod_parameter_value(const TsMatrixEffectControls *c,uint32_t child,unsig
     if(c && !child && c->type==TS_MATRIX_FX_MODULATOR && field>=TS_MOD_RATE && field<TS_MOD_RATE+TS_MOD_LANES){
         snprintf(s,size,"%.2fx",exp2f(4*value-2));return;
     }
+    if(c && c->type==TS_MATRIX_FX_ORBIT && field>=TS_MOD_ORBIT && field<TS_MOD_ORBIT_MORPH &&
+       ts_mod_field_available(c,child,field)){
+        ts_orbit_format(s,size,ts_orbit_preset(c->orbit.preset)->algorithm,field-TS_MOD_ORBIT+1,value);return;
+    }
     if(c && !child && c->type==TS_MATRIX_FX_NEGATIVE_SPACE && field==1){
         snprintf(s,size,"%.3f s",ts_negative_decay(value));return;
     }
@@ -257,6 +270,8 @@ float ts_mod_parameter_normalized(const TsMatrixEffectControls *c,const TsModMap
         if(f==TS_MOD_MIX)return s->mix;if(f==TS_MOD_GAIN)return (s->gain_db+12)/24;
         if(f>=TS_MOD_FILTER)return s->filter.value[f-TS_MOD_FILTER];return f==0?s->parameter_a:f==1?s->parameter_b:s->parameter_c;}
     if(c->type==TS_MATRIX_FX_MODULATOR && f>=TS_MOD_RATE && f<TS_MOD_RATE+TS_MOD_LANES)return .5f;
+    if(c->type==TS_MATRIX_FX_ORBIT && f>=TS_MOD_ORBIT && f<=TS_MOD_ORBIT_MORPH)
+        return f==TS_MOD_ORBIT_MORPH?c->orbit.morph:c->orbit.a[f-TS_MOD_ORBIT];
     if(f==TS_MOD_MIX)return c->mix;if(f==TS_MOD_GAIN)return (c->gain_db+12)/24;
     if(f>=TS_MOD_PART_FADE && f<TS_MOD_PART_FADE+8)return c->tuning.fade[f-TS_MOD_PART_FADE]/100.f;
     if(f>=TS_MOD_PART_PAN && f<TS_MOD_PART_PAN+8)return (100+c->tuning.pan[f-TS_MOD_PART_PAN])/200.f;
@@ -293,6 +308,8 @@ int ts_mod_apply(TsMatrixEffectControls *c,const TsModMap *m,float value)
             if(s->type==TS_SISTER_FX_GRAIN)s->grain_states.selected=0;}
     } else if(f==TS_MOD_MIX)c->mix=v;
     else if(f==TS_MOD_GAIN)c->gain_db=v*24-12;
+    else if(c->type==TS_MATRIX_FX_ORBIT && f==TS_MOD_ORBIT_MORPH)c->orbit.morph=v;
+    else if(c->type==TS_MATRIX_FX_ORBIT && f>=TS_MOD_ORBIT && f<TS_MOD_ORBIT_MORPH)c->orbit.a[f-TS_MOD_ORBIT]=v;
     else if(f>=TS_MOD_PART_FADE && f<TS_MOD_PART_FADE+8)c->tuning.fade[f-TS_MOD_PART_FADE]=(uint8_t)lroundf(100*v);
     else if(f>=TS_MOD_PART_PAN && f<TS_MOD_PART_PAN+8)c->tuning.pan[f-TS_MOD_PART_PAN]=(int)lroundf(200*v)-100;
     else if(f>=TS_MOD_PART_LEVEL && f<TS_MOD_PART_LEVEL+8)c->tuning.weight[f-TS_MOD_PART_LEVEL]=(uint8_t)lroundf(100*v);

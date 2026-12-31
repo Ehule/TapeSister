@@ -101,6 +101,9 @@ static void fx_popup_paint(void)
     if(fx_canvas.popup==1) {
         for(int type=1;type<TS_MATRIX_FX_PARTIALS;++type){int yy=y+32+(type-1)*30;
             mx_rect(x+9,yy+4,5,18,fx_color(type));fx_panel_text(x+24,yy+6,234,24,ts_matrix_effect_name(type),FX_TEXT,2,1);}
+        /* The two reverbs share the first row. Keep the existing menu height. */
+        mx_rect(x+104,y+36,4,18,fx_color(TS_MATRIX_FX_ORBIT));
+        fx_panel_text(x+115,y+38,156,24,"ORBIT REVERB",FX_FOCUS,2,1);
         int col=x+FX_POPUP_W;
         mx_rect(col,y+8,1,h-16,FX_EDGE);
         fx_panel_text(col+14,y+8,230,22,"LIVE INSTRUMENTS",FX_FOCUS,2,1);
@@ -245,7 +248,8 @@ static int fx_popup_event(SDL_Event *e,int x,int y,int wheel,SDL_AudioDeviceID d
             if(!fx_canvas.replace_id && y>=py+458 && y<py+486){fx_library_open();return 1;}
             type=TS_MATRIX_FX_PARTIALS+(y-py-32)/FX_POPUP_VOICE_H;
             if(type>TS_MATRIX_FX_HEAD)return 1;
-        }else if(type>=TS_MATRIX_FX_PARTIALS){fx_canvas.popup=0;return 1;}
+        }else if(type==TS_SISTER_FX_REVERB && x>=px+104)type=TS_MATRIX_FX_ORBIT;
+        else if(type>=TS_MATRIX_FX_PARTIALS){fx_canvas.popup=0;return 1;}
         if(type==TS_MATRIX_FX_SUNVOX){fx_canvas.popup=2;fx_canvas.popup_scroll=fx_canvas.popup_selected=0;}
         else fx_popup_add(type,-1,device,audio,ui,pages,bank);
     } else if(y<py+64) {

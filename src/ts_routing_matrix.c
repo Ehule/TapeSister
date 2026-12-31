@@ -491,6 +491,7 @@ static int matrix_write_effect(FILE *f,const char *prefix,int i,const TsMatrixEf
     }
     if(v->type==TS_MATRIX_FX_FERRITE){snprintf(key,sizeof(key),"%sFerrite%d",prefix,i);if(!ts_ferrite_write(f,key,&v->ferrite))return 0;}
     if(v->type==TS_MATRIX_FX_EQ){snprintf(key,sizeof(key),"%sEq%d",prefix,i);if(!ts_eq_curve_write(f,key,&v->eq))return 0;}
+    if(v->type==TS_MATRIX_FX_ORBIT){snprintf(key,sizeof(key),"%sOrbit%d",prefix,i);if(!ts_orbit_write(f,key,&v->orbit))return 0;}
     if(v->type==TS_MATRIX_FX_AUTOPAN){snprintf(key,sizeof(key),"%sAutoPan%d",prefix,i);if(!ts_autopan_write(f,key,&v->autopan))return 0;}
     if(v->type==TS_MATRIX_FX_FILTER){snprintf(key,sizeof(key),"%sFilter%d",prefix,i);if(!ts_character_filter_write(f,key,&v->filter))return 0;}
     return 1;
@@ -665,6 +666,8 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         if(!ts_ferrite_read(&effects[n].ferrite,v))return -1;
     } else if(sscanf(key,"Eq%d%n",&n,&used)==1 && !key[used] && n>=0 && n<slots) {
         if(!ts_eq_curve_read(&effects[n].eq,v))return -1;
+    } else if(sscanf(key,"Orbit%d%n",&n,&used)==1 && !key[used] && n>=0 && n<slots) {
+        if(effects[n].type!=TS_MATRIX_FX_ORBIT || effects[n].orbit.preset || !ts_orbit_read(&effects[n].orbit,v))return -1;
     } else if(sscanf(key,"AutoPan%d%n",&n,&used)==1 && !key[used] && n>=0 && n<slots) {
         if(!ts_autopan_read(&effects[n].autopan,v))return -1;
     } else if(sscanf(key,"Filter%d%n",&n,&used)==1 && !key[used] && n>=0 && n<slots) {
@@ -704,7 +707,9 @@ static int matrix_read_effect(TsMatrixEffectControls *effects,int slots,const ch
         e.autopan=effects[n].autopan;if(e.type==TS_MATRIX_FX_AUTOPAN && !e.autopan.initialized)ts_autopan_settings_default(&e.autopan);
         e.filter=effects[n].filter;if(!e.filter.initialized)ts_character_filter_default(&e.filter);
         e.transient_power=effects[n].transient_power;e.transient_states=effects[n].transient_states;
+        if(e.type==TS_MATRIX_FX_ORBIT)e.orbit.preset=1;
         if(!ts_matrix_effect_valid(&e))return -1;
+        if(e.type==TS_MATRIX_FX_ORBIT)e.orbit.preset=0; /* Require the accompanying Orbit record. */
         if(pending_sunvox)e.sunvox.patch=0;
         if(pending_meta)e.meta.initialized=2; /* Require a complete rack before final graph validation. */
         if(pending_board)e.board.initialized=2;

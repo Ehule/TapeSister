@@ -8,6 +8,7 @@ static int mx_effect_control_id(const TsMatrixEffectControls *c,int position)
 static float mx_effect_value(const TsMatrixEffectControls *c,int position)
 {
     int k=mx_effect_control_id(c,position);
+    if(c->type==TS_MATRIX_FX_ORBIT && k<3)return c->orbit.a[k];
     if(c->type==TS_MATRIX_FX_MODULATOR && k==2)return c->modulation.audio_amount;
     if(c->type==TS_MATRIX_FX_META && k<3)return c->meta.scene_mode && c->meta.captured==3?c->meta.scene[0][k]+(c->meta.scene[1][k]-c->meta.scene[0][k])*c->meta.morph:c->meta.macro[k];
     if(c->type==TS_MATRIX_FX_COMPRESSOR)return k<5?ts_compressor_normalized(&c->compressor,k):k==5?c->mix:c->transition;
@@ -17,6 +18,7 @@ static float mx_effect_value(const TsMatrixEffectControls *c,int position)
 static void mx_effect_value_set(TsMatrixEffectControls *c,int position,float value)
 {
     float v=SDL_clamp(value,0,1);int k=mx_effect_control_id(c,position);
+    if(c->type==TS_MATRIX_FX_ORBIT && k<3){c->orbit.a[k]=v;return;}
     if(c->type==TS_MATRIX_FX_SPECTRAL && k==2){c->c=v>=.5f;return;}
     if(c->type==TS_MATRIX_FX_MODULATOR && k==2){c->modulation.audio_amount=v;return;}
     if(c->type==TS_MATRIX_FX_META && k<3){ts_meta_macro_set(&c->meta,k,v);return;}
@@ -66,6 +68,11 @@ static void mx_effect_label(char *s,size_t n,const TsMatrixEffectControls *c,int
         else if(c->type==TS_MATRIX_FX_CHORD_GRAIN && k==2)
             snprintf(s,n,"%s",((const char*[]){"UNISON","FIFTH","MINOR","MAJOR","SUSPENDED"})[(int)(amount*4+.5f)]);
         else snprintf(s,n,"%s %.0f%%",ts_matrix_voice_label(c->type,k),100*amount);
+    }
+    else if(c->type==TS_MATRIX_FX_ORBIT && k<3){
+        unsigned a=ts_orbit_preset(c->orbit.preset)->algorithm;char value[32];
+        ts_orbit_format(value,sizeof value,a,k+1,c->orbit.a[k]);
+        snprintf(s,n,"%s %s",ts_orbit_label(a,k+1),value);
     }
     else if(c->type==TS_MATRIX_FX_NEGATIVE_SPACE && k<3){
         if(k==0)snprintf(s,n,"RESOLUTION %.0f%%",100*c->a);
@@ -178,6 +185,10 @@ static void mx_effect_add_patch(SDL_AudioDeviceID device,AudioState *audio,TsUiS
     for(int i=0;i<w->count;++i)if(w->rows[i].kind==4 && w->rows[i].tile==w->effect_open){mx_select(i,0);w->scroll=SDL_max(0,i-MATRIX_VISIBLE+1);}
     w->destination=ts_fx_port(slot);if(slot<TS_MATRIX_EFFECT_CAPACITY)mx_reveal_column(type==TS_MATRIX_FX_COMPRESSOR?TS_MATRIX_EFFECT_SC_BASE+slot:w->destination);
     if(type==TS_MATRIX_FX_SUNVOX && !patch)svfx_open(w->effect_open);
+    if(type==TS_MATRIX_FX_ORBIT){
+        snprintf(w->status,sizeof w->status,"ORBIT REVERB / DOUBLE CLICK TO CHOOSE A PRESET AND EDIT BOTH POSITIONS.");
+        return;
+    }
     if(type==TS_MATRIX_FX_NEGATIVE_SPACE){
         snprintf(w->status,sizeof w->status,"SHAPE UPPER / MEDIUM LOWER / PATCH TO OUT / DOUBLE CLICK FOR STORM OR EXTERNAL.");
         return;
