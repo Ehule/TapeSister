@@ -51,8 +51,7 @@ F11, score drops and FX Canvas from opening a board or starting a bank worker.
 Existing unbound cards pass input through and remain editable in the graph.
 Use counterweight=yes (default) to restore access. The core remains compiled
 in for project compatibility. The separate executable ignores desktop switches.
-grand_theft_audio=no is reserved and persists on save. Setting it to yes cannot
-activate a city renderer until one exists.
+Set grand_theft_audio=yes to enable the [Low Market preview](LOW_MARKET.md) in F11.
 
 To run the full configured CTest catalog in addition to the PR manifest,
 configure build-pr and run cmake -DPR_FULL_REGRESSION=ON -P .github/pr-checks.cmake.

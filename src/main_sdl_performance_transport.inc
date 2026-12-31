@@ -25,6 +25,7 @@ static struct {SDL_Window *window;SDL_Renderer *renderer;SDL_Texture *image;Uint
     Uint32 tuner_tick,tuner_signal;
     char input_label[128],input_error[160];} performance_transport;
 static TsPalette performance_palette;
+static int performance_city;
 static void performance_feedback(int button,int held)
 {
     performance_transport.flash=button;
@@ -164,6 +165,7 @@ static void performance_show(TsUiState *ui,AudioState *audio)
 {
     performance_transport.inputs=audio->performance_inputs;
     performance_palette=ui->palette;
+    performance_city=ui->config.grand_theft_audio_enabled;
     if(!performance_transport.window) {
         performance_transport.window=SDL_CreateWindow("TapeSister - Control Center",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,PERF_W,PERF_H,TS_WORKSPACE_WINDOW_FLAGS);
         if(performance_transport.window)performance_transport.renderer=SDL_CreateRenderer(performance_transport.window,-1,SDL_RENDERER_SOFTWARE);
@@ -323,6 +325,11 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         personal_leave(device,audio);evo_stop(device,audio);performance_hide(audio);return 1;
     }
     if(key && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
+        if(e->key.keysym.sym==SDLK_g && ui->config.grand_theft_audio_enabled){
+            if(!e->key.repeat && !market_open())
+                snprintf(ui->status,sizeof ui->status,"LOW MARKET: %.80s",SDL_GetError());
+            return 1;
+        }
         if(e->key.keysym.sym==SDLK_TAB) {
             if(!e->key.repeat)performance_page_set(audio,(performance_transport.page+((mod&KMOD_SHIFT)?PERF_PAGES-1:1))%PERF_PAGES);
             return 1;
@@ -378,7 +385,10 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
         return 1;
     }
     if(left && x>=580 && x<764 && y>=12 && y<42) {
-        cw_show(window,device,audio,ui);return 1;
+        if(ui->config.grand_theft_audio_enabled && x>=690){
+            if(!market_open())snprintf(ui->status,sizeof ui->status,"LOW MARKET: %.80s",SDL_GetError());
+        }else cw_show(window,device,audio,ui);
+        return 1;
     }
     if(left && y>=104 && y<134 && x>=20 && x<20+PERF_PAGES*PERF_TAB_STEP && (x-20)%PERF_TAB_STEP<PERF_TAB_W) {
         performance_page_set(audio,(x-20)/PERF_TAB_STEP);return 1;
