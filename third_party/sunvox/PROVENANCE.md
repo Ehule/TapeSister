@@ -6,6 +6,14 @@ Copyright (c) 2008 - 2026, Alexander Zolotov <nightradio@gmail.com>, WarmPlace.r
 Engine: official [SunVox 2.1.4d developer package](https://warmplace.ru/soft/sunvox/sunvox_lib-2.1.4d.zip).
 Original ZIP SHA-256: `abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057`.
 
+The comparison tool also accepts the December 2026 redistribution of
+the official developer ZIP, SHA-256
+`d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377`.
+All 402 engine and support files under the six `lib_*` source directories
+match the embedded source archive byte for byte. This second ZIP is only
+used by the independent comparison tool. The application still builds
+the original pinned source archive.
+
 Factory effects: all 235 `.sunsynth` files under `instruments/effects` at
 [warmplace/sunvox commit c1fc021](https://github.com/warmplace/sunvox/tree/c1fc021c3a20fde37b62d366c708b05ad60ca047/instruments/effects).
 The original names, author prefixes, categories and bytes are preserved.

@@ -6,6 +6,7 @@ This is an experiment, not a change to application release flags.
 """
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import shutil
@@ -26,10 +27,21 @@ work.mkdir(parents=True, exist_ok=True)
 archive = args.sdk_zip.resolve() if args.sdk_zip else work / "sunvox_lib-2.1.4d.zip"
 if not archive.exists():
     urllib.request.urlretrieve("https://warmplace.ru/soft/sunvox/sunvox_lib-2.1.4d.zip", archive)
-assert hashlib.sha256(archive.read_bytes()).hexdigest() == "abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057"
+# WarmPlace republished the 2.1.4d SDK at the same URL. Only accept
+# reviewed archives, including when the interpreter runs with -O. Open
+# the very bytes we checked, and never extract an unverified library.
+approved = {
+    "abe851de9d65a10e06673bf33257154591a2ff63ad2bb298488a5941cc5f4057",
+    "d434a4fe279f4e5cd9089feb63fbff1b08e568a1f0c8b50595a7171109933377",
+}
+payload = archive.read_bytes()
+digest = hashlib.sha256(payload).hexdigest()
+if digest not in approved:
+    raise SystemExit(f"Unrecognized SunVox SDK {archive} (SHA-256 {digest}). Check the upstream package before updating the approved hashes.")
+print(f"Verified SunVox SDK 2.1.4d ({digest})", flush=True)
 windows = sys.platform == "win32"
 library = "windows/lib_x86_64/sunvox.dll" if windows else "linux/lib_x86_64/sunvox.so"
-with zipfile.ZipFile(archive) as z:
+with zipfile.ZipFile(io.BytesIO(payload)) as z:
     for relative in ["headers/sunvox.h", library]:
         target = work / "sdk" / relative
         target.parent.mkdir(parents=True, exist_ok=True)
