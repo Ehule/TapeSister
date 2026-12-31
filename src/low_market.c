@@ -14,7 +14,7 @@ typedef struct {
     SDL_Renderer *renderer;
     SDL_Texture *texture;
     Uint32 id,last;
-    int help;
+    int help,muted,array,standalone;
     Uint8 keys[SDL_NUM_SCANCODES];
     Walker player;
     float cx,cz,cy,s,c;
@@ -27,11 +27,13 @@ static const Block blocks[]={
     {10,-9,18,8,14},{23,-9,8,8,23},{7,32,18,8,4},{23,32,13,8,13},
     {31,5,9,20,16},{32,22,10,13,22},
     {-3.8f,5,2.3f,4,2.6f},{-3.8f,10,2.3f,4,2.6f},
-    {3.6f,8,2.2f,4.3f,2.6f},{19,20,2.2f,4.3f,2.6f},{17,-2,2.2f,4.3f,2.6f},
+    {3.6f,8,2.2f,4.3f,2.6f},{19,25.65f,2.2f,4.3f,2.6f},{17,-2,2.2f,4.3f,2.6f},
     {4,14,1,2,5},{-4,14,1,2,5},{19,14,1,2,5},{25,14,1,2,5}
 };
-static const Block stops[]={{2,6,0,0,0},{20,23,0,0,0},{17,1,0,0,0}};
+static const Block stops[]={{2,6,0,0,0},{19,23,0,0,0},{17,1,0,0,0}};
 static const Block route[]={{0,6,0,0,0},{0,23,0,0,0},{22,23,0,0,0},{22,1,0,0,0},{17,1,0,0,0},{0,1,0,0,0}};
+#include "market_audio.inc"
+
 static int clear_at(float x,float z,float r)
 {
     if(x < -5+r || x>26.5f-r || z < -5+r || z>28-r)return 0;
@@ -162,7 +164,13 @@ static void landscape(Market *m)
             if(!road && (u%48<2 || v%48<2))base=0x3c324a;
             if(road && (fabsf(wx)<.055f || fabsf(wx-22)<.055f) && (v%112<58))base=0xe19e69;
             if(fabsf(fabsf(wx)-2.65f)<.055f)base=0xc39789;
-            if((noise%23)<5)base=mix(base,0xcd97bc,17);
+            if(road && (noise%11)<7){
+            float ripple=(int)(noise%15)*.017f;
+            float band=fabsf(fabsf(wx)-2.5f+ripple);
+            if(band<.34f && v%7>1)base=mix(base,wx<0?0x87dad3:0xfd6389,(int)(93-band*200));
+            if((v%141)<2)base=mix(base,INK,110);
+        }
+        if((noise%23)<5)base=mix(base,0xcd97bc,17);
             if(wx< -1.5f && wx> -2.9f && wz<12 && (noise%17)<9)base=mix(base,0xfd823e,85);
             m->rgb[y][x]=mix(base,0xbb87ab,SDL_min(235,(int)(z*5)));
             m->inv[y][x]=q;
@@ -209,6 +217,19 @@ static void van(Market *m,float x,float z,Color color)
     box(m,x,1.25f,z,2.25f,.13f,4.34f,MINT);
     box(m,x,1.55f,z+1.54f,2.23f,.65f,1.26f,0x26283b);
     box(m,x,2.36f,z,1.98f,.14f,3.7f,0x231b30);
+    for(int j=-2;j<=2;j++)box(m,x,2.52f,z+j*.75f,2.06f,.09f,.06f,INK);
+    box(m,x,1.55f,z+2.19f,.06f,.65f,.06f,INK);
+    box(m,x,.86f,z+2.18f,1,.27f,.07f,INK);
+    for(int j=0;j<3;j++)box(m,x,.9f+j*.083f,z+2.23f,.87f,.03f,.05f,0x827687);
+    box(m,x,.35f,z+2.21f,2.32f,.16f,.14f,INK);
+    for(int k=-1;k<=1;k+=2){
+        box(m,x+k*1.12f,1.1f,z+.8f,.03f,1.16f,.04f,INK);
+        box(m,x+k*1.15f,1.4f,z+1.07f,.06f,.06f,.25f,INK);
+        box(m,x+k*1.19f,1.65f,z+1.9f,.21f,.23f,.14f,INK);
+        for(int j=-1;j<=1;j+=2)
+            box(m,x+k*1.18f,.19f,z+j*1.42f,.055f,.34f,.36f,0xa78787);
+        box(m,x+k*.94f,2.49f,z,.07f,.18f,3.57f,INK);
+    }
     for(int k=-1;k<=1;k+=2){
         for(int j=-1;j<=1;j+=2){
             box(m,x+k*1.04f,0,z+j*1.42f,.24f,.75f,.72f,INK);
@@ -333,6 +354,14 @@ static void actor(Market *m)
     part(m,0,1.8f+b,0,.5f,.13f,.48f,0x36233c);
     part(m,0,1.68f+b,-.306f,.076f,.08f,.03f,0xff3f53);
     for(int k=-1;k<=1;k+=2)part(m,.041f*k,1.73f+b,-.31f,.072f,.052f,.035f,0xff3f53);
+    for(int k=-1;k<=1;k+=2){
+        part(m,k*.3f,.83f+b,-.238f,.035f,.46f,.025f,0x6e415d);
+        part(m,k*.25f,1.35f+b,-.27f,.12f,.18f,.06f,0x6a392a);
+        part(m,k*.29f,1.49f+b,-.21f,.105f,.19f,.17f,0x181322);
+        part(m,k*.29f,1.52f+b,-.308f,.07f,.11f,.027f,0xbc6b39);
+        part(m,k*.23f,1.67f+b,-.31f,.09f,.03f,.02f,0x642e57);
+        part(m,k*.18f,.14f+fmaxf(0,cycle*k)*.132f,k*.24f*cycle-.22f,.24f,.046f,.04f,0x533455);
+    }
     for(int j=-4;j<=4;j++)
         part(m,0,1.01f+b+j*.036f,-.244f,.04f*sqrtf(81-4*j*j),.037f,.02f,0xf2a447);
     for(int j=0;j<5;j++)
@@ -378,12 +407,27 @@ static void hud(Market *m)
     rect(m,W-215,H-40,201,26,INK);
     label(m,W-206,H-32,2,p.auto_walk?"P  STOP TOUR":"P  WALK TOUR",MINT);
     label(m,W-87,H-32,2,"H  HELP",GOLD);
+    rect(m,W-144,14,130,88,INK);
+    label(m,W-135,23,2,m->array?"D / ARRAY":"D / STEREO",MINT);
+    const char *names[]={"1 DRONE","2 PULSE","3 BELLS"};
+    Color colors[]={0xff974c,0x70e4d3,0xff89ca};
+    for(int i=0;i<3;i++){
+        int y=45+18*i;
+        Block b=blocks[11+i];
+        float gain=range_gain(hypotf(p.x-b.x,p.z-b.z));
+        int audible=!(m->muted&(1<<i));
+        label(m,W-135,y,2,names[i],audible?colors[i]:0x786684);
+        for(int j=0;j<9;j++)rect(m,W-73+6*j,y+1,4,8,
+            audible && gain*9>j?colors[i]:0x453449);
+    }
     if(m->help){
-        rect(m,140,70,360,220,INK);rect(m,140,70,360,3,MINT);
+        rect(m,140,70,360,264,INK);rect(m,140,70,360,3,MINT);
         label(m,164,92,3,"GRAND THEFT AUDIO",MINT);
         const char *lines[]={"W S  WALK    A D  STRAFE","ARROWS  TURN OR WALK    SHIFT  RUN",
-          "WALK TO ALL THREE AMBER MARKS","P  GUIDED WALK FROM START","R  RESET    ESC  CLOSE","H  RETURN TO THE STREET"};
-        for(int i=0;i<6;i++)label(m,164,134+23*i,2,lines[i],i==2?GOLD:0xeee1ec);
+          "WALK TO ALL THREE AMBER MARKS","P  GUIDED WALK FROM START","R  RESET    ESC  CLOSE","1 2 3  MUTE VAN    M  MUTE ALL",
+          m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / ENABLE F9 AMBISONICS",
+          "H  RETURN TO THE STREET"};
+        for(int i=0;i<8;i++)label(m,164,134+23*i,2,lines[i],i==2?GOLD:0xeee1ec);
     }
 }
 /* Diffuse the bright pixels on an eighth-size grid for cheap neon spill. */
@@ -439,6 +483,7 @@ int market_active(void){return city!=NULL;}
 void market_close(void)
 {
     if(!city)return;
+    publish_pose(NULL);
     if(city->texture)SDL_DestroyTexture(city->texture);
     if(city->renderer)SDL_DestroyRenderer(city->renderer);
     if(city->window)SDL_DestroyWindow(city->window);
@@ -467,7 +512,14 @@ int market_open(void)
     if(!m->texture){market_close();return 0;}
     SDL_SetTextureScaleMode(m->texture,SDL_ScaleModeNearest);
     m->id=SDL_GetWindowID(m->window);
+    publish_pose(m);
     m->last=SDL_GetTicks()-34;
+    return 1;
+}
+int market_open_standalone(void)
+{
+    if(!market_open())return 0;
+    city->standalone=1;
     return 1;
 }
 int market_event(const SDL_Event *e)
@@ -488,11 +540,16 @@ int market_event(const SDL_Event *e)
     case SDL_SCANCODE_W:case SDL_SCANCODE_S:case SDL_SCANCODE_A:case SDL_SCANCODE_D:
     case SDL_SCANCODE_UP:case SDL_SCANCODE_DOWN:case SDL_SCANCODE_LEFT:case SDL_SCANCODE_RIGHT:
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
+    case SDL_SCANCODE_1:case SDL_SCANCODE_2:case SDL_SCANCODE_3:
+    case SDL_SCANCODE_M:case SDL_SCANCODE_B:
     case SDL_SCANCODE_R:case SDL_SCANCODE_H:case SDL_SCANCODE_P:break;
     default:return 0; /* Keep TapeSister transport and panic available. */
     }
     m->keys[k]=e->type==SDL_KEYDOWN;
     if(!m->keys[k] || e->key.repeat)return 1;
+    if(k>=SDL_SCANCODE_1 && k<=SDL_SCANCODE_3)m->muted^=1<<(k-SDL_SCANCODE_1);
+    if(k==SDL_SCANCODE_M)m->muted=m->muted==7?0:7;
+    if(k==SDL_SCANCODE_B && !m->standalone)m->array^=1;
     if(k==SDL_SCANCODE_H)m->help=!m->help;
     if(k==SDL_SCANCODE_R)m->player=(Walker){0};
     if(k==SDL_SCANCODE_P){
@@ -527,6 +584,7 @@ unsigned market_service(unsigned interval)
         walk(&m->player,step*.001f,f,side,turn,run);
         remaining-=step;
     }
+    publish_pose(m);
     paint(m);
     SDL_UpdateTexture(m->texture,NULL,m->rgb,W*sizeof(Color));
     SDL_RenderClear(m->renderer);

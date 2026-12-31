@@ -894,6 +894,7 @@ typedef struct {
     TsStereoFrame clean_reference;
     TsStereoFrame synth, performance_input, keyboard_dry, source_dry, raw_mix;
     unsigned tracker_flags;
+    float city_field[3];
 } AudioSpanFrame;
 typedef struct {
     AudioSpanFrame frame[TS_MATRIX_DELAY];
@@ -1025,6 +1026,7 @@ typedef struct {
     uint32_t audio_health_generation; /* UI-owned output device epoch. */
     Uint32 audio_health_started; /* UI-owned measurement epoch. */
     TsSpectralMixer *spectral;
+    MarketAudio city_sound;
     TsCwSynth *counterweight;
     CwTrack *cw_tracks;
     TsPerformanceRecorder *cw_recorder;
@@ -1447,6 +1449,8 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
     double master_source_quarter=0;
     double master_arp_interval=master_controls->enabled?60.0/master_controls->bpm/(1u<<master_controls->arp_division):0;
     int matrix=audio->sister.matrix.controls.enabled;
+    int city_live=!audio->offline_stereo &&
+        market_audio_begin(&audio->city_sound,(unsigned)audio->output_rate,matrix);
     audio->sister.matrix_effects.cue_serial=audio->mosaic?audio->mosaic->cue_serial:0;
     audio->tracker.recall=matrix && (internal_duet || audio->sister.matrix_effects.mod_count || audio->sister.matrix_effects.recall_mask || ts_rack_has(&audio->sister.matrix.controls,TS_MATRIX_FX_RECALL))?&audio->sister.matrix_effects:NULL;
     const int matrix_tile_audition=matrix && audio->audition_route_tile;
@@ -1581,6 +1585,13 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
         synth_capture.r *= audio->fm_output_gain;
         /* Share the FM route and SYNTH tap, but keep the board's own
            LEVEL and recording independent of the FM preview fader. */
+        if(city_live){
+            MarketFrame f=market_audio_frame(&audio->city_sound);
+            buses.fm.l+=f.left;buses.fm.r+=f.right;
+            synth_capture.l+=f.left;synth_capture.r+=f.right;
+            /* Spans render sources first and emit hardware frames later. */
+            for(int k=0;k<3;k++)saved->city_field[k]=f.field[k]*audio->mixer.program_gain;
+        }
         if(cw_live){
             TsStereoFrame w=ts_cw_mix(cw_live);
             buses.fm.l+=w.l;buses.fm.r+=w.r;
@@ -1905,7 +1916,12 @@ static void audio_callback(void *userdata, Uint8 *stream, int bytes)
             TsStereoFrame spatial_input=count>1?audio->span.matrix.result[at].spatial_input:audio->sister.matrix.spatial_input;
             spatial_input.l*=gain;spatial_input.r*=gain;
             uint64_t profile_spatial=ts_profile_begin(TS_PROF_SPATIAL);
-            ts_spatial_process_bus(&audio->sister.spatial,spatial_input,hardware,device_channels,&enabled_speakers);
+            if(city_live){
+                float field[3];
+                for(int k=0;k<3;k++)field[k]=gain*saved->city_field[k];
+                ts_spatial_process_bus_field(&audio->sister.spatial,spatial_input,field,
+                                             hardware,device_channels,&enabled_speakers);
+            }else ts_spatial_process_bus(&audio->sister.spatial,spatial_input,hardware,device_channels,&enabled_speakers);
             ts_profile_end(TS_PROF_SPATIAL,profile_spatial);
             if(audio->speaker_test_remaining || audio->speaker_test_gain>.00001f) {
                 float target=audio->speaker_test_remaining?.0631f:0;

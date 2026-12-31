@@ -1511,6 +1511,8 @@ if(TAPESISTER_BUILD_SDL)
   add_executable(low_market src/market_main.c src/low_market.c)
   add_executable(low_market_tests tests/test_market.c)
   foreach(target low_market low_market_tests)
+    target_sources(${target} PRIVATE src/ts_spatial_encoder.c)
+    target_include_directories(${target} PRIVATE include)
     target_link_libraries(${target} PRIVATE SDL2::SDL2 m)
     if(MINGW)
       add_custom_command(TARGET ${target} POST_BUILD

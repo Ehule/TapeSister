@@ -1741,6 +1741,8 @@ int main(int argc,char **argv)
         progress_test();movement_test();
         callback_test();
         game_config_test();
+        assert(market_open());render(10);assert(sound.city_sound.live);
+        market_close();render(60);assert(!sound.city_sound.live);
         canvas_test();
         bank_test();
         card_links_test();

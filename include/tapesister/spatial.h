@@ -38,6 +38,7 @@ typedef struct {
     TsSpatialView view;
     float decoder[TS_SPATIAL_SPEAKERS][3];
     float matrix[TS_SPATIAL_SPEAKERS][2], target[TS_SPATIAL_SPEAKERS][2];
+    float field_matrix[TS_SPATIAL_SPEAKERS][3],field_target[TS_SPATIAL_SPEAKERS][3];
     float dry[64][2];
     int dry_output[2], stereo_available;
     float delay_current[TS_SPATIAL_SPEAKERS];
@@ -76,6 +77,10 @@ void ts_spatial_process(TsSpatial *s, TsStereoFrame input, float *output,
    mutes only this bus, never folds it into unrelated stereo outputs. */
 void ts_spatial_process_bus(TsSpatial *s,TsStereoFrame input,float *output,
     unsigned channels,const TsSpeakerSetup *speakers);
+/* Add an independently encoded horizontal FuMa field to the same decoder,
+   trim, delay and guard as the stereo bus. One call per hardware frame. */
+void ts_spatial_process_bus_field(TsSpatial *s,TsStereoFrame input,const float field[3],
+    float *output,unsigned channels,const TsSpeakerSetup *speakers);
 /* A changed count redistributes the ring, preserving existing assignments/calibration. */
 void ts_spatial_resize(TsSpatialControls *c,int count,int available);
 /* FuMa WXYZ, for the field diagram and future independently encoded sources. */
