@@ -94,6 +94,13 @@ static void exchange_hud(Market *m)
 static void hud(Market *m)
 {
     Walker *p=&m->player;
+    if(take_writer){
+        char timecode[32];
+        unsigned seconds=(unsigned)(ts_performance_recorder_frames(&take)/take.sample_rate);
+        snprintf(timecode,sizeof timecode,"F2 REC %02u:%02u",seconds/60,seconds%60);
+        panel(m,267,49,107,20);
+        label(m,279,55,1,timecode,0xff8280);
+    }
     if(p->talk){exchange_hud(m);return;}
     int count=(p->found&1)+((p->found>>1)&1)+((p->found>>2)&1);
     char line[80];
@@ -166,6 +173,10 @@ static void hud(Market *m)
     int x=34+(int)(p->x*2),y=H-30-(int)(p->z*2);
     for(int j=0;j<8;j++)for(int i=-j/2;i<=j/2;i++)
         rect(m,x+(int)((6-j)*m->s+i*m->c),y+(int)((j-6)*m->c+i*m->s),2,2,0xffedc5);
+    if(!take_writer && !m->help){
+        panel(m,14,H-123,86,20);
+        label(m,24,H-117,1,"F2 RECORD",GOLD);
+    }
     panel(m,401,319,225,27);
     snprintf(line,sizeof line,"P %s   G %s   H HELP",p->auto_walk?"STOP TOUR":p->driver?"DRIVE TOUR":"WALK TOUR",graphics_names[m->quality]);
     label(m,411,329,1,line,0xf1d6ca);
@@ -206,7 +217,7 @@ static void hud(Market *m)
         label(m,25,98,1,placed==6?"ALL SIX PLACED":line,placed==6?MINT:GOLD);
     }
     if(m->help){
-        panel(m,99,31,442,297);
+        panel(m,99,31,442,306);
         label(m,118,46,2,"GRAND THEFT AUDIO",MINT);
         const char *lines[]={"FIND THREE VANS AND SIX TILES",
             "GOLD TILES PLAY ONCE FOUND",
@@ -219,6 +230,7 @@ static void hud(Market *m)
             "1 2 3  MUTE VAN    M  MUTE ALL",
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
             "V  CITY / DRY    X  OBSTRUCTED",
+            "F2  RECORD WAV    F3  OPEN TAKES",
             "G  CHANGE GRAPHICS    H  RETURN"};
         for(int i=0;i<(int)SDL_arraysize(lines);i++)label(m,118,73+i*16,2,lines[i],i==0?GOLD:0xe3cddd);
         snprintf(line,sizeof line,"%s   %d X %d",graphics_names[m->quality],m->w,m->h);

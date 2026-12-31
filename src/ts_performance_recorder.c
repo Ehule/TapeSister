@@ -257,7 +257,7 @@ int ts_performance_recorder_push_frame(TsPerformanceRecorder *recorder,
         return 0;
     }
     recorder->ring[write % recorder->ring_capacity_frames] =
-        ts_stereo_frame_sanitize(frame);
+        ts_stereo_frame_sanitize_inline(frame);
     atomic_store_explicit(&recorder->write_cursor, write + 1u,
                           memory_order_release);
     atomic_fetch_add_explicit(&recorder->accepted_frames, 1u,
@@ -390,6 +390,7 @@ uint64_t ts_performance_recorder_dropped(
         &recorder->dropped_frames, memory_order_acquire) : 0u;
 }
 
+#ifndef TS_PERFORMANCE_WRITE_ONLY
 /* This reads our fixed 80-byte float WAV/RF64 layout, using the writer's
    committed frame count. Never called concurrently with a live writer. */
 int ts_performance_recorder_load(const TsPerformanceRecorder *r,TsSample *sample,
@@ -427,3 +428,4 @@ int ts_performance_recorder_load_range(const TsPerformanceRecorder *r,uint64_t f
     *sample=(TsSample){.data=data,.frames=(size_t)frames,.sample_rate=r->sample_rate,.channels=r->channels};
     recorder_error(error,size,"");return 1;
 }
+#endif

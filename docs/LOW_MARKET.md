@@ -54,6 +54,8 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | B | Stereo / speaker array in TapeSister | Same |
 | C | Switch Sasna / Zoya / Zoya the cat | Switch after stepping out |
 | G | Cycle graphics | Same |
+| F2 | Start or finish a stereo WAV take | Same |
+| F3 | Open the folder with the takes | Same |
 | H | Pause travel and open help | Same |
 | Esc | Dismiss help or close the city | Same |
 
@@ -162,6 +164,22 @@ The optional array route sends the horizontal W/X/Y field directly to the
 speaker decoder. Enable FX Canvas and configure and enable Ambisonics first.
 An unavailable array leaves the city silent. Press B again for stereo.
 The separate preview uses stereo only. Van arrangements are still temporary.
+
+## Record a take
+
+With the city window focused, press F2 at any point. The REC timer
+counts captured audio. Press F2 again to finish, or close the window
+to drain the writer. Press F3 to open the LowMarket preferences folder.
+Look for LowMarket followed by the date, time and a unique suffix.
+In a standard setup that folder is under %APPDATA%/TapeSister on
+Windows or ~/.local/share/TapeSister on Linux.
+
+The standalone records at 48 kHz and the desktop uses the current device
+rate. The WAV is 32-bit float stereo from the city only, before TapeSister
+bus processing. In array mode the file contains a stereo monitor mix.
+A device rate change ends the take. Watch for an on-screen warning if
+the disk falls behind or writing fails. Recording doesn't run during
+offline project export.
 
 ## Build
 

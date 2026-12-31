@@ -55,6 +55,7 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     /* Retain the last smooth targets for one block if a publish overlapped. */
     if((epoch&1) || SDL_AtomicGet(&pose_epoch)!=epoch)return s->live;
     unsigned word=pose[0];
+    if(word)atomic_store_explicit(&device_rate,rate,memory_order_relaxed);
     if(rate!=s->rate){
         s->rate=rate;s->filter=1.f-expf(-80.f/rate);
     }
@@ -186,6 +187,17 @@ MarketFrame market_audio_frame(MarketAudio *s)
         float trim=(.82f+.16f*over/(.16f+over))/peak;
         out.left*=trim;out.right*=trim;
         for(int j=0;j<3;j++)out.field[j]*=trim;
+    }
+    /* Stereo monitor before the host routing split. A direct array
+       performance can still make a stereo reference take. */
+    if(atomic_load_explicit(&taking,memory_order_relaxed)){
+        float l=mid+side,r=mid-side;
+        float high=fmaxf(fabsf(l),fabsf(r));
+        if(high>.82f){
+            float over=high-.82f,trim=(.82f+.16f*over/(.16f+over))/high;
+            l*=trim;r*=trim;
+        }
+        capture_frame(s->rate,l,r);
     }
     return out;
 }
