@@ -53,9 +53,8 @@ static int cw_score_save(void)
     return ok;
 }
 /* A null destination validates a collected file without changing the live board. */
-static int cw_score_read(const char *path,CwScore *s)
+static int cw_score_stream(FILE *f,const char *path,CwScore *s,TsCwPatch *setup)
 {
-    FILE *f=fopen(path,"rb");
     unsigned char header[16];
     CwCue *cue=NULL;
     int ok=0;
@@ -82,6 +81,7 @@ static int cw_score_read(const char *path,CwScore *s)
                 ok=(!ms || i) && ms>=last && ms<=duration && cw_unpack(cue+i,NULL,NULL);
                 last=ms;
             }
+            if(ok && setup)*setup=initial;
             if(ok && s){
                 free(s->cue);s->cue=cue;s->capacity=s->count=count;
                 s->has_bank=!legacy;s->bank=initial.bank;s->fork=0;s->wav[0]=0;
@@ -92,8 +92,14 @@ static int cw_score_read(const char *path,CwScore *s)
         }
     }
 invalid:
-    if(f)fclose(f);
     free(cue);
+    return ok;
+}
+static int cw_score_read(const char *path,CwScore *s)
+{
+    FILE *f=fopen(path,"rb");
+    int ok=cw_score_stream(f,path,s,NULL);
+    if(f)fclose(f);
     return ok;
 }
 static int cw_score_load(const char *path)

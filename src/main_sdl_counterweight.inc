@@ -272,6 +272,7 @@ static int cw_play(SDL_AudioDeviceID device,AudioState *a)
 static void cw_links_room(SDL_AudioDeviceID device);
 static void cw_record_from(SDL_AudioDeviceID,AudioState *,const TsCwBoard *);
 #include "main_sdl_counterweight_score.inc"
+#include "main_sdl_counterweight_session.inc"
 
 /* Keep a turn in deck coordinates. Rapid pushes extend the current turn
    from the visible angle, without snapping the board to a new quadrant. */
@@ -1137,6 +1138,10 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
     if(!cw.window || event_window_id(e)!=cw.id)return 0;
     if(e->type==SDL_DROPFILE || e->type==SDL_DROPTEXT){
         if(cw.rescue_at){SDL_free(e->drop.file);return 1;}
+        const char *extension=e->drop.file?strrchr(e->drop.file,'.'):NULL;
+        if(e->type==SDL_DROPFILE && extension && !SDL_strcasecmp(extension,".cwsession")){
+            cw_import_session(e->drop.file,device,a);SDL_free(e->drop.file);return 1;
+        }
         if(e->type==SDL_DROPFILE && cw_score_path(e->drop.file)){
             cw_score_load(e->drop.file);SDL_free(e->drop.file);return 1;
         }
@@ -1180,6 +1185,9 @@ static int cw_event_one(SDL_Event *e,SDL_Window *host,SDL_AudioDeviceID device,
         int k=e->key.keysym.sym,mod=e->key.keysym.mod,x,y;
         if(k==SDLK_SPACE && (mod&KMOD_SHIFT))return 0;
         if(e->key.repeat)return 1;
+        if(k==SDLK_s && (mod&KMOD_CTRL) && (mod&KMOD_SHIFT)){
+            char path[1200];cw_export_session(path,sizeof path);return 1;
+        }
         if(ts_window_fullscreen_shortcut(e)){
             ts_window_fullscreen(cw.window,!(SDL_GetWindowFlags(cw.window)&SDL_WINDOW_FULLSCREEN));
             return 1;
