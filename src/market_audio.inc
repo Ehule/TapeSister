@@ -7,8 +7,21 @@ static SDL_atomic_t source_pose[VANS],pose_epoch;
 static void publish_pose(Market *m)
 {
     if(m)m->space=measure_space(&m->player);
+    unsigned tiles[MARKET_TILES]={0};
+    if(m && !m->quiet_tiles){
+        const Walker *p=&m->player;
+        for(int i=0;i<MARKET_TILES;i++)if(p->tiles&(1<<i)){
+            float dx=objects[i].x-p->x,dz=objects[i].z-p->z;
+            float theta=remainderf(p->angle-atan2f(dx,dz),6.28318531f);
+            unsigned angle=(unsigned)lroundf((theta+3.14159265f)*1024);
+            unsigned range=(unsigned)lroundf(hypotf(dx,dz)*64);
+            unsigned shade=(unsigned)lroundf(obstruction_at(p,dx,dz)*63);
+            tiles[i]=1|(angle<<1)|(range<<14)|(shade<<26);
+        }
+    }
     SDL_AtomicAdd(&pose_epoch,1);
     if(m)publish_space(m);
+    for(int i=0;i<MARKET_TILES;i++)SDL_AtomicSet(&tile_pose[i],(int)tiles[i]);
     for(int i=0;i<VANS;i++){
         unsigned word=0;
         if(m){
@@ -37,6 +50,8 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     for(int i=0;i<VANS;i++)pose[i]=(unsigned)SDL_AtomicGet(&source_pose[i]);
     if(!pose[0] && !s->live)return 0;
     for(int i=0;i<ROOM_WORDS;i++)space[i]=(unsigned)SDL_AtomicGet(&space_pose[i]);
+    unsigned tiles[MARKET_TILES];
+    for(int i=0;i<MARKET_TILES;i++)tiles[i]=(unsigned)SDL_AtomicGet(&tile_pose[i]);
     /* Retain the last smooth targets for one block if a publish overlapped. */
     if((epoch&1) || SDL_AtomicGet(&pose_epoch)!=epoch)return s->live;
     unsigned word=pose[0];
@@ -66,8 +81,26 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
         cutoff+=(480-cutoff)*occlusion;
         s->target[i][3]=1-expf(-6.28318531f*cutoff/rate);
     }
+    s->playing=0;
+    for(int i=0;i<MARKET_TILES;i++){
+        float *t=s->tiles[i].target;
+        if(!tiles[i] || (s->to_array && !canvas)){
+            t[0]=t[1]=t[2]=0;
+            if(s->tiles[i].current[0]>.00001f)s->playing=1;
+            continue;
+        }
+        float d=((tiles[i]>>14)&4095u)/64.f;
+        float angle=((tiles[i]>>1)&8191u)/1024.f-3.14159265f;
+        float shade=acoustics?(tiles[i]>>26)/63.f:0;
+        float gain=range_gain(d)*wall_gain(shade);
+        TsFoaEncoder e={0};
+        ts_foa_encoder_prepare(&e,TS_RPP_ENCODER_POINT,1,angle,0,0);
+        for(int j=0;j<3;j++)t[j]=(float)e.matrix[j][0]*gain;
+        t[3]=1-expf(-6.28318531f*(480+10000*gain*(1-shade))/rate);
+        s->playing=1;audible=1;
+    }
     room_prepare(&s->room,space,rate,acoustics && audible);
-    if(!word && s->current[0][0]+s->current[1][0]+s->current[2][0]<.00001f){
+    if(!word && !s->playing && s->current[0][0]+s->current[1][0]+s->current[2][0]<.00001f){
         memset(s,0,sizeof *s);return 0;
     }
     return 1;
@@ -135,6 +168,9 @@ MarketFrame market_audio_frame(MarketAudio *s)
         s->low[i]+=c[3]*(raw[i]-s->low[i]);
         for(int j=0;j<3;j++)field[j]+=c[j]*s->low[i];
     }
+    if(s->playing)mix_tiles(s,field);
+    else s->cursor=0;
+    s->elapsed+=1./s->rate;
     room_process(&s->room,field);
     s->route+=s->filter*(s->to_array-s->route);
     if(fabsf(s->to_array-s->route)<.00005f)s->route=s->to_array;

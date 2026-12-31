@@ -1,8 +1,14 @@
 # Grand Theft Audio • Low Market, 2034
 
-Find the three speaker vans. Walk up to one, take it for a drive and leave it
+Find three speaker vans and wake all six sound objects. Walk up to one, take it for a drive and leave it
 somewhere different. Walk back past it and listen to how the balance changes.
 Each map square matches a sound. A hollow square means you found that van.
+
+Gold diamonds mark silent tiles. Walk or drive within 2.35 metres of one
+to light it up. A mint diamond means the sound is now playing where you
+found it. Return from another direction to hear its position. Find all
+nine sources to see CITY IN TUNE. Keep exploring or press R to clear
+discoveries. A guided walk or drive can complete the circuit too.
 
 ## Start
 
@@ -26,7 +32,9 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | P | Start or stop a guided walk | Start or stop a guided drive |
 | R | Reset the street and discoveries | Leave the vehicle and reset |
 | 1 / 2 / 3 | Toggle drone / percussion / FM bells | Same |
-| M | Mute or restore the three parts | Same |
+| O | Mute or restore the discovered tiles | Same |
+| N | Repopulate with new sounds and keep discoveries | Same |
+| M | Mute or restore all city sources | Same |
 | V | Switch city acoustics / dry sound | Same |
 | B | Stereo / speaker array in TapeSister | Same |
 | C | Switch Sasna / Zoya / Zoya the cat | Switch after stepping out |
@@ -88,6 +96,14 @@ as you move. This is a lightweight approximation. It does not trace every
 possible path through the city. Reflections join the horizontal field
 before stereo or array output. The effects share a small, fixed delay
 buffer per device and run independently of graphics quality.
+
+## Sound objects
+
+Each launch generates six two-bar loops at 92 BPM around D. Water, Brass,
+Coil, Ember, Wind and Void each have a different synthesis recipe. The loops
+share a clock and join the mix in phase when discovered. Mute the three
+vans with 1, 2 and 3 to hear just the objects. The city holds its own
+discovery state and leaves existing Mosaic cards, tiles and mutes alone.
 
 ## Audio routing
 

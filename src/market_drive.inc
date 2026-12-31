@@ -3,12 +3,17 @@ enum { VANS=3 };
 typedef struct { float x,z,yaw,wheel; } Van;
 typedef struct {
     float x,z,angle,step;
-    int found,auto_walk,next;
+    int found,auto_walk,next,tiles;
     Van rig[VANS];
     int driver; /* zero on foot, otherwise 1..3 */
     float speed,steer,coast;
     int brake,blocked;
 } Walker;
+typedef struct { float x,z; const char *name; } SoundObject;
+static const SoundObject objects[MARKET_TILES]={
+    {-1.69f,5.62f,"WATER"},{1.53f,16.7f,"BRASS"},{8,24.52f,"COIL"},
+    {23.34f,18.35f,"EMBER"},{20.58f,7.1f,"WIND"},{10,2.47f,"VOID"}
+};
 static const Van parking[VANS]={
     {3.22f,8,-.28f,0},{19,26.65f,-1.5708f,0},{16,-2.65f,1.5708f,0}
 };
@@ -103,8 +108,8 @@ static void interact(Walker *p)
 static void tour(Walker *p)
 {
     if(p->auto_walk){p->auto_walk=0;return;}
-    int id=p->driver,found=p->found;
-    reset_market(p);p->found=found;
+    int id=p->driver,found=p->found,tiles=p->tiles;
+    reset_market(p);p->found=found;p->tiles=tiles;
     if(id){
         p->rig[id-1]=(Van){0,1,0,0};
         follow_van(p,id-1);
@@ -171,6 +176,10 @@ static void walk(Walker *p,float dt,float forward,float sideways,float turn,int 
         float moved=hypotf(p->x-x,p->z-z);
         p->step+=moved*3.9f;
         p->coast=approach(p->coast,moved>0?1:0,dt*8);
+    }
+    for(int i=0;i<MARKET_TILES;i++){
+        float x=p->x-objects[i].x,z=p->z-objects[i].z;
+        if(x*x+z*z<2.35f*2.35f)p->tiles|=1<<i;
     }
     for(int i=0;i<VANS;i++)
         if(distance_to_van(&p->rig[i],p->x,p->z)<2.57f)p->found|=1<<i;

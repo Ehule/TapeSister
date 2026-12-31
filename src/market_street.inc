@@ -228,6 +228,7 @@ static void scene(Market *m)
         }
     }
     for(int i=0;i<VANS;i++)van(m,i);
+    sound_objects(m);
     locals(m);
     if(!m->player.driver && !m->mirror && !m->art[WALK].bytes)actor(m);
 }

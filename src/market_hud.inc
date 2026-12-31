@@ -64,10 +64,40 @@ static void hud(Market *m)
         float gain=(p->driver==i+1?.65f:range_gain(d))*wall_gain(shadow);
         for(int j=0;j<9;j++)rect(m,567+6*j,y,4,7,audible && gain*9>j?accents[i]:0x48354e);
     }
+    int found=0,nearest=0;
+    float closest=100;
+    for(int i=0;i<MARKET_TILES;i++){
+        float length=hypotf(objects[i].x-p->x,objects[i].z-p->z);
+        if(length<closest){closest=length;nearest=i;}
+        if(p->tiles&(1<<i))found++;
+    }
+    panel(m,506,84,120,41);
+    snprintf(line,sizeof line,"O  TILES %d / %d",found,MARKET_TILES);
+    label(m,516,92,1,m->quiet_tiles?"O  TILES MUTED":line,m->quiet_tiles?0xc9b4c5:MINT);
+    for(int i=0;i<MARKET_TILES;i++){
+        int on=p->tiles&(1<<i);
+        rect(m,516+i*17,105,14,4,on?MINT:0x624560);
+        if(!on)rect(m,522+i*17,105,2,4,GOLD);
+    }
+    label(m,516,113,1,"N  ROLL SOUNDS",GOLD);
+    if(found==MARKET_TILES && count==3){
+        panel(m,234,14,172,25);label(m,245,20,2,"CITY IN TUNE",MINT);
+    }else if(closest<4.55f){
+        int playing=p->tiles&(1<<nearest);
+        panel(m,240,14,160,25);
+        snprintf(line,sizeof line,"%s  /  %s",objects[nearest].name,playing?"FOUND":"MOVE CLOSER");
+        label(m,251,23,1,line,playing?MINT:GOLD);
+    }
     panel(m,14,H-99,86,85);
     for(int j=0;j<2;j++){
         rect(m,28+44*j,H-93,12,72,0x513851);
         rect(m,21,H-82+44*j,73,12,0x513851);
+    }
+    for(int i=0;i<MARKET_TILES;i++){
+        int x=34+(int)(objects[i].x*2),y=H-30-(int)(objects[i].z*2);
+        Color c=p->tiles&(1<<i)?MINT:GOLD;
+        rect(m,x-2,y-2,5,5,INK);rect(m,x-2,y,5,1,c);rect(m,x,y-2,1,5,c);
+        rect(m,x-1,y-1,3,3,c);
     }
     for(int i=0;i<VANS;i++){
         int x=34+(int)(p->rig[i].x*2),y=H-30-(int)(p->rig[i].z*2);
@@ -99,9 +129,11 @@ static void hud(Market *m)
         label(m,481,299,1,((const char*[]){"C   SASNA","C   ZOYA","C   ZOYA THE CAT"})[m->avatar],MINT);
     }
     if(m->help){
-        panel(m,99,53,442,256);
-        label(m,118,72,2,"GRAND THEFT AUDIO",MINT);
-        const char *lines[]={"FIND THE THREE SPEAKER VANS",
+        panel(m,99,31,442,297);
+        label(m,118,46,2,"GRAND THEFT AUDIO",MINT);
+        const char *lines[]={"FIND THREE VANS AND SIX TILES",
+            "GOLD TILES PLAY ONCE FOUND",
+            "O  MUTE TILES    N  ROLL SOUNDS",
             "W S  WALK OR DRIVE    A D  STEER","ARROWS  MOVE AND TURN",
             "SHIFT  RUN OR BRAKE","E  ENTER OR LEAVE WHEN STOPPED",
             "P  TOUR FROM START  /  STOP TOUR","R  RESET     C  CHANGE CHARACTER",
@@ -109,8 +141,8 @@ static void hud(Market *m)
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
             "V  CITY / DRY    X  OBSTRUCTED",
             "G  CHANGE GRAPHICS    H  RETURN"};
-        for(int i=0;i<(int)SDL_arraysize(lines);i++)label(m,118,99+i*18,2,lines[i],i==0?GOLD:0xe3cddd);
+        for(int i=0;i<(int)SDL_arraysize(lines);i++)label(m,118,73+i*18,2,lines[i],i==0?GOLD:0xe3cddd);
         snprintf(line,sizeof line,"%s   %d X %d",graphics_names[m->quality],m->w,m->h);
-        label(m,398,76,1,line,GOLD);
+        label(m,398,50,1,line,GOLD);
     }
 }

@@ -86,6 +86,8 @@ static void sprite(Market *m,int atlas,int column,int row,float x,float y,float 
             const Uint8 *p=pixels+4*b;
             if(p[3]<115)continue;
             Color col=(p[0]<<16)|(p[1]<<8)|p[2];
+            if(atlas==ELEMENTS && row>0 && !(m->player.tiles&(1<<((row-1)*3+column))))
+                col=mix(col,0x634166,108);
             m->rgb[j][i]=mix(col,0xc293cf,fog);
             m->inv[j][i]=q;
         }
@@ -111,6 +113,26 @@ static void shadow(Market *m,float x,float z,float radius)
         }
     }
 }
+static void sound_objects(Market *m)
+{
+    for(int i=0;i<MARKET_TILES;i++){
+        float x=objects[i].x,z=objects[i].z;
+        int active=m->player.tiles&(1<<i);
+        Color col=active?MINT:GOLD;
+        float pulse=.5f+.5f*sinf(m->time*(active?9.6342f:3)+i);
+        shadow(m,x,z,.65f);
+        box(m,x,.013f,z,.72f,.071f,.72f,INK);
+        box(m,x,.084f,z,.63f,.021f,.63f,col);
+        float y=.28f+.09f*pulse;
+        if(m->art[ELEMENTS].bytes)sprite(m,ELEMENTS,i%3,1+i/3,x,y,z,.925f,0);
+        else box(m,x,y,z,.64f,.64f,.64f,col);
+        if(!active){
+            box(m,x,y+1.06f,z,.144f,.14f,.144f,GOLD);
+            box(m,x,y+1.23f,z,.071f,.071f,.071f,0xffe9c7);
+        }else for(int k=-2;k<=2;k++)
+            box(m,x+k*.11f,y+.97f,z,.06f,.05f+.12f*(1+sinf(9.6342f*m->time+k)),.06f,col);
+    }
+}
 static void locals(Market *m)
 {
     Walker *p=&m->player;
@@ -127,7 +149,6 @@ static void locals(Market *m)
     sprite(m,PIECES,2,0,-3.12f,-.132f,1.83f,1.094f,0);
     sprite(m,PIECES,2,0,-2.555f,-.124f,1.52f,1.02f,0);
     sprite(m,PIECES,0,0,-3.12f,.532f,1.84f,.891f,0);
-    sprite(m,PIECES,1,0,-1.95f,-.136f,1.39f,.785f,0);
     shadow(m,3.84f,3.7f,.9f);
     sprite(m,PIECES,0,0,3.84f,-.19f,3.7f,1.24f,0);
     if(!p->driver && m->art[WALK].bytes){

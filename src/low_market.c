@@ -36,7 +36,8 @@ typedef struct {
     Walker player;
     MarketSpace space;
     Atlas art[ART_COUNT];
-    int avatar;
+    int avatar,quiet_tiles;
+    unsigned seed;
     float cx,cz,cy,s,c,tilt,level,focal;
     float time,heading,radius,lift;
     int w,h,mirror,local;
@@ -47,6 +48,7 @@ typedef struct {
 } Market;
 static Market *city;
 #include "market_acoustics.inc"
+#include "market_tiles.inc"
 #include "market_audio.inc"
 static Color mix(Color a,Color b,int k)
 {
@@ -224,6 +226,7 @@ void market_close(void)
 {
     if(!city)return;
     publish_pose(NULL);
+    swap_bank(NULL);
     free_art(city);
     if(city->quality!=city->initial_quality)preference(city,1);
     if(city->texture)SDL_DestroyTexture(city->texture);
@@ -278,6 +281,8 @@ int market_open(void)
     reset_market(&m->player);
     m->quality=STANDARD;
     load_art(m);
+    m->seed=(unsigned)SDL_GetPerformanceCounter();
+    populate(m);
     preference(m,0);m->initial_quality=m->quality;
     m->id=SDL_GetWindowID(m->window);
     publish_pose(m);
@@ -310,6 +315,7 @@ int market_event(const SDL_Event *e)
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
     case SDL_SCANCODE_1:case SDL_SCANCODE_2:case SDL_SCANCODE_3:
     case SDL_SCANCODE_C:case SDL_SCANCODE_G:case SDL_SCANCODE_E:case SDL_SCANCODE_V:
+    case SDL_SCANCODE_N:case SDL_SCANCODE_O:
     case SDL_SCANCODE_M:case SDL_SCANCODE_B:
     case SDL_SCANCODE_R:case SDL_SCANCODE_H:case SDL_SCANCODE_P:break;
     default:return 0; /* Keep TapeSister transport and panic available. */
@@ -317,7 +323,12 @@ int market_event(const SDL_Event *e)
     m->keys[k]=e->type==SDL_KEYDOWN;
     if(!m->keys[k] || e->key.repeat)return 1;
     if(k>=SDL_SCANCODE_1 && k<=SDL_SCANCODE_3)m->muted^=1<<(k-SDL_SCANCODE_1);
-    if(k==SDL_SCANCODE_M)m->muted=m->muted==7?0:7;
+    if(k==SDL_SCANCODE_N)populate(m);
+    if(k==SDL_SCANCODE_O)m->quiet_tiles^=1;
+    if(k==SDL_SCANCODE_M){
+        m->quiet_tiles=!(m->muted==7 && m->quiet_tiles);
+        m->muted=m->quiet_tiles?7:0;
+    }
     if(k==SDL_SCANCODE_B && !m->standalone)m->array^=1;
     if(k==SDL_SCANCODE_V)m->dry=!m->dry;
     if(k==SDL_SCANCODE_H)m->help=!m->help;
