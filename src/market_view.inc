@@ -10,22 +10,24 @@ static void camera(Market *m)
         world(m);return;
     }
     int driving=p->driver!=0;
-    float desire=driving?7.6f+.1f*fabsf(p->speed):3.85f;
+    float desire=(driving?7.6f+.1f*fabsf(p->speed):3.85f)*(1+m->orbit.zoom);
     float rate=m->radius==0?1:.22f;
-    float delta=remainderf(p->angle-m->heading,6.28318531f);
-    m->heading=remainderf(m->heading+delta*(driving?rate:1),6.28318531f);
+    float delta=remainderf(listener_yaw(m)-m->heading,6.28318531f);
+    m->heading=remainderf(m->heading+delta*(driving && !m->orbit.dragging?rate:1),6.28318531f);
     m->s=sinf(m->heading);m->c=cosf(m->heading);
     m->radius+=rate*(desire-m->radius);
-    float pitch=driving?.263f:.058f;
+    float pitch=(driving?.263f:.058f)+m->orbit.pitch;
     float reach=m->radius*cosf(pitch),dist=0;
     while(dist+.08f<=reach && clear_at(p,p->x-(dist+.08f)*m->s,p->z-(dist+.08f)*m->c,.15f))
         dist+=.08f;
-    float extra=dist+.08f>=reach?0:acosf(dist/m->radius)-pitch;
+    float extra=dist+.08f>=reach?0:acosf(SDL_clamp(dist/m->radius,0.f,1.f))-pitch;
     m->lift=fmaxf(extra,m->lift-.065f);
     float angle=fminf(1.5707963f,pitch+m->lift);
     m->tilt=sinf(angle);m->level=cosf(angle);
     m->cx=p->x-m->radius*m->level*m->s;m->cz=p->z-m->radius*m->level*m->c;
-    m->cy=(driving?2.11f:1.65f)+m->radius*m->tilt;
+    /* Lower the aim point at the closest zoom to keep both boots in shot. */
+    float aim=driving?2.11f:fminf(1.65f,.43f*m->radius);
+    m->cy=aim+m->radius*m->tilt;
     if(!driving){
         float offset=.68f*m->level;
         while(offset>.03f && !clear_at(p,m->cx+offset*m->c,m->cz-offset*m->s,.15f))

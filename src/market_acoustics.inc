@@ -83,14 +83,14 @@ static float unpack(unsigned word,int index)
 {
     return ((word>>(index*8))&255u)/255.f;
 }
-static void publish_space(const Market *m)
+static void publish_space(const Market *m,float yaw)
 {
     const MarketSpace *a=&m->space;
     float zones[]={a->bridge,a->lane,a->market,(float)!m->dry};
     SDL_AtomicSet(&space_pose[ZONES],(int)pack_bytes(zones,4,255));
     SDL_AtomicSet(&space_pose[SHADOWS],(int)pack_bytes(a->shadow,VANS,255));
     SDL_AtomicSet(&space_pose[WALLS],(int)pack_bytes(a->wall,4,16));
-    SDL_AtomicSet(&space_pose[HEADING],(int)lroundf(m->player.angle*4096));
+    SDL_AtomicSet(&space_pose[HEADING],(int)lroundf(yaw*4096));
 }
 static void room_prepare(MarketRoom *r,const unsigned *space,unsigned rate,int enabled)
 {

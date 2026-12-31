@@ -2,7 +2,8 @@
 enum { VANS=3 };
 typedef struct { float x,z,yaw,wheel; } Van;
 typedef struct {
-    float x,z,angle,step;
+    float x,z,angle,step; /* step is one full left/right cycle in radians */
+    int running;
     int found,auto_walk,next,tiles;
     int talk,held,placed;
     struct { float x,z; } spot[MARKET_TILES];
@@ -86,7 +87,7 @@ static void follow_van(Walker *p,int id)
 {
     Van v=p->rig[id];
     p->driver=id+1;p->found|=1<<id;
-    p->x=v.x;p->z=v.z;p->angle=v.yaw;p->step=0;
+    p->x=v.x;p->z=v.z;p->angle=v.yaw;p->step=p->coast=0;p->running=0;
 }
 static int at_stall(const Walker *p)
 {
@@ -222,13 +223,19 @@ static void walk(Walker *p,float dt,float forward,float sideways,float turn,int 
                 forward=fabsf(diff)<.08f;
             }
         }
-        float scale=dt*(run?6:3.6f)/fmaxf(1,hypotf(forward,sideways));
+        float scale=dt*(run?4.2f:1.5f)/fmaxf(1,hypotf(forward,sideways));
         float s=sinf(p->angle),c=cosf(p->angle),x=p->x,z=p->z;
         float nx=x+(s*forward+c*sideways)*scale,nz=z+(c*forward-s*sideways)*scale;
         if(clear_at(p,nx,z,.32f))p->x=nx;
         if(clear_at(p,p->x,nz,.32f))p->z=nz;
         float moved=hypotf(p->x-x,p->z-z);
-        p->step+=moved*3.9f;
+        /* Advance only by ground actually covered after clipping. A run has
+           a longer stride, so Shift doesn't just spin the walk faster. */
+        if(moved>0){
+            float stride=run?2.8f:1.6f;
+            p->step=fmodf(p->step+moved*(6.28318531f/stride),6.28318531f);
+            p->running=run;
+        }
         p->coast=approach(p->coast,moved>0?1:0,dt*8);
     }
     if(p->held){
