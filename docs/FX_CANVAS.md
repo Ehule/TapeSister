@@ -1,5 +1,8 @@
 # FX Canvas
 
+[Orbit Reverb](ORBIT_REVERB.md) has a separate stereo card with 12 algorithms,
+100 numbered programs and two editable positions per card.
+
 The canvas opens maximized with a normal title bar. **Alt+Enter** or **Alt+F11**
 toggles fullscreen in the focused window. **F2** opens a compact, draggable
 name/color editor, always on top by default. It initially opens beside the card

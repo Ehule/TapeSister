@@ -147,6 +147,35 @@ static void view_codec(void)
     assert(ts_matrix_layout_read(&read,"FxCanvas.View","0,0,0")==-1);
     assert(ts_matrix_layout_read(&read,"FxCanvas.Node9999","4,1,0,0")==-1);
 }
+static void orbit_controller(void)
+{
+    MatrixWindow *w=&matrix_window;
+    const char *dir=getenv("TS_FX_PREVIEW");char path[1024];
+    toolbar_click(FX_TOOL_ADD);assert(fx_canvas.popup==1);
+    if(dir){snprintf(path,sizeof path,"%s/orbit-add.bmp",dir);screenshot(path);}
+    click(fx_canvas.popup_x+165,fx_canvas.popup_y+44,1);
+    int slot=mx_effect_slot();assert(slot>=0);
+    const TsMatrixEffectControls *c=ts_matrix_effect_at(&w->controls,slot);
+    assert(c->type==TS_MATRIX_FX_ORBIT && c->orbit.preset==71);
+    fx_build(&pages,&bank);FxCanvasNode *n=instance(c->id);assert(n);fx_ensure_visible(n);
+    click(fx_x(n->x+fx_node_w(n)*.5f),fx_y(n->y+fx_node_h(n)*.5f),2);
+    assert(fx_canvas.orbit==c->id && orb_ui.page==7);
+    if(dir){snprintf(path,sizeof path,"%s/orbit.bmp",dir);screenshot(path);}
+    key(SDLK_8,0);key(SDLK_5,0);key(SDLK_RETURN,0);
+    assert(fx_orbit_card()->orbit.preset==85 && fx_orbit_card()->mix==0);
+    click(1180,654,1);assert(fx_orbit_card()->orbit.morph==1);
+    click(602,244,1);assert(fabsf(fx_orbit_card()->orbit.b[0]-.5f)<.02f && fx_orbit_card()->mix==0);
+    click(815,654,1);assert(fabsf(fx_orbit_card()->orbit.morph-.5f)<.02f);
+    click(434,131,1);assert(fx_orbit_card()->orbit.preset==5);
+    click(1090,714,1);click(855,714,1);
+    assert(fx_orbit_card()->orbit.sync && fx_orbit_card()->orbit.hold==TS_ORB_FREEZE_A);
+    if(dir){snprintf(path,sizeof path,"%s/orbit-dual.bmp",dir);screenshot(path);}
+    click(331,751,1);click(140,487,1);assert(fx_orbit_card()->orbit.preset==97);
+    key(SDLK_ESCAPE,0);assert(!fx_canvas.orbit);
+    assert(fx_inspector_build() && fx_inspector.count>=13);
+    key(SDLK_z,KMOD_CTRL);assert(ts_matrix_effect_at(&w->controls,slot)->orbit.preset==5);
+    key(SDLK_y,KMOD_CTRL);assert(ts_matrix_effect_at(&w->controls,slot)->orbit.preset==97);
+}
 static void new_effect_placement(void)
 {
     MatrixWindow *w=&matrix_window;fx_canvas.movement=0;fx_canvas.active_view=0;fx_canvas.meta=0;
@@ -642,6 +671,7 @@ int main(int argc,char **argv)
     assert(ts_matrix_effects_restore(&audio.sister.matrix_effects,&c,48000));assert(ts_matrix_set(&audio.sister.matrix,&c,48000));ui.config.matrix=c;
     TsMatrixEffectNode *history=audio.sister.matrix_effects.current[rev];
     key(SDLK_F9,KMOD_SHIFT);assert(matrix_window.visible && matrix_window.canvas);assert(audio.sister.matrix_effects.current[rev]==history);
+    if(argc>1 && !strcmp(argv[1],"--orbit")){orbit_controller();goto finish;}
     /* One persistent frame, three source identities and three cable origins. */
     {
         static TsMatrixLayout old_layout;old_layout=*matrix_window.layout;
@@ -832,7 +862,7 @@ int main(int argc,char **argv)
     inspector_controls(getenv("TS_FX_PREVIEW"));edit_controls();canvas_gestures(c.effect[dist].id);disconnect_main_prism();routing_preferences();sunvox_browser(getenv("TS_FX_PREVIEW"));
     gallery_view();text_labels();grouped_text_selection();patch_workflow();patch_twenty_cards();control_and_bus_wires();movement_heading_objects();rug_groups();
     consolidate_and_arrange();context_actions();arrange_large_selection();autopan_controller();edit_history_without_navigation();save_in_fx_canvas();
-    new_effect_placement();
+    new_effect_placement();orbit_controller();
     key(SDLK_BACKQUOTE,KMOD_NONE);assert(!matrix_window.visible && ui.mosaic_open && !ui.tracker_open);
 finish:
     matrix_close();meta_fx_close();ts_sister_runtime_free(&audio.sister);ts_sample_pages_free(&pages);ts_mosaic_free(root);ts_instrument_free(&bank);SDL_DestroyWindow(main_window);SDL_Quit();
