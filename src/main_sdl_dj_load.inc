@@ -29,14 +29,22 @@ static int tracker_dj_load(SDL_AudioDeviceID device,AudioState *audio,TsUiState 
     const char *base=path_basename(path);
     if(base<path || base-path>960)goto invalid;
     char *cursor=data;Sint64 total=0;
-    int head=1;
+    int head=1,version=1;
     while(*cursor){
         char *line=cursor;
         cursor+=strcspn(cursor,"\n");
         if(*cursor)*cursor++=0;
         size_t len=strlen(line);
         if(len && line[len-1]=='\r')line[--len]=0;
-        if(head){if(strcmp(line,"TAPESISTER_DJ 1"))goto invalid;head=0;continue;}
+        if(head){
+            if(!strcmp(line,"TAPESISTER_DJ 2"))version=2;
+            else if(strcmp(line,"TAPESISTER_DJ 1"))goto invalid;
+            head=0;continue;
+        }
+        if(version==2 && !strncmp(line,"MEMORY ",7)){
+            if(batch->count<2 || !dj_memory_parse(line+7,&songs[batch->count-1]))goto invalid;
+            continue;
+        }
         int i=batch->count;
         if(i>=DJ_MAX_SONGS)goto invalid;
         int xm=!strncmp(line,"XM ",3);

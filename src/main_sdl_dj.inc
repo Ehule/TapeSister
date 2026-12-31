@@ -13,6 +13,7 @@ static void dj_seek(TsUiState *ui,double at)
     ui->mosaic_time=m->time;
     ui->mosaic_scroll=fmax(0,at-30/fmax(.000001,ui->mosaic_scale));
 }
+#include "main_sdl_memory.inc"
 static int dj_event(const SDL_Event *ev,SDL_AudioDeviceID device,AudioState *audio,
                     TsUiState *ui,MosaicController *c,int x,int y,SDL_Keymod mod)
 {
@@ -38,14 +39,19 @@ static int dj_event(const SDL_Event *ev,SDL_AudioDeviceID device,AudioState *aud
     if(ev->type==SDL_MOUSEBUTTONUP || (ev->type==SDL_WINDOWEVENT &&
        ev->window.event==SDL_WINDOWEVENT_FOCUS_LOST))ui->dj_drag=0;
     if(left && y<65 && !ui->dj_drag)return 0;
-    if(!left && !(ui->dj_drag && ev->type==SDL_MOUSEMOTION))
+    int hold=key && ev->key.keysym.sym==SDLK_h && !ev->key.repeat && !(mod&(KMOD_ALT|KMOD_SHIFT));
+    if(!hold && !left && !(ui->dj_drag && ev->type==SDL_MOUSEMOTION))
         return key || ev->type==SDL_MOUSEBUTTONDOWN || ev->type==SDL_MOUSEWHEEL;
     TsDjList list;
     ts_dj_list(&list,m,ui->dj_index,ui->mosaic_time);
     int i=list.index;
     TsMosaicEvent *a=list.count?list.song[i]:NULL,*b=i+1<list.count?list.song[i+1]:NULL;
     if(device)SDL_LockAudioDevice(device);
-    if(left && !ui->dj_drag && y>=87 && y<104){
+    if(hold || (left && !ui->dj_drag && y>=351 && y<371 && x>=440 && x<600)){
+        if(m->memory_hold)memory_release_phrase(m);
+        else if(!memory_hold_phrase(m,a,b))
+            snprintf(ui->status,sizeof(ui->status),"ARM HOLD BEFORE THE ISOLATED PHRASE / TURN OFF OTHER LOOPS");
+    }else if(left && !ui->dj_drag && y>=87 && y<104){
         if(x>=531 && x<594){ui->dj_open=0;ui->dj_drag=0;}
         if(x>=343 && x<371 && i>0)ui->dj_index=i-1;
         if(x>=375 && x<403 && b)ui->dj_index=i+1;
@@ -61,7 +67,7 @@ static int dj_event(const SDL_Event *ev,SDL_AudioDeviceID device,AudioState *aud
         if(x>=54 && x<125 && a)dj_seek(ui,a->start);
         if(x>=132 && x<232 && b)dj_seek(ui,fmax(a->start,b->start-5));
         if(x>=239 && x<310 && b)dj_seek(ui,b->start);
-        if(x>=317 && x<397)dj_auto(m);
+        if(x>=317 && x<397){dj_auto(m);memory_release_phrase(m);}
         if(x>=404 && x<490 && b && b->start<a->start+a->duration){
             double end=fmin(b->start+b->duration,a->start+a->duration);
             ts_mosaic_checkpoint(m);
@@ -72,6 +78,7 @@ static int dj_event(const SDL_Event *ev,SDL_AudioDeviceID device,AudioState *aud
             }
             ui->project_modified=1;
         }
+        if(x>=497 && x<586)memory_release_phrase(m);
         if(x>=497 && x<586 && (m->repeat || m->marker_loop)){
             ts_mosaic_checkpoint(m);ts_mosaic_set_repeat(m,0);ui->project_modified=1;
         }

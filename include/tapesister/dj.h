@@ -1,5 +1,6 @@
 #ifndef TAPESISTER_DJ_H
 #define TAPESISTER_DJ_H
+#define DJ_MAX_SONGS 64
 #include "tapesister/mosaic.h"
 #include <stdlib.h>
 

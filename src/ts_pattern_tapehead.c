@@ -20,9 +20,18 @@ typedef struct {
     unsigned at,count;
     TsStereoFrame previous,current;
 } PatternPlayer;
-typedef struct { PatternPlayer *players;unsigned capacity;uint64_t stamp;int overflow; } PatternEngine;
+typedef struct {
+    PatternPlayer *players;
+    unsigned capacity;
+    uint64_t stamp;
+    int overflow;
+    /* One outgoing phrase per deck pair. No allocation or full-song chase
+       on subsequent wraps. The cached player owns no sample data. */
+    PatternPlayer phrase;
+    double phrase_at;
+} PatternEngine;
 static const TsPatternAsset *asset(const TsPatternCard *p,TsTileId id){for(int i=0;i<p->asset_count;++i)if(p->assets[i].tile==id)return &p->assets[i];return NULL;}
-static void source_free(void *ptr){thPatternSource *s=ptr;if(!s)return;for(int i=0;i<132;++i)free(s->instruments[i]);free(s);}
+static void source_free(void *ptr){thPatternSource *s=ptr;if(!s)return;for(int i=0;i<132;++i)free(s->instruments[i]);free(s->cue);free(s);}
 static void *source_prepare(const TsPatternCard *p)
 {
     thPatternSource *s=calloc(1,sizeof(*s));if(!s)return NULL;s->definition=p;
@@ -43,6 +52,7 @@ static void *source_prepare(const TsPatternCard *p)
         for(int k=0;k<ins->numSamples;++k){
             const TsPatternAsset *binding=asset(p,meta->present?meta->tiles[k]:p->score.aliases[a]);if(!binding)continue;
             const TsSample *sample=&binding->audio->sample;sample_t *v=&ins->smp[k];
+            v->tileId=binding->waveform;
             v->length=(int32_t)sample->frames;v->dataPtr=(int8_t*)sample->data;v->tileData=sample->data;v->tileChannels=sample->channels;v->flags=SAMPLE_16BIT;
             v->volume=meta->present?meta->volume[k]:64;v->panning=meta->present?meta->panning[k]:128;
             v->tileLoopMode=binding->mode;v->tileCrossfade=binding->crossfade;
@@ -120,6 +130,20 @@ static void player_skip(PatternPlayer *p,uint64_t frames)
         p->until_tick-=n;p->rendered+=n;p->position+=n;frames-=n;
     }
 }
+/* Reconstruct tracker state at the exported cue while the empty canvas
+   loads. A late cue in a long module can require tens of thousands of
+   tracker ticks. Keep that work out of the first live buffer on deck B. */
+static void source_cue(const TsPatternCard *p,double start,int rate,double tempo)
+{
+    thPatternSource *source=p->prepared;
+    double frame=start*rate/tempo;
+    if(frame<=128 || source->cue)return;
+    PatternPlayer *saved=calloc(1,sizeof(*saved));
+    if(!saved)return;
+    player_reset(saved,p,NULL,0,rate,60,0);saved->tempo=tempo;
+    player_skip(saved,(uint64_t)frame-2);
+    source->cue=saved;
+}
 static TsStereoFrame player_next(PatternPlayer *p){if(p->at==p->count)player_fill(p);unsigned i=p->at++;return (TsStereoFrame){p->left[i],p->right[i]};}
 static void *engine_create(void){return calloc(1,sizeof(PatternEngine));}
 static int engine_reserve(void *ptr,unsigned n)
@@ -132,7 +156,7 @@ static void engine_free(void *ptr){PatternEngine *e=ptr;free(e->players);free(e)
 static void engine_frame(void *p){++((PatternEngine*)p)->stamp;((PatternEngine*)p)->overflow=0;}
 static int engine_overflow(const void *p){return ((const PatternEngine*)p)->overflow;}
 static TsStereoFrame engine_read_dj(void *ptr,const TsPatternCard *p,const void *owner,uint64_t generation,
-    double time,int rate,double speed,int note,int looping,unsigned *hint,double tempo,uint32_t mask)
+    double time,int rate,double speed,int note,int looping,unsigned *hint,double tempo,uint32_t mask,const TsMemoryMix *memory)
 {
     (void)speed;PatternEngine *engine=ptr;PatternPlayer *v=NULL,*oldest=engine->players;
     if(!engine->capacity){engine->overflow=1;return (TsStereoFrame){0};}
@@ -149,23 +173,58 @@ static TsStereoFrame engine_read_dj(void *ptr,const TsPatternCard *p,const void 
         if(hint)*hint=(unsigned)(v-engine->players)+1;
     }
     double local=looping?fmod(time,p->duration):time;double target=local*rate/tempo;
-    if(v->source!=p || v->owner!=owner || v->generation!=generation || v->rate!=rate || v->note!=note || v->looping!=looping || v->tempo!=tempo || target+1e-5<v->last_target){
-        player_reset(v,p,owner,generation,rate,note,looping);
+    int phrase=memory && !memory->incoming && time>=memory->loop_start && memory->side.loop_ms;
+    double start=0,span=0;
+    if(phrase){
+        start=memory->loop_start*rate/tempo;
+        span=memory->side.loop_ms*.001*rate;
+        target=start+fmod(fmax(0,target-start),span);
+    }
+    int changed=v->source!=p || v->owner!=owner || v->generation!=generation ||
+        v->rate!=rate || v->note!=note || v->looping!=looping || v->tempo!=tempo;
+    PatternPlayer *saved=&engine->phrase;
+    int reusable=phrase && saved->source==p && saved->owner==owner &&
+        saved->generation==generation && saved->rate==rate && saved->note==note &&
+        saved->tempo==tempo && engine->phrase_at==start;
+    if(reusable && (changed || target+1e-5<v->last_target)){
+        *v=*saved;
+        /* Do not replay a pre-mixed lookahead from the first pass
+           with a stale fader or mute setting. */
+        for(unsigned i=v->at;i<v->count;++i)v->left[i]=v->right[i]=0;
+        for(int i=0;i<p->score.channel_count;++i)v->state.dj_cut[i]=(float)((mask>>i)&1u);
+    }
+    else if(changed || target+1e-5<v->last_target || (phrase && !reusable && v->position>start+1)){
+        const PatternPlayer *cue=((thPatternSource *)p->prepared)->cue;
+        if(cue && cue->rate==rate && cue->note==note && !looping &&
+           cue->tempo==tempo && cue->position<=target){
+            *v=*cue;v->owner=owner;v->generation=generation;
+        }else player_reset(v,p,owner,generation,rate,note,looping);
         v->tempo=tempo;
         for(int i=0;i<p->score.channel_count;++i)v->state.dj_cut[i]=(float)((mask>>i)&1u);
     }
     v->state.dj_mute=mask;
+    v->state.memory=memory?*memory:(TsMemoryMix){0};
+    if(phrase && !reusable){
+        if(start-v->position>128)player_skip(v,(uint64_t)(start-v->position)-2);
+        while(v->position<floor(start)){v->previous=v->current;v->current=player_next(v);v->position+=1;}
+        engine->phrase_at=start;*saved=*v;
+    }
     v->stamp=engine->stamp;v->last_target=target;
     if(target-v->position>128)player_skip(v,(uint64_t)(target-v->position)-2);
     while(v->position<=target){v->previous=v->current;v->current=player_next(v);v->position+=1;}
     float fraction=(float)(target-floor(target));TsStereoFrame out={v->previous.l+(v->current.l-v->previous.l)*fraction,v->previous.r+(v->current.r-v->previous.r)*fraction};
+    if(phrase){
+        double offset=target-start;
+        float splice=(float)fmin(1,fmin(offset,span-offset)/(.003*rate));
+        out.l*=splice;out.r*=splice;
+    }
     if(looping){double remain=p->duration-local;if(remain<.002){out.l*=remain/.002;out.r*=remain/.002;}}
     return out;
 }
 static TsStereoFrame engine_read_cached(void *ptr,const TsPatternCard *p,const void *owner,uint64_t generation,
     double time,int rate,double speed,int note,int looping,unsigned *hint)
 {
-    return engine_read_dj(ptr,p,owner,generation,time,rate,speed,note,looping,hint,1,0);
+    return engine_read_dj(ptr,p,owner,generation,time,rate,speed,note,looping,hint,1,0,NULL);
 }
 static TsStereoFrame engine_read(void *ptr,const TsPatternCard *p,const void *owner,uint64_t generation,double time,int rate,double speed,int note,int looping)
 {
@@ -173,5 +232,5 @@ static TsStereoFrame engine_read(void *ptr,const TsPatternCard *p,const void *ow
 }
 void ts_tapehead_pattern_install(void)
 {
-    const TsPatternBackend b={source_prepare,source_free,engine_create,engine_reserve,engine_free,engine_frame,engine_overflow,engine_read,engine_read_cached,engine_read_dj};ts_pattern_backend(&b);
+    const TsPatternBackend b={source_prepare,source_free,engine_create,engine_reserve,engine_free,engine_frame,engine_overflow,engine_read,engine_read_cached,engine_read_dj,source_cue};ts_pattern_backend(&b);
 }

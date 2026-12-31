@@ -14723,6 +14723,7 @@ static int keyboard_note_key_event(const SDL_Event *event, SDL_Window *window,
 #include "main_sdl_project.inc"
 #include "main_sdl_live_test.inc"
 #include "main_sdl_offline_engine.inc"
+#include "main_sdl_dj_render.inc"
 
 #include "main_sdl_recall_send.inc"
 #include "main_sdl_duet_network.inc"
@@ -14755,6 +14756,8 @@ static int main_exit_requested(const SDL_Event *event,SDL_Window *window,const T
 #include "main_sdl_gallery_form_audit.inc"
 int main(int argc, char **argv)
 {
+    if(argc>1 && !strcmp(argv[1],"--dj-render"))
+        return argc==4?dj_render_set(argv[2],argv[3]):2;
     int offline_mode=offline_dispatch(argc,argv);
     if(offline_mode>=0)return offline_mode;
     int visual_dispatch = ts_mandala_dispatch(argc, argv);
@@ -15229,7 +15232,14 @@ int main(int argc, char **argv)
     SDL_EventState(SDL_DROPCOMPLETE, SDL_ENABLE);
 
     if (argc > 1 && !diagnostic_bank_stress && !diagnostic_audio && !diagnostic_performance) {
-        if(!strcmp(argv[1],"--dj-set") || dj_path(argv[1])){
+        if(!strcmp(argv[1],"--shared-live")){
+            ui.mosaic_open=1;
+            if(argc==4 && strlen(argv[3])<sizeof(dj_session.dir) &&
+               tracker_dj_load(device,&audio,&ui,&sample_pages,&instrument,argv[2])){
+                snprintf(dj_session.dir,sizeof(dj_session.dir),"%s",argv[3]);
+                dj_session.epoch=ui.mosaic->epoch;
+            }else fprintf(stderr,"Shared Memory session failed. %s\\n",ui.status);
+        }else if(!strcmp(argv[1],"--dj-set") || dj_path(argv[1])){
             const char *file=dj_path(argv[1])?argv[1]:(argc==3?argv[2]:NULL);
             ui.mosaic_open=1;
             if(!file || !tracker_dj_load(device,&audio,&ui,&sample_pages,&instrument,file))
@@ -19454,6 +19464,7 @@ int main(int argc, char **argv)
         if(device)SDL_UnlockAudioDevice(device);
         gallery_sequence_follow(device,&audio,&ui,&instrument,&mosaic);
         int looper_flash_before=ui.mosaic_live_flash;
+        if(dj_live_poll(device,&audio,&ui))main_paint_invalid=1;
         mosaic_poll(device,&ui,&instrument,&mosaic);
         if(looper_flash_before!=ui.mosaic_live_flash)main_paint_invalid=1;
         mosaic_live_keyboard_snapshot(&audio,&ui,&instrument);

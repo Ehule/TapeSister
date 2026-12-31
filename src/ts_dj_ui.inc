@@ -60,4 +60,18 @@ static void dj_render(TsFramebuffer *fb,const TsUiState *ui)
     if(overlap>0)snprintf(label,sizeof(label),"%s   /   %.2f S OVERLAP   /   SPACE PLAY   /   CTRL+J DECKS",manual?"MANUAL":"AUTO",overlap);
     else snprintf(label,sizeof(label),"OVERLAP TWO SONGS FOR THE FADER   /   SPACE PLAY   /   CTRL+J DECKS");
     text(fb,54,327,label,ink,1);
+    if(ts_memory_pair(a,b)){
+        const TsPatternCard *p=a->source->pattern;
+        const char *name="SAMPLE";
+        for(int k=0;k<p->asset_count;++k)if(p->assets[k].waveform==a->memory_out.key){
+            name=p->assets[k].audio->sample.name;break;
+        }
+        rect(fb,32,348,576,28,edge);rect(fb,33,348,574,27,bg);
+        const char *phase=m->memory_skip==a->id?"PLAIN":m->memory_hold==a->id && ui->mosaic_time>=m->memory_begin?"HOLD":
+            ui->mosaic_time<b->start?"ARMED":
+            ui->mosaic_time>=a->start+a->duration?"DONE":pos<1./3?"STRIP":pos<.5?"SOLO":pos<5./6?"LAYER":"PASS";
+        snprintf(label,sizeof(label),"SHARED MEMORY / %.16s / %s / %.2f S",name,phase,a->memory_out.loop_ms*.001);
+        text(fb,49,358,label,accent[0],1);
+        mosaic_button(fb,440,353,154,m->memory_hold?(m->memory_release?"RELEASING":"H / RELEASE"):"H / HOLD SAMPLE",m->memory_hold!=0,1);
+    }
 }
