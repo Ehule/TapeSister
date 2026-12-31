@@ -7,7 +7,7 @@ int main(int argc,char **argv)
     (void)argc;(void)argv;
     SDL_SetMainReady();
     if(SDL_Init(SDL_INIT_TIMER|SDL_INIT_VIDEO|SDL_INIT_AUDIO) || !market_open_standalone()){
-        fprintf(stderr,"Low Market: %s\n",SDL_GetError());
+        fprintf(stderr,"Sestra: %s\n",SDL_GetError());
         SDL_Quit();return 1;
     }
     MarketAudio audio={0};
@@ -16,7 +16,7 @@ int main(int argc,char **argv)
     spec.userdata=&audio;spec.callback=market_audio_callback;
     SDL_AudioDeviceID output=SDL_OpenAudioDevice(NULL,0,&spec,NULL,0);
     if(!output){
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Low Market audio",SDL_GetError(),NULL);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Sestra audio",SDL_GetError(),NULL);
         market_close();SDL_Quit();return 1;
     }
     SDL_EventState(SDL_DROPFILE,SDL_ENABLE);

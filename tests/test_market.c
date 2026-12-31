@@ -832,6 +832,81 @@ static void room_audio_test(void)
     press(SDL_SCANCODE_M);city->dry=0;city->knocks=0;
     press(SDL_SCANCODE_R);memset(city->keys,0,sizeof city->keys);publish_pose(city);
 }
+/* No album audio, save files or network access in these tests. */
+static void chapter_test(void)
+{
+    press(SDL_SCANCODE_R);
+    city->muted=city->quiet_tiles=city->array=0;
+    Score *q=&city->score;
+    Album *a=calloc(1,sizeof *a);assert(a);
+    const char bad[]="SESTRA13SHORT";
+    a->file=SDL_RWFromConstMem(bad,sizeof bad);
+    assert(a->file && !read_score(a));SDL_RWclose(a->file);
+    memset(a,0,sizeof *a);
+    for(int i=0;i<CARDS;i++){
+        Fragment *c=&a->cards[i];
+        c->length=12000;c->samples=calloc(c->length,sizeof *c->samples);
+        assert(c->samples);
+        for(int j=0;j<c->length;j++)c->samples[j]=(Sint16)(10000*sinf(.031f*j));
+        c->level=.0001f;c->lane=CARDS-1-i;c->needed=5;
+        SDL_strlcpy(c->name,"TEST",sizeof c->name);a->order[c->lane]=i;
+        a->events[i]=(ScoreEvent){i,c->lane,0,240,0,0,5,.14f,0,1};
+    }
+    *q=(Score){.album=a,.page=SLEEVE,.selected=-1};
+    Walker *p=&city->player;
+    paint(city);press(SDL_SCANCODE_RETURN);
+    assert(q->page==STREET && !export_chapter(q));
+    for(int h=0;h<VENUES;h++){
+        press(SDL_SCANCODE_TAB);paint(city);press((SDL_Scancode)(SDL_SCANCODE_7+h));
+        press(SDL_SCANCODE_E);assert(!p->room && !missing(q,h,0));
+        press(SDL_SCANCODE_E);assert(p->room==h+1);
+        for(int j=0;j<2;j++){
+            p->x=j?.78f:-.78f;p->z=neighbours[j].z;
+            assert(clear_at(p,p->x,p->z,.32f) && near_person(p)==j);
+            press(SDL_SCANCODE_E);press(SDL_SCANCODE_ESCAPE);assert(missing(q,h,j+1));
+            press(SDL_SCANCODE_E);press(SDL_SCANCODE_E);assert(!missing(q,h,j+1));
+        }
+        p->x=0;p->z=venues[h].depth-2.4f;
+        assert(at_reel(p) && clear_at(p,p->x,p->z,.32f));
+        press(SDL_SCANCODE_E);assert(!missing(q,h,3));
+        press(SDL_SCANCODE_ESCAPE);
+    }
+    assert(q->progress.found==ALL_CARDS && !q->progress.placed);
+    press(SDL_SCANCODE_I);assert(q->page==LOOM);
+    press(SDL_SCANCODE_H);assert(q->hint);
+    select_card(q,0);press(SDL_SCANCODE_RETURN);assert(!q->progress.placed);
+    press(SDL_SCANCODE_UP);press(SDL_SCANCODE_RETURN);assert(q->progress.placed==1);
+    press(SDL_SCANCODE_DOWN);press(SDL_SCANCODE_RETURN);assert(!cable_count(&q->progress));
+    press(SDL_SCANCODE_UP);press(SDL_SCANCODE_RETURN);assert(cable_count(&q->progress)==1);
+    for(int i=0;i<PRESETS;i++){city->quality=i;paint(city);}
+    MarketAudio audio={0};
+    publish_pose(city);assert(market_audio_begin(&audio,48000,0));
+    double level=0;
+    for(int i=0;i<4800;i++){
+        MarketFrame f=market_audio_frame(&audio);level+=fabsf(f.left);
+    }
+    assert(level>10 && q->playing && SDL_AtomicGet(&score_head)>0);
+    Wiring bad_patch=q->progress;bad_patch.leads[0]|=2;
+    assert(!valid_patch(a,&bad_patch));bad_patch=q->progress;bad_patch.found=0;
+    assert(!valid_patch(a,&bad_patch));
+    for(int i=0;i<CARDS;i++){
+        score_click(city,45,FIRST_ROW+ROW_H*i+8,0);
+        score_click(city,174,FIRST_ROW+ROW_H*a->cards[i].lane+8,1);
+        assert(q->progress.placed&(1u<<i));
+        score_click(city,530,FX_Y+10,0);score_click(city,530,FX_Y+10,0);
+        assert(cable_count(&q->progress)==2*i+1);
+        score_click(city,530,FX_Y+2*FX_H+8,0);
+    }
+    assert(complete(q) && valid_patch(a,&q->progress) && q->page==LISTEN);
+    press(SDL_SCANCODE_T);press(SDL_SCANCODE_J);
+    assert(q->tour && q->seek==293 && q->playing);
+    press(SDL_SCANCODE_I);assert(q->page==STREET && q->playing);
+    press(SDL_SCANCODE_I);assert(q->page==LISTEN);
+    press(SDL_SCANCODE_R);press(SDL_SCANCODE_ESCAPE);assert(complete(q));
+    press(SDL_SCANCODE_R);press(SDL_SCANCODE_RETURN);
+    assert(q->page==STREET && !q->progress.found && !cable_count(&q->progress));
+    memset(city->keys,0,sizeof city->keys);
+}
 int main(int argc,char **argv)
 {
     (void)argc;(void)argv;
@@ -869,6 +944,6 @@ int main(int argc,char **argv)
     press(SDL_SCANCODE_H);assert(city->help);paint(city);
     press(SDL_SCANCODE_ESCAPE);assert(!city->help);
     press(SDL_SCANCODE_ESCAPE);assert(!market_active());
-    assert(market_open());sound_test();market_close();
-    SDL_Quit();puts("Low Market OK");return 0;
+    assert(market_open());sound_test();assert(market_open());chapter_test();market_close();
+    SDL_Quit();puts("Sestra / Low Market OK");return 0;
 }

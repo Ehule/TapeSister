@@ -54,7 +54,7 @@ static void start_take(Market *m)
     time_t now=time(NULL);
     struct tm *date=localtime(&now);
     if(date)strftime(stamp,sizeof stamp,"%Y%m%d-%H%M%S",date);
-    int length=dir?snprintf(path,sizeof path,"%sLowMarket-%s-%08x.wav",
+    int length=dir?snprintf(path,sizeof path,"%sSestra-%s-%08x.wav",
                              dir,stamp,(unsigned)SDL_GetPerformanceCounter()):-1;
     SDL_free(dir);
     if(length<=0 || length>=(int)sizeof path){
@@ -68,7 +68,7 @@ static void start_take(Market *m)
     if(!ts_performance_recorder_start(&take,path,rate,2,rate*4u,error,sizeof error)){
         notify_source(&m->materials,"CANNOT START WAV");return;
     }
-    take_writer=SDL_CreateThread(write_take,"LowMarketWavOut",&take);
+    take_writer=SDL_CreateThread(write_take,"SestraWavOut",&take);
     if(!take_writer){
         ts_performance_recorder_free(&take);remove(path);
         notify_source(&m->materials,"CANNOT START WRITER");return;

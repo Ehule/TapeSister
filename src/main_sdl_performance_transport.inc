@@ -328,7 +328,7 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
     if(key && !(mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))) {
         if(e->key.keysym.sym==SDLK_g && ui->config.grand_theft_audio_enabled){
             if(!e->key.repeat && !market_open_with_materials(market_clips_from_mosaic,&ui->mosaic))
-                snprintf(ui->status,sizeof ui->status,"LOW MARKET: %.80s",SDL_GetError());
+                snprintf(ui->status,sizeof ui->status,"SESTRA: %.80s",SDL_GetError());
             return 1;
         }
         if(e->key.keysym.sym==SDLK_TAB) {
@@ -387,7 +387,7 @@ static int performance_event(SDL_Event *e,SDL_Window *window,SDL_AudioDeviceID d
     }
     if(left && x>=580 && x<764 && y>=12 && y<42) {
         if(ui->config.grand_theft_audio_enabled && x>=690){
-            if(!market_open_with_materials(market_clips_from_mosaic,&ui->mosaic))snprintf(ui->status,sizeof ui->status,"LOW MARKET: %.80s",SDL_GetError());
+            if(!market_open_with_materials(market_clips_from_mosaic,&ui->mosaic))snprintf(ui->status,sizeof ui->status,"SESTRA: %.80s",SDL_GetError());
         }else cw_show(window,device,audio,ui);
         return 1;
     }

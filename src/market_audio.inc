@@ -20,6 +20,7 @@ static unsigned point_word(const Walker *p,float yaw,float x,float z,int carried
 }
 static void publish_pose(Market *m)
 {
+    publish_score(m);
     if(m)m->space=measure_space(&m->player);
     float yaw=m?listener_yaw(m):0;
     unsigned tiles[MARKET_TILES]={0},deck=0;
@@ -179,6 +180,7 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     if(!word && !s->playing && s->current[0][0]+s->current[1][0]+s->current[2][0]<.00001f){
         memset(s,0,sizeof *s);return 0;
     }
+    s->score.monitor=monitor;
     return 1;
 }
 static float osc(MarketAudio *s,int i,float hz,float mod)
@@ -256,6 +258,7 @@ MarketFrame market_audio_frame(MarketAudio *s)
     }
     s->elapsed+=1./s->rate;
     room_process(&s->room,field);
+    if(s->score.monitor)score_output(s,field);
     s->route+=s->filter*(s->to_array-s->route);
     if(fabsf(s->to_array-s->route)<.00005f)s->route=s->to_array;
     float mid=.94f*field[0]+.17f*field[1],side=.47f*field[2];

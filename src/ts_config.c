@@ -324,7 +324,7 @@ static int config_load_file(TsConfig *config, const char *path,
         *equals = '\0';
         value = trim(equals + 1);
         key = trim(key);
-        if(!strcmp(key,"counterweight") || !strcmp(key,"grand_theft_audio")){
+        if(!strcmp(key,"counterweight") || !strcmp(key,"sestra") || !strcmp(key,"grand_theft_audio")){
             int on=game_switch(value);
             if(on<0){
                 snprintf(error,error_size,"Expected yes/no on game config line %d",line_number);
@@ -674,7 +674,7 @@ int ts_config_save(const TsConfig *config, const char *path,
                 "CdpBinPath=%s\n"
                 "\n[Games]\n"
                 "counterweight=%s\n"
-                "grand_theft_audio=%s\n"
+                "sestra=%s\n"
                 "\n[Startup]\n"
                 "startup_welcome_sample=%d\n"
                 "startup_welcome_autoplay=%d\n"

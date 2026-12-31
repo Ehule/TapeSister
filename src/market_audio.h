@@ -14,6 +14,14 @@ typedef struct {
     float hz,sum,attack,release,rolloff,bass,blend,tone[4],output[3],delta[3];
     float history[MARKET_LINE],line[4][MARKET_LINE];
 } MarketRoom;
+typedef struct {
+    double position,age;
+    unsigned index,cue,audition;
+    int master,monitor,playing,mute,tour,solo;
+    float left,right,old[2];
+    unsigned change;
+    float blend,duck,warm[2],high[2],chunk[MARKET_CHUNK][2];
+} ScorePlayer;
 /* One state per output callback. No references into the SDL window. */
 typedef struct {
     float target[3][4], current[3][4], low[3];
@@ -23,6 +31,7 @@ typedef struct {
     unsigned knock_id,knock_left,knock_random;
     float knock_level,knock_low;
     MarketRoom room;
+    ScorePlayer score;
     /* The audio thread only owns its local chunk, never a bank pointer. */
     struct {
         float target[4],current[4],low,pcm[MARKET_CHUNK];

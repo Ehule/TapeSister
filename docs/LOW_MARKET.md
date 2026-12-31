@@ -1,4 +1,56 @@
-# Grand Theft Audio • Low Market, 2034
+# Sestra • Low Market, 2034
+
+## Movement I · Before the Distance
+
+Install the complete chapter edition with its local `assets/sestra-i.dat`.
+The source distribution and public CI builds contain the city, game engine
+and tests. The artist's samples, mix references and project are distributed
+separately. The original city opens on its own when the pack is absent or
+invalid. The legacy games setting is still read. New configurations use
+`sestra=yes` under **[Games]**. The internal build target and install
+component keep their old names.
+
+Press **Enter** to walk. Use **WASD**, the arrow keys and right mouse drag.
+Press **Tab**, then **7**, **8** or **9** to reach a building. **E** takes
+a door reel. Press **E** again to go in. Approach both residents, press **E**
+to talk and **E** to accept a choice. Look on the back counter for another
+reel. **Esc** leaves a conversation or room. The map tracks all four items
+per building. Return at any time, in any order.
+
+Press **I** to bring up Mosaic. Click a found card, then its matching
+waveform in the middle. The horizontal strip shows the timed occurrences
+of that sound. The five pin positions on each card read left to right in
+the same order as the five jacks from top to bottom. Click each matching
+jack or drag from the socket. A pin with a dark centre is connected.
+Only correct routes latch. Arrow keys and **E** also operate the board.
+**K** auditions the highlighted card or a discovered socket. **H**
+shows a clue, **P** pauses or plays the patch, and the time ruler seeks.
+**I** puts the board away.
+
+The board groups 23 events by their 12 sources, retaining each event's
+time, pitch, pan, fades and subset of the 24 leads. Each pedalboard uses
+a lightweight filter for game monitoring. The three visual sends light
+the buildings. This is a listening sketch. It performs no network sends,
+runs no external rack and changes no open project or host FX graph.
+Space and Backspace remain available to TapeSister.
+
+The last connection opens the listening room. **T** switches between
+the album rehearsal and the shorter sets' touring arrangement at the
+current position. **J** jumps to 4:53. At 5:00 the next movement enters.
+Use **P** to pause, click the waveform to seek or use Left / Right to
+skip ten seconds. **I** takes the mix onto the street, **Esc** stops it.
+**Enter** revisits the finished board. **U** on that board returns to
+the listening room. Press **U** in the listening room to write a fresh
+ZIP and **F3** to open the takes folder. Extract the entire archive,
+then open the TSR in TapeSister to use the original effects and audition
+both segue choices. This chapter unlocks the opener and its two endings.
+
+The two applications share chapter progress in the existing SDL
+TapeSister/LowMarket preferences folder. **R** outside the board resets
+the city while keeping your work. **R** on the board followed by
+**Enter** resets the chapter. Previously exported files remain intact.
+
+## Free exploration
 
 Find three speaker vans and wake all six sound objects. Walk up to one, take it for a drive and leave it
 somewhere different. Walk back past it and listen to how the balance changes.
@@ -104,8 +156,8 @@ until R or closing the city.
 
 ## Start
 
-Run LowMarket by itself, or set `grand_theft_audio=yes` under [Games] in
-tapesister.ini, restart TapeSister and open F11 → G CITY. The default is no.
+Run Sestra by itself, or set `sestra=yes` under [Games] in
+tapesister.ini, restart TapeSister and open F11 → SESTRA (G). The default is no.
 The city opens in a separate window. Closing it releases the scene and fades
 the vans out while project playback continues.
 
@@ -279,7 +331,7 @@ The separate preview uses stereo only. Van arrangements are still temporary.
 With the city window focused, press F2 at any point. The REC timer
 counts captured audio. Press F2 again to finish, or close the window
 to drain the writer. Press F3 to open the LowMarket preferences folder.
-Look for LowMarket followed by the date, time and a unique suffix.
+Look for Sestra followed by the date, time and a unique suffix.
 In a standard setup that folder is under %APPDATA%/TapeSister on
 Windows or ~/.local/share/TapeSister on Linux.
 
@@ -294,6 +346,6 @@ offline project export.
 
 Configure a normal SDL build and run `cmake --build build --target low_market`,
 then `cmake --install build --component LowMarket --prefix market`.
-Run LowMarket in that directory. Linux requires SDL2. Build low_market_tests
+Run Sestra in that directory. Linux requires SDL2. Build low_market_tests
 and run `ctest --test-dir build -R low_market --output-on-failure` to exercise
 walking, driving, collision, occlusion, reflection decay, audio routing, graphics and teardown.
