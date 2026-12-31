@@ -18,7 +18,8 @@
 static void load_art(Market *m)
 {
     static const char *paths[]={"assets/counterweight-elements.png","assets/counterweight-zoya.png",
-        "assets/counterweight-pieces.png","assets/low-market-walk.png"};
+        "assets/counterweight-pieces.png","assets/low-market-walk.png",
+        "assets/low-market-walls.png","assets/low-market-surface.png","assets/low-market-sky.png"};
     char *base=SDL_GetBasePath();
     for(unsigned i=0;i<SDL_arraysize(paths);i++){
         Atlas *a=&m->art[i];
@@ -31,7 +32,7 @@ static void load_art(Market *m)
         if(!a->bytes || a->w<32 || a->h<32){
             stbi_image_free(a->bytes);a->bytes=NULL;continue;
         }
-        a->cell=a->w/((int[]){3,2,3,4})[i];
+        a->cell=SDL_min(a->w/((int[]){3,2,3,4,2,2,1})[i],a->h/((int[]){3,2,2,3,2,2,1})[i]);
     }
     SDL_free(base);
 }

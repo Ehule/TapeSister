@@ -10,7 +10,7 @@ static void camera(Market *m)
     m->heading=remainderf(m->heading+delta*(driving?rate:1),6.28318531f);
     m->s=sinf(m->heading);m->c=cosf(m->heading);
     m->radius+=rate*(desire-m->radius);
-    float pitch=driving?.31f:.145f;
+    float pitch=driving?.263f:.058f;
     float reach=m->radius*cosf(pitch),dist=0;
     while(dist+.08f<=reach && clear_at(p,p->x-(dist+.08f)*m->s,p->z-(dist+.08f)*m->c,.15f))
         dist+=.08f;
@@ -31,6 +31,25 @@ static void viewport(Market *m,int w,int mirror)
 static void skyline(Market *m)
 {
     int w=m->w,h=m->h;
+    const Atlas *sky=&m->art[HORIZON];
+    if(sky->bytes && !m->mirror){
+        int column[MAX_W];
+        for(int x=0;x<w;x++){
+            float a=m->heading+atanf((x-w*.5f)/m->focal);
+            float u=fabsf(remainderf(a/3.14159265f+.26f,2));
+            column[x]=SDL_min(sky->w-1,(int)(u*sky->w));
+        }
+        int horizon=h/2-(int)(m->focal*m->tilt/fmaxf(.22f,m->level));
+        for(int y=0;y<h;y++){
+            int row=SDL_clamp((int)((.89f+(y-horizon)/(w*.423f))*sky->h),0,sky->h-1);
+            const Uint8 *p=sky->bytes+row*sky->w*4;
+            for(int x=0;x<w;x++){
+                const Uint8 *b=p+4*column[x];
+                m->rgb[y][x]=(b[0]<<16)|(b[1]<<8)|b[2];
+            }
+        }
+        return;
+    }
     for(int y=0;y<h;y++){
         int q=SDL_min(256,y*510/h);
         fill(m,0,y,w,1,mix(0x87569e,0xf3b0bf,q));
@@ -72,22 +91,34 @@ static void pavement(Market *m)
             unsigned n=pattern(i*193+j*311);
             unsigned patch=pattern((i/18)*19+(j/10)*277);
             Color c=edge<3?0x32263f:0x55445f;
+            if(m->art[SURFACE].bytes){
+                Color aggregate=sample_wall(m,edge<3?ASPHALT:CONCRETE,
+                    ((i*7u)%1024u)/1024.f,((j*7u)%1024u)/1024.f);
+                c=mix(c,aggregate,edge<3?177:119);
+            }
             if(edge>3 && (i%54<2 || j%54<2))c=0x221d31;
             if(edge<3 && (i%153<1 || j%158<1))c=0x1e152d;
             if(edge<.065f && (nx<nz?j:i)%119u<57 && fmaxf(nx,nz)>2.8f)c=0xbf8978;
             if(fabsf(edge-2.74f)<.055f)c=0xbb8f9e;
             if(nx<2.2f && wz>17 && wz<20.1f && j%21<10)c=0xa392ac;
-            int noise=(n&15)+(patch&7);
+            int noise=(n&7)+(patch&3);
             c=add_light(c,noise,noise,noise);
             if(m->quality!=LITE){
                 int ripple=(int)((n>>8)&15)-7;
                 int row=SDL_clamp((y+ripple+(int)(patch%13)-6)/stride,0,rh-1);
                 int col=SDL_clamp((x+(int)((n>>16)%5)-2)/stride,0,rw-1);
                 Color reflected=m->reflection[row][col];
-                int wet=(edge<3?82:32)+(int)(patch%55)+(int)((n>>12)&31);
+                int wet=(edge<3?76:32)+(int)(patch%55)+(int)((n>>12)&31);
                 if((reflected>>16)>220)wet+=39;
                 c=mix(c,reflected,wet);
             }else if(edge>1.6f && edge<2.9f)c=mix(c,wx<0?GOLD:0xbd76a0,(int)(n%80));
+            /* Local spill under the paper lanterns, anchored to the stalls. */
+            if(wx<.6f && wx> -5 && wz>1 && wz<14){
+                float lx=wx+2.57f,lz=fminf(fabsf(wz-5),fabsf(wz-10));
+                float spill=fmaxf(0,1-.097f*lx*lx-.065f*lz*lz);
+                int level=(int)(spill*spill*(61+(patch&31)));
+                c=add_light(c,level,level/2,level/7);
+            }
             m->rgb[y][x]=mix(c,0xc29dca,fog);
             m->inv[y][x]=q;
         }

@@ -59,6 +59,12 @@ runs on the CPU with SDL presentation. It pauses drawing when minimized.
 | Standard (default) | 640 × 360 | Reflected geometry, colored glow and detailed storefronts |
 | High | 960 × 540 | Finer reflections, more rain and rounder wheels and cones |
 
+The storefronts, bridge piers, wet paving and van panels use perspective
+texture mapping. The sky follows the camera as you turn. Standard and High
+also reflect the moving characters, train and vehicles in the street.
+Keep the assets folder beside the executable. Missing images fall back to
+procedural geometry or the simpler skyline.
+
 ## Stage 07 listening drive
 
 Take the teal percussion van for a guided drive. The short hits make the

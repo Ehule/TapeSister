@@ -130,7 +130,8 @@ static void van(Market *m,int id)
     for(int k=-1;k<=1;k+=2){
         face(m,(Vec){k*1.074f,1.46f,.84f},(Vec){k*1.074f,1.46f,2.13f},
              (Vec){k*.98f,2.31f,1.36f},(Vec){k*1.074f,2.31f,.84f},0x443755);
-        box(m,k*1.08f,.87f,.76f,.04f,1.42f,.043f,INK);
+        mural(m,k*1.115f,-2.13f,0,2.91f,.56f,1.708f,PANEL,color);
+        box(m,k*1.128f,.87f,.76f,.04f,1.42f,.043f,INK);
         box(m,k*1.12f,1.29f,1,.06f,.068f,.25f,INK);
         box(m,k*1.177f,1.58f,1.86f,.218f,.28f,.156f,0x251832);
         box(m,k*1.18f,1.597f,1.775f,.166f,.193f,.017f,0x966584);
@@ -138,7 +139,7 @@ static void van(Market *m,int id)
         for(int j=-1;j<=1;j+=2)wheel(m,k,j*1.398f,v.wheel);
         for(int j=0;j<6;j++){
             float h=.075f+.047f*((j*7+id)%5);
-            box(m,k*1.08f,1.646f,-1.68f+j*.244f,.044f,h,.155f,quiet?INK:stripe);
+            box(m,k*1.128f,1.646f,-1.68f+j*.244f,.044f,h,.155f,quiet?INK:stripe);
         }
         box(m,k*.902f,2.50f,-1.931f,.107f,.091f,.119f,quiet?INK:stripe);
         box(m,k*.908f,2.38f,-.37f,.072f,.19f,3.26f,INK);
@@ -162,7 +163,8 @@ static void van(Market *m,int id)
     if(m->bz< -2.1f){
         box(m,0,2.302f,-2.165f,1.36f,.059f,.086f,active && m->player.brake?0xff6261:0x633747);
         box(m,0,.732f,-2.14f,1.67f,1.557f,.085f,0x251728);
-        for(int j=0;j<4;j++){
+        mural(m,-.825f,-2.192f,1.65f,0,.735f,1.55f,SPEAKERS,0);
+        if(!m->art[SURFACE].bytes)for(int j=0;j<4;j++){
             float x=(j&1)?.409f:-.409f,y=(j&2)?1.887f:1.13f;
             for(int k=-1;k<=1;k+=2)box(m,x+k*.352f,y+.332f,-2.204f,.041f,.041f,.03f,GOLD);
             disc(m,x,y,-2.195f,.378f,0x875569);
