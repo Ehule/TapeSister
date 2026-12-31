@@ -142,6 +142,42 @@ static void import_from_browser_location(const char *name)
     assert(browser->mode == TS_BROWSER_CLOSED && test_pages->tracker.pattern_count > 0);
 }
 
+static void check_tracker_startup_jump(void)
+{
+    /* Test a repeated order and a channel which starts off-screen. */
+    uint8_t orders[sizeof(song.orders)];
+    memcpy(orders,song.orders,sizeof(orders));
+    int16_t length=song.songLength;
+    song.songLength=3;
+    song.orders[1]=7;song.orders[2]=0;
+    char *args[]={"tapesister","fixture.mod","--tracker-jump","2","0","13","32"};
+    assert(!tracker_startup_jump(test_ui,2,args));
+    assert(tracker_startup_jump(test_ui,7,args));
+    assert(!songPlaying && song.songPos==2 && editor.songPos==2);
+    assert(song.pattNum==0 && editor.editPattern==0 && editor.tmpPattern==0);
+    assert(song.row==13 && editor.row==13 && cursor.ch==31 && cursor.object==CURSOR_NOTE);
+    assert(!tracker_startup_jump(test_ui,6,args));
+    char *bad[]={"3","7","64","0","33","2x","999999999999999999"};
+    int index[]={3,4,5,6,6,3,5};
+    for(int i=0;i<7;++i) {
+        char *old=args[index[i]];
+        args[index[i]]=bad[i];
+        assert(!tracker_startup_jump(test_ui,7,args));
+        assert(song.songPos==2 && editor.row==13 && cursor.ch==31 && !songPlaying);
+        args[index[i]]=old;
+    }
+    args[3]="1";args[4]="7";args[5]="0";args[6]="1";
+    assert(tracker_startup_jump(test_ui,7,args));
+    assert(song.pattNum==7 && editor.editPattern==7 && editor.tmpPattern==7);
+    assert(song.songPos==1 && editor.songPos==1 && !editor.row && !cursor.ch);
+    args[3]="0";args[4]="0";
+    assert(tracker_startup_jump(test_ui,7,args));
+    assert(!editor.row && !editor.songPos && !editor.editPattern && !songPlaying);
+    assert(song.orders[1]==7 && song.orders[2]==0);
+    song.songLength=length;
+    memcpy(song.orders,orders,sizeof(orders));
+}
+
 static void module_imports(void) {
     assert(ts_module_kind("MOD.Amiga tune")==TS_MODULE_MOD);
     assert(ts_module_kind("c:\\music\\UPPER.IT")==TS_MODULE_IT);
@@ -164,6 +200,7 @@ static void module_imports(void) {
     import_from_browser_location("fixture.mod");
     assert(!ts_tapehead_running());
     assert(song.numChannels==32 && instr[1]->smp[0].tileData && instr[1]->smp[0].finetune==112);
+    check_tracker_startup_jump();
     startPlaying(PLAYMODE_PATT,0);double energy=0;
     for(unsigned b=0;b<8;++b){const float *p=ts_tapehead_render(256,48000);assert(p);for(unsigned i=0;i<512;++i)energy+=fabs(p[i]);}
     assert(energy>.1);ts_tapehead_stop();export_score();project_roundtrip();

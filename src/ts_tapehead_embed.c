@@ -1185,6 +1185,20 @@ int ts_tapehead_locate_locked(unsigned position,unsigned row)
     ui.updatePosSections=ui.updatePatternEditor=true;return 1;
 }
 
+int ts_tapehead_focus_cell_locked(unsigned order,unsigned pattern_index,unsigned row,unsigned channel)
+{
+    /* Never silently land in a different occurrence of a repeated pattern. */
+    if(!embed.initialized || !atomic_load(&embed.ready) || songPlaying ||
+       order>=(unsigned)song.songLength || song.orders[order]!=pattern_index ||
+       channel>=(unsigned)song.numChannels || ui.sampleEditorShown || ui.instEditorShown)
+        return 0;
+    if(!ts_tapehead_locate_locked(order,row))return 0;
+    syncEditorPatternContextToSong();
+    jumpToChannel((uint8_t)channel);
+    cursor.object=CURSOR_NOTE;
+    return 1;
+}
+
 int ts_tapehead_select_pattern(TsPatternId id) {
     if(!embed.initialized)return 0;
     for(int i=0;i<256;++i)if(embed.ids[i]==id){embed.follow=0;editor.editPattern=editor.tmpPattern=i;editor.row=0;ui.updatePatternEditor=true;return 1;}
