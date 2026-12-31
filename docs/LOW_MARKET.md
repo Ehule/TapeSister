@@ -60,6 +60,46 @@ TapeSister/LowMarket preferences folder. **R** outside the board resets
 the city while keeping your work. **R** on the board followed by
 **Enter** resets the chapter. Previously exported files remain intact.
 
+## East Line · The Return
+
+On the street, press **L** for the tram map. **Enter** goes to the
+highlighted stop. Use a number for any stop, or walk or drive east along
+any of the four through streets. Step out of a van to use the tram.
+Press **E** to talk. Start with Jun at Echo Court, or follow the other
+leads in any order. This chapter also works without the album pack.
+
+| Neighbourhood | Clue | Sound keeper | Warehouse | Inputs |
+| --- | --- | --- | --- | --- |
+| Salt Cut | 1 Jun | 2 Nera | 3 Pump House | Water and Brass |
+| Arc Yards | 4 Lark | 5 Nika | 6 Wind Loft | Coil and Wind |
+| Bell Quay | 7 Tev | 8 Bram | 9 Kiln Nine | Ember and Void |
+
+At a keeper, use **Left** and **Right** to hear the pair, then **E** to
+carry one. This brings the real cube to you, even if you left it in a
+shop. You can also pick up a discovered street cube with **Q**. Carry it
+to the matching door or press **L**, then **Enter**. Press **E** to
+connect the cube. The sockets light up individually. Deliver the second
+cube and press **E** again to enter.
+
+Inside, move Zoya with **WASD** or the arrows. Push each sound onto a
+different glowing cross. Try swapping their positions on a replay to
+change where they play at Echo Court. **H** marks a possible next push.
+**U** undoes a move. **R** restarts this room. **K** knocks and **V**
+compares the room with dry sound. **Esc** steps out. The board remembers
+your steps for this visit to the city.
+
+A completed room sends two sounds to Echo Court. When all three are live,
+press **L**, then **0**. Press **E** at the centre to start or stop
+The Return. Six sources orbit the ring. Walk through the mix, turn the
+camera or press **F2** to record. Leaving the court ends the performance.
+
+The East Line save stores meetings, connected inputs, solved rooms,
+their output order and the encore in `sestra-east.sav`. It uses the
+current sound bank. Load the same folder again after launch if you want
+to hear your own clips. Loose cubes and unfinished moves reset on launch.
+Use **L**, **R**, then **Enter** to clear East Line and release its
+connected cubes. Movement I, exported projects and takes stay intact.
+
 ## Free exploration
 
 Find three speaker vans and wake all six sound objects. Walk up to one, take it for a drive and leave it

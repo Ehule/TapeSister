@@ -105,7 +105,9 @@ static void publish_space(const Market *m,float yaw)
     SDL_AtomicSet(&space_pose[WALLS],(int)pack_bytes(a->wall,4,16));
     SDL_AtomicSet(&space_pose[HEADING],(int)lroundf(yaw*4096));
     int room=m->player.room;
-    SDL_AtomicSet(&space_pose[INDOORS],room?room+VENUES*treatment(&m->player):0);
+    int profile=room?room+VENUES*treatment(&m->player):0;
+    if(m->east.page==EAST_FLOOR)profile=2*VENUES+1+m->east.hall;
+    SDL_AtomicSet(&space_pose[INDOORS],profile);
     SDL_AtomicSet(&space_pose[KNOCK],(int)m->knocks);
     SDL_AtomicSet(&space_pose[SILENT_CITY],m->muted==7 && m->quiet_tiles);
 }
@@ -135,7 +137,9 @@ static void room_prepare(MarketRoom *r,const unsigned *space,unsigned rate,int e
        history across a doorway or a change of material. */
     static const struct { float decay,damping,send,early,roof; } presets[]={
         {.50f,.45f,.23f,.21f,.31f},{.902f,.83f,.44f,.334f,.77f},{.764f,.94f,.29f,.303f,.51f},
-        {.23f,.21f,.102f,.08f,.084f},{.698f,.62f,.28f,.18f,.44f},{.546f,.41f,.18f,.162f,.26f}
+        {.23f,.21f,.102f,.08f,.084f},{.698f,.62f,.28f,.18f,.44f},{.546f,.41f,.18f,.162f,.26f},
+        /* Tile cistern, copper rafters, ash and felt. */
+        {.85f,.90f,.42f,.38f,.81f},{.74f,.74f,.32f,.25f,.64f},{.39f,.26f,.21f,.15f,.18f}
     };
     unsigned venue=space[INDOORS];
     r->target.inside=venue?1:0;
@@ -147,7 +151,8 @@ static void room_prepare(MarketRoom *r,const unsigned *space,unsigned rate,int e
         r->target.send=presets[i].send;
         r->target.early=presets[i].early;
         r->target.roof=presets[i].roof;
-        float path=2*(venues[i%VENUES].height-1.55f);
+        float height=i<2*VENUES?venues[i%VENUES].height:((float[]){5.6f,8.f,3.7f})[i-2*VENUES];
+        float path=2*(height-1.55f);
         r->next[4]=(unsigned)lroundf(path*r->hz/343.f);
     }
     for(int i=0;i<4;i++){

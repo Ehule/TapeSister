@@ -200,7 +200,11 @@ static void crowd(Market *m)
         {47,64.72f,19,0,.34f},{48,69.69f,18,0,.75f},{63.33f,41,0,20,.28f},
         {47.16f,21,0,23,.32f},{45,34.1f,21,0,.75f},{50,20.1f,16,0,.92f},
         {63.84f,4,0,23,.19f},{68.5f,1,0,17,.57f},{32,3.96f,21,0,.3f},
-        {40.54f,7,0,26,.58f},{26,41.47f,13,0,.09f},{22,26.06f,21,0,.28f}
+        {40.54f,7,0,26,.58f},{26,41.47f,13,0,.09f},{22,26.06f,21,0,.28f},
+        {68,21.18f,39,0,.34f},{74,47.12f,29,0,.61f},{84.8f,3,0,38,.87f},
+        {90.3f,39,0,26,.32f},{107.3f,9,0,45,.18f},{91,24.8f,37,0,.82f},
+        {116,43.77f,16,0,.73f},{129.4f,3,0,58,.36f},{78,64.97f,49,0,.83f},
+        {84,2.8f,29,0,.55f},{106,34.2f,24,0,.78f},{110,68.9f,20,0,.65f}
     };
     if(!m->art[CROWD].bytes)return;
     for(unsigned i=0;i<SDL_arraysize(paths);i++){
@@ -266,20 +270,20 @@ static void entrance(Market *m,int id,int inside);
 static void scene(Market *m)
 {
     for(int i=0;i<9;i++)tower(m,blocks[i],i);
-    districts(m);
+    districts(m);east_street(m);
     for(int i=0;i<VENUES;i++)entrance(m,i,0);
     if(m->cx<45 && m->cz<46)market_details(m);
     for(int k=0;k<12;k++){
-        float x=k%2?70.95f:-4.95f,z=5+(k/2)*12;
+        float x=k%2?EAST_EDGE-.05f:-4.95f,z=5+(k/2)*12;
         box(m,x,0,z,.09f,4.5f,.09f,INK);
         box(m,x,4.45f,z,1.15f,.11f,.3f,INK);
         box(m,x,4.36f,z,1.02f,.08f,.28f,0xffcf77);
     }
     for(int i=0;i<4;i++){
-        float x=i<2?33:(i==2?WEST_EDGE:EAST_EDGE),z=i<2?(i?SOUTH_EDGE:NORTH_EDGE):33.5f;
-        box(m,x,0,z,i<2?77:.1f,1.2f,i<2?.1f:77,0x623e54);
-        for(int j=0;j<14;j++){
-            float u=-38.5f+j*5.5f,side=(i==1 || i==2)?.066f:-.066f;
+        float x=i<2?(WEST_EDGE+EAST_EDGE)*.5f:(i==2?WEST_EDGE:EAST_EDGE),z=i<2?(i?SOUTH_EDGE:NORTH_EDGE):33.5f;
+        box(m,x,0,z,i<2?EAST_EDGE-WEST_EDGE:.1f,1.2f,i<2?.1f:77,0x623e54);
+        for(int j=0;j<(i<2?26:14);j++){
+            float u=(i<2?-71.f:-38.5f)+j*5.5f,side=(i==1 || i==2)?.066f:-.066f;
             mural(m,x+(i<2?u:side),z+(i<2?side:u),i<2?5.5f:0,i<2?0:5.5f,0,1.2f,CONCRETE,0);
         }
     }

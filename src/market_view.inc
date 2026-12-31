@@ -114,7 +114,7 @@ static void pavement(Market *m)
         int fog=SDL_clamp((int)(z*5.8f)-25,0,240);
         for(int x=0;x<m->w;x++,wx+=dx,wz+=dz){
             float nx=fminf(fabsf(wx),fabsf(wx-22)),nz=fminf(fabsf(wz-23),fabsf(wz-1));
-            if(wx>33)nx=fminf(fabsf(wx-44),fabsf(wx-66));
+            if(wx>33)nx=fabsf(wx-22*floorf((wx+11)/22));
             if(wz>34)nz=fminf(fabsf(wz-45),fabsf(wz-67));
             float edge=fminf(nx,nz);
             unsigned i=(unsigned)((wx+256)*36),j=(unsigned)((wz+256)*36);

@@ -146,16 +146,18 @@ static void house_hud(Market *m)
 static void plot_city(Market *m,int full)
 {
     const Walker *p=&m->player;
-    float scale=full?3.5f:1.08f;
-    int left=full?45:23,bottom=full?287:336;
+    if(!full && p->x>70)return;
+    float scale=full?1.85f:1.08f;
+    int left=full?41:23,bottom=full?226:336;
     int edge=(int)(scale*3);
-    int size=full?7:4;
-    rect(m,left-edge,bottom-(int)(67*scale)-edge,2*edge+(int)(66*scale),
+    int size=full?5:4;
+    int length=full?132:66;
+    rect(m,left-edge,bottom-(int)(67*scale)-edge,2*edge+(int)(length*scale),
          2*edge+(int)(66*scale),0x2c2139);
-    for(int i=0;i<4;i++){
+    for(int i=0;i<(full?7:4);i++){
         int x=left+(int)(22*i*scale),y=bottom-(int)((1+22*i)*scale);
         rect(m,x-edge,bottom-(int)(67*scale)-edge,2*edge,2*edge+(int)(66*scale),0x604560);
-        rect(m,left-edge,y-edge,2*edge+(int)(66*scale),2*edge,0x604560);
+        if(i<4)rect(m,left-edge,y-edge,2*edge+(int)(length*scale),2*edge,0x604560);
     }
     rect(m,left+(int)(22*scale),bottom-(int)(36*scale),(int)(44*scale),(int)(3*scale),0x604560);
     {
@@ -165,7 +167,15 @@ static void plot_city(Market *m,int full)
         rect(m,cx-size+1,cy-size+1,2*size-1,2*size-1,INK);
         if(full){
             label(m,cx-15,cy-21,1,"COURT",MINT);
-            label(m,65,241,1,"MARKET",0xffd6b3);
+            label(m,38,248,1,"MARKET",0xffd6b3);
+            label(m,208,248,1,"EAST LINE",GOLD);
+            label(m,33,69,1,"L   EAST LINE TRAM AND WAREHOUSES",GOLD);
+            for(int j=0;j<EAST_LINES;j++){
+                float u,v;east_stop(6+j,&u,&v);
+                int a=left+(int)(u*scale),b=bottom-(int)(v*scale);
+                rect(m,a-5,b-9,11,7,halls[j].color);
+                rect(m,a-3,b-7,7,5,INK);
+            }
         }
     }
     if(full || p->auto_walk==CITY_TOUR){
@@ -199,7 +209,7 @@ static void plot_city(Market *m,int full)
     for(int i=0;i<MARKET_TILES;i++){
         int x=left+(int)(p->spot[i].x*scale),y=bottom-(int)(p->spot[i].z*scale);
         Color c=p->tiles&(1<<i)?MINT:GOLD;
-        if(p->held==i+1 || p->spot[i].room)continue;
+        if(p->held==i+1 || p->spot[i].room || (!full && p->spot[i].x>71))continue;
         int r=full?3:1;
         rect(m,x-r,y-r,2*r+1,2*r+1,INK);
         rect(m,x-r,y,2*r+1,1,c);rect(m,x,y-r,1,2*r+1,c);
@@ -214,7 +224,7 @@ static void plot_city(Market *m,int full)
     }
     for(int i=0;i<VANS;i++){
         int x=left+(int)(p->rig[i].x*scale),y=bottom-(int)(p->rig[i].z*scale);
-        if(i+1==p->driver)continue;
+        if(i+1==p->driver || (!full && p->rig[i].x>71))continue;
         int r=full?4:2;
         rect(m,x-r-1,y-r-1,2*r+3,2*r+3,INK);rect(m,x-r,y-r,2*r+1,2*r+1,accents[i]);
         if(p->found&(1<<i))rect(m,x-1,y-1,3,3,INK);
@@ -281,6 +291,7 @@ static void city_map(Market *m)
 static const char *district_name(const Walker *p)
 {
     if(in_court(p))return "ECHO COURT";
+    if(p->x>71)return p->z<21?"BELL QUAY":p->z<44?"SALT CUT":"ARC YARDS";
     if(p->z>45)return p->x<24?"GLASSHOUSE":"HIGH WIRE";
     if(p->x>43)return p->z>24?"CUT THROUGH":"FOUNDRY";
     if(p->z>27 || p->x>26)return "NORTH LINE";
@@ -306,7 +317,14 @@ static void mission(Market *m)
         label(m,210,46,1,line,GOLD);
     }else if(in_court(p)){
         panel(m,199,14,242,50);
-        snprintf(line,sizeof line,"%d OF 3 RETURNS LIVE",linked(p));
+        if(m->east.save.live && !p->auto_walk && (m->east.show || linked(p)!=RELAYS)){
+            snprintf(line,sizeof line,"%d/3 HALLS LIVE",bit_count(m->east.save.live));
+            label(m,210,22,2,m->east.show?"THE RETURN":line,MINT);
+            label(m,210,44,1,m->east.show?"SIX SOUNDS IN ORBIT   /   F2 RECORD":
+                m->east.save.live==7?"E  PLAY AT THE CENTRE OF THE RING":"L  FOLLOW THE NEXT EAST LINE LEAD",GOLD);
+            return;
+        }
+        snprintf(line,sizeof line,"%d OF 3 RELAYS LIVE",linked(p));
         if(linked(p)!=RELAYS)label(m,207,22,2,line,MINT);
         if(linked(p)==RELAYS){
             snprintf(line,sizeof line,"X SOLO  /  %s",p->solo?stations[p->solo-1].name:"MIX");
@@ -427,7 +445,7 @@ static void hud(Market *m)
     }
     if(!p->driver && !m->help){
         int candidate=p->held?p->held-1:pickup(p);
-        if(candidate>=0){
+        if(candidate>=0 && !(m->east.save.loaded&(1<<candidate)) && east_near(p)<0){
             panel(m,216,322,180,24);
             snprintf(line,sizeof line,"Q  %s %s",p->held?"PLACE":"CARRY",objects[candidate].name);
             label(m,229,330,1,line,GOLD);
@@ -456,7 +474,7 @@ static void hud(Market *m)
             "W S  MOVE    A D  STEP OR STEER","ARROWS  MOVE AND TURN",
             "SHIFT RUN / BRAKE   E ENTER/EXIT",
             "P  MARKET TOUR    J  RELAY TOUR",
-            "TAB  MAP   X  PATCH / SOLO","4 5 6  SWAP SOUNDS IN ECHO COURT",
+            "L  EAST LINE    X  PATCH / SOLO","4 5 6  SWAP SOUNDS IN ECHO COURT",
             "R  RESET     C  CHANGE CHARACTER",
             "1 2 3  MUTE VAN    M  MUTE ALL",
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",

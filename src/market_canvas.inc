@@ -41,9 +41,9 @@ static void sleeve(Market *m)
     label(m,25,141,2,"BEFORE THE DISTANCE",MINT);
     label(m,25,168,1,"MOVEMENT I    /    LOW MARKET    /    2034",GOLD);
     rect(m,25,192,23,1,MINT);
-    label(m,25,209,1,"TWELVE SOUNDS ARE MISSING.",CREAM);
-    label(m,25,225,1,"FIND REELS. LISTEN TO THE RESIDENTS.",CREAM);
-    label(m,25,241,1,"RESTORE MOSAIC. PATCH THE FX CANVAS.",CREAM);
+    label(m,25,209,1,complete(q)?"TWELVE CARDS. EVERY CABLE LIVE.":"TWELVE SOUNDS ARE MISSING.",CREAM);
+    label(m,25,225,1,complete(q)?"SIX CUBES ARE CALLING FROM THE EAST.":"FIND REELS. LISTEN TO THE RESIDENTS.",CREAM);
+    label(m,25,241,1,complete(q)?"ENTER THE CITY. PRESS L FOR EAST LINE.":"RESTORE MOSAIC. PATCH THE FX CANVAS.",CREAM);
     enamel(m,25,272,202,33,GOLD);
     label(m,39,281,2,q->progress.found?"ENTER  CONTINUE":"ENTER  BEGIN",NIGHT);
     label(m,25,321,1,complete(q)?"I   PLAY THE ALBUM CUT":"I   OPEN MOSAIC     /     WASD   WALK",MINT);
@@ -353,7 +353,7 @@ static void score_hint(Market *m)
     int h=p->room?p->room-1:near_door(p);
     char text[72],line[64];
     if(q->until>0)SDL_strlcpy(text,q->notice,sizeof text);
-    else if(complete(q))SDL_strlcpy(text,q->playing?"I   NOW PLAYING   /   MOVEMENT I":"I   OPEN LISTENING ROOM",sizeof text);
+    else if(complete(q))SDL_strlcpy(text,q->playing?"I   NOW PLAYING   /   MOVEMENT I":"I  LISTENING ROOM     L  EAST LINE",sizeof text);
     else if(q->progress.found==ALL_CARDS)SDL_strlcpy(text,"I   PLACE CARDS AND PATCH FX",sizeof text);
     else if(h>=0 && !p->room && (missing(q,h,0) || missing(q,h,1) || missing(q,h,2) || missing(q,h,3)))
         SDL_strlcpy(text,missing(q,h,0)?"E   TAKE CARD FROM DOOR REEL":"E   STEP INSIDE",sizeof text);
