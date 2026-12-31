@@ -14,3 +14,14 @@ and publish position updates independently of drawing.
 
 Current scores link to project sources by ID. A WAV preserves a performance
 independently of later edits. Never assume a linked score embeds its samples.
+
+## Detached Counterweight
+
+Build with SDL enabled and `cmake --build build --target counterweight`.
+Run Counterweight in build/games with the adjacent assets folder and the same
+platform runtime libraries as TapeSister. For a separate install use
+`cmake --install build --component Counterweight --prefix board`. Supply SDL2
+and compiler runtimes on the target machine. No TapeSister executable is needed.
+The detached host has a private, transient tile bank and scene. Space toggles
+audio, P runs Autopilot, C changes avatar, U opens materials, F2 records.
+Drop a .cwscore on the board to load it. A new launch rolls fresh FM materials.

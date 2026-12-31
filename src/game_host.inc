@@ -26,7 +26,9 @@ static SDL_AudioDeviceID game_host_open(AudioState *audio,TsUiState *ui,TsInstru
     }
     ui->mosaic=audio->mosaic=ts_mosaic_create();
     if(!ui->mosaic){SDL_OutOfMemory();return 0;}
-    SDL_AudioSpec wanted={0},obtained;
+    /* Device recovery keeps the obtained-spec address after open returns. */
+    static SDL_AudioSpec obtained;
+    SDL_AudioSpec wanted={0};
     wanted.freq=48000;
     wanted.samples=256;
     wanted.channels=2;
