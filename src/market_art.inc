@@ -19,7 +19,7 @@ static void load_art(Market *m)
 {
     static const char *paths[]={"assets/counterweight-elements.png","assets/counterweight-zoya.png",
         "assets/counterweight-pieces.png","assets/low-market-walk.png",
-        "assets/low-market-walls.png","assets/low-market-surface.png","assets/low-market-sky.png"};
+        "assets/low-market-walls.png","assets/low-market-surface.png","assets/low-market-sky.png","assets/low-market-crowd.png"};
     char *base=SDL_GetBasePath();
     for(unsigned i=0;i<SDL_arraysize(paths);i++){
         Atlas *a=&m->art[i];
@@ -32,7 +32,7 @@ static void load_art(Market *m)
         if(!a->bytes || a->w<32 || a->h<32){
             stbi_image_free(a->bytes);a->bytes=NULL;continue;
         }
-        a->cell=SDL_min(a->w/((int[]){3,2,3,4,2,2,1})[i],a->h/((int[]){3,2,2,3,2,2,1})[i]);
+        a->cell=SDL_min(a->w/((int[]){3,2,3,4,2,2,1,4})[i],a->h/((int[]){3,2,2,3,2,2,1,3})[i]);
     }
     SDL_free(base);
 }
@@ -116,7 +116,8 @@ static void shadow(Market *m,float x,float z,float radius)
 static void sound_objects(Market *m)
 {
     for(int i=0;i<MARKET_TILES;i++){
-        float x=objects[i].x,z=objects[i].z;
+        if(m->player.held==i+1 || (m->player.talk && !i))continue;
+        float x=m->player.spot[i].x,z=m->player.spot[i].z;
         int active=m->player.tiles&(1<<i);
         Color col=active?MINT:GOLD;
         float pulse=.5f+.5f*sinf(m->time*(active?9.6342f:3)+i);
@@ -139,11 +140,26 @@ static void locals(Market *m)
     {
         shadow(m,-2.11f,2.47f,.75f);
         if(m->avatar==1)sprite(m,PIECES,1,1,-2.11f,-.17f,2.47f,2.34f,0);
-        else sprite(m,ZOYA,0,0,-2.11f,-.06f,2.47f,2.04f,0);
+        else sprite(m,ZOYA,0,0,-2.11f,-.06f,2.47f,2.04f,p->talk);
     }
-    if(m->avatar!=2){
-        shadow(m,-1.15f,2.54f,.47f);
-        sprite(m,ELEMENTS,0,0,-1.15f,-.045f,2.54f,.97f,0);
+    if(m->avatar!=2 && !p->driver){
+        float x=p->x+1.35f*m->s+1.44f*m->c,z=p->z+1.35f*m->c-1.44f*m->s;
+        if(p->talk){x=-1.316f;z=3.15f;}
+        else if(!clear_at(p,x,z,.22f)){x=p->x+.57f*m->c;z=p->z-.57f*m->s;}
+        if(clear_at(p,x,z,.22f)){
+            shadow(m,x,z,.47f);
+            if(!p->talk && p->coast>.1f)
+                sprite(m,WALK,1+(int)(p->step*1.64f)%3,2,x,-.034f,z,1,0);
+            else{
+                if(p->talk)sprite(m,PIECES,2,0,x,-.17f,z,1.33f,0);
+                sprite(m,ELEMENTS,0,0,x,p->talk?.856f:-.045f,z,.97f,p->talk);
+            }
+        }
+    }
+    if(p->talk){
+        sprite(m,WALK,0,m->avatar,-3.19f,m->avatar==2?.54f:0,1.52f,2.09f,0);
+        if(!(p->tiles&1))sprite(m,ELEMENTS,0,1,-2.46f,.85f,1.89f,.47f,0);
+        return;
     }
     shadow(m,-2.72f,1.44f,1.17f);
     sprite(m,PIECES,2,0,-3.12f,-.132f,1.83f,1.094f,0);

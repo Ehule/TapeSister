@@ -10,6 +10,18 @@ found it. Return from another direction to hear its position. Find all
 nine sources to see CITY IN TUNE. Keep exploring or press R to clear
 discoveries. A guided walk or drive can complete the circuit too.
 
+At the opening stall, press E to talk to Zoya and E again to take Water.
+If you play as Zoya, Sasna looks after the stall. Press Esc to skip the
+offer. You can still discover Water in the street. The other pedestrians
+give the market foot traffic and the cat accompanies you on foot.
+
+On foot, use Q beside a discovered tile to carry it. The sound moves
+to the centre while you carry it, even in the van. Press Q again on
+foot to leave it just ahead of you. Try placing Water under the bridge,
+then back away or turn around. Move all six for the optional placement
+goal. Starting a tour restores van parking. A moved tile under a
+returning van goes back to its original position.
+
 ## Start
 
 Run LowMarket by itself, or set `grand_theft_audio=yes` under [Games] in
@@ -28,7 +40,8 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | A / D | Sidestep | Steer |
 | Left / right | Turn | Steer |
 | Shift | Run | Brake |
-| E | Board the nearest van when prompted | Step out when stopped |
+| E | Talk at the stall, take a tile or board a van | Step out when stopped |
+| Q | Carry or place a tile | Step out first |
 | P | Start or stop a guided walk | Start or stop a guided drive |
 | R | Reset the street and discoveries | Leave the vehicle and reset |
 | 1 / 2 / 3 | Toggle drone / percussion / FM bells | Same |

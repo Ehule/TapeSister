@@ -3,8 +3,14 @@
 static void camera(Market *m)
 {
     Walker *p=&m->player;
+    if(p->talk){
+        m->heading=-.386f;m->cx=-1.95f;m->cy=1.42f;m->cz=.31f;
+        m->s=sinf(m->heading);m->c=cosf(m->heading);
+        m->tilt=sinf(.07f);m->level=cosf(.07f);
+        world(m);return;
+    }
     int driving=p->driver!=0;
-    float desire=driving?7.6f+.1f*fabsf(p->speed):4.15f;
+    float desire=driving?7.6f+.1f*fabsf(p->speed):3.85f;
     float rate=m->radius==0?1:.22f;
     float delta=remainderf(p->angle-m->heading,6.28318531f);
     m->heading=remainderf(m->heading+delta*(driving?rate:1),6.28318531f);
@@ -19,7 +25,13 @@ static void camera(Market *m)
     float angle=fminf(1.5707963f,pitch+m->lift);
     m->tilt=sinf(angle);m->level=cosf(angle);
     m->cx=p->x-m->radius*m->level*m->s;m->cz=p->z-m->radius*m->level*m->c;
-    m->cy=(driving?2.11f:1.72f)+m->radius*m->tilt;
+    m->cy=(driving?2.11f:1.65f)+m->radius*m->tilt;
+    if(!driving){
+        float offset=.68f*m->level;
+        while(offset>.03f && !clear_at(p,m->cx+offset*m->c,m->cz-offset*m->s,.15f))
+            offset-=.03f;
+        m->cx+=offset*m->c;m->cz-=offset*m->s;
+    }
     world(m);
 }
 static void viewport(Market *m,int w,int mirror)

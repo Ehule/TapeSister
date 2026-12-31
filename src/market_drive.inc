@@ -4,6 +4,8 @@ typedef struct { float x,z,yaw,wheel; } Van;
 typedef struct {
     float x,z,angle,step;
     int found,auto_walk,next,tiles;
+    int talk,held,placed;
+    struct { float x,z; } spot[MARKET_TILES];
     Van rig[VANS];
     int driver; /* zero on foot, otherwise 1..3 */
     float speed,steer,coast;
@@ -23,6 +25,9 @@ static void reset_market(Walker *p)
 {
     *p=(Walker){0};
     memcpy(p->rig,parking,sizeof parking);
+    for(int i=0;i<MARKET_TILES;i++){
+        p->spot[i].x=objects[i].x;p->spot[i].z=objects[i].z;
+    }
 }
 static float approach(float a,float b,float amount)
 {
@@ -83,11 +88,50 @@ static void follow_van(Walker *p,int id)
     p->driver=id+1;p->found|=1<<id;
     p->x=v.x;p->z=v.z;p->angle=v.yaw;p->step=0;
 }
+static int at_stall(const Walker *p)
+{
+    return !p->driver && hypotf(p->x+2.11f,p->z-2.47f)<3.32f;
+}
+static int pickup(const Walker *p)
+{
+    int best=-1;
+    float distance=2.35f;
+    for(int i=0;i<MARKET_TILES;i++)if(p->tiles&(1<<i)){
+        float d=hypotf(p->spot[i].x-p->x,p->spot[i].z-p->z);
+        if(d<distance){distance=d;best=i;}
+    }
+    return best;
+}
+static void hold_tile(Walker *p,int i)
+{
+    p->tiles|=1<<i;p->placed&=~(1<<i);p->held=i+1;
+    p->spot[i].x=p->x;p->spot[i].z=p->z;
+}
+static void take_gift(Walker *p)
+{
+    if(!p->held && !(p->tiles&1))hold_tile(p,0);
+}
+static int move_tile(Walker *p)
+{
+    if(p->held){
+        float x=p->x+1.13f*sinf(p->angle),z=p->z+1.13f*cosf(p->angle);
+        int i=p->held-1;
+        if(!clear_at(p,x,z,.41f))return 0;
+        for(int j=0;j<MARKET_TILES;j++)if(j!=i && hypotf(p->spot[j].x-x,p->spot[j].z-z)<.87f)return 0;
+        p->spot[i].x=x;p->spot[i].z=z;
+        p->placed|=1<<i;p->held=0;
+    }else{
+        int i=pickup(p);
+        if(i>=0)hold_tile(p,i);
+    }
+    return 1;
+}
 static void interact(Walker *p)
 {
     p->auto_walk=0;
     if(!p->driver){
         int i=nearby(p);
+        if(i<0 && at_stall(p))p->talk=1;
         if(i>=0)follow_van(p,i);
         return;
     }
@@ -108,6 +152,7 @@ static void interact(Walker *p)
 static void tour(Walker *p)
 {
     if(p->auto_walk){p->auto_walk=0;return;}
+    Walker saved=*p;
     int id=p->driver,found=p->found,tiles=p->tiles;
     reset_market(p);p->found=found;p->tiles=tiles;
     if(id){
@@ -115,6 +160,15 @@ static void tour(Walker *p)
         follow_van(p,id-1);
         p->next=1;
     }
+    /* The tour restores van parking. Keep carried material and moves
+       unless a returning vehicle is parked over a custom position. */
+    for(int i=0;i<MARKET_TILES;i++){
+        if((saved.placed&(1<<i)) && clear_at(p,saved.spot[i].x,saved.spot[i].z,.41f)){
+            p->spot[i]=saved.spot[i];
+            p->placed|=1<<i;
+        }
+    }
+    if(saved.held)hold_tile(p,saved.held-1);
     p->auto_walk=1;
 }
 static void drive(Walker *p,float dt,float throttle,float turn,int brake)
@@ -177,8 +231,11 @@ static void walk(Walker *p,float dt,float forward,float sideways,float turn,int 
         p->step+=moved*3.9f;
         p->coast=approach(p->coast,moved>0?1:0,dt*8);
     }
+    if(p->held){
+        p->spot[p->held-1].x=p->x;p->spot[p->held-1].z=p->z;
+    }
     for(int i=0;i<MARKET_TILES;i++){
-        float x=p->x-objects[i].x,z=p->z-objects[i].z;
+        float x=p->x-p->spot[i].x,z=p->z-p->spot[i].z;
         if(x*x+z*z<2.35f*2.35f)p->tiles|=1<<i;
     }
     for(int i=0;i<VANS;i++)

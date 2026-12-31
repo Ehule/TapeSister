@@ -1524,7 +1524,7 @@ if(TAPESISTER_BUILD_SDL)
   set_target_properties(low_market PROPERTIES OUTPUT_NAME LowMarket
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/games")
   set(market_art)
-  foreach(file counterweight-elements counterweight-zoya counterweight-pieces low-market-walk low-market-walls low-market-surface low-market-sky)
+  foreach(file counterweight-elements counterweight-zoya counterweight-pieces low-market-walk low-market-walls low-market-surface low-market-sky low-market-crowd)
     list(APPEND market_art "${CMAKE_CURRENT_SOURCE_DIR}/assets/${file}.png")
   endforeach()
   foreach(target low_market tapesister)

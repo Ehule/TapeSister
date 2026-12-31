@@ -11,8 +11,8 @@ static void publish_pose(Market *m)
     if(m && !m->quiet_tiles){
         const Walker *p=&m->player;
         for(int i=0;i<MARKET_TILES;i++)if(p->tiles&(1<<i)){
-            float dx=objects[i].x-p->x,dz=objects[i].z-p->z;
-            float theta=remainderf(p->angle-atan2f(dx,dz),6.28318531f);
+            float dx=p->spot[i].x-p->x,dz=p->spot[i].z-p->z;
+            float theta=p->held==i+1?0:remainderf(p->angle-atan2f(dx,dz),6.28318531f);
             unsigned angle=(unsigned)lroundf((theta+3.14159265f)*1024);
             unsigned range=(unsigned)lroundf(hypotf(dx,dz)*64);
             unsigned shade=(unsigned)lroundf(obstruction_at(p,dx,dz)*63);
