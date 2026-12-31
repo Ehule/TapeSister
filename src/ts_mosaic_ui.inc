@@ -38,6 +38,7 @@ static const char *mosaic_input_destination(const TsUiState *ui,const TsMosaicEv
     if(!count)return "PATCH F9";
     if(count>1){snprintf(label,size,"%d ROUTES",count);return label;}
     if(bus)return "MOSAIC BUS";
+    if(port==TS_MATRIX_MAIN)return "DRY TO MAIN";
     int slot=port<0?ts_fx_find(matrix,r->fx->send[0].id):ts_matrix_effect_index(port);
     const TsMatrixEffectControls *fx=ts_matrix_effect_at(matrix,slot);
     if(fx && fx->id){

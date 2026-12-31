@@ -9958,6 +9958,29 @@ static uint32_t event_window_id(const SDL_Event *event)
 
 #include "main_sdl_browser_locations.inc"
 
+/* The control thread owns authored routes. Arm capture for the whole
+   Gallery, including future movements, so entering a window never opens
+   a device on the audio thread or loses the first part of a fade. */
+static int mosaic_needs_capture(const TsMosaic *m)
+{
+    if(!m)return 0;
+    for(int i=0;i<TS_MOSAIC_EVENTS;++i){
+        const TsMosaicEvent *e=&m->events[i];
+        if(!e->id || !e->source)continue;
+        unsigned first=e->source->input_first;
+        if(first && first<=TS_AUDIO_CHANNEL_CAPACITY && ts_mosaic_input_patched(e))return 1;
+    }
+    return 0;
+}
+
+static int timeline_needs_capture(const AudioState *audio)
+{
+    const TsMosaicGallery *g=audio->gallery;
+    if(!g || !g->count)return mosaic_needs_capture(audio->mosaic);
+    for(int i=0;i<g->count;++i)if(mosaic_needs_capture(g->canvas[i].scene))return 1;
+    return 0;
+}
+
 static void sync_sister_ext_consumer(SDL_AudioDeviceID *input_device,
                                      AudioState *audio,
                                      ExternalInputState *input,
@@ -9976,8 +9999,12 @@ static void sync_sister_ext_consumer(SDL_AudioDeviceID *input_device,
         for(int p=0;p<TS_MATRIX_INPUTS;++p)for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)
             desired|=audio->sister.matrix.controls.row[ts_matrix_input_row(p)].matrix_gain[d]!=0;
     }
+    /* Mosaic reads the captured pairs directly. Its request must not
+       enable dry monitoring. Publish both owners before opening/closing. */
+    int timeline=audio->sister.matrix.controls.enabled && timeline_needs_capture(audio);
     current = external_input_requested(input, TS_INPUT_CONSUMER_SISTER_EXT);
-    if (desired == current) return;
+    if(desired==current && timeline==external_input_requested(input,TS_INPUT_CONSUMER_MOSAIC))return;
+    external_input_request(input,TS_INPUT_CONSUMER_MOSAIC,timeline);
     external_input_request(input, TS_INPUT_CONSUMER_SISTER_EXT, desired);
     if (!sync_external_input_consumers(input_device, audio, input, &ui->config,
                                        error, sizeof(error)) && sister != NULL)

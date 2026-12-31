@@ -326,6 +326,7 @@ void ts_mosaic_fade_pair(const TsMosaicRouting *,float t,float *in,float *out);
 int ts_mosaic_can_feed(const TsMosaicEvent *);
 int ts_mosaic_post_target(const TsMosaic *,const TsMosaicEvent *,TsTimelineReturn *);
 int ts_mosaic_input_patched(const TsMosaicEvent *);
+int ts_mosaic_input_dry(const TsMosaicEvent *);
 /* Card-major automatic input envelopes for the visible timeline. */
 void ts_mosaic_input_plot(const TsMosaic *,int solo,double start,double step,int rows,uint8_t *plot);
 void ts_mosaic_input_label(const TsMosaic *,TsMosaicEvent *);

@@ -30,6 +30,11 @@ int main(void)
     CHECK(!ts_input_ownership_release(&owner, TS_INPUT_CONSUMER_PERFORMANCE));
     CHECK(ts_input_ownership_requested(&owner, TS_INPUT_CONSUMER_SISTER_EXT));
     CHECK(ts_input_ownership_release(&owner, TS_INPUT_CONSUMER_SISTER_EXT));
+    CHECK(ts_input_ownership_request(&owner, TS_INPUT_CONSUMER_MOSAIC));
+    CHECK(!ts_input_ownership_request(&owner, TS_INPUT_CONSUMER_RECORD_ACTIVE));
+    CHECK(!ts_input_ownership_release(&owner, TS_INPUT_CONSUMER_MOSAIC));
+    CHECK(ts_input_ownership_requested(&owner, TS_INPUT_CONSUMER_RECORD_ACTIVE));
+    CHECK(ts_input_ownership_release(&owner, TS_INPUT_CONSUMER_RECORD_ACTIVE));
     puts("input ownership tests passed");
     return 0;
 }

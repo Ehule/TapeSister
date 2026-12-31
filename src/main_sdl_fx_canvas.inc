@@ -995,9 +995,11 @@ static void fx_paint(AudioState *audio,TsSamplePages *pages,TsInstrument *bank)
             char input_detail[64];
             if(source && source->source && source->source->input_first && !source->muted && !source->solo){
                 const TsMosaicSource *port=source->source;
-                const char *state=port->input_first<=TS_AUDIO_CHANNEL_CAPACITY && port->input_first+port->input_channels-1>w->inputs?"NOT OPEN":
-                    !ts_mosaic_input_patched(source)?"PATCH OUTPUT":fx_row_playing(n->row)?"ACTIVE":"TIMELINE";
+                const char *state=!ts_mosaic_input_patched(source)?"PATCH OUTPUT":
+                    port->input_first<=TS_AUDIO_CHANNEL_CAPACITY && port->input_first+port->input_channels-1>w->inputs?"NOT OPEN":
+                    fx_row_playing(n->row)?"ACTIVE":"TIMELINE";
                 snprintf(input_detail,sizeof(input_detail),"%.24s / %s / %s",source->name,state,
+                    ts_mosaic_input_dry(source)?"DRY":
                     source->routing.post && ts_mosaic_post_target(mx_card_scene(n->row),source,NULL)?"POST":"PRE");
                 detail=input_detail;
             }

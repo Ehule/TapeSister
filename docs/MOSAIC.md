@@ -32,13 +32,37 @@ a particular route. You supply the sound as you play.
 3. Press **F9** to open [FX Canvas](FX_CANVAS.md). Choose **+ Effect → Pedalboard**
    twice. Connect A to the first board and B to the second. Connect each
    board to Main. Double-click each board to choose its effects. Use the
-   individual Mosaic cards as sources. A separate cable from the hardware
-   input row or direct monitoring can leave a second path audible throughout.
+   individual Mosaic cards as sources. A patched hardware card opens the
+   input automatically when canvas routing is enabled. The interface stays
+   ready between windows and for upcoming Gallery movements. Blank cards,
+   LIVE TILES and FROM CARD do not open the interface on their own.
 4. Return to Mosaic and press **Space** to play. Try A from 0 to 12 seconds
    and B from 8 to 20 seconds. At 8 seconds the first board gets the whole
    input. At 10 seconds each gets half. At 12 seconds the second gets it all.
    Moving B earlier makes the transition longer. Leave a gap to stop sending
    new sound to either board.
+
+### Crossfade between fully wet and dry
+
+Keep **IN 1/2 A**, **B** and **C** on separate effects. To hear just the
+instrument during **D**, drag **STEREO 1/2** from INPUTS a fourth time.
+Double-click the new **IN 1/2 D**, select **DRY TO MAIN** and click **APPLY**.
+This adds a normal cable from D to Main. It bypasses the three effects and
+still passes through the master chain. Any unpatched routing card can do
+this. A copy of a patched card keeps its cables.
+
+![IN 1/2 D with Dry to Main selected and an S curve drawn between the two paths](images/mosaic-dry.png)
+
+1. In **F9**, if the plain **IN 1/2** row already feeds Main, select that
+   cable alone and press **Delete**. It plays continuously. Turn off any
+   separate direct monitoring of that input as well.
+2. Set the dedicated effects to **100% wet** wherever they have a mix
+   control. Select **POST FX** on the wet cards to fade their returns,
+   including delay and reverb tails. D needs no effect.
+3. Leave the four cards on **AUTO**, or give them the same group. Try C
+   from 0 to 12 seconds and D from 8 to 20. With a linear fade, C is all wet
+   at 8 seconds, the gains are equal at 10, and D is all dry at 12. Draw on
+   D to change that transition. Overlap the next wet card with D to fade back.
 
 ### Timeline routing
 

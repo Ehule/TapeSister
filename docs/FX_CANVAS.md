@@ -21,9 +21,16 @@ Inherited track-to-tile routing remains visible under **Routing**.
 For timed routing, drag [live input cards](MOSAIC.md#live-input-cards) into
 Mosaic. Each appears as a separate source in FX Canvas, even before it is
 patched. Connect **IN 1/2 A** and **IN 1/2 B** to different effects and
-overlap them on the timeline. The plain hardware **IN 1/2** row remains
-independent. **LIVE TILES** and **FROM CARD** can supply a performance or
-one looping phrase in place of a physical input.
+overlap them on the timeline. These patches open the input. Leave the plain
+hardware **IN 1/2** row disconnected unless you want a continuous path.
+**LIVE TILES** and **FROM CARD** can supply a performance or one looping
+phrase in place of a physical input.
+
+For a [timed dry path](MOSAIC.md#crossfade-between-fully-wet-and-dry),
+connect **IN 1/2 D** directly to Main. You can also double-click the
+unpatched card in Mosaic and choose **DRY TO MAIN → APPLY**. Both actions
+create the same cable. To remove an old continuous dry feed, select only
+the plain **IN 1/2 → Main** cable and press **Delete**.
 
 Double-click the incoming card in Mosaic to [draw the crossfade](MOSAIC.md#timeline-routing).
 PRE controls what enters an effect. POST controls the entire return of the

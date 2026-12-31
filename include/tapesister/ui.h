@@ -729,7 +729,7 @@ typedef struct {
     unsigned mosaic_input_channels;
     uint64_t mosaic_route_id,mosaic_route_epoch;
     TsMosaicRouting mosaic_route_draft;
-    int mosaic_route_drag,mosaic_route_point;
+    int mosaic_route_drag,mosaic_route_point,mosaic_route_dry;
     int mosaic_source_filter;
     int mosaic_source_filter_pages[TS_MOSAIC_BROWSER_COUNT];
     int mosaic_source_count, mosaic_source_page, mosaic_source_selected;

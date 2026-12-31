@@ -635,7 +635,7 @@ static int mosaic_enter(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui
         if(e->source->input_first<=TS_AUDIO_CHANNEL_CAPACITY)
             ui->mosaic_source_page=(int)(e->source->input_first-1)/8;
         ui->mosaic_route_id=e->id;ui->mosaic_route_epoch=ui->mosaic->epoch;
-        ui->mosaic_route_drag=0;ui->mosaic_route_draft=e->routing;
+        ui->mosaic_route_drag=ui->mosaic_route_dry=0;ui->mosaic_route_draft=e->routing;
         mosaic_sources_refresh(ui,instrument,c);mosaic_source_select_event(ui,e);
         snprintf(ui->status,sizeof(ui->status),"%.24s / TIMELINE ROUTING / ENTER APPLY / ESC CANCEL",e->source->sample.name);
         return 1;

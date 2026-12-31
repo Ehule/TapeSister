@@ -226,6 +226,18 @@ int ts_mosaic_input_patched(const TsMosaicEvent *e)
     return 0;
 }
 
+/* Identify an exclusive direct route, whether made in F9 or in Mosaic.
+   A parallel send to Main alongside an effect is not a dry-only card. */
+int ts_mosaic_input_dry(const TsMosaicEvent *e)
+{
+    const TsSourceRoute *r=&e->output_route;
+    if(r->matrix_enabled!=TS_ROUTE_MATRIX || !r->matrix_gain[TS_MATRIX_MAIN] ||
+       (r->fx && r->fx->count))return 0;
+    for(int d=0;d<TS_MATRIX_DESTINATIONS;++d)
+        if(d!=TS_MATRIX_MAIN && r->matrix_gain[d])return 0;
+    return 1;
+}
+
 int ts_mosaic_can_feed(const TsMosaicEvent *e)
 {
     return e && e->id && e->source && !e->source->input_first &&

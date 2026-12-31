@@ -33,6 +33,9 @@ static int mosaic_routing_event(const SDL_Event *event,SDL_AudioDeviceID device,
     }
     if(event->type==SDL_WINDOWEVENT){ui->mosaic_route_drag=0;return 0;}
     TsMosaicRouting *r=&ui->mosaic_route_draft;
+    /* An edit in the other window takes precedence over this shortcut. */
+    int can_patch=ui->config.matrix.enabled && !ts_mosaic_input_patched(e);
+    if(!can_patch)ui->mosaic_route_dry=0;
     int down=event->type==SDL_MOUSEBUTTONDOWN && event->button.button==SDL_BUTTON_LEFT;
     int key=event->type==SDL_KEYDOWN?event->key.keysym.sym:0;
     if(key==SDLK_ESCAPE || (down && y>=333 && y<357 && x>=349 && x<439)){
@@ -40,21 +43,29 @@ static int mosaic_routing_event(const SDL_Event *event,SDL_AudioDeviceID device,
         snprintf(ui->status,sizeof(ui->status),"CROSSFADE UNCHANGED");return 1;
     }
     if(key==SDLK_RETURN || key==SDLK_KP_ENTER || (down && y>=333 && y<357 && x>=447 && x<541)){
-        if(memcmp(r,&e->routing,sizeof(*r))){
+        int dry=ui->mosaic_route_dry;
+        if(dry || memcmp(r,&e->routing,sizeof(*r))){
             if(device)SDL_LockAudioDevice(device);
             ts_mosaic_checkpoint(m);
             if(e->routing.donor!=r->donor && !strncmp(e->name,"CARD ",5))e->name[0]=0;
             e->routing=*r;
+            if(dry){
+                e->output_route.matrix_gain[TS_MATRIX_MAIN]=1000;
+                e->routing.post=0;
+            }
             if(!e->name[0])ts_mosaic_input_label(m,e);
             ++m->revision;
             if(device)SDL_UnlockAudioDevice(device);
             ui->project_modified=1;
         }
         ui->mosaic_route_id=0;ui->mosaic_route_drag=0;
-        snprintf(ui->status,sizeof(ui->status),"%s",r->post && !ts_mosaic_post_target(m,e,NULL)?
+        snprintf(ui->status,sizeof(ui->status),"%s",dry?"DRY TO MAIN / TIMED BY THIS CARD / CTRL+Z TO UNDO":
+            r->post && !ts_mosaic_input_dry(e) && !ts_mosaic_post_target(m,e,NULL)?
             "USING PRE / PATCH ONE DEDICATED NUMBERED EFFECT IN F9 FOR POST":"CROSSFADE APPLIED / CTRL+Z TO UNDO");
         return 1;
     }
+    if(down && can_patch && y>=333 && y<357 && x>=100 && x<224)
+        ui->mosaic_route_dry=!ui->mosaic_route_dry;
     if(down && y>=42 && y<62 && x>=469 && x<541 && r->donor){
         TsMosaicEvent *feed=ts_mosaic_find(m,r->donor);
         int dir=x<505?-1:1,i=feed?(int)(feed-m->events):(dir<0?0:-1);
@@ -66,8 +77,10 @@ static int mosaic_routing_event(const SDL_Event *event,SDL_AudioDeviceID device,
     if(down && y>=70 && y<94){
         if(x>=149 && x<179)r->group=(r->group+TS_MOSAIC_GROUPS)%(TS_MOSAIC_GROUPS+1);
         if(x>=240 && x<270)r->group=(r->group+1)%(TS_MOSAIC_GROUPS+1);
-        if(x>=329 && x<430)r->post=0;
-        if(x>=437 && x<541)r->post=1;
+        if(!ui->mosaic_route_dry && !ts_mosaic_input_dry(e)){
+            if(x>=329 && x<430)r->post=0;
+            if(x>=437 && x<541)r->post=1;
+        }
     }
     if(down && y>=TS_ROUTE_CURVE_Y && y<TS_ROUTE_CURVE_Y+22 && x>=TS_ROUTE_CURVE_X){
         int at=(x-TS_ROUTE_CURVE_X)/TS_ROUTE_CURVE_STEP;
