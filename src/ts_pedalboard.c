@@ -109,9 +109,9 @@ void ts_pedalboard_slot_span(TsPedalboardSlot *s,const TsStereoFrame *in,const f
         int ready=ts_sunvox_stage_span(s->sunvox,input,wet,dry,n);
         for(unsigned j=0;j<n;++j) {
             s->gain+=(s->target_gain-s->gain)*s->smooth;s->mix+=(s->controls.mix-s->mix)*s->smooth;
-            float k=s->mix*gate[j];
-            out[j]=ts_stereo_frame_sanitize_inline((TsStereoFrame){dry[2*j]+(wet[2*j]*s->gain-dry[2*j])*k,
-                dry[2*j+1]+(wet[2*j+1]*s->gain-dry[2*j+1])*k});
+            float mixed[2];
+            ts_sunvox_mix_frame(s->sunvox,dry+2*j,wet+2*j,s->gain,s->mix*gate[j],mixed);
+            out[j]=ts_stereo_frame_sanitize_inline((TsStereoFrame){mixed[0],mixed[1]});
         }
         /* Serial dependencies are completed at their own render boundary.
            Nested engines do not consume the outer matrix's fixed job slots. */
