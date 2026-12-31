@@ -446,6 +446,11 @@ static void runtime_note_render(AudioState *audio, TsAudioBuses *buses,
     ts_source_route_add(&audio->clean,channel,tile_gain);
     int matrix=audio->sister.matrix.controls.enabled;
     ts_source_route_mix_reuse(channel,&audio->clean);
+    TsStereoFrame tiles={live_sample.l+performance.l+launcher.l,live_sample.r+performance.r+launcher.r};
+    if(matrix && audio->clean.timeline){
+        channel->timeline=audio->clean.timeline;
+        channel->timeline->tiles.l+=tiles.l;channel->timeline->tiles.r+=tiles.r;
+    }
     ts_mosaic_recall_capture(matrix?&audio->sister.matrix_effects:NULL);
     TsStereoFrame mosaic=audio->gallery && ts_gallery_active(audio->gallery)==audio->mosaic?
         ts_gallery_read(audio->gallery,audio->output_rate,matrix?channel:NULL):
@@ -458,7 +463,7 @@ static void runtime_note_render(AudioState *audio, TsAudioBuses *buses,
     audio->tile_launcher_mix=(TsStereoFrame){launcher.l+mosaic.l,launcher.r+mosaic.r};
     if(matrix) {
         buses->mosaic=mosaic;
-        buses->live_tiles=(TsStereoFrame){live_sample.l+performance.l+launcher.l,live_sample.r+performance.r+launcher.r};
+        buses->live_tiles=channel->timeline && channel->timeline->tiles_taken?(TsStereoFrame){0}:tiles;
         sample=sequence_sample;performance=launcher=(TsStereoFrame){0,0};
     }
     else {launcher.l+=mosaic.l;launcher.r+=mosaic.r;}

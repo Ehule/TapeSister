@@ -38,6 +38,7 @@ static const char *mosaic_input_destination(const TsUiState *ui,const TsMosaicEv
     if(!count)return "PATCH F9";
     if(count>1){snprintf(label,size,"%d ROUTES",count);return label;}
     if(bus)return "MOSAIC BUS";
+    if(port==TS_MATRIX_MAIN)return "DRY TO MAIN";
     int slot=port<0?ts_fx_find(matrix,r->fx->send[0].id):ts_matrix_effect_index(port);
     const TsMatrixEffectControls *fx=ts_matrix_effect_at(matrix,slot);
     if(fx && fx->id){
@@ -450,8 +451,11 @@ static void mosaic_context_render(TsFramebuffer *fb,const TsUiState *ui)
         char page[32];snprintf(page,sizeof(page),"< PREV    %d/%d    NEXT >",ui->tracker_card_page+1,(p->score.pattern_count+7)/8);
         text(fb,x+8,y+194,page,PAL_TEXT,1);return;
     }
-    for(int i=0;i<9;++i)text(fb,x+10,y+9+i*24,i==8 && ui->tracker_card_target?"SONG / PATTERN...":items[i],PAL_TEXT,1);
+    const TsMosaicEvent *e=ts_mosaic_find(ui->mosaic,ui->mosaic_selected);
+    const char *last=ui->tracker_card_target?"SONG / PATTERN...":e && e->source->input_first?"EDIT CROSSFADE...":items[8];
+    for(int i=0;i<9;++i)text(fb,x+10,y+9+i*24,i==8?last:items[i],PAL_TEXT,1);
 }
+#include "ts_mosaic_routing_ui.inc"
 #include "ts_dj_ui.inc"
 static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrument *instrument)
 {
@@ -529,19 +533,21 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
     for(int i=0;i<16;++i) {
         int x=10+(i%2)*49,y=74+(i/2)*34,n=ui->mosaic_source_offset+i;
         if(inputs){
-            if(i>=12)break;
+            if(i>=14)break;
             unsigned ch=ui->mosaic_sources[n].input_first,count=ui->mosaic_sources[n].input_channels;
             if(!ch)continue;
             int selected=mosaic_source_selection(ui,n);
-            int open=ch+count-1<=ui->mosaic_input_channels &&
+            int internal=ch>TS_AUDIO_CHANNEL_CAPACITY;
+            int open=internal || (ch+count-1<=ui->mosaic_input_channels &&
                 ts_audio_range_contains(ui->config.audio_input_range,ch-1,ui->mosaic_input_channels) &&
-                ts_audio_range_contains(ui->config.audio_input_range,ch+count-2,ui->mosaic_input_channels);
+                ts_audio_range_contains(ui->config.audio_input_range,ch+count-2,ui->mosaic_input_channels));
             uint32_t ink=open?input_ink:input_dim;
             uint32_t bg=ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_PANEL,RGB(40,36,44));
             rect(fb,x,y,44,28,selected?mosaic_selection_color(ui,selected==2):bg);
             if(selected)rect(fb,x+2,y+2,40,24,bg);
-            text(fb,x+4,y+4,count==2?"STEREO":"MONO",ink,1);
-            if(count==2)snprintf(label,sizeof(label),"%u/%u",ch,ch+1);
+            text(fb,x+4,y+4,internal?(ch==TS_MOSAIC_TILES?" LIVE":" FROM"):count==2?"STEREO":"MONO",internal?mosaic_color(1):ink,1);
+            if(internal)snprintf(label,sizeof(label),"%s",ch==TS_MOSAIC_TILES?"TILES":"CARD");
+            else if(count==2)snprintf(label,sizeof(label),"%u/%u",ch,ch+1);
             else snprintf(label,sizeof(label),"IN %u",ch);
             text(fb,x+(44-(int)strlen(label)*6)/2,y+16,label,ts_theme_color(active_palette(),TS_THEME_MOSAIC,TS_COLOR_TEXT,RGB(224,214,233)),1);
             if(open)rect(fb,x+2,y+26,40,1,input_ink);
@@ -586,10 +592,8 @@ static void mosaic_render(TsFramebuffer *fb,const TsUiState *ui,const TsInstrume
         }
     }
     if(inputs){
-        text(fb,11,281,"DRAG TO MOSAIC",input_ink,1);
-        text(fb,11,293,"F9 TO PATCH",input_ink,1);
-        text(fb,11,307,"OVERLAP TO FADE",input_dim,1);
-        text(fb,11,319,ui->mosaic_input_channels?"LIT = OPEN":"NO OPEN INPUT",input_dim,1);
+        mosaic_button(fb,10,311,93,"EDIT XFADE",1,1);
+        text(fb,11,331,"F9 TO PATCH",input_ink,1);
     }
     int pages=ui->mosaic_source_pages;if(pages<1)pages=1;
     mosaic_button(fb,10,TS_MOSAIC_SOURCE_PAGE_Y,22,"<",0,1);mosaic_button(fb,86,TS_MOSAIC_SOURCE_PAGE_Y,22,">",0,1);

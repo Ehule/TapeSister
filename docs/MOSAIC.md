@@ -32,32 +32,115 @@ a particular route. You supply the sound as you play.
 3. Press **F9** to open [FX Canvas](FX_CANVAS.md). Choose **+ Effect → Pedalboard**
    twice. Connect A to the first board and B to the second. Connect each
    board to Main. Double-click each board to choose its effects. Use the
-   individual Mosaic cards as sources. A separate cable from the hardware
-   input row or direct monitoring can leave a second path audible throughout.
+   individual Mosaic cards as sources. A patched hardware card opens the
+   input automatically when canvas routing is enabled. The interface stays
+   ready between windows and for upcoming Gallery movements. Blank cards,
+   LIVE TILES and FROM CARD do not open the interface on their own.
 4. Return to Mosaic and press **Space** to play. Try A from 0 to 12 seconds
    and B from 8 to 20 seconds. At 8 seconds the first board gets the whole
    input. At 10 seconds each gets half. At 12 seconds the second gets it all.
    Moving B earlier makes the transition longer. Leave a gap to stop sending
    new sound to either board.
 
-The tapered area shows the automatic share of the input, before effects.
-Delays and reverbs can keep ringing after a card ends. The crossfade is
-linear so two identical transparent paths sum to the original level.
-Different effects can change the perceived loudness. Adjust each card's
-gain, pan and fades to shape the result.
+### Crossfade between fully wet and dry
 
-- Only windows on the **same** mono channel or stereo pair share a fade.
-  Mono 1 and stereo 1/2 are independent sources.
-- Two identical windows split the input equally. A shorter window fully
-  inside a longer one takes over and hands back at its midpoint. Muted
-  cards and cards excluded by solo do not take a share.
-- You can copy or rename cards, keep different routes in different Gallery
-  movements, and save the arrangement. Changing transport speed changes
-  timing while the instrument continues at its original pitch.
-- An input card stores its channel assignment and uses no audio file.
-  Missing inputs and offline rendering contribute silence. To keep a live
-  performance, use **REC FILE** with the final output selected. Projects
-  containing input cards require a version of TapeSister that supports them.
+Keep **IN 1/2 A**, **B** and **C** on separate effects. To hear just the
+instrument during **D**, drag **STEREO 1/2** from INPUTS a fourth time.
+Double-click the new **IN 1/2 D**, select **DRY TO MAIN** and click **APPLY**.
+This adds a normal cable from D to Main. It bypasses the three effects and
+still passes through the master chain. Any unpatched routing card can do
+this. A copy of a patched card keeps its cables.
+
+![IN 1/2 D with Dry to Main selected and an S curve drawn between the two paths](images/mosaic-dry.png)
+
+1. In **F9**, if the plain **IN 1/2** row already feeds Main, select that
+   cable alone and press **Delete**. It plays continuously. Turn off any
+   separate direct monitoring of that input as well.
+2. Set the dedicated effects to **100% wet** wherever they have a mix
+   control. Select **POST FX** on the wet cards to fade their returns,
+   including delay and reverb tails. D needs no effect.
+3. Leave the four cards on **AUTO**, or give them the same group. Try C
+   from 0 to 12 seconds and D from 8 to 20. With a linear fade, C is all wet
+   at 8 seconds, the gains are equal at 10, and D is all dry at 12. Draw on
+   D to change that transition. Overlap the next wet card with D to fade back.
+
+### Timeline routing
+
+Double-click a routing card, or select it and click **INPUTS → EDIT XFADE**.
+The overlap sets the duration. **The incoming card sets the curve for both
+sides.** Each card has its own PRE or POST switch. To fade both returns,
+select POST on both cards.
+
+![A drawn handoff on the second pedalboard. The incoming line briefly dips before taking over.](images/mosaic-routing.png)
+
+Try a three-source movement with one dedicated pedalboard per card. Patch
+each board to Main in F9. The return on 5/6 is audio already arriving from
+an external processor. The card creates no hardware send.
+
+| Time | Drag from INPUTS | Group | Incoming curve | Fader |
+| --- | --- | --- | --- | --- |
+| 0–30 s | Stereo 1/2 | G01 | Linear | PRE |
+| 20–55 s | Stereo 3/4 | G01 | Equal power | POST |
+| 45–75 s | Stereo 5/6 | G01 | Draw | POST |
+
+At 20 s the second board starts receiving full signal behind a closed
+return. By 25 s the first board gets about 71% of its input and the second
+board returns about 71% of its processed signal. At 30 s the first send
+closes and its echoes can still ring. Draw a dip in the last handoff to
+bring 3/4 back briefly before the external return takes over.
+
+- **AUTO** links copies of the same source. Mono 1 and stereo 1/2 are
+  independent. Use **− / +** to pick the same group (G01–G32) on different
+  sources, or separate groups to layer them.
+- **LINEAR** keeps the two gains adding to one. Try it for two copies of
+  one phrase. **EQUAL POWER** keeps the sum of squared gains at one. Try it
+  for independent instruments. With identical signals it can boost the middle.
+- **EXPONENTIAL** waits longer before bringing in the new path. **S CURVE**
+  eases into and out of the overlap. Drag directly on the graph to draw the
+  incoming gain. The other line follows it. Endpoints stay fixed. **Enter**
+  applies the whole edit, **Esc** cancels and **Ctrl+Z** undoes it.
+- **PRE FX** fades the send. Delay and reverb tails can ring beyond the
+  card. **POST FX** feeds the effect throughout the window and fades its
+  whole return, including the card's entrance and exit fades. Use a separate
+  numbered pedalboard or processor for each POST card. Put the entire chain
+  inside that board if you want the fade after all its effects. Downstream
+  effects still receive the faded return.
+- Keep other sources and hardware rows off that dedicated board. A direct
+  output, multiple destinations, a sidechain or a destination shared by
+  another card on the same canvas uses PRE. The editor shows the fallback.
+- Identical windows split their share equally. A shorter window contained
+  within a longer one takes over by its midpoint, then hands back. Muted
+  cards and cards excluded by solo take no share. The bands on the timeline
+  show the crossfade, separate from card level, pan and edge fades.
+
+### Play the tiles or route a running phrase
+
+**Live playing** — Drag **LIVE TILES** from INPUTS. Play the sample bank
+or launch tiles during playback. Patch each TILES window in F9. This uses
+the ordinary live tile mix. Individual tile overrides and the separate FM
+and tracker buses keep their own routes. An unpatched window leaves the
+normal bus alone. Once patched, the timeline takes that mix during playback,
+including silent gaps. Stopping returns it to the Live Tile Bus.
+
+**Looping phrase** — Select an audio card. For an indefinite loop use
+[LOOP EVENT](MOSAIC_LIVE_LOOPS.md#convert-an-existing-audio-card) and
+**UNTIL STOP**. With the source selected, open **INPUTS** and drag
+**FROM CARD**. Duplicate that routing card, overlap the copies and give
+them different boards in F9. Start playback at or before the loop launch.
+An ordinary timeline audio card works too, for as long as it plays.
+
+The windows share one running player after its level and pan. A patched
+window takes over the source's ordinary output, so gaps are silent and
+the dry phrase does not play twice. Its phase continues through the gap.
+Use the arrows in the editor to choose a different source. A deleted source
+stays silent. Copy the phrase and its windows together to another canvas
+to preserve the connection. A routing card cannot feed another routing card.
+
+Hardware cards contain no recording. A missing channel or an offline
+render contributes no live hardware sound. To keep a performance, use
+**REC FILE** with the final output selected. Existing arrangements keep
+their previous save format until they use an internal input or new routing
+setting. Reopen those new projects in a build with timeline routing.
 
 ## Fast pitch edits and card grid
 

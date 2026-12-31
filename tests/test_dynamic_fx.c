@@ -194,10 +194,84 @@ static void tails(void)
         assert(!memcmp(reference+i,&out,sizeof(out)));
     }
 }
+/* A wet-only delay distinguishes a return fader from merely multiplying
+   the dry send. An impulse at zero gain can be heard later only in POST. */
+typedef struct {TsStereoFrame samples[480];int pos;} TimelineDelay;
+static TsStereoFrame delayed_return(void *opaque,int node,TsStereoFrame in)
+{
+    if(node!=TS_MATRIX_EFFECT_BASE)return in;
+    TimelineDelay *d=opaque;TsStereoFrame out=d->samples[d->pos];
+    d->samples[d->pos]=in;d->pos=(d->pos+1)%480;return out;
+}
+static void test_timeline_delay(int post)
+{
+    ts_matrix_default(&controls);controls.enabled=1;memset(live,0,sizeof(live));
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_PEDALBOARD)==0);
+    assert(ts_fx_connect(&controls,TS_MATRIX_EFFECT_BASE,ts_matrix_output_destination(1),1000)==1);
+    restore(&controls);
+    TsMosaic *scene=ts_mosaic_create();assert(scene);scene->gain=1;scene->playing=1;
+    TsMosaicEvent *e=ts_mosaic_add(scene,ts_mosaic_input_source(scene,1,2),0,0);assert(e);
+    e->routing.post=post;e->fade_in=.02;e->duration=.04;
+    e->output_route.matrix_gain[TS_MATRIX_EFFECT_BASE]=1000;
+    TimelineDelay delay={0};
+    for(int n=0;n<2400;++n){
+        if(!(n%127))ts_mosaic_begin_block(scene,127);
+        TsStereoFrame pulse={n==0 || n==1800?.5f:0,0};
+        ts_mosaic_input_frame(&pulse,2);
+        TsTimelineReturn wet;TsTimelineFrame frame={.capacity=1,.returns=&wet};
+        TsSourceRouteMix sum={.timeline=&frame};
+        ts_mosaic_read_routed(scene,48000,&sum);
+        ts_matrix_process_sparse(&m,&sum,live,delayed_return,&delay);
+        if(n==480)assert(fabsf(m.output[1].l-(post?.25f:0))<1e-5f);
+        if(n==2280)assert(fabsf(m.output[1].l-(post?0:.5f))<1e-5f);
+    }
+    ts_mosaic_input_frame(NULL,0);ts_mosaic_free(scene);
+}
+
+/* Route the same live stereo pair through a wet-only 10 ms delay and
+   directly to Main. A hardware-row leak would be audible at both ends
+   and during the gap, even if the two card gains were correct. */
+static TsStereoFrame input_at(int n)
+{return (TsStereoFrame){.1f+.04f*sinf(n*.07f),-.08f+.03f*cosf(n*.13f)};}
+
+static void test_wet_dry(int dry_first)
+{
+    ts_matrix_default(&controls);controls.enabled=1;memset(live,0,sizeof(live));
+    assert(ts_matrix_effect_add(&controls,TS_MATRIX_FX_PEDALBOARD)==0);
+    assert(ts_fx_connect(&controls,TS_MATRIX_EFFECT_BASE,TS_MATRIX_MAIN,1000)==1);
+    restore(&controls);
+    TsMosaic *scene=ts_mosaic_create();assert(scene);scene->gain=1;scene->playing=1;
+    TsMosaicSource *input=ts_mosaic_input_source(scene,1,2);assert(input);
+    TsMosaicEvent *wet=ts_mosaic_add(scene,input,dry_first?.05:0,0);
+    TsMosaicEvent *dry=ts_mosaic_add(scene,input,dry_first?0:.05,0);
+    assert(wet && dry);
+    wet->duration=dry->duration=.15;wet->routing.post=1;
+    wet->output_route.matrix_gain[TS_MATRIX_EFFECT_BASE]=1000;
+    dry->output_route.matrix_gain[TS_MATRIX_MAIN]=1000;
+    TimelineDelay delay={0};
+    for(int n=0;n<11000;++n){
+        if(!(n%127))ts_mosaic_begin_block(scene,127);
+        live[0]=input_at(n);ts_mosaic_input_frame(live,2);
+        TsTimelineReturn ret;TsTimelineFrame host={.capacity=1,.returns=&ret};
+        TsSourceRouteMix sum={.timeline=&host};
+        ts_mosaic_read_routed(scene,48000,&sum);
+        ts_matrix_process_sparse(&m,&sum,live,delayed_return,&delay);
+        TsStereoFrame out=m.output[0];
+        if(n>=1200 && n<9400){
+            float t=fminf(1,fmaxf(0,(n-2400)/4800.f));
+            float d=dry_first?1-t:t;
+            TsStereoFrame echo=n>=480+2400*dry_first?input_at(n-480):(TsStereoFrame){0};
+            assert(fabsf(out.l-(d*live[0].l+(1-d)*echo.l))<.0002f);
+            assert(fabsf(out.r-(d*live[0].r+(1-d)*echo.r))<.0002f);
+        }else if(n>9800)assert(!out.l && !out.r);
+    }
+    ts_mosaic_input_frame(NULL,0);ts_mosaic_free(scene);
+}
+
 /* One stereo instrument through 20 actual pedalboard instances. Send
    each transparent board to a separate output so swapped or doubled
    paths are visible, including the transition across slots 16 and 17. */
-static void input_pedalboards(void)
+static void input_pedalboards(int post)
 {
     ts_matrix_default(&controls);controls.enabled=1;memset(live,0,sizeof(live));
     TsMosaic *scene=ts_mosaic_create();assert(scene);scene->gain=1;
@@ -207,6 +281,7 @@ static void input_pedalboards(void)
         int port=ts_fx_port(slot);
         assert(ts_fx_connect(&controls,port,ts_matrix_output_destination(i+1),1000)==1);
         TsMosaicEvent *card=ts_mosaic_add(scene,input,.02*i,0);assert(card);card->duration=.03;
+        card->routing.post=post;
         if(slot<TS_MATRIX_EFFECT_CAPACITY)card->output_route.matrix_gain[port]=1000;
         else assert(ts_source_fx_set(&card->output_route,ts_matrix_effect_at(&controls,slot)->id,0,1000));
     }
@@ -215,8 +290,15 @@ static void input_pedalboards(void)
     TsStereoFrame stereo={.25f,-.125f};ts_mosaic_input_frame(&stereo,2);scene->playing=1;
     for(int n=0;n<19680;++n){
         if(!(n%127))ts_mosaic_begin_block(scene,127);
-        TsSourceRouteMix sum={0};
+        TsTimelineReturn wet[20];TsTimelineFrame host={.capacity=20,.returns=wet};
+        TsSourceRouteMix sum={.timeline=&host};
         TsStereoFrame bus=ts_mosaic_read_routed(scene,48000,&sum);
+        assert(host.count==(post?20u:0u));
+        /* Full drive on the way in. Returns follow the overlap. */
+        if(post && n==1200){
+            assert(sum.graph[17].l==.25f && sum.graph[18].l==.25f);
+            assert(fabsf(wet[0].gain-.5f)<1e-4f && fabsf(wet[1].gain-.5f)<1e-4f);
+        }
         ts_matrix_process_sparse(&m,&sum,live,pass,NULL);
         assert(!bus.l && !bus.r && !m.output[0].l && !m.output[0].r);
         if(n<100 || n>=19580)continue;
@@ -313,7 +395,7 @@ static void dynamic_profile(void)
 int main(void)
 {
     ts_matrix_effects_init(&fx);
-    insert_and_image();graph();growth();audio_types();tails();direct_sources();input_pedalboards();dynamic_profile();attraction_audio();attraction_routing();
+    insert_and_image();graph();growth();audio_types();tails();direct_sources();test_timeline_delay(0);test_timeline_delay(1);test_wet_dry(0);test_wet_dry(1);input_pedalboards(0);input_pedalboards(1);dynamic_profile();attraction_audio();attraction_routing();
     negative_audio();negative_routing();
     ts_matrix_effects_free(&fx);
     puts("Dynamic FX routing, spans, image release, 129 cards, audio types, delay tails and recall passed");

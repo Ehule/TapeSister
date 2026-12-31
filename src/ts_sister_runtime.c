@@ -1454,7 +1454,6 @@ TsSisterRuntimeFrame ts_sister_runtime_process_frame(
     TsSisterRuntimeFrame frame = {0};
     static const TsSisterSourceFrames silence = {0};
     if(!sources)sources=&silence;
-    TsStereoFrame tile_raw;
     TsStereoFrame tile_bus;
     TsStereoFrame input = {0.0f, 0.0f};
     float source_gain[TS_SISTER_SOURCE_COUNT];
@@ -1478,8 +1477,13 @@ TsSisterRuntimeFrame ts_sister_runtime_process_frame(
     ts_source_route_mix_reuse(&runtime->clean_output,&runtime->clean_output);
     ts_source_route_mix_reuse(&runtime->effect_returns,&runtime->clean_output);
     TsSourceRouteMix *manual=&runtime->manual_routes;
-    ts_source_route_mix_reuse(manual,&runtime->clean_output);
-    tile_bus = ts_performance_read_routed(&runtime->performance, &tile_raw,manual);
+    const TsTimelineFrame *timeline=runtime->matrix.controls.enabled && sources->matrix_routes?
+        sources->matrix_routes->timeline:NULL;
+    if(timeline && timeline->manual_ready)tile_bus=timeline->manual_keys;
+    else {
+        ts_source_route_mix_reuse(manual,&runtime->clean_output);
+        tile_bus=ts_performance_read_routed(&runtime->performance,NULL,manual);
+    }
     float live_gain=runtime->performance_gain_current[3];
     tile_bus=frame_scale(tile_bus,live_gain);
     ts_source_route_add(&runtime->clean_output,manual,live_gain);
@@ -1487,7 +1491,6 @@ TsSisterRuntimeFrame ts_sister_runtime_process_frame(
         runtime->send_input[bus]=ts_stereo_frame_sanitize_inline(frame_add(sources->send[bus],runtime->clean_output.send[bus]));
     frame.keyboard_dry = tile_bus;
     tile_bus = frame_add(tile_bus, tiles);
-    (void)tile_raw;
     if(runtime->matrix.controls.enabled) {
         return runtime_matrix_frame(runtime,sources,tiles,frame);
     }

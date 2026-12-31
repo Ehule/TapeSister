@@ -10,6 +10,7 @@
 #include <string.h>
 #include "ts_mosaic_pitch.inc"
 #include "ts_mosaic_input.inc"
+#include "ts_mosaic_routing_storage.inc"
 #include "ts_mosaic_memory.inc"
 
 /* The host brackets Mosaic/Gallery rendering on the audio thread. No retained
@@ -624,7 +625,23 @@ static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,Ts
     if(!memory)gain*=fade;
     TsStereoFrame card={0,0};
     if(e->source->input_first){
-        TsStereoFrame frame=mosaic_input_read(e->source);
+        TsTimelineFrame *host=routes?routes->timeline:NULL;
+        TsStereoFrame frame={0};
+        if(scene && host && v!=&scene->audition_voice){
+            TsMosaicRoutingPlan *plan=&scene->schedule.routing;
+            int i=(int)(v-scene->voices);
+            unsigned post=plan->offset+(unsigned)plan->post[i];
+            if(plan->post[i] && post<=host->count){
+                /* Feed the effect at full drive, including a zero-gain
+                   entrance. Fade its processed output in the matrix. */
+                host->returns[post-1].gain=fminf(envelope,v->audible_gain)*fade;
+                gain=level;
+            }
+            if(e->source->input_first==TS_MOSAIC_TILES)frame=host->tiles;
+            if(e->source->input_first==TS_MOSAIC_CARD && plan->donor[i]>=0)
+                frame=plan->sample[plan->donor[i]];
+        }
+        if(e->source->input_first<=TS_AUDIO_CHANNEL_CAPACITY)frame=mosaic_input_read(e->source);
         card.l=frame.l*gain*v->mix_left;card.r=frame.r*gain*v->mix_right;
     } else if(e->note_count!=1)gain/=e->note_count;
     if(!e->source->input_first)for(int n=0;n<e->note_count;++n) {
@@ -660,6 +677,13 @@ static TsStereoFrame mosaic_event_read(TsMosaic *scene,const TsMosaicEvent *e,Ts
         }
         card.l+=f.l*gain*v->mix_left;card.r+=f.r*gain*v->mix_right;
         v->travel[n]+=v->step[n]*speed;
+    }
+    if(scene && scene->schedule.routing.tap_count && routes && routes->timeline &&
+       !e->source->input_first && v!=&scene->audition_voice){
+        TsMosaicRoutingPlan *plan=&scene->schedule.routing;
+        int i=(int)(v-scene->voices);
+        plan->sample[i]=card;
+        if(plan->claimed[i])return (TsStereoFrame){0};
     }
     /* The legacy bus and the settled identity route both know the actual
        card peak here. Preserve each path's existing sample arithmetic. */
@@ -734,6 +758,7 @@ static TsStereoFrame mosaic_read(TsMosaic *m,int rate,TsSourceRouteMix *routes)
     }
     if(!m->schedule.valid)mosaic_schedule_prepare(m);
     mosaic_schedule_start(m);
+    mosaic_routing_frame(m,routes);
     float target_volume=ts_mosaic_volume_at(m,end>0?m->time/end:0);
     if(starting)m->volume_current=target_volume;
     float volume_step=1.0f/(rate*.005f);
@@ -756,12 +781,16 @@ static TsStereoFrame mosaic_read(TsMosaic *m,int rate,TsSourceRouteMix *routes)
             continue;
         }
         m->schedule.active[retained++]=i;
-        int audible=!e->muted && (!any_solo || e->solo);
+        TsMosaicRoutingPlan *plan=&m->schedule.routing;
+        int audible=!e->muted && (!any_solo || e->solo || plan->solo[i]);
         if(audible && budget<TS_MOSAIC_EVENTS){
             audible=budget>0;
             if(audible)--budget;
         }
         float target=!audible?0:e->source->input_first?m->schedule.inputs.gain[i]:1;
+        if(routes && routes->timeline && e->source->input_first==TS_MOSAIC_CARD){
+            plan->target[i]=target;plan->deferred[plan->pending++]=i;continue;
+        }
         TsStereoFrame card=mosaic_event_read(m,e,v,m->time,rate,speed,m->gain*m->volume_current,
             target,routes,m->control_serial);
         out.l+=card.l;out.r+=card.r;
@@ -834,12 +863,29 @@ TsStereoFrame ts_mosaic_read_routed_gain(TsMosaic *m,int rate,TsSourceRouteMix *
         TsStereoFrame live=mosaic_live_read(m,rate,NULL);
         m->rate=rate;out.l+=preview.l+live.l;out.r+=preview.r+live.r;return ts_stereo_frame_sanitize(out);
     }
+    if(!m->playing && routes->timeline){
+        if(!m->schedule.valid)mosaic_schedule_prepare(m);
+        mosaic_routing_frame(m,routes);
+    }
     if(!m->live_reset_remaining && !m->live_pause_routes_valid && !m->live_paused && !m->playing && !m->sequence.running && !m->audition_id && !m->was_playing && !m->transition_remaining && !m->route_handoff.remaining && !m->schedule.live_count && m->schedule.valid)return (TsStereoFrame){0,0};
     TsSourceRouteMix *mix=&m->route_work;ts_source_route_mix_reset(mix);
+    mix->timeline=routes->timeline;
+    TsMosaicRoutingPlan *plan=&m->schedule.routing;
+    plan->pending=0;
+    int started=m->playing;
     TsStereoFrame out=mosaic_read(m,rate,mix);
     TsStereoFrame preview=mosaic_audition_read(m,rate,mix);
     if(!m->schedule.valid)mosaic_schedule_prepare(m);
     TsStereoFrame live=mosaic_live_read(m,rate,mix);m->rate=rate;out.l+=preview.l+live.l;out.r+=preview.r+live.r;
+    if(started && !m->playing)mosaic_routing_frame(m,mix);
+    for(int j=0;j<plan->pending;++j){
+        int i=plan->deferred[j];
+        /* The donor has already paid scene gain and its own envelope. */
+        TsStereoFrame card=mosaic_event_read(m,&m->events[i],&m->voices[i],plan->time,rate,
+            m->speed_current,1,plan->target[i],mix,m->control_serial);
+        out.l+=card.l;out.r+=card.r;
+    }
+    mix->timeline=NULL;
     ts_source_route_handoff(&m->route_handoff,mix,m->route_discontinuity,(unsigned)rate/500);
     m->route_discontinuity=0;ts_source_route_add(routes,mix,route_gain);
     return out;
@@ -872,6 +918,10 @@ uint64_t ts_mosaic_hash(const TsMosaic *m)
         }
         if(e->live) {char live[128];snprintf(live,sizeof(live),"LIVE %d %d %d %d %.17g",e->live_finite,e->live_tempo,e->live_transport,e->live_position,e->live_beats);
             for(const unsigned char *p=(const unsigned char *)live;*p;++p){hash^=*p;hash*=1099511628211ull;}}
+        if(mosaic_routing_used(e)){
+            char routing[256];mosaic_routing_line(routing,sizeof(routing),&e->routing);
+            for(const unsigned char *p=(const unsigned char *)routing;*p;++p){hash^=*p;hash*=1099511628211ull;}
+        }
         if(e->color){hash^=e->color;hash*=1099511628211ull;}
         if(e->live_order || e->finish_fade) {char step[96];snprintf(step,sizeof(step),"STEP %d %.17g",e->live_order,e->finish_fade);
             for(const unsigned char *p=(const unsigned char *)step;*p;++p){hash^=*p;hash*=1099511628211ull;}}
@@ -981,9 +1031,13 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
     if(m->live_envelope<0 || m->live_envelope>1){snprintf(error,size,"Invalid looper envelope policy");return 0;}
     int extended=0;for(int i=0;i<TS_MOSAIC_EVENTS;++i)if(m->events[i].id)extended|=ts_source_route_extended(m->events[i].output_route.matrix_gain);
     if(!ts_mosaic_grid_valid(m->grid)){snprintf(error,size,"Invalid Mosaic grid settings");return 0;}
-    int dj_format=0,memory_format=0;
+    int dj_format=0,memory_format=0,routing_format=0;
     for(int i=0;i<TS_MOSAIC_EVENTS;++i){
         const TsMosaicEvent *e=&m->events[i];
+        if(e->id && !mosaic_routing_valid(e->source->input_first,&e->routing)){
+            snprintf(error,size,"Invalid routing card");return 0;
+        }
+        if(e->id && mosaic_routing_used(e))routing_format=memory_format=dj_format=1;
         if(e->id && (e->memory_in.peer || e->memory_out.peer))memory_format=dj_format=1;
         if(!e->id || !(e->dj_in || e->dj_tempo || e->dj_mute))continue;
         if(!mosaic_dj_valid(e)){
@@ -1022,7 +1076,7 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
     live_format|=m->live_capture.source || m->live_capture.continuous || m->live_capture.units || m->live_capture.length!=4 || m->live_capture.quantize;
     int sequence_format=0;for(int i=0;i<TS_MOSAIC_EVENTS;++i)sequence_format|=m->events[i].id && (m->events[i].live_order || m->events[i].finish_fade);
     sequence_format|=video_format;live_format|=sequence_format || m->live_envelope;
-    if(fprintf(f,"TAPESISTER_MOSAIC %d\nSETTINGS %d %.9g %.17g\nSPACING %d\n",memory_format?(shared_audio?33:32):dj_format?(shared_audio?31:30):input_format?(shared_audio?29:28):fx_format?(shared_audio?27:26):color_format?(shared_audio?25:24):grid_format?(shared_audio?23:22):extended?(shared_audio?21:20):shared_audio?19:video_format?18:m->live_envelope?17:sequence_format?16:live_format?15:14,m->repeat,m->gain,m->speed,m->auto_space)<0)goto close_failed;
+    if(fprintf(f,"TAPESISTER_MOSAIC %d\nSETTINGS %d %.9g %.17g\nSPACING %d\n",routing_format?(shared_audio?35:34):memory_format?(shared_audio?33:32):dj_format?(shared_audio?31:30):input_format?(shared_audio?29:28):fx_format?(shared_audio?27:26):color_format?(shared_audio?25:24):grid_format?(shared_audio?23:22):extended?(shared_audio?21:20):shared_audio?19:video_format?18:m->live_envelope?17:sequence_format?16:live_format?15:14,m->repeat,m->gain,m->speed,m->auto_space)<0)goto close_failed;
     if(grid_format && fprintf(f,"GRID %d %d %d\n",m->grid.enabled,m->grid.unit,m->grid.division)<0)goto close_failed;
     if(live_format && fprintf(f,"LOOPER %d %d %d %d %d\n",m->live_capture.source,m->live_capture.continuous,m->live_capture.units,m->live_capture.length,m->live_capture.quantize)<0)goto close_failed;
     if((m->live_envelope || video_format) && fprintf(f,"ENVELOPE %d\n",m->live_envelope)<0)goto close_failed;
@@ -1053,6 +1107,10 @@ int ts_mosaic_save(const TsMosaic *m,const char *dir,char *error,size_t size)
                 if(snprintf(path,sizeof(path),"%s/mosaic-%03d-dry.%s",dir,s,shared_audio?"tsa":"wav")>=(int)sizeof(path) ||
                    !(shared_audio?ts_audio_assets_save_ref(&e->source->eq_dry,path,error,size):ts_sample_save_wav32f(&e->source->eq_dry,path,error,size)))goto close_failed;
             }
+        }
+        if(routing_format){
+            char routing[256];mosaic_routing_line(routing,sizeof(routing),&e->routing);
+            if(fprintf(f,"%s\n",routing)<0)goto close_failed;
         }
         if(memory_format && (!memory_write(f,&e->memory_in) || !memory_write(f,&e->memory_out)))goto close_failed;
         if(dj_format && fprintf(f,"DJ %.17g %.17g %u\n",e->dj_in,e->dj_tempo,e->dj_mute)<0)goto close_failed;
@@ -1115,7 +1173,7 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
         line[length-2]='\n';line[length-1]='\0';
     }
     int version=0;
-    for(int i=1;i<=33;++i){
+    for(int i=1;i<=35;++i){
         char header[48];snprintf(header,sizeof(header),"TAPESISTER_MOSAIC %d\n",i);
         if(!strcmp(line,header)){version=i;break;}
     }
@@ -1186,12 +1244,14 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
         if(count==TS_MOSAIC_EVENTS)goto failed;
         TsMosaicEvent e={0};char video_path[1024]={0};int video_pool=0;
         unsigned first=0,channels=0;
+        if(version>=34 && (!mosaic_routing_parse(line,&e.routing) || !fgets(line,sizeof(line),f)))goto failed;
         if(version>=32 && (!memory_parse(line,&e.memory_in) || !fgets(line,sizeof(line),f) ||
            !memory_parse(line,&e.memory_out) || !fgets(line,sizeof(line),f)))goto failed;
         if(version>=30 && (sscanf(line,"DJ %lf %lf %u %c",&e.dj_in,&e.dj_tempo,&e.dj_mute,&trailing)!=3 ||
             !fgets(line,sizeof(line),f)))goto failed;
         if(version>=28){
             if(sscanf(line,"INPUT %u %u %c",&first,&channels,&trailing)!=2 ||
+               (version<34 && first>TS_AUDIO_CHANNEL_CAPACITY) || !mosaic_routing_valid(first,&e.routing) ||
                ((first || channels) && !mosaic_input_valid(first,channels)) || !fgets(line,sizeof(line),f))goto failed;
         }
         if(version>=24) {
@@ -1329,7 +1389,13 @@ static int mosaic_load_audio(TsMosaic *m,const char *dir,char *error,size_t size
                 if(pattern_source!=(e.source->pattern!=NULL))goto failed;
             } else if(sources[source]->eq_dry.data)goto failed;
         }
+        /* A deleted donor stays silent, including after saving and reloading. */
+        if(e.routing.donor>=next->next_id)next->next_id=e.routing.donor+1;
         next->events[count++]=e;if(e.id>=next->next_id)next->next_id=e.id+1;
+    }
+    if(version>=34)for(int i=0;i<count;++i)if(next->events[i].routing.donor){
+        const TsMosaicEvent *feed=ts_mosaic_find(next,next->events[i].routing.donor);
+        if(feed && !ts_mosaic_can_feed(feed))goto failed;
     }
     if(ferror(f) || !ts_mosaic_reserve_patterns(next,0))goto failed;
     fclose(f);

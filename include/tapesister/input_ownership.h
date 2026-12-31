@@ -9,7 +9,8 @@ typedef enum {
     TS_INPUT_CONSUMER_SISTER_EXT = 1u << 2,
     TS_INPUT_CONSUMER_ACTIVITY = 1u << 3,
     TS_INPUT_CONSUMER_INSERT = 1u << 4,
-    TS_INPUT_CONSUMER_PERFORMANCE = 1u << 5
+    TS_INPUT_CONSUMER_PERFORMANCE = 1u << 5,
+    TS_INPUT_CONSUMER_MOSAIC = 1u << 6
 } TsInputConsumer;
 
 typedef struct {

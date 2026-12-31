@@ -388,6 +388,7 @@ static void matrix_process(TsRoutingMatrix *m,TsSourceRouteMix *sums,
             m->input_peak[sc]=meter_max(peak(m->sidechain),m->input_peak[sc]*m->decay);
         }
         TsStereoFrame output=ts_stereo_frame_sanitize_inline(fn(context,n,input));
+        if(n>=TS_MATRIX_EFFECT_BASE)output=ts_timeline_output(sums->timeline,n,0,output);
         if(rack){ts_rack_row(rack,n,&output,1);ts_rack_flush(rack,n,sums,1);}
         m->output_peak[n]=meter_max(peak(output),m->output_peak[n]*m->decay);
         /* Only feedback edges consume this history. Enabling/changing delayed

@@ -254,6 +254,7 @@ void ts_rack_flush(TsMatrixEffects *f,int row,TsSourceRouteMix *sums,unsigned fr
         for(unsigned k=0;k<frames;++k){
             TsStereoFrame in=ts_stereo_frame_sanitize_inline(v->input[k]);
             out[k]=rack_sample(f,v->node,in,ts_stereo_frame_sanitize_inline(v->key[k]));
+            out[k]=ts_timeline_output(sums[k].timeline,0,p->graph->card[i].fx->id,out[k]);
             input=fmaxf(input,fmaxf(fabsf(in.l),fabsf(in.r)));
             output=fmaxf(output,fmaxf(fabsf(out[k].l),fabsf(out[k].r)));
         }

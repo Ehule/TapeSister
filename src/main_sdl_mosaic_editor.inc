@@ -220,14 +220,15 @@ static void mosaic_sources_refresh(TsUiState *ui,const TsInstrument *instrument,
         ui->mosaic_source_pages=(TS_AUDIO_CHANNEL_CAPACITY+7)/8;
         ui->mosaic_source_page=SDL_clamp(ui->mosaic_source_page,0,ui->mosaic_source_pages-1);
         unsigned base=8*(unsigned)ui->mosaic_source_page;
-        ui->mosaic_source_count=12;
-        for(int n=0;n<12;++n){
+        ui->mosaic_source_count=14;
+        for(int n=0;n<14;++n){
             unsigned first=base+1+(n<4?2*n:n-4),channels=n<4?2:1;
-            if(first+channels-1>TS_AUDIO_CHANNEL_CAPACITY)continue;
+            if(n>=12){first=n==12?TS_MOSAIC_TILES:TS_MOSAIC_CARD;channels=2;}
+            else if(first+channels-1>TS_AUDIO_CHANNEL_CAPACITY)continue;
             ui->mosaic_sources[n].input_first=first;
             ui->mosaic_sources[n].input_channels=channels;
             ui->mosaic_sources[n].bank_page=-4;
-            ui->mosaic_sources[n].bank_slot=(int)(first+256*(channels-1));
+            ui->mosaic_sources[n].bank_slot=n<12?(int)(first+256*(channels-1)):512+n;
             if(ui->mosaic_sources[n].bank_slot==key)ui->mosaic_source_selected=n;
         }
         return;
@@ -631,9 +632,12 @@ static int mosaic_enter(SDL_AudioDeviceID device,AudioState *audio,TsUiState *ui
     TsMosaicEvent *e=ts_mosaic_find(ui->mosaic,id);if(!e)return 0;
     if(e->source->input_first){
         mosaic_source_filter_set(ui,instrument,c,TS_MOSAIC_BROWSER_INPUTS);
-        ui->mosaic_source_page=(int)(e->source->input_first-1)/8;
+        if(e->source->input_first<=TS_AUDIO_CHANNEL_CAPACITY)
+            ui->mosaic_source_page=(int)(e->source->input_first-1)/8;
+        ui->mosaic_route_id=e->id;ui->mosaic_route_epoch=ui->mosaic->epoch;
+        ui->mosaic_route_drag=ui->mosaic_route_dry=0;ui->mosaic_route_draft=e->routing;
         mosaic_sources_refresh(ui,instrument,c);mosaic_source_select_event(ui,e);
-        snprintf(ui->status,sizeof(ui->status),"%.24s / DRAG ANOTHER INPUT OR PATCH IN F9",e->source->sample.name);
+        snprintf(ui->status,sizeof(ui->status),"%.24s / TIMELINE ROUTING / ENTER APPLY / ESC CANCEL",e->source->sample.name);
         return 1;
     }
     if(e->source->video_path[0]){ui->mosaic_video_id=e->id;ui->mosaic_video_epoch=ui->mosaic->epoch;ui->mosaic_video_open=1;return 1;}

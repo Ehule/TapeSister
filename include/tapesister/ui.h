@@ -727,6 +727,9 @@ typedef struct {
         uint64_t hash;
     } mosaic_sources[TS_MOSAIC_EVENTS + TS_BANK_SLOT_COUNT];
     unsigned mosaic_input_channels;
+    uint64_t mosaic_route_id,mosaic_route_epoch;
+    TsMosaicRouting mosaic_route_draft;
+    int mosaic_route_drag,mosaic_route_point,mosaic_route_dry;
     int mosaic_source_filter;
     int mosaic_source_filter_pages[TS_MOSAIC_BROWSER_COUNT];
     int mosaic_source_count, mosaic_source_page, mosaic_source_selected;
@@ -1027,6 +1030,8 @@ enum {
     TS_MOSAIC_MIX_X = 104, TS_MOSAIC_MIX_STEP = 84, TS_MOSAIC_MIX_W = 76,
     TS_MOSAIC_CANVAS_RIGHT = 565,
     TS_MOSAIC_SOURCE_PAGE_Y = 342,
+    TS_ROUTE_DRAW_X=112, TS_ROUTE_DRAW_Y=148, TS_ROUTE_DRAW_W=416, TS_ROUTE_DRAW_H=128,
+    TS_ROUTE_CURVE_X=100, TS_ROUTE_CURVE_Y=101, TS_ROUTE_CURVE_STEP=89,
     TS_MOSAIC_SOURCE_KEYS_X = 64, TS_MOSAIC_SOURCE_KEYS_Y = 62,
     TS_MOSAIC_CANVAS_BOTTOM = 358, TS_MOSAIC_CANVAS_HEIGHT = 292,
     TS_MOSAIC_CARD_MIN_PIXELS = 2, TS_MOSAIC_CARD_HIT_PIXELS = 8,

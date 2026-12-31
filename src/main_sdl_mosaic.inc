@@ -439,6 +439,16 @@ static void mosaic_source_drag(TsUiState *ui,const TsInstrument *instrument,Mosa
             ui->mosaic_sources[n].input_first,ui->mosaic_sources[n].input_channels);
         if(!source)return;
         c->source_drag=(TsMosaicEvent){.source=source,.note_count=1,.notes={60},.gain=1,.tuning={60,0}};
+        if(source->input_first==TS_MOSAIC_CARD){
+            const TsMosaicEvent *feed=ts_mosaic_find(ui->mosaic,ui->mosaic_selected);
+            if(feed && feed->routing.donor)feed=ts_mosaic_find(ui->mosaic,feed->routing.donor);
+            if(!ts_mosaic_can_feed(feed)){
+                c->source_drag=(TsMosaicEvent){0};
+                snprintf(ui->status,sizeof(ui->status),"SELECT AN AUDIO CARD OR LIVE LOOP FIRST / THEN DRAG CARD");
+                return;
+            }
+            c->source_drag.routing.donor=feed->id;
+        }
         ts_mosaic_input_defaults(&c->source_drag);ts_mosaic_input_label(ui->mosaic,&c->source_drag);
     }
     else if(ui->mosaic_sources[n].bank_page==-3 || (ui->mosaic_sources[n].source && ui->mosaic_sources[n].source->pattern)){
@@ -531,6 +541,7 @@ static void mosaic_keyboard_select(SDL_AudioDeviceID device,AudioState *a,TsUiSt
 
 #include "main_sdl_mosaic_clipboard.inc"
 #include "main_sdl_mosaic_grid.inc"
+#include "main_sdl_mosaic_routing.inc"
 #include "main_sdl_mosaic_sources.inc"
 #include "main_sdl_mosaic_array.inc"
 #include "main_sdl_mosaic_arrange.inc"
@@ -612,6 +623,10 @@ static int mosaic_context_event(const SDL_Event *event,SDL_AudioDeviceID device,
             int item=x>=ui->mosaic_context_x && x<ui->mosaic_context_x+180 && y>=ui->mosaic_context_y && y<ui->mosaic_context_y+220?(y-ui->mosaic_context_y-2)/24:-1;
             ui->mosaic_context_open=0;
             if(event->button.button!=SDL_BUTTON_LEFT)return 1;
+            if(item==8 && !ui->tracker_card_target){
+                const TsMosaicEvent *input=ts_mosaic_find(ui->mosaic,ui->mosaic_selected);
+                if(input && input->source->input_first)return mosaic_enter(device,audio,ui,bank,c,input->id);
+            }
             if(item==8 && ui->tracker_card_target){
                 ui->tracker_card_page=0;ui->mosaic_context_open=2;return 1;
             }
@@ -694,6 +709,7 @@ static int mosaic_event(const SDL_Event *event,SDL_Window *window,SDL_AudioDevic
     if(motion)logical_mouse(window,event->motion.x,event->motion.y,&x,&y);
     if(event->type==SDL_MOUSEWHEEL){int mx,my;wheel_event_mouse(event,&mx,&my);logical_mouse(window,mx,my,&x,&y);}
     SDL_Keymod mod=key?(SDL_Keymod)event->key.keysym.mod:SDL_GetModState();
+    if(ui->mosaic_open && ui->mosaic_route_id && mosaic_routing_event(event,device,ui,x,y))return 1;
     if(ui->mosaic_open && !ui_dialog_open(ui) && down && event->button.button==SDL_BUTTON_RIGHT &&
        x>=214 && x<260 && y>=4 && y<20) {begin_mosaic_layout(ui);return 1;}
     if(ui->mosaic_context_open && mosaic_context_event(event,device,audio,ui,instrument,c,x,y))return 1;

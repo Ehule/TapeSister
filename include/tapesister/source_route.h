@@ -6,6 +6,28 @@
 
 typedef struct {const TsSourceFxSends *sends;TsStereoFrame frame;} TsFxContribution;
 enum { TS_FX_MIX_INLINE=8 };
+/* Host-owned scratch for a single sample. A fixed node and a rack id have
+   different address spaces. Zero entries leave the entire graph unchanged. */
+typedef struct {uint32_t node,id;float gain;} TsTimelineReturn;
+typedef struct {
+    TsStereoFrame tiles,manual_keys;
+    int tiles_taken,manual_ready;
+    unsigned count,capacity;
+    TsTimelineReturn *returns;
+} TsTimelineFrame;
+static inline TsStereoFrame ts_timeline_output(const TsTimelineFrame *frame,
+    uint32_t node,uint32_t id,TsStereoFrame wet)
+{
+    if(!frame || !frame->count)return wet;
+    float gain=-1;
+    for(unsigned i=0;i<frame->count;++i){
+        const TsTimelineReturn *r=&frame->returns[i];
+        /* Gallery may have two scenes active on the same processor. */
+        if(r->node==node && r->id==id && r->gain>gain)gain=r->gain;
+    }
+    if(gain>=0){wet.l*=gain;wet.r*=gain;}
+    return wet;
+}
 typedef struct {
     TsStereoFrame graph[TS_MATRIX_DESTINATIONS];
     uint64_t graph_mask, graph_mask_high, graph_mask_top;
@@ -26,6 +48,7 @@ typedef struct {
     unsigned fx_count;
     uint64_t fx_overflow;
     TsFxContribution fx[TS_FX_MIX_INLINE];
+    TsTimelineFrame *timeline; /* Borrowed only during rendering. */
 } TsSourceRouteMix;
 /* Bind a renderer-owned buffer for dense fan-in at the outer render boundary.
    Swap back on exit so nested renderers never share overflow frames. */

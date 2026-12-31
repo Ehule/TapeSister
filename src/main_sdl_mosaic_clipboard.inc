@@ -61,6 +61,7 @@ static void mosaic_clipboard_copy(SDL_AudioDeviceID device,TsUiState *ui,MosaicC
     if(!mosaic_clipboard_clone_sources(copy,NULL,error,sizeof(error))) {
         ts_mosaic_free(copy);snprintf(ui->status,sizeof(ui->status),"COPY FAILED: %.140s",error);return;
     }
+    copy->epoch=ui->mosaic->epoch;
     ts_mosaic_free(c->clipboard);c->clipboard=copy;
     snprintf(ui->status,sizeof(ui->status),"COPIED %d CARD%s / SWITCH CANVAS, SET PLAYHEAD, CTRL+V TO PASTE",count,count==1?"":"S");
 }
@@ -85,6 +86,19 @@ static void mosaic_clipboard_paste(SDL_AudioDeviceID device,TsUiState *ui,Mosaic
     TsMosaic *stage=ts_mosaic_create();char error[160]="NOT ENOUGH MEMORY FOR PASTED CARDS";
     if(!stage){snprintf(ui->status,sizeof(ui->status),"%s",error);return;}
     memcpy(stage->events,c->clipboard->events,sizeof(stage->events));
+    /* A copied phrase plus its windows becomes an independent instrument.
+       A lone window can only keep the original id on its own canvas. */
+    for(int i=0;i<count;++i)if(stage->events[i].routing.donor){
+        TsMosaicEvent *e=&stage->events[i];
+        const TsMosaicEvent *feed=ts_mosaic_find(c->clipboard,e->routing.donor);
+        if(feed){
+            e->routing.donor=m->next_id+(uint64_t)(feed-c->clipboard->events);
+            if(!strncmp(e->name,"CARD ",5))e->name[0]=0;
+        }else if(c->clipboard->epoch!=m->epoch){
+            ts_mosaic_free(stage);
+            snprintf(ui->status,sizeof(ui->status),"COPY THE SOURCE CARD WITH ITS ROUTING WINDOWS");return;
+        }
+    }
     if(!mosaic_clipboard_clone_sources(stage,m,error,sizeof(error))) {
         ts_mosaic_free(stage);snprintf(ui->status,sizeof(ui->status),"PASTE FAILED: %.140s",error);return;
     }
