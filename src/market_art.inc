@@ -1,0 +1,141 @@
+/* Counterweight uses the same PNG reader in the desktop app. Only the
+   detached city and its headless tests need to provide the implementation. */
+#ifdef MARKET_OWN_PNG
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+#endif
+#include "../third_party/stb_image.h"
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+static void load_art(Market *m)
+{
+    static const char *paths[]={"assets/counterweight-elements.png","assets/counterweight-zoya.png",
+        "assets/counterweight-pieces.png","assets/low-market-walk.png"};
+    char *base=SDL_GetBasePath();
+    for(unsigned i=0;i<SDL_arraysize(paths);i++){
+        Atlas *a=&m->art[i];
+        char *full=NULL;
+        if(base && SDL_asprintf(&full,"%s%s",base,paths[i])>0){
+            a->bytes=stbi_load(full,&a->w,&a->h,NULL,4);
+            SDL_free(full);
+        }
+        if(!a->bytes)a->bytes=stbi_load(paths[i],&a->w,&a->h,NULL,4);
+        if(!a->bytes || a->w<32 || a->h<32){
+            stbi_image_free(a->bytes);a->bytes=NULL;continue;
+        }
+        a->cell=a->w/((int[]){3,2,3,4})[i];
+    }
+    SDL_free(base);
+}
+static void free_art(Market *m)
+{
+    for(unsigned i=0;i<SDL_arraysize(m->art);i++){
+        stbi_image_free(m->art[i].bytes);m->art[i].bytes=NULL;
+    }
+}
+/* Project a vertical, camera-facing plane. Interpolate reciprocal depth and
+   texture coordinates per row. Cutout pixels participate in street depth and
+   reflections. Tilt the plane towards the camera under the overhead rig. */
+static void sprite(Market *m,int atlas,int column,int row,float x,float y,float z,float size,int flip)
+{
+    const Atlas *a=&m->art[atlas];
+    if(!a->bytes)return;
+    Vec foot=eye(m,(Vec){x,y,z});
+    if(foot.z<=.18f || fabsf(foot.x)>foot.z+size)return;
+    int r=a->cell;
+    int offset=column*r;
+    /* The second row of the original pieces sheet has narrower poses. */
+    int narrow=atlas==PIECES && row==1;
+    if(narrow)offset=147;
+    if(offset<0 || offset+r>a->w || (row+1)*r>a->h)return;
+    Vec top=eye(m,(Vec){x,y+size,z});
+    if(!m->mirror && m->level<.75f){
+        top.y=foot.y+size*.75f;top.z=foot.z-size*.66f;
+    }
+    if(top.z<=.15f)return;
+    float bottom=m->h*.5f-m->focal*foot.y/foot.z;
+    float upper=m->h*.5f-m->focal*top.y/top.z;
+    if(fabsf(upper-bottom)<1)return;
+    int first=SDL_max(0,(int)floorf(fminf(upper,bottom)));
+    int end=SDL_min(m->h,(int)ceilf(fmaxf(upper,bottom)));
+    int fog=SDL_clamp((int)(foot.z*5)-17,0,185);
+    for(int j=first;j<end;j++){
+        float t=(j+.5f-upper)/(bottom-upper);
+        float q=(1-t)/top.z+t/foot.z;
+        if(q<=0)continue;
+        int v=(int)(r*t/(foot.z*q));
+        if(v<0 || v>=r)continue;
+        float left=m->w*.5f+(foot.x-size*.5f)*q*m->focal;
+        float span=size*q*m->focal,du=r/span;
+        int begin=SDL_max(0,(int)floorf(left)),right=SDL_min(m->w,(int)ceilf(left+span));
+        const Uint8 *pixels=a->bytes+4*((row*r+v)*a->w+offset);
+        float u=(begin+.5f-left)*du;
+        for(int i=begin;i<right;i++,u+=du){
+            if(q<m->inv[j][i])continue;
+            int b=flip?r-1-(int)u:(int)u;
+            if(b<0 || b>=r || (narrow && (b<48 || b>146)))continue;
+            const Uint8 *p=pixels+4*b;
+            if(p[3]<115)continue;
+            Color col=(p[0]<<16)|(p[1]<<8)|p[2];
+            m->rgb[j][i]=mix(col,0xc293cf,fog);
+            m->inv[j][i]=q;
+        }
+    }
+}
+static void shadow(Market *m,float x,float z,float radius)
+{
+    if(m->mirror)return;
+    float dx=x-m->cx,dz=z-m->cz;
+    float ahead=dx*m->s+dz*m->c,right=dx*m->c-dz*m->s;
+    for(int j=0;j<m->h;j++){
+        float slope=(j-m->h*.5f)/m->focal;
+        float q=(m->tilt+slope*m->level)/m->cy;
+        if(q<.01f)continue;
+        float along=((m->level-slope*m->tilt)/q-ahead)*1.65f;
+        if(fabsf(along)>radius)continue;
+        int center=(int)(m->w*.5f+right*m->focal*q),span=(int)(radius*q*m->focal);
+        for(int i=SDL_max(0,center-span);i<SDL_min(m->w,center+span);i++){
+            if(m->inv[j][i]>q+.001f)continue;
+            float cross=(i-center)/(m->focal*q);
+            float gain=1-(cross*cross+along*along)/(radius*radius);
+            if(gain>0)m->rgb[j][i]=mix(m->rgb[j][i],0x160b23,(int)(218*gain));
+        }
+    }
+}
+static void locals(Market *m)
+{
+    Walker *p=&m->player;
+    {
+        shadow(m,-2.11f,2.47f,.75f);
+        if(m->avatar==1)sprite(m,PIECES,1,1,-2.11f,-.17f,2.47f,2.34f,0);
+        else sprite(m,ZOYA,0,0,-2.11f,-.06f,2.47f,2.04f,0);
+    }
+    if(m->avatar!=2){
+        shadow(m,-1.15f,2.54f,.47f);
+        sprite(m,ELEMENTS,0,0,-1.15f,-.045f,2.54f,.97f,0);
+    }
+    shadow(m,-2.72f,1.44f,1.17f);
+    sprite(m,PIECES,2,0,-3.12f,-.132f,1.83f,1.094f,0);
+    sprite(m,PIECES,2,0,-2.555f,-.124f,1.52f,1.02f,0);
+    sprite(m,PIECES,0,0,-3.12f,.532f,1.84f,.891f,0);
+    sprite(m,PIECES,1,0,-1.95f,-.136f,1.39f,.785f,0);
+    shadow(m,3.84f,3.7f,.9f);
+    sprite(m,PIECES,0,0,3.84f,-.19f,3.7f,1.24f,0);
+    if(!p->driver && m->art[WALK].bytes){
+        int frame=0,cat=m->avatar==2;
+        if(p->coast>.15f){
+            static const int stride[]={1,0,2,0,3,0,2,0};
+            frame=stride[(unsigned)(p->step*1.27324f)%8];
+        }
+        shadow(m,p->x,p->z,cat?.45f:.83f);
+        sprite(m,WALK,frame,m->avatar,p->x,-.045f,p->z,cat?1.03f:2.11f,0);
+    }
+}

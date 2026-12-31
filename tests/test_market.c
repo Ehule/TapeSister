@@ -201,6 +201,12 @@ static void vehicle_test(void)
 }
 static void display_test(void)
 {
+    for(int i=0;i<ART_COUNT;i++)assert(city->art[i].bytes);
+    for(int i=0;i<3;i++){
+        press(SDL_SCANCODE_C);
+        assert(city->avatar==(i+1)%3);
+        paint(city);
+    }
     int original=city->quality;
     Walker p=city->player;
     for(int i=0;i<PRESETS;i++){

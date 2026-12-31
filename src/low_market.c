@@ -6,6 +6,8 @@
 
 enum { W=640,H=360, MAX_W=960,MAX_H=540, MINT=0x8ce1c8,GOLD=0xffbd70,INK=0x160f23 };
 typedef unsigned int Color;
+enum { ELEMENTS, ZOYA, PIECES, WALK, ART_COUNT };
+typedef struct { Uint8 *bytes; int w,h,cell; } Atlas;
 typedef struct { float x,y,z; } Vec;
 typedef struct { float x,z,w,d,h; } Block;
 static const Block blocks[]={
@@ -33,6 +35,8 @@ typedef struct {
     Uint8 keys[SDL_NUM_SCANCODES];
     Walker player;
     MarketSpace space;
+    Atlas art[ART_COUNT];
+    int avatar;
     float cx,cz,cy,s,c,tilt,level,focal;
     float time,heading,radius,lift;
     int w,h,mirror,local;
@@ -148,6 +152,7 @@ static void fill(Market *m,int x,int y,int w,int h,Color c)
     for(int j=SDL_max(0,y);j<bottom;j++)
         for(int i=SDL_max(0,x);i<end;i++)m->rgb[j][i]=c;
 }
+#include "market_art.inc"
 #include "market_models.inc"
 #include "market_street.inc"
 #include "market_view.inc"
@@ -175,6 +180,7 @@ void market_close(void)
 {
     if(!city)return;
     publish_pose(NULL);
+    free_art(city);
     if(city->quality!=city->initial_quality)preference(city,1);
     if(city->texture)SDL_DestroyTexture(city->texture);
     if(city->renderer)SDL_DestroyRenderer(city->renderer);
@@ -227,6 +233,7 @@ int market_open(void)
     SDL_SetTextureScaleMode(m->texture,SDL_ScaleModeLinear);
     reset_market(&m->player);
     m->quality=STANDARD;
+    load_art(m);
     preference(m,0);m->initial_quality=m->quality;
     m->id=SDL_GetWindowID(m->window);
     publish_pose(m);
@@ -258,7 +265,7 @@ int market_event(const SDL_Event *e)
     case SDL_SCANCODE_UP:case SDL_SCANCODE_DOWN:case SDL_SCANCODE_LEFT:case SDL_SCANCODE_RIGHT:
     case SDL_SCANCODE_LSHIFT:case SDL_SCANCODE_RSHIFT:case SDL_SCANCODE_ESCAPE:
     case SDL_SCANCODE_1:case SDL_SCANCODE_2:case SDL_SCANCODE_3:
-    case SDL_SCANCODE_G:case SDL_SCANCODE_E:case SDL_SCANCODE_V:
+    case SDL_SCANCODE_C:case SDL_SCANCODE_G:case SDL_SCANCODE_E:case SDL_SCANCODE_V:
     case SDL_SCANCODE_M:case SDL_SCANCODE_B:
     case SDL_SCANCODE_R:case SDL_SCANCODE_H:case SDL_SCANCODE_P:break;
     default:return 0; /* Keep TapeSister transport and panic available. */
@@ -270,6 +277,7 @@ int market_event(const SDL_Event *e)
     if(k==SDL_SCANCODE_B && !m->standalone)m->array^=1;
     if(k==SDL_SCANCODE_V)m->dry=!m->dry;
     if(k==SDL_SCANCODE_H)m->help=!m->help;
+    if(k==SDL_SCANCODE_C && !m->player.driver)m->avatar=(m->avatar+1)%3;
     if(k==SDL_SCANCODE_G){
         m->quality=(m->quality+1)%PRESETS;
     }

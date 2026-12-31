@@ -29,6 +29,7 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | M | Mute or restore the three parts | Same |
 | V | Switch city acoustics / dry sound | Same |
 | B | Stereo / speaker array in TapeSister | Same |
+| C | Switch Sasna / Zoya / Zoya the cat | Switch after stepping out |
 | G | Cycle graphics | Same |
 | H | Pause travel and open help | Same |
 | Esc | Dismiss help or close the city | Same |
@@ -36,6 +37,13 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 Movement takes over from the tour immediately. Steering depends on speed and
 reverses when backing up. The chase camera rises in tight spaces. If both
 doors and the ends of the van are blocked, move to an open spot to exit.
+
+## Characters
+
+Press C on foot. Walking poses use rear-view artwork. The market vendors,
+cat and crates use the original Counterweight sheets with depth testing and
+reflections. Keep the assets folder beside the executable. If the walk sheet
+is missing, the earlier polygon walker remains available.
 
 ## Graphics
 

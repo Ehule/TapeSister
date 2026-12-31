@@ -8,6 +8,7 @@ on:
       - ".github/install-native-sdl2.sh"
       - "scripts/check-native-sdl2.sh"
       - "src/main_sdl_recall*.inc"
+      - "assets/low-market-*.png"
       - "src/low_market.*"
       - "src/market_*"
       - "tests/test_market.c"
@@ -179,15 +180,15 @@ jobs:
         if: github.event_name == 'pull_request'
         run: ctest --test-dir build --output-on-failure -R test_identity_packaging
       - name: Run full release regression suite
-        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'games/03-') || startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-')
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'games/03-') || startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-') || startsWith(github.head_ref, 'games/08-') || startsWith(github.head_ref, 'games/09-')
         run: ctest --test-dir build --output-on-failure
       - name: Stage the standalone Low Market preview
-        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-')
+        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-') || startsWith(github.head_ref, 'games/08-') || startsWith(github.head_ref, 'games/09-')
         run: |
           cmake --install build --component LowMarket --prefix market
           tar -czf LowMarket-Linux.tar.gz -C market .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-')
+        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-') || startsWith(github.head_ref, 'games/08-') || startsWith(github.head_ref, 'games/09-')
         with:
           path: LowMarket-Linux.tar.gz
           archive: false
@@ -289,18 +290,18 @@ jobs:
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure -R test_identity_packaging
       - name: Run full release regression suite
-        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'games/03-') || startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-')
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'games/03-') || startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-') || startsWith(github.head_ref, 'games/08-') || startsWith(github.head_ref, 'games/09-')
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
       # Match powershell.exe used by the documented MSYS2 build command.
       - name: Stage the standalone Low Market preview
-        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-')
+        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-') || startsWith(github.head_ref, 'games/08-') || startsWith(github.head_ref, 'games/09-')
         shell: msys2 {0}
         run: |
           cmake --install build --component LowMarket --prefix market
           powershell.exe -NoProfile -Command "Compress-Archive -Path market/* -DestinationPath LowMarket-Windows.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-')
+        if: startsWith(github.head_ref, 'games/04-') || startsWith(github.head_ref, 'games/05-') || startsWith(github.head_ref, 'games/06-') || startsWith(github.head_ref, 'games/07-') || startsWith(github.head_ref, 'games/08-') || startsWith(github.head_ref, 'games/09-')
         with:
           path: LowMarket-Windows.zip
           archive: false

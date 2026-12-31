@@ -94,13 +94,17 @@ static void hud(Market *m)
         snprintf(line,sizeof line,"E DRIVE %s",voices_ui[close]);
         label(m,244,298,2,line,accents[close]);
     }
+    if(!p->driver && close<0){
+        panel(m,470,291,156,22);
+        label(m,481,299,1,((const char*[]){"C   SASNA","C   ZOYA","C   ZOYA THE CAT"})[m->avatar],MINT);
+    }
     if(m->help){
         panel(m,99,53,442,256);
         label(m,118,72,2,"GRAND THEFT AUDIO",MINT);
         const char *lines[]={"FIND THE THREE SPEAKER VANS",
             "W S  WALK OR DRIVE    A D  STEER","ARROWS  MOVE AND TURN",
             "SHIFT  RUN OR BRAKE","E  ENTER OR LEAVE WHEN STOPPED",
-            "P  TOUR FROM START  /  STOP TOUR","R  RESTORE VANS AND RESET",
+            "P  TOUR FROM START  /  STOP TOUR","R  RESET     C  CHANGE CHARACTER",
             "1 2 3  MUTE VAN    M  MUTE ALL",
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
             "V  CITY / DRY    X  OBSTRUCTED",

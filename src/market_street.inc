@@ -202,5 +202,6 @@ static void scene(Market *m)
         box(m,x,0,z,i<2?33:.1f,1.2f,i<2?.1f:33,0x623e54);
     }
     for(int i=0;i<VANS;i++)van(m,i);
-    if(!m->player.driver && !m->mirror)actor(m);
+    locals(m);
+    if(!m->player.driver && !m->mirror && !m->art[WALK].bytes)actor(m);
 }
