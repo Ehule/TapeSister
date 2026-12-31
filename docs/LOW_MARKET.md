@@ -22,6 +22,46 @@ then back away or turn around. Move all six for the optional placement
 goal. Starting a tour restores van parking. A moved tile under a
 returning van goes back to its original position.
 
+## The relay circuit
+
+Low Market is now the southwest corner of a nine-block city. Press **Tab**
+to pause travel and check the map. North is up. Crosses show sound tiles,
+squares are vans and diamonds are relays. The letter by each tile at its
+original location matches a relay. A filled diamond means it is live.
+The dotted line shows the longer tour. Echo Court occupies the centre.
+The narrow alley east of the court lets you cut through the warehouses.
+
+Discover either sound in a pair and visit the matching relay. Stop by
+the cabinet and press **X** to send that sound to Echo Court. It plays
+at the original tile, at the cabinet and through a speaker in the court.
+You can leave the tile where it is. If you have both sounds, X switches
+between them. Each relay uses the same material as its tiles, including
+your WAVs or Mosaic extracts.
+
+| Relay | Location | Sounds | Court key |
+| --- | --- | --- | --- |
+| A · Foundry | East road under the steel gantry | Ember or Void | 4 |
+| B · Glasshouse | Northwest beneath the hanging garden | Water or Brass | 5 |
+| C · High Wire | North road under the radio mast | Coil or Wind | 6 |
+
+For a first trip, walk toward the orange van and press **E** when
+prompted. Press **J** for the relay tour. It collects at least one sound
+for each relay, brakes at each unlinked cabinet and waits for **X**.
+It ends inside the ring in Echo Court. You can also walk the route or
+link the stations in any order yourself. Press J again to stop the tour.
+
+Once all three are linked, **X** in Echo Court cycles through the three
+returns and the full mix. Solo affects the court speakers. The original
+street sources, district cabinets and vans continue playing. Press
+**4**, **5** or **6** in the court to swap a pair if you have found both
+tiles. Find all six for eight possible combinations. Try muting the vans,
+starting a take with **F2** and moving between the speakers as you swap.
+The three inputs share the city clock. O mutes the tiles and their relays.
+
+Both tours restore parking, keep discoveries and links and bring up the
+full court mix. The map leaves sound and recording running. Progress lasts
+until R or closing the city.
+
 ## Start
 
 Run LowMarket by itself, or set `grand_theft_audio=yes` under [Games] in
@@ -46,6 +86,10 @@ start. Use manual controls to keep a custom arrangement of the three vans.
 | E | Talk at the stall, take a tile or board a van | Step out when stopped |
 | Q | Carry or place a tile | Step out first |
 | P | Start or stop a guided walk | Start or stop a guided drive |
+| J | Start or stop the relay walk | Start or stop the relay drive |
+| Tab | City map and relay status | Same |
+| X | Link a relay or solo a court speaker | Stop to link |
+| 4 / 5 / 6 | Switch a linked pair in Echo Court | Same |
 | R | Reset the street and discoveries | Leave the vehicle and reset |
 | 1 / 2 / 3 | Toggle drone / percussion / FM bells | Same |
 | O | Mute or restore the discovered tiles | Same |
@@ -122,6 +166,10 @@ The indicator bars represent estimated direct level, not peak meters.
 | --- | --- |
 | Market | Shorter, darker reflections near the awnings |
 | Bridge | A return from the deck, a second slap and a brighter, longer decay |
+| Foundry | A metallic return beneath the gantry |
+| Glasshouse | A softer response beneath hanging plants |
+| Echo Court | Three separate returns and a moderate tail |
+| Cut Through | Close echoes off the warehouse walls |
 | Lane | More distinct side echoes between hard walls |
 | Open air | A quieter tail and a clearer direct sound |
 

@@ -1,11 +1,13 @@
 /* Distances are metres. Local +Z is forward and heading increases clockwise. */
-enum { VANS=3 };
+enum { VANS=3, MARKET_TOUR=1, CITY_TOUR=2 };
+static const float van_width=1.17f,van_length=2.27f; /* half extents */
 typedef struct { float x,z,yaw,wheel; } Van;
 typedef struct {
     float x,z,angle,step; /* step is one full left/right cycle in radians */
     int running;
     int found,auto_walk,next,tiles;
     int talk,held,placed;
+    int patch[RELAYS],solo; /* One-based tile and monitor IDs. Zero is off / full mix. */
     struct { float x,z; } spot[MARKET_TILES];
     Van rig[VANS];
     int driver; /* zero on foot, otherwise 1..3 */
@@ -17,11 +19,49 @@ static const SoundObject objects[MARKET_TILES]={
     {-1.69f,5.62f,"WATER"},{1.53f,16.7f,"BRASS"},{8,24.52f,"COIL"},
     {23.34f,18.35f,"EMBER"},{20.58f,7.1f,"WIND"},{10,2.47f,"VOID"}
 };
+typedef struct { const char *name; int pair[2]; float yaw; } Station;
+static const Station stations[RELAYS]={
+    {"FOUNDRY",{3,5},-1.5707963f},{"GLASSHOUSE",{0,1},1.5707963f},
+    {"HIGH WIRE",{2,4},3.14159265f}
+};
+static int near_station(const Walker *p)
+{
+    for(int i=0;i<RELAYS;i++){
+        Block b=blocks[FIRST_RELAY+i];
+        if(hypotf(p->x-b.x,p->z-b.z)<5.8f)return i;
+    }
+    return -1;
+}
+static int in_court(const Walker *p)
+{
+    return fabsf(p->x-33)<8 && fabsf(p->z-34)<8;
+}
+static int linked(const Walker *p)
+{
+    int n=0;
+    for(int i=0;i<RELAYS;i++)n+=p->patch[i]!=0;
+    return n;
+}
+static int next_patch(const Walker *p,int id)
+{
+    int a=stations[id].pair[0],b=stations[id].pair[1];
+    if(p->patch[id]==a+1 && (p->tiles&(1<<b)))return b+1;
+    if(p->tiles&(1<<a))return a+1;
+    if(p->tiles&(1<<b))return b+1;
+    return 0;
+}
 static const Van parking[VANS]={
     {3.22f,8,-.28f,0},{19,26.65f,-1.5708f,0},{16,-2.65f,1.5708f,0}
 };
-static const Block route[]={{0,6,0,0,0},{0,23,0,0,0},{22,23,0,0,0},
-                            {22,1,0,0,0},{17,1,0,0,0},{0,1,0,0,0}};
+typedef struct { float x,z; int stop; } Waypoint;
+static const Waypoint route[]={{0,6,0},{0,23,0},{22,23,0},{22,1,0},{17,1,0},{0,1,0}};
+/* Pick up a usable input for each relay before leaving the old streets.
+   A stop waits for an actual patch. Nothing is awarded by the tour. */
+static const Waypoint circuit[]={
+    {0,6,0},{0,23,0},{22,23,0},{22,1,0},{66,1,0},{66,12,FOUNDRY+1},
+    {66,67,0},{55,67,HIGH_WIRE+1},{0,67,0},{0,56,GLASSHOUSE+1},
+    {0,45,0},{22,45,0},{22,34,0},{33,34,0}
+};
 static void reset_market(Walker *p)
 {
     *p=(Walker){0};
@@ -37,7 +77,7 @@ static float approach(float a,float b,float amount)
 static float distance_to_van(const Van *v,float x,float z)
 {
     float c=cosf(v->yaw),s=sinf(v->yaw),dx=x-v->x,dz=z-v->z;
-    return hypotf(fmaxf(0,fabsf(dx*c-dz*s)-1.1f),fmaxf(0,fabsf(dx*s+dz*c)-2.15f));
+    return hypotf(fmaxf(0,fabsf(dx*c-dz*s)-van_width),fmaxf(0,fabsf(dx*s+dz*c)-van_length));
 }
 static int nearby(const Walker *p)
 {
@@ -49,26 +89,36 @@ static int nearby(const Walker *p)
     }
     return best;
 }
-static int clear_at(const Walker *p,float x,float z,float r)
+static Block obstacle(unsigned i)
 {
-    if(x < -5+r || x>26.5f-r || z < -5+r || z>28-r)return 0;
-    for(unsigned i=0;i<SDL_arraysize(blocks);i++){
-        Block b=blocks[i];
-        if(fabsf(x-b.x)<b.w*.5f+r && fabsf(z-b.z)<b.d*.5f+r)return 0;
+    return i<SDL_arraysize(blocks)?blocks[i]:furniture[i-SDL_arraysize(blocks)];
+}
+static int clear_above(const Walker *p,float x,float z,float r,float height)
+{
+    if(x<WEST_EDGE+r || x>EAST_EDGE-r || z<SOUTH_EDGE+r || z>NORTH_EDGE-r)return 0;
+    for(unsigned i=0;i<SDL_arraysize(blocks)+SDL_arraysize(furniture);i++){
+        Block b=obstacle(i);
+        if(height>b.h+r)continue;
+        float dx=fabsf(x-b.x)-b.w*.5f,dz=fabsf(z-b.z)-b.d*.5f;
+        if(dx<r && dz<r && (dx<=0 || dz<=0 || dx*dx+dz*dz<r*r))return 0;
     }
-    for(int i=0;i<VANS;i++)
+    if(height<2.8f+r)for(int i=0;i<VANS;i++)
         if(p->driver!=i+1 && distance_to_van(&p->rig[i],x,z)<r)return 0;
     return 1;
+}
+static int clear_at(const Walker *p,float x,float z,float r)
+{
+    return clear_above(p,x,z,r,0);
 }
 /* Separating axes of the van and the obstacle. Stop corners as well as centres. */
 static int fits(const Walker *p,int self,Van v)
 {
-    const float w=1.11f,d=2.22f;
+    const float w=van_width,d=van_length;
     float c=cosf(v.yaw),s=sinf(v.yaw),ac=fabsf(c),as=fabsf(s);
     float rx=w*ac+d*as,rz=w*as+d*ac;
-    if(v.x-rx< -5 || v.z-rz< -5 || v.x+rx>26.5f || v.z+rz>28)return 0;
-    for(unsigned i=0;i<SDL_arraysize(blocks);i++){
-        Block b=blocks[i];
+    if(v.x-rx<WEST_EDGE || v.z-rz<SOUTH_EDGE || v.x+rx>EAST_EDGE || v.z+rz>NORTH_EDGE)return 0;
+    for(unsigned i=0;i<SDL_arraysize(blocks)+SDL_arraysize(furniture);i++){
+        Block b=obstacle(i);
         float x=b.x-v.x,z=b.z-v.z,u=.5f*b.w,t=.5f*b.d;
         if(fabsf(x)<rx+u && fabsf(z)<rz+t &&
            fabsf(x*c-z*s)<w+u*ac+t*as && fabsf(x*s+z*c)<d+u*as+t*ac)return 0;
@@ -150,12 +200,14 @@ static void interact(Walker *p)
     }
     p->blocked=1;
 }
-static void tour(Walker *p)
+static void tour(Walker *p,int kind)
 {
-    if(p->auto_walk){p->auto_walk=0;return;}
+    if(p->auto_walk==kind){p->auto_walk=0;return;}
     Walker saved=*p;
     int id=p->driver,found=p->found,tiles=p->tiles;
     reset_market(p);p->found=found;p->tiles=tiles;
+    memcpy(p->patch,saved.patch,sizeof p->patch);
+    /* A fresh tour brings all previously linked returns back up. */
     if(id){
         p->rig[id-1]=(Van){0,1,0,0};
         follow_van(p,id-1);
@@ -170,7 +222,19 @@ static void tour(Walker *p)
         }
     }
     if(saved.held)hold_tile(p,saved.held-1);
-    p->auto_walk=1;
+    p->auto_walk=kind;
+}
+static Waypoint destination(const Walker *p)
+{
+    return p->auto_walk==CITY_TOUR?circuit[p->next]:route[p->next];
+}
+static int route_end(const Walker *p)
+{
+    return p->next+1==(int)(p->auto_walk==CITY_TOUR?SDL_arraysize(circuit):SDL_arraysize(route));
+}
+static int waiting(const Walker *p,Waypoint b)
+{
+    return b.stop && !p->patch[b.stop-1];
 }
 static void drive(Walker *p,float dt,float throttle,float turn,int brake)
 {
@@ -179,14 +243,18 @@ static void drive(Walker *p,float dt,float throttle,float turn,int brake)
     if(p->auto_walk){
         /* Look ahead through each corner, following the same steering and
            collision model as the player. Slow to a stop at the last junction. */
-        Block b=route[p->next];
+        Waypoint b=destination(p);
         float dx=b.x-p->x,dz=b.z-p->z,dist=hypotf(dx,dz);
         float angle=remainderf(atan2f(dx,dz)-p->angle,6.2831853f);
         turn=SDL_clamp(angle*2.6f,-1.f,1.f);
         throttle=.58f;
-        if(p->next==5 && dist<2.0f)brake=1;
-        if(p->next==5 && brake && fabsf(p->speed)<.15f){p->auto_walk=0;p->speed=0;}
-        if(p->next<5 && dist<3.45f)p->next=p->next==3?5:p->next+1;
+        if(route_end(p) || waiting(p,b)){
+            if(dist<2.0f)brake=1;
+            if(brake && fabsf(p->speed)<.15f){
+                if(route_end(p))p->auto_walk=0;
+                p->speed=0;
+            }
+        }else if(dist<3.45f)p->next+=p->auto_walk==MARKET_TOUR && p->next==3?2:1;
     }
     p->blocked=0;
     p->brake=brake || throttle*p->speed<0;
@@ -213,11 +281,12 @@ static void walk(Walker *p,float dt,float forward,float sideways,float turn,int 
     }else{
         p->angle=remainderf(p->angle+turn*dt*2.3f,6.28318531f);
         if(p->auto_walk){
-            Block target=route[p->next];
+            Waypoint target=destination(p);
             float dx=target.x-p->x,dz=target.z-p->z;
             float diff=remainderf(atan2f(dx,dz)-p->angle,6.2831853f);
             if(dx*dx+dz*dz<.09f){
-                if(++p->next==(int)SDL_arraysize(route))p->auto_walk=p->next=0;
+                if(route_end(p))p->auto_walk=p->next=0;
+                else if(!waiting(p,target))p->next++;
             }else{
                 p->angle+=SDL_clamp(diff,-dt*2.6f,dt*2.6f);
                 forward=fabsf(diff)<.08f;

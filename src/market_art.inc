@@ -185,7 +185,17 @@ static void locals(Market *m)
         float s=sinf(p->angle),c=cosf(p->angle);
         float x=p->x+1.35f*s+1.44f*c,z=p->z+1.35f*c-1.44f*s;
         if(p->talk){x=-1.316f;z=3.15f;}
-        else if(!clear_at(p,x,z,.22f)){x=p->x+.57f*c;z=p->z-.57f*s;}
+        else{
+            /* Test the space between the pair, too. A clear endpoint may
+               be on the opposite side of a crate or a narrow pier. */
+            for(int i=1;i<=7;i++){
+                float u=i/7.f;
+                if(clear_at(p,p->x+u*(x-p->x),p->z+u*(z-p->z),.25f))continue;
+                x=p->x+.72f*c;z=p->z-.72f*s;
+                if(!clear_at(p,x,z,.25f)){x=p->x-.72f*c;z=p->z+.72f*s;}
+                break;
+            }
+        }
         if(clear_at(p,x,z,.22f)){
             if(!p->talk)walker_art(m,2,x,z,1);
             else{
