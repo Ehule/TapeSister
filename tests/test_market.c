@@ -3,6 +3,7 @@
 #endif
 #define SDL_MAIN_HANDLED
 #define TS_SESTRA_TEST 1
+static int test_with_content;
 #include "../src/low_market.c"
 #include "../src/market_mosaic.h"
 #include <assert.h>
@@ -958,6 +959,149 @@ static void release(SDL_Scancode code)
     e.type=SDL_KEYUP;e.key.windowID=city->id;e.key.keysym.scancode=code;
     assert(market_event(&e));
 }
+static void creamery_test(void)
+{
+    Market *m=city;
+    Creamery *c=&m->creamery;
+    Walker *p=&m->player;
+    /* This suite ships without the private reel or album. The building,
+       street controls, safety of the threshold and balcony still work. */
+    assert(!c->reel && !creamery_audio_ready());
+    int avatar=m->avatar;
+    press(SDL_SCANCODE_C);release(SDL_SCANCODE_C);
+    assert(m->avatar==(avatar+1)%3);
+    press(SDL_SCANCODE_L);assert(m->east.page==EAST_GUIDE);
+    press(SDL_SCANCODE_C);release(SDL_SCANCODE_C);
+    assert(!m->east.page && !p->room && !c->inside && clear_at(p,p->x,p->z,.32f));
+    for(int i=0;i<600 && !c->inside;i++){
+        walk(p,.01f,1,0,0,0);
+        creamery_approach(m,.01f,1);
+    }
+    assert(c->inside && !c->upper && !c->show && fabsf(p->x-95)<1.13f);
+    float x=p->x,z=p->z;
+    paint(m);assert(!c->pixels && m->inv[m->h/2][m->w/2]>0);
+    press(SDL_SCANCODE_RETURN);assert(!c->show);
+    for(unsigned i=0;i<SDL_arraysize(creamery_plinths);i++){
+        Block b=creamery_plinths[i];assert(!creamery_clear(b.x,b.z));
+    }
+    assert(!creamery_clear(3.5f,4) && !creamery_clear(0,11.97f));
+    press(SDL_SCANCODE_W);
+    for(int i=0;i<300;i++)creamery_walk(m,.01f);
+    release(SDL_SCANCODE_W);
+    float down=c->z;assert(down>5 && p->x==x && p->z==z);
+    press(SDL_SCANCODE_U);assert(c->upper);
+    press(SDL_SCANCODE_W);press(SDL_SCANCODE_A);
+    for(int i=0;i<450;i++)creamery_walk(m,.01f);
+    assert(c->z<=5.7f && c->x>=-3.25f && c->pitch>0);
+    paint(m);assert(m->cy>7.36f);
+    press(SDL_SCANCODE_P);assert(fabsf(c->x+.45f)<.001f && !c->washer);
+    for(int i=1;i<=4;i++){press(SDL_SCANCODE_I);assert(c->mirror==i%4);paint(m);}
+    press(SDL_SCANCODE_J);assert(c->washer==1);
+    press(SDL_SCANCODE_J);assert(c->washer==2);
+    press(SDL_SCANCODE_J);assert(c->washer==1);
+    press(SDL_SCANCODE_K);assert(!c->washer);
+    press(SDL_SCANCODE_H);assert(c->guide);
+    press(SDL_SCANCODE_ESCAPE);assert(c->inside && !c->guide);
+    press(SDL_SCANCODE_U);assert(!c->upper && c->z==down);
+    press(SDL_SCANCODE_R);assert(c->inside && p->x==x && p->z==z);
+    press(SDL_SCANCODE_M);assert(m->muted==7 && m->quiet_tiles);
+    press(SDL_SCANCODE_M);assert(!m->muted && !m->quiet_tiles);
+    press(SDL_SCANCODE_ESCAPE);assert(!c->inside && p->x==x && p->z==z);
+    press(SDL_SCANCODE_E);assert(c->door && !c->inside);
+    press(SDL_SCANCODE_E);assert(c->inside);
+    press(SDL_SCANCODE_S);
+    for(int i=0;i<80 && c->inside;i++)creamery_walk(m,.01f);
+    assert(!c->inside && p->x==x && p->z==z);
+    /* No drift across a wrap at standard, resampled or high device rates. */
+    const unsigned rates[]={44100,48000,96000};
+    for(unsigned j=0;j<SDL_arraysize(rates);j++){
+        unsigned frame=MARCH_FRAMES-MARCH_RATE,fraction=0;
+        for(unsigned t=0;t<rates[j];t++)creamery_step(&frame,&fraction,rates[j]);
+        assert(!frame && !fraction);
+    }
+    Uint8 bad[32]="SESTRAM1";
+    SDL_RWops *file=SDL_RWFromConstMem(bad,sizeof bad);
+    assert(file && !creamery_index(c,file));SDL_RWclose(file);
+    m->avatar=avatar;reset_market(p);threshold(m);c->open=c->prompt=0;
+    publish_pose(m);
+}
+static void quay_test(void)
+{
+    Market *m=city;Walker *p=&m->player;Quay *q=&m->quay;
+    assert(!q->inside && q->notch==2 && q->drone==1 && !q->edition && !q->tea);
+    press(SDL_SCANCODE_L);press(SDL_SCANCODE_Q);release(SDL_SCANCODE_Q);
+    assert(!m->east.page && !p->room && clear_at(p,p->x,p->z,.38f));
+    for(int i=0;i<600 && !q->inside;i++){
+        walk(p,.01f,1,0,0,0);quay_approach(m,.01f,1);
+    }
+    assert(q->inside && !m->creamery.inside);
+    float x=p->x,z=p->z;
+    assert(!quay_clear(-6,11) && !quay_clear(-3.5f,12) && !quay_clear(0,24));
+    assert(!quay_clear(11,7) && !quay_clear(-11,7) && !quay_clear(11,39));
+    for(int i=0;i<=360;i++)assert(quay_clear(15.9f,6+i*.1f));
+    for(int i=1;i<=9;i++){
+        press(SDL_SCANCODE_1+i-1);release(SDL_SCANCODE_1+i-1);
+        assert(quay_place(q)==i && quay_clear(q->x,q->z));
+        m->view.first=1;
+        paint(m);assert(m->cx==q->x && m->cz==q->z && !m->mirror);
+        m->view.first=0;m->view.reach=-1;paint(m);
+        assert(hypotf(m->cx-q->x,m->cz-q->z)>1 && !m->mirror);
+    }
+    int ink=q->ink;
+    press(SDL_SCANCODE_1);press(SDL_SCANCODE_E);assert(q->ink==(ink^(1<<quay_stripe())));
+    press(SDL_SCANCODE_4);publish_pose(m);
+    for(int i=0;i<QUAY_SOURCES;i++)assert(!quay_bus.l[i] && !quay_bus.r[i]);
+    press(SDL_SCANCODE_E);publish_pose(m);
+    assert(quay_bus.press==1 && quay_bus.ink==(unsigned)q->ink && quay_bus.l[3]>0);
+    press(SDL_SCANCODE_E);assert(q->edition==2);
+    int home=q->ink;
+    press(SDL_SCANCODE_Z);assert(quay_ink(q)==Q_SEAT && q->ink==home);
+    press(SDL_SCANCODE_X);assert(quay_ink(q)==Q_FOLD && q->ink==home);
+    press(SDL_SCANCODE_1);press(SDL_SCANCODE_E);
+    assert(quay_ink(q)!=Q_FOLD && q->ink==home);
+    press(SDL_SCANCODE_Y);assert(!q->loan && quay_ink(q)==home);
+    press(SDL_SCANCODE_6);publish_pose(m);assert(!quay_bus.l[2]);
+    press(SDL_SCANCODE_E);publish_pose(m);assert(quay_bus.r[2]>0);
+    press(SDL_SCANCODE_8);press(SDL_SCANCODE_E);assert(q->notch==3);
+    int strikes[]={16,14,10,4,0};
+    for(int j=0;j<5;j++){
+        int count=0;
+        for(unsigned k=0;k<QUAY_N;k+=QUAY_WAVE)count+=quay_crest(k,j)==0;
+        assert(count==strikes[j]);
+    }
+    for(int j=0;j<2;j++){
+        press(j?SDL_SCANCODE_9:SDL_SCANCODE_3);press(SDL_SCANCODE_E);assert(q->ride);
+        for(int i=0;i<1001;i++)quay_walk(m,.01f);
+        assert(!q->ride && (j?q->z<14:q->z>32) && quay_clear(q->x,q->z));
+    }
+    press(SDL_SCANCODE_7);publish_pose(m);
+    MarketAudio a={0};double power=0;
+    assert(market_audio_begin(&a,48000,0));
+    for(int i=0;i<48000;i++){
+        MarketFrame f=market_audio_frame(&a);
+        assert(isfinite(f.left) && isfinite(f.right));power+=f.left*f.left+f.right*f.right;
+    }
+    assert(power>1 && a.quay.frame==QUAY_RATE);
+    press(SDL_SCANCODE_M);publish_pose(m);assert(market_audio_begin(&a,48000,0));
+    for(int i=0;i<1000;i++){
+        MarketFrame f=market_audio_frame(&a);assert(!f.left && !f.right);
+    }
+    press(SDL_SCANCODE_M);press(SDL_SCANCODE_E);assert(q->drone==2);
+    press(SDL_SCANCODE_E);assert(!q->drone);
+    press(SDL_SCANCODE_T);assert(q->sky==1);
+    press(SDL_SCANCODE_H);assert(q->help);
+    press(SDL_SCANCODE_ESCAPE);assert(!q->help && q->inside);
+    press(SDL_SCANCODE_ESCAPE);assert(!q->inside && p->x==x && p->z==z);
+    press(SDL_SCANCODE_E);assert(q->inside);
+    press(SDL_SCANCODE_S);for(int i=0;i<55 && q->inside;i++)quay_walk(m,.01f);
+    assert(!q->inside);
+    for(unsigned rate=8000;rate<=384000;rate*=2){
+        unsigned f=QUAY_N-QUAY_RATE,u=0;
+        for(unsigned k=0;k<rate;k++)quay_advance(&f,&u,rate);
+        assert(!f && !u);
+    }
+    reset_market(p);threshold(m);publish_pose(m);
+}
 static void weather_test(void)
 {
     Market *m=city;
@@ -1204,17 +1348,155 @@ static void east_test(void)
     assert(!memcmp(&before,&m->score.progress,sizeof before));
     memset(e,0,sizeof *e);memset(m->keys,0,sizeof m->keys);reset_market(p);center_view(m);
 }
+/* The renderer must be inaudible, including during a crossing. Compare
+   the whole next audio block to a clone with no camera command. */
+static void compare_perspective(Market *m)
+{
+    MarketAudio control={0},switched;
+    int first=m->view.first || m->view.seat;
+    unsigned place=location_id(m),request=atomic_load(&march_request);
+    float yaw=listener_yaw(m);
+    int dry=m->dry;
+    publish_pose(m);assert(market_audio_begin(&control,48000,0));
+    for(int i=0;i<4096;i++)market_audio_frame(&control);
+    switched=control;
+    publish_pose(m);assert(market_audio_begin(&control,48000,0));
+    press(SDL_SCANCODE_F5);release(SDL_SCANCODE_F5);
+    paint(m);publish_pose(m);
+    assert(first!=(m->view.first || m->view.seat));
+    assert(location_id(m)==place && yaw==listener_yaw(m) && dry==m->dry);
+    assert(atomic_load(&march_request)==request);
+    assert(market_audio_begin(&switched,48000,0));
+    for(int i=0;i<8192;i++){
+        MarketFrame a=market_audio_frame(&control),b=market_audio_frame(&switched);
+        assert(a.left==b.left && a.right==b.right);
+        for(int j=0;j<3;j++)assert(a.field[j]==b.field[j]);
+    }
+}
+static void perspective_test(void)
+{
+    Market *m=city;Walker *p=&m->player;Quay *q=&m->quay;
+    assert(!m->standalone && !m->view.first);
+    SDL_Event key={0};key.type=SDL_KEYDOWN;key.key.windowID=m->id;
+    key.key.keysym.scancode=SDL_SCANCODE_F5;
+    assert(!market_event(&key) && !m->view.first);
+    key.key.keysym.scancode=SDL_SCANCODE_V;key.key.keysym.mod=KMOD_SHIFT;
+    assert(market_event(&key) && m->view.first && !m->dry);
+    assert(market_event(&key) && !m->view.first && !m->dry);
+    m->standalone=1;
+    m->orbit.yaw=.314f;
+    press(SDL_SCANCODE_W);
+    compare_perspective(m);assert(m->keys[SDL_SCANCODE_W] && m->view.first);
+    release(SDL_SCANCODE_W);
+    assert(m->cx==p->x && m->cz==p->z);
+    compare_perspective(m);
+    MarketAudio sound={0};assert(market_audio_begin(&sound,48000,0));
+    quay_enter(m);publish_pose(m);assert(market_audio_begin(&sound,48000,0));
+    assert(sound.settling && sound.crossing<sound.filter);
+    market_audio_frame(&sound);assert(sound.motion==sound.crossing);
+    /* Door gains are continuous on both sides of the collision line. */
+    quay_jump(m,Q_PRESS);
+    q->x=-5.3999f;quay_publish(m);QuayMix left=quay_bus;
+    q->x=-5.4001f;quay_publish(m);
+    for(int i=0;i<QUAY_SOURCES;i++){
+        assert(fabsf(left.l[i]-quay_bus.l[i])<.001f);
+        assert(fabsf(left.r[i]-quay_bus.r[i])<.001f);
+        assert(fabsf(left.cut[i]-quay_bus.cut[i])<3);
+    }
+    quay_jump(m,Q_DOCK);quay_act(m);assert(q->ride);
+    quay_walk(m,2);float z=q->z;
+    compare_perspective(m);
+    assert(q->ride && q->z==z && m->view.first);
+    int ink=q->ink,avatar=m->avatar,tiles=p->tiles;
+    press(SDL_SCANCODE_H);press(SDL_SCANCODE_C);release(SDL_SCANCODE_C);
+    assert(!q->inside && !q->help && !q->ride && m->creamery.prompt>0);
+    assert(q->ink==ink && p->tiles==tiles && m->avatar==avatar && m->view.first);
+    press(SDL_SCANCODE_W);
+    for(int i=0;i<600 && !m->creamery.inside;i++){
+        walk(p,.01f,1,0,0,0);creamery_approach(m,.01f,1);
+    }
+    assert(m->creamery.inside && m->view.first && m->keys[SDL_SCANCODE_W]);
+    release(SDL_SCANCODE_W);compare_perspective(m);
+    press(SDL_SCANCODE_U);press(SDL_SCANCODE_P);assert(m->view.seat);
+    compare_perspective(m);assert(!m->view.seat && !m->view.first);
+    creamery_leave(m);
+    reset_market(p);threshold(m);
+    key.key.keysym.scancode=SDL_SCANCODE_C;
+    assert(market_event(&key) && m->avatar==avatar && m->creamery.prompt>0);
+    press(SDL_SCANCODE_TAB);press(SDL_SCANCODE_C);assert(!m->map && m->creamery.prompt>0);
+    SDL_Event click={0};click.type=SDL_MOUSEBUTTONDOWN;
+    click.button.windowID=m->id;click.button.button=SDL_BUTTON_LEFT;
+    press(SDL_SCANCODE_TAB);click.button.x=264;click.button.y=205;
+    assert(market_event(&click) && m->quay.street>0 && !m->map);
+    press(SDL_SCANCODE_TAB);click.button.x=216;click.button.y=128;
+    assert(market_event(&click) && m->creamery.prompt>0 && !m->map);
+    m->standalone=0;m->creamery.prompt=0;q->boat=16;
+    reset_market(p);threshold(m);publish_pose(m);
+}
+/* Opt-in check for the artist's local pack. The normal regression run
+   always exercises the public, no-media build even on a studio machine. */
+static void content_test(void)
+{
+    Market *m=city;
+    assert(!m->standalone && m->score.album && m->score.page==SLEEVE);
+    assert(m->quay.horizon.bytes && quay_pcm && m->creamery.reel && creamery_audio_ready());
+    paint(m);
+    press(SDL_SCANCODE_Q);
+    assert(!m->score.page && m->quay.street>0);
+    for(int i=0;i<600 && !m->quay.inside;i++){
+        walk(&m->player,.01f,1,0,0,0);quay_approach(m,.01f,1);
+    }
+    assert(m->quay.inside);
+    press(SDL_SCANCODE_3);press(SDL_SCANCODE_E);
+    assert(m->quay.ride);
+    MarketAudio sound={0};
+    for(int stage=0;stage<2;stage++){
+        publish_pose(m);
+        double energy=0;
+        for(int block=0;block<375;block++){
+            assert(market_audio_begin(&sound,48000,0));
+            for(int i=0;i<MARKET_CHUNK;i++){
+                MarketFrame f=market_audio_frame(&sound);
+                assert(fabsf(f.left)<1 && fabsf(f.right)<1);
+                if(block>200)energy+=f.left*f.left+f.right*f.right;
+            }
+        }
+        assert(energy>.001);
+        if(!stage){
+            assert(sound.quay.frame==QUAY_RATE);
+            press(SDL_SCANCODE_C);
+            for(int i=0;i<600 && !m->creamery.inside;i++){
+                walk(&m->player,.01f,1,0,0,0);creamery_approach(m,.01f,1);
+            }
+            assert(!m->quay.inside && m->creamery.inside);
+            press(SDL_SCANCODE_R);paint(m);
+            assert(m->creamery.pixels && m->creamery.frame==0);
+            press(SDL_SCANCODE_RETURN);assert(m->creamery.show);
+        }
+    }
+    paint(m);
+    assert(m->creamery.pixels && m->creamery.frame==MARCH_FPS);
+    market_close();
+    assert(!city && !quay_pcm && !creamery_audio_ready());
+    assert(market_open() && city->score.page==SLEEVE);
+    press(SDL_SCANCODE_C);
+    assert(!city->score.page && city->creamery.prompt>0);
+    market_close();
+    puts("Movement I, Night Ferry and Creamery playback passed.");
+}
 int main(int argc,char **argv)
 {
-    (void)argc;(void)argv;
+    test_with_content=argc==2 && !strcmp(argv[1],"--check-content");
     SDL_SetMainReady();
     SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_RENDER_DRIVER","software",1);
     assert(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)==0);
     assert(!market_active() && market_service(250)==250);
     assert(market_open());
+    if(test_with_content){content_test();SDL_Quit();return 0;}
+    assert(!city->score.album && !city->quay.horizon.bytes && !quay_pcm);
     Market *first=city;
     assert(market_open() && city==first);
-    weather_test();east_test();stride_test();orbit_test();district_collision_test();district_test();relay_audio_test();
+    creamery_test();quay_test();perspective_test();weather_test();east_test();stride_test();orbit_test();district_collision_test();district_test();relay_audio_test();
     visits_test();room_audio_test();
     acoustics_test();vehicle_test();discovery_test();source_test();exchange_test();take_test();display_test();market_service(100);
     assert(city->rgb[px(city,16)][px(city,15)]==MINT && city->inv[200][320]>0);

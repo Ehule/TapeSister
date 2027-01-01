@@ -1,9 +1,10 @@
-/* Counterweight uses the same PNG reader in the desktop app. Only the
-   detached city and its headless tests need to provide the implementation. */
-#ifdef MARKET_OWN_PNG
+/* The host provides a PNG-only decoder. Keep the projector's JPEG and
+   atlas decoder local to this translation unit in both game builds. */
+#define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
-#endif
+#define STBI_ONLY_JPEG
+#define STBI_NO_GIF
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -90,7 +91,8 @@ static void sprite(Market *m,int atlas,int column,int row,float x,float y,float 
             Color col=(p[0]<<16)|(p[1]<<8)|p[2];
             if(atlas==ELEMENTS && row>0 && !(m->player.tiles&(1<<((row-1)*3+column))))
                 col=mix(col,0x634166,108);
-            m->rgb[j][i]=mix(col,0xc293cf,fog);
+            col=mix(col,0xc293cf,fog);
+            m->rgb[j][i]=m->view.alpha?mix(m->rgb[j][i],col,m->view.alpha):col;
             m->inv[j][i]=q;
         }
     }
@@ -217,5 +219,5 @@ static void locals(Market *m)
     sprite(m,PIECES,0,0,-3.12f,.532f,1.84f,.891f,0);
     shadow(m,3.84f,3.7f,.9f);
     sprite(m,PIECES,0,0,3.84f,-.19f,3.7f,1.24f,0);
-    if(!p->driver && m->art[WALK].bytes)walker_art(m,m->avatar,p->x,p->z,0);
+    if(!m->view.first && !p->driver && m->art[WALK].bytes)walker_art(m,m->avatar,p->x,p->z,0);
 }

@@ -11,8 +11,8 @@ CdpBinPath=
 [Games]
 ; No leaves existing Counterweight cards unbound and preserves their settings.
 counterweight=yes
-; Set yes to enable the Sestra in F11 (G).
-sestra=no
+; F11 > SESTRA (G). Set no to hide the button and disable the shortcut.
+sestra=yes
 
 [Startup]
 ; Install assets/tapesister_welcome.wav into bank 01 on a fresh launch.

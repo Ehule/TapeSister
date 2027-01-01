@@ -3,6 +3,7 @@
 #include <SDL2/SDL.h>
 /* Each delay fits 85 ms at the maximum internal room rate of 24 kHz. */
 enum { MARKET_LINE=2048, MARKET_TILES=6, MARKET_CHUNK=128 };
+#include "market_quay_bus.h"
 typedef struct {
     float roof,lane,market,wet,sin_yaw,cos_yaw,bounce[4];
     float inside,decay,damping,send,early;
@@ -22,6 +23,23 @@ typedef struct {
     unsigned change;
     float blend,duck,warm[2],high[2],chunk[MARKET_CHUNK][2];
 } ScorePlayer;
+/* The long-form stereo work has its own transport, independent of the
+   album and the short, editable sound objects. */
+typedef struct {
+    unsigned rate,frame,fraction,request,index,change;
+    int audible;
+    float left,right,door[3],cutoff,duck,low;
+    float to_left,to_right,to_door[3],to_cutoff,to_duck;
+    float tone[2],shelf,shade,to_shade;
+    float prior[2],chunk[MARKET_CHUNK][2];
+    /* The optional washer is a local object, independent of the film mix. */
+    struct CreameryWasher {
+        int state;
+        float step,drive,fall,x,v,motion;
+        float c[4],s[4],re[4],im[4];
+        float point[3],target[3];
+    } washer;
+} CreameryPlayer;
 typedef struct {
     unsigned random,strike,step;
     int active;
@@ -36,10 +54,14 @@ typedef struct {
     float filter, route, to_array, kick, snare, hat, bell[3], noise_low;
     double beat, phase[14];
     unsigned rate, step, random, live;
+    unsigned boundary, settling;
+    float crossing, motion;
     unsigned knock_id,knock_left,knock_random;
     float knock_level,knock_low;
     MarketRoom room;
     ScorePlayer score;
+    CreameryPlayer creamery;
+    QuayAudio quay;
     WeatherAudio sky;
     /* The audio thread only owns its local chunk, never a bank pointer. */
     struct {

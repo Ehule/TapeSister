@@ -1,14 +1,89 @@
 # Sestra • Low Market, 2034
 
+## Open Sestra in TapeSister
+
+Press **F11** and select **SESTRA**, or press **G** in the Control Center.
+Sestra opens in a second window and leaves your project running. Close
+that window to leave the city. On the street **T** copies up to six sample
+ranges from the current Mosaic scene. **Shift+V** switches first and third
+person in Sestra. The standalone program also accepts **F5**.
+
+New configurations show Sestra by default. If an older setup hides it,
+close TapeSister and set `sestra=yes` under `[Games]` in `tapesister.ini`.
+Use `sestra=no` to hide the button and disable the shortcut. The older
+`grand_theft_audio` name is also recognized. Keep only one of those keys.
+
+| Destination | From the album cover | On foot in the city |
+| --- | --- | --- |
+| Night Ferry | **Q** | **L**, then **Q** |
+| The Creamery | **C** | **L**, then **C** or **Shift+C** |
+| Low Market | **Enter** | **Tab**, then **7** for the Tape Shop |
+
+Hold **W** after travelling to walk through the entrance. In Bell Quay,
+press **3** then **E** to board. **C** takes you from either bank or the
+boat to the street outside the tower. In the city **C** alone changes
+your character. **H** shows local controls.
+
+### Optional content pack
+
+Both hosts include the city, ferry, tower, mezzanine and interactive
+rooms. The private pack adds the album, film, recorded sounds and quay
+artwork. Extract the pack and place **Sestra-Media** beside
+`TapeSister.exe`, `tapesister` or the standalone Sestra program, at the
+same level as `assets`. Close and reopen the Sestra window to reload.
+
+| File inside Sestra-Media | What it supplies |
+| --- | --- |
+| `sestra-i.dat` | Movement I, the cover, samples, stereo mixes and project |
+| `creamery.reel` and `creamery.pcm` | The projection and its synchronized soundtrack |
+| `quay.png` and `quay.pcm` | River panorama and five local recordings |
+
+The loader checks this folder first, then the older `assets` location for
+each missing file. Without the album the game opens on the street. Without
+the film or its soundtrack the projector stays offline. Press **H** in
+Bell Quay to check for missing recordings or artwork. The pack contains
+no program or settings and the city never downloads media.
+
+## The Creamery · Three Minutes in March
+
+From the album cover press **C**, or on foot open the East Line with **L**
+and press **C**. Both arrive on the street. Walk toward the illuminated
+doors opposite Wind Loft with **W** and keep walking to go in. Near the
+entrance, **E** opens the doors and another **E** takes you through.
+The tower is open without completing the chapter or solving a warehouse.
+
+Inside, use **WASD** to walk and the arrows or right drag to look around.
+The wheel changes the field of view. Middle click faces the projection.
+**U** moves between the floor and the walkable mezzanine. **Enter** switches
+between the room and the direct stereo screening. The film continues on
+its own clock. Inside, **R** starts it again, **H** lists controls and
+**Esc** backs out one step. **F2** still records the stereo monitor.
+
+The interior reinterprets the supplied SketchUp dimensions and photographs.
+The door route, projector, sound falloff and link between floors are staging
+choices. The upper deck is about 5.81 m above the floor assuming inch units.
+The screen looks into the long axis of the tower.
+
+### Preparing the private screening
+
+Place these two files in `Sestra-Media`. Keep
+them separate from the public source and CI packages. The tower still opens
+without the files and indicates that the projector is offline.
+
+- `creamery.reel` contains 4,320 indexed JPEG frames at 960 × 540, 24 fps.
+- `creamery.pcm` contains exactly 180 seconds of 48 kHz stereo, signed 16-bit little endian.
+
+Run `python3 tools/pack_creamery.py MOVIE MASTER Sestra-Media` with FFmpeg
+on the path and the artist's original film and stereo master. The music
+callback supplies the clock even while muted. The display reads only the
+current image, so late frames never accumulate. The stereo film bypasses
+the street reverb. Sound through the doorway, head angle, distance and
+height affect the mix while walking. The city output limiter stays active.
+
 ## Movement I · Before the Distance
 
-Install the complete chapter edition with its local `assets/sestra-i.dat`.
-The source distribution and public CI builds contain the city, game engine
-and tests. The artist's samples, mix references and project are distributed
-separately. The original city opens on its own when the pack is absent or
-invalid. The legacy games setting is still read. New configurations use
-`sestra=yes` under **[Games]**. The internal build target and install
-component keep their old names.
+This chapter uses `Sestra-Media/sestra-i.dat`. The East Line, weather
+and both new destinations work independently of your chapter progress.
 
 Press **Enter** to walk. Use **WASD**, the arrow keys and right mouse drag.
 Press **Tab**, then **7**, **8** or **9** to reach a building. **E** takes
@@ -258,8 +333,7 @@ until R or closing the city.
 
 ## Start
 
-Run Sestra by itself, or set `sestra=yes` under [Games] in
-tapesister.ini, restart TapeSister and open F11 → SESTRA (G). The default is no.
+Run Sestra by itself or open **F11 → SESTRA** in TapeSister.
 The city opens in a separate window. Closing it releases the scene and fades
 the vans out while project playback continues.
 
@@ -450,6 +524,45 @@ A device rate change ends the take. Watch for an on-screen warning if
 the disk falls behind or writing fails. Recording doesn't run during
 offline project export.
 
+## Night Ferry and the Creamery rail
+
+From the album sleeve use Q, or on foot use L and Q, then walk to the
+glass with W. In Bell Quay, H opens the route sheet. E plays the nearest
+instrument. Walk through both banks, take the boat with E at a landing
+or follow the east bridge. Esc returns to the street. Keys 1 through 9
+are direct visits and 0 returns to the gate.
+
+| Key | Place | Try this |
+| --- | --- | --- |
+| 1 | The Press | Cut the strip under the light |
+| 2 | Eightfold | Open the kiln in stages |
+| 3 | South Landing | Board for the north bank |
+| 4 | Agent Gallery | Switch between cuts, paper and silence |
+| 5 | The Missing Square | Separate the two views and walk into them |
+| 6 | Late Kitchen | Invite Olga’s Breath |
+| 7 | The Agent Drone | Change the beat or let it rest |
+| 8 | Sounding Sticks | Pull the cord and listen for the missing number |
+| 9 | North Landing | Return by boat |
+
+At the Press (1), E inverts the current strip of paper. It changes the
+flight over the water and the wall in the Agent Gallery (4). There,
+E plays the openings, the remaining paper, then silence. Z and X borrow
+the two guest plates, Y restores the local plate and P makes a playable
+BMP in the takes folder. Drop an exported print into either room to
+play or alter a copy. Save an alteration to a guest print before moving
+to another plate. Home settings live in the separate quay-v1.sav.
+
+In the Creamery use U to go upstairs, P for the rail seat, I to tilt the
+mirror and J to install, damp or release the washer. K removes it. The
+film-only path stays independent. The position of the mirror persists.
+
+The private pack contains `Sestra-Media/quay.png` and `Sestra-Media/quay.pcm`. To remake
+the latter from the supplied masters run
+`python3 tools/pack_quay.py REQUIEM OLGA KOBOLDS Sestra-Media/quay.pcm --march Sestra-Media/creamery.pcm`
+with NumPy and FFmpeg. Five 48-second stereo excerpts are stored at 24 kHz,
+signed 16-bit little endian, with no header. The private artwork and music
+are distributed separately from the public build.
+
 ## Build
 
 Configure a normal SDL build and run `cmake --build build --target low_market`,
@@ -457,3 +570,9 @@ then `cmake --install build --component LowMarket --prefix market`.
 Run Sestra in that directory. Linux requires SDL2. Build low_market_tests
 and run `ctest --test-dir build -R low_market --output-on-failure` to exercise
 walking, driving, collision, occlusion, reflection decay, audio routing, graphics and teardown.
+
+The normal tests run without private files. To check a local installation,
+put `Sestra-Media` beside `low_market_tests` and run
+`./build/low_market_tests --check-content` from the repository root.
+This checks the album, the ferry and tower routes, audio output, film
+frames against the audio clock, and closing and reopening the city.

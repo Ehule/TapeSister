@@ -74,10 +74,13 @@ static void east_guide(Market *m)
     char when[12];time_text(when,sizeof when,p->clock);
     snprintf(line,sizeof line,"TRAM     %s  /  %s",when,sky_names[sky_at(p->clock)]);
     label(m,26,68,1,line,GOLD);
-    label(m,218,68,1,"0  ECHO COURT",MINT);
+    label(m,185,68,1,"0 COURT",MINT);
+    label(m,245,68,1,"C  CREAMERY",GOLD);
     enamel(m,23,86,293,164,0x2d1e38);
     east_chart(m,36,233,2,1);
-    label(m,26,259,1,"NUMBER  TRAVEL     WHITE MARK  YOU",HUSH);
+    enamel(m,220,131,13,13,GOLD);label(m,224,134,1,"C",INK);
+    enamel(m,272,215,13,13,MINT);label(m,276,218,1,"Q",INK);
+    label(m,26,259,1,"NUMBER  TRAVEL    Q  NIGHT FERRY    WHITE  YOU",HUSH);
     for(int h=0;h<EAST_LINES;h++){
         const EastHall *a=&halls[h];
         int y=65+70*h;

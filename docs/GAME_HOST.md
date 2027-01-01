@@ -51,7 +51,9 @@ F11, score drops and FX Canvas from opening a board or starting a bank worker.
 Existing unbound cards pass input through and remain editable in the graph.
 Use counterweight=yes (default) to restore access. The core remains compiled
 in for project compatibility. The separate executable ignores desktop switches.
-Set sestra=yes to enable [Sestra](LOW_MARKET.md) in F11.
+[Sestra](LOW_MARKET.md) appears in F11 by default. Set `sestra=no` to
+hide it. Private recordings and film stay in the optional `Sestra-Media`
+folder beside the executable.
 
 To run the full configured CTest catalog in addition to the PR manifest,
 configure build-pr and run cmake -DPR_FULL_REGRESSION=ON -P .github/pr-checks.cmake.

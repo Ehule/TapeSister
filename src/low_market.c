@@ -52,9 +52,31 @@ static const Block furniture[]={
 };
 #include "market_drive.inc"
 #include "market_folder.inc"
+/* Both hosts resolve optional media beside the executable. Keep the new
+   pack outside assets/ so staging the public artwork cannot pick it up.
+   Older standalone editions placed the five files directly in assets/. */
+static SDL_RWops *sestra_media(const char *name)
+{
+#ifdef TS_SESTRA_TEST
+    if(!test_with_content)return NULL;
+#endif
+    char *base=SDL_GetBasePath();
+    if(!base)return NULL;
+    static const char *const dirs[]={"Sestra-Media","assets"};
+    SDL_RWops *file=NULL;
+    for(unsigned i=0;!file && i<SDL_arraysize(dirs);i++){
+        char *path=NULL;
+        if(SDL_asprintf(&path,"%s%s/%s",base,dirs[i],name)>0)
+            file=SDL_RWFromFile(path,"rb");
+        SDL_free(path);
+    }
+    SDL_free(base);
+    return file;
+}
 #include "market_score.inc"
 #include "market_weather.inc"
 #include "market_east.inc"
+#include "market_quay.h"
 enum { LITE, STANDARD, HIGH, PRESETS };
 static const char *const graphics_names[]={"LITE","STANDARD","HIGH"};
 static const int widths[]={512,640,960};
@@ -67,6 +89,24 @@ typedef struct {
     float yaw,pitch,zoom;
     int dragging,relative;
 } Orbit;
+/* Perspective only belongs to the renderer. Even at a doorway, the
+   simulation and its ears stay on the floor under the same two feet. */
+typedef struct {
+    int first,seat,alpha;
+    float step,walking,reach;
+    unsigned shown,place,left,length;
+    Color previous[MAX_H][MAX_W];
+} Perspective;
+enum { MARCH_FPS=24, MARCH_COUNT=180*MARCH_FPS };
+typedef struct {
+    int inside,show,door,upper,guide,mirror,washer;
+    float open,x,z,yaw,pitch,zoom,prompt,down_x,down_z;
+    float light[2][3],reveal;
+    SDL_RWops *reel;
+    Uint32 offsets[MARCH_COUNT+1];
+    Uint8 *jpeg,*pixels;
+    int frame;
+} Creamery;
 typedef struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
@@ -79,8 +119,11 @@ typedef struct {
     East east;
     Weather weather;
     Orbit orbit;
+    Perspective view;
+    Creamery creamery;
+    Quay quay;
     MarketSpace space;
-    unsigned knocks;
+    unsigned knocks,journey;
     Atlas art[ART_COUNT];
     int avatar,quiet_tiles;
     unsigned seed;
@@ -145,13 +188,20 @@ static Vec eye(Market *m,Vec p)
 }
 typedef struct { float u,v; } UV;
 enum { FACADE_GLASS, FACTORY, SHOP, SHUTTER, SPEAKERS, PANEL, ASPHALT, CONCRETE,
-       REELS, PIPEWORK, PANES, VELVET };
+       REELS, PIPEWORK, PANES, VELVET, MARCH_SCREEN };
 static int wall_atlas(int tile)
 {
     return tile<4?FACADES:tile<8?SURFACE:INTERIORS;
 }
 static Color sample_wall(const Market *m,int tile,float u,float v)
 {
+    if(tile==MARCH_SCREEN){
+        if(!m->creamery.pixels)return 0x201f2d;
+        int x=(int)(SDL_clamp(u,0.f,1.f)*(MAX_W-1)+.5f);
+        int y=(int)(SDL_clamp(v,0.f,1.f)*(MAX_H-1)+.5f);
+        const Uint8 *p=m->creamery.pixels+3*(y*MAX_W+x);
+        return (p[0]<<16)|(p[1]<<8)|p[2];
+    }
     const Atlas *a=&m->art[wall_atlas(tile)];
     int x=(tile&1)*a->cell+3+(int)(SDL_clamp(u,0.f,1.f)*(a->cell-7));
     int y=((tile>>1)&1)*a->cell+3+(int)(SDL_clamp(v,0.f,1.f)*(a->cell-7));
@@ -191,7 +241,7 @@ static void polygon(Market *m,Vec a,Vec b,Vec c,Vec d,Color color,int tile)
     if(x0>=m->w || x1<=0)return;
     top=fmaxf(0,top);bottom=fminf(m->h,bottom);
     float range=(v[0].z+v[1].z+v[2].z+v[3].z)*.25f;
-    if(range>5)color=mix(color,0xbe94d4,SDL_min(209,(int)((range-5)*5.7f)));
+    if(!m->creamery.inside && !m->quay.inside && range>5)color=mix(color,0xbe94d4,SDL_min(209,(int)((range-5)*5.7f)));
     for(int y=(int)ceilf(top);y<bottom;y++){
         float left=1e9f,right=-1e9f,ql=0,qr=0;
         UV l={0},r={0};
@@ -223,7 +273,7 @@ static void polygon(Market *m,Vec a,Vec b,Vec c,Vec d,Color color,int tile)
                 if(color==0x218b8d)t=((t&255)<<16)|(t>>16)|((t>>8)&0xff00);
                 else if(color==0xa74276)t=(t&0xffff00)|((t>>16)*3/4);
             }
-            int haze=SDL_clamp((int)(depth*6)-25,0,218);
+            int haze=(m->creamery.inside || m->quay.inside)?0:SDL_clamp((int)(depth*6)-25,0,218);
             m->inv[y][x]=q;m->rgb[y][x]=mix(t,0xb88ecf,haze);
         }
     }
@@ -260,12 +310,20 @@ static void fill(Market *m,int x,int y,int w,int h,Color c)
         for(int i=SDL_max(0,x);i<end;i++)m->rgb[j][i]=c;
 }
 #include "market_art.inc"
+#include "market_quay_save.inc"
+#include "market_creamery_video.inc"
 #include "market_models.inc"
 #include "market_districts.inc"
 #include "market_east_street.inc"
 #include "market_street.inc"
 #include "market_rooms.inc"
+#include "market_creamery_space.inc"
+#include "market_quay_space.inc"
+#include "market_sounding_sticks.inc"
+#include "market_quay_flock.inc"
+#include "market_quay_houses.inc"
 #include "market_view.inc"
+#include "market_perspective.inc"
 static void score_map(Market *m);
 #include "market_hud.inc"
 
@@ -274,10 +332,20 @@ static void release_orbit(Market *m);
 #include "market_canvas.inc"
 #include "market_east_ui.inc"
 #include "market_weather_ui.inc"
+#include "market_creamery_ui.inc"
+#include "market_quay_ui.inc"
 
 static void paint(Market *m)
 {
+    if(m->quay.inside){quay_paint(m);return;}
+    if(m->creamery.inside){creamery_paint(m);return;}
     camera(m);
+    /* Let the eye follow the tower down to the door on the approach. */
+    if(m->creamery.reveal>0 && creamery_on_foot(m)){
+        float a=m->creamery.reveal*.455f;
+        float pitch=atan2f(m->tilt,m->level)-a;
+        m->tilt=sinf(pitch);m->level=cosf(pitch);
+    }
     int w=widths[m->quality];
     if(m->east.page==EAST_FLOOR){viewport(m,w,0);east_floor(m);return;}
     if(m->score.page==LOOM){viewport(m,w,0);score_overlay(m);return;}
@@ -296,7 +364,9 @@ static void paint(Market *m)
     }
     viewport(m,w,0);
     skyline(m);sky_bolt(m);pavement(m);scene(m);
-    chapter_props(m);finish(m);chapter_hud(m);east_hud(m);weather_hud(m);
+    chapter_props(m);finish(m);
+    if(creamery_street_hud(m) || quay_street_hud(m))return;
+    chapter_hud(m);east_hud(m);weather_hud(m);
 }
 int market_active(void){return city!=NULL;}
 
@@ -316,6 +386,8 @@ static void center_view(Market *m)
 static void threshold(Market *m)
 {
     center_view(m);
+    m->view.seat=0;m->view.walking=0;m->view.reach=-1;
+    m->creamery.reveal=0;
     m->radius=m->lift=0;
     memset(m->keys,0,sizeof m->keys);
     m->materials.notice[0]=0;
@@ -345,7 +417,7 @@ static int orbit_event(Market *m,const SDL_Event *e)
         if(o->dragging && !(e->motion.state&SDL_BUTTON_RMASK))release_orbit(m);
         if(o->dragging && !paused){
             o->yaw=remainderf(o->yaw+e->motion.xrel*.0055f,6.28318531f);
-            o->pitch=SDL_clamp(o->pitch+e->motion.yrel*.0035f,-.15f,.60f);
+            o->pitch=SDL_clamp(o->pitch+e->motion.yrel*.0035f,m->view.first?-.98f:-.15f,m->view.first?.98f:.60f);
         }
         return 1;
     case SDL_MOUSEWHEEL:
@@ -365,6 +437,9 @@ void market_close(void)
     if(city->weather.started)weather_io(&city->weather,&city->player,1);
     stop_take(city);
     publish_pose(NULL);
+    quay_memory(city,1);quay_swap(NULL);stbi_image_free(city->quay.horizon.bytes);
+    creamery_audio_free();
+    creamery_video_free(&city->creamery);
     atomic_store(&device_rate,0);
     finish_read(&city->materials,1);
     clear_entries(&city->materials.folders);
@@ -428,6 +503,7 @@ int market_open(void)
     populate(m);
     east_load(&m->east,&m->player);
     weather_io(&m->weather,&m->player,0);m->weather.started=1;
+    perspective_io(m,0);
     preference(m,0);m->initial_quality=m->quality;
     m->id=SDL_GetWindowID(m->window);
     m->score.album=load_album();
@@ -437,6 +513,9 @@ int market_open(void)
         m->score.cue=1;
         progress_io(&m->score,0);
     }
+    quay_load(m);
+    creamery_video_load(&m->creamery);
+    if(m->creamery.reel)creamery_audio_load();
     publish_pose(m);
     m->last=SDL_GetTicks()-34;
     return 1;
@@ -455,6 +534,9 @@ int market_open_standalone(void)
 }
 #include "market_east_input.inc"
 #include "market_weather_input.inc"
+#include "market_creamery.inc"
+#include "market_quay_input.inc"
+#include "market_view_switch.inc"
 static void patch_station(Market *m,int remote)
 {
     Walker *p=&m->player;
@@ -490,6 +572,11 @@ int market_event(const SDL_Event *e)
         }
         return 1;
     }
+    if(view_event(m,e))return 1;
+    if(m->creamery.inside)return creamery_event(m,e);
+    if(m->quay.inside)return quay_event(m,e);
+    if(quay_street_event(m,e))return 1;
+    if(creamery_street_event(m,e))return 1;
     if(weather_event(m,e) || east_event(m,e) || score_event(m,e) || orbit_event(m,e))return 1;
     Materials *a=&m->materials;
     if(e->type==SDL_DROPFILE && e->drop.windowID==m->id){
@@ -565,7 +652,7 @@ int market_event(const SDL_Event *e)
         if(k>=SDL_SCANCODE_7 && k<=SDL_SCANCODE_9){
             m->map=0;
             if(m->player.driver)notify_source(a,"STEP OUT OF THE VAN FIRST");
-            else if(go_to_door(&m->player,k-SDL_SCANCODE_7))threshold(m);
+            else if(go_to_door(&m->player,k-SDL_SCANCODE_7)){m->journey++;threshold(m);}
             else notify_source(a,"DOOR BLOCKED  /  MOVE THE VAN");
             return 1;
         }
@@ -643,7 +730,8 @@ unsigned market_service(unsigned interval)
     if(SDL_GetWindowFlags(m->window)&(SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)){
         m->last=now;return interval;
     }
-    if(ms<33)return SDL_min(interval,33-ms);
+    unsigned period=(m->quay.inside || m->creamery.inside)?16u:33u;
+    if(ms<period)return SDL_min(interval,period-ms);
     m->last=now;
     const Uint8 *k=m->keys;
     int f=(k[SDL_SCANCODE_W]||k[SDL_SCANCODE_UP])-(k[SDL_SCANCODE_S]||k[SDL_SCANCODE_DOWN]);
@@ -654,7 +742,13 @@ unsigned market_service(unsigned interval)
     while(!m->help && !m->map && !m->materials.picking && remaining>0){
         int step=SDL_min(remaining,12);
         weather_tick(m,step*.001f);
-        if(!m->player.talk && !m->score.page && !m->east.page && !m->weather.page)walk(&m->player,step*.001f,f,side,turn,run);
+        if(m->creamery.inside)creamery_walk(m,step*.001f);
+        else if(m->quay.inside)quay_walk(m,step*.001f);
+        else if(!m->player.talk && !m->score.page && !m->east.page && !m->weather.page){
+            walk(&m->player,step*.001f,f,side,turn,run);
+            creamery_approach(m,step*.001f,f);
+            if(!m->creamery.inside)quay_approach(m,step*.001f,f);
+        }
         m->east.flash=fmaxf(0,m->east.flash-step*.001f);
         m->score.until=fmaxf(0,m->score.until-step*.001f);
         m->time=fmodf(m->time+step*.001f,630.f);
@@ -662,11 +756,15 @@ unsigned market_service(unsigned interval)
     }
     if(m->player.room || !in_court(&m->player))m->east.show=0;
     publish_pose(m);
-    paint(m);
+    view_paint(m,ms);
     SDL_Rect area={0,0,m->w,m->h};
     SDL_UpdateTexture(m->texture,&area,m->rgb,MAX_W*sizeof(Color));
     SDL_RenderClear(m->renderer);
     SDL_RenderCopy(m->renderer,m->texture,&area,NULL);
     SDL_RenderPresent(m->renderer);
-    return SDL_min(interval,33u);
+    if(m->creamery.inside || m->quay.inside){
+        unsigned elapsed=SDL_GetTicks()-now;
+        return SDL_min(interval,elapsed<period?period-elapsed:1u);
+    }
+    return SDL_min(interval,period);
 }

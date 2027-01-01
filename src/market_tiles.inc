@@ -105,7 +105,7 @@ static void mix_tiles(MarketAudio *s,float *field)
     if(!s->cursor)tile_chunk(s);
     for(int i=0;i<MARKET_TILES;i++){
         float *c=s->tiles[i].current;
-        for(int j=0;j<4;j++)c[j]+=s->filter*(s->tiles[i].target[j]-c[j]);
+        for(int j=0;j<4;j++)c[j]+=s->motion*(s->tiles[i].target[j]-c[j]);
         float raw=s->tiles[i].pcm[s->cursor];
         s->tiles[i].low+=c[3]*(raw-s->tiles[i].low);
         for(int j=0;j<3;j++)field[j]+=c[j]*s->tiles[i].low;

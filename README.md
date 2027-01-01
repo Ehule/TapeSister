@@ -5,6 +5,8 @@ for Windows and Linux. It combines independent sample tiles, generative six-voic
 Mosaic event sequencing, waveform editing, native DSP and curated CDP8 processes, real-time recording, Sister
 Machine's rolling tape memory, real-time Prism refraction, Fallout deterioration, and a four-slot effects pedalboard.
 
+Press **F11 → SESTRA** to explore [Sestra](docs/LOW_MARKET.md) alongside your project. On foot, press **L** then **Q** for Night Ferry or **L** then **C** for The Creamery. Hold **W** to walk in. **Shift+V** changes the camera. The optional `Sestra-Media` folder adds Movement I, the projection, artwork and recordings.
+
 Press **F11 → Counterweight** to play the tilting drone instrument. Try **Shift+D** then **M** to clear a pair as you enter Match. **C** switches between the cat, Sasna and human Zoya. **B** cycles through Hits On, Avatar Off and All Hits Off. The metal sequence keeps playing in all three modes. **J** switches campaigns, including 1,022 Warehouse puzzles. **F6** enters the eight-room Tape Temple Adventure. Press **U** and set **Per Level** to **New** or **Vary** to turn each level into a musical movement. From Mixed, **Shift+J** opens Advanced with material-specific deliveries, mixed stacks and downhill slides. **L** opens Sound, where metal counts become rhythms. **G** shows the overhead grid and **P** enables Autopilot. See the [controls, FM and Mosaic guide](docs/COUNTERWEIGHT.md).
 
 Its basic creative loop is simple:

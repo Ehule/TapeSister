@@ -43,7 +43,7 @@ static void weather_mix(MarketAudio *s,float *field)
 {
     WeatherAudio *a=&s->sky;
     float dt=1.f/s->rate;
-    a->rain+=s->filter*(a->rain_target-a->rain);
+    a->rain+=s->motion*(a->rain_target-a->rain);
     if(a->rain>.000001f){
         float rain[2];
         for(int i=0;i<2;i++){
@@ -67,9 +67,9 @@ static void weather_mix(MarketAudio *s,float *field)
     }
     /* The grid shares the street's 92 BPM transport. The envelopes
        soften the attacks so a change of lead never resets an oscillator. */
-    a->flute+=s->filter*(a->to_flute-a->flute);
-    a->brass+=s->filter*(a->to_brass-a->brass);
-    a->furnace+=s->filter*(a->to_furnace-a->furnace);
+    a->flute+=s->motion*(a->to_flute-a->flute);
+    a->brass+=s->motion*(a->to_brass-a->brass);
+    a->furnace+=s->motion*(a->to_furnace-a->furnace);
     if(a->step!=s->step){
         unsigned n=s->step;
         if(a->step==32 || n%8==1 || n==14 || n==23)a->ring[0]=1;
@@ -83,7 +83,7 @@ static void weather_mix(MarketAudio *s,float *field)
         a->ring[i]*=1-decay[i]*dt;
         float *c=a->current[i];
         if(a->target[i][0]==0 && c[0]<.000001f)continue;
-        for(int j=0;j<4;j++)c[j]+=s->filter*(a->target[i][j]-c[j]);
+        for(int j=0;j<4;j++)c[j]+=s->motion*(a->target[i][j]-c[j]);
         float raw,env=a->body[i];
         if(!i){
             /* D on the roof glass, Lark's whistling pipe in the mist,

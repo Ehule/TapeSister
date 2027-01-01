@@ -1582,6 +1582,28 @@ static void filter_test(void)
     }
 }
 
+static void sestra_launch_test(void)
+{
+    assert(view.config.grand_theft_audio_enabled && !market_active());
+    SDL_Event e={0};
+    e.type=SDL_KEYDOWN;e.key.keysym.sym=SDLK_F11;e.key.windowID=SDL_GetWindowID(host);
+    if(!performance_transport.visible)
+        assert(workspace_function_key_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000));
+    assert(performance_transport.visible && performance_city);
+    e.key.windowID=performance_transport.id;e.key.keysym.sym=SDLK_g;
+    view.config.grand_theft_audio_enabled=0;
+    performance_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000);
+    assert(!market_active());
+    view.config.grand_theft_audio_enabled=1;
+    assert(performance_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000));
+    assert(market_active());render(10);assert(sound.city_sound.live);
+    market_close();render(60);assert(!sound.city_sound.live);
+    SDL_zero(e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=performance_transport.id;
+    e.button.button=SDL_BUTTON_LEFT;e.button.x=725;e.button.y=26;
+    assert(performance_event(&e,host,device,&sound,&view,NULL,&bank,NULL,48000));
+    assert(market_active());market_close();
+}
+
 static void game_config_test(void)
 {
     static TsConfig cfg;
@@ -1593,9 +1615,23 @@ static void game_config_test(void)
     assert(cfg.counterweight_disabled && cfg.grand_theft_audio_enabled);
     assert(ts_config_save(&cfg,path,error,sizeof error));
     ts_config_init(&cfg);
-    assert(!cfg.counterweight_disabled && !cfg.grand_theft_audio_enabled);
+    assert(!cfg.counterweight_disabled && cfg.grand_theft_audio_enabled);
     assert(ts_config_load(&cfg,path,error,sizeof error));
     assert(cfg.counterweight_disabled && cfg.grand_theft_audio_enabled);
+    /* Missing keys inherit the default. Both generations of explicit
+       opt-outs must survive saving and reopening the portable settings. */
+    const char *cases[]={"counterweight=yes","sestra=no","grand_theft_audio=no","sestra=yes"};
+    for(int i=0;i<4;i++){
+        int enabled=i==0 || i==3;
+        f=fopen(path,"wb");assert(f);
+        fprintf(f,"[Games]\n%s\n",cases[i]);fclose(f);
+        assert(ts_config_load(&cfg,path,error,sizeof error));
+        assert(cfg.grand_theft_audio_enabled==enabled);
+        assert(ts_config_save(&cfg,path,error,sizeof error));
+        ts_config_init(&cfg);
+        assert(ts_config_load(&cfg,path,error,sizeof error));
+        assert(cfg.grand_theft_audio_enabled==enabled);
+    }
     f=fopen(path,"wb");assert(f);fputs("counterweight=maybe\n",f);fclose(f);
     assert(!ts_config_load(&cfg,path,error,sizeof error));
     assert(remove(path)==0);
@@ -1741,8 +1777,7 @@ int main(int argc,char **argv)
         progress_test();movement_test();
         callback_test();
         game_config_test();
-        assert(market_open());render(10);assert(sound.city_sound.live);
-        market_close();render(60);assert(!sound.city_sound.live);
+        sestra_launch_test();
         canvas_test();
         bank_test();
         card_links_test();
