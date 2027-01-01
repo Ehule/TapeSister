@@ -28,3 +28,12 @@
 /tapesister_supersaw_tests
 /tapesister_render_supersaw
 /tapesister_fm_unison_tests
+
+# Local Sestra content pack and prior standalone layout
+Sestra-Media/
+Sestra-Content-Pack*.zip
+/assets/sestra-i.dat
+/assets/creamery.reel
+/assets/creamery.pcm
+/assets/quay.png
+/assets/quay.pcm

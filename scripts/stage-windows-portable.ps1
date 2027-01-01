@@ -79,6 +79,13 @@ if ($null -eq $GccRuntime) {
 }
 Copy-PortableFile -Source $GccRuntime.FullName -Name $GccRuntime.Name
 
+# A local build may also have an older standalone pack inside assets.
+# Keep private files out of the portable archive without touching the originals.
+foreach ($Name in @("sestra-i.dat", "creamery.reel", "creamery.pcm", "quay.png", "quay.pcm", "Sestra-Media")) {
+    if (Test-Path -LiteralPath (Join-Path $BuildPath "assets/$Name")) {
+        throw "Private Sestra content in assets/$Name. Move the pack to Sestra-Media beside TapeSister.exe before packaging."
+    }
+}
 Copy-PortableDirectory -Source (Join-Path $BuildPath "assets") -Name "assets"
 Copy-PortableDirectory -Source (Join-Path $BuildPath "cdp") -Name "cdp"
 Copy-PortableDirectory -Source (Join-Path $BuildPath "licenses") -Name "licenses"

@@ -21,6 +21,7 @@ void ts_config_init(TsConfig *config)
 {
     if (config != NULL) {
         memset(config, 0, sizeof(*config));
+        config->grand_theft_audio_enabled = 1;
         config->startup_welcome_sample = 1;
         config->startup_welcome_autoplay = 1;
         config->exit_credits = 1;

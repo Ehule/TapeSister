@@ -14,6 +14,18 @@ static int clear_shoulder(const Market *m,float aim,float offset)
 static void camera(Market *m)
 {
     Walker *p=&m->player;
+    if(m->view.first && !p->talk){
+        m->heading=listener_yaw(m);
+        m->s=sinf(m->heading);m->c=cosf(m->heading);
+        m->cx=p->x;m->cz=p->z;m->cy=m->avatar==2?.78f:1.55f;
+        if(p->driver){
+            m->cx+=1.1f*sinf(p->angle);m->cz+=1.1f*cosf(p->angle);
+            m->cy=1.83f;
+        }
+        float a=.035f+m->orbit.pitch;
+        m->tilt=sinf(a);m->level=cosf(a);
+        world(m);return;
+    }
     if(p->room){room_camera(m);return;}
     if(p->talk){
         m->heading=-.386f;m->cx=-1.95f;m->cy=1.42f;m->cz=.31f;
@@ -54,6 +66,9 @@ static void viewport(Market *m,int w,int mirror)
 {
     m->w=w;m->h=w*9/16;m->mirror=mirror;
     m->focal=w*(m->player.driver?.52f:.55f);
+    if(m->view.first && !m->player.talk)m->focal=w*.55f/(1+m->orbit.zoom);
+    if(!m->creamery.inside && !m->player.room && !m->player.driver && !m->player.talk)
+        m->focal-=w*.171f*m->creamery.reveal;
     for(int y=0;y<m->h;y++)memset(m->inv[y],0,w*sizeof(float));
 }
 static void skyline(Market *m)
@@ -210,7 +225,7 @@ static void finish(Market *m)
     int wet=sky==SKY_RAIN || sky==SKY_STORM;
     int shade=(dark?92:dawn && !wet?29:0)+(sky==SKY_STORM?82:wet?44:0);
     int flash=(int)(m->weather.bolt*m->weather.bolt*49);
-    if(!m->player.room && (shade || sky==SKY_FOG || flash)){
+    if(!m->player.room && !m->creamery.inside && !m->quay.inside && (shade || sky==SKY_FOG || flash)){
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             Color c=m->rgb[y][x];
             int bright=(c>>16)>223 || ((c>>8)&255)>209;
@@ -229,6 +244,9 @@ static void finish(Market *m)
             Color c=m->rgb[y][x];
             int r=c>>16,g=(c>>8)&255,b=c&255;
             if(r<229 && g<216)continue;
+            /* Preserve detail in the projected highlights while letting
+               the candles bloom. The film already casts light on the room. */
+            if(m->creamery.inside && (b>140 || r<g))continue;
             Light *l=&light[1+y/8][1+x/8];
             l->r+=r;l->g+=g;l->b+=b;
         }
@@ -257,7 +275,7 @@ static void finish(Market *m)
 #undef GLOW
         }
     }
-    if(m->player.room || !wet)return;
+    if(m->player.room || m->creamery.inside || m->quay.inside || !wet)return;
     int drops=m->quality==LITE?45:m->quality==STANDARD?128:335;
     if(sky==SKY_STORM)drops*=3;
     for(int i=0;i<drops;i++){

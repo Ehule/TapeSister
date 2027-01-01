@@ -18,6 +18,8 @@ static unsigned point_word(const Walker *p,float yaw,float x,float z,int carried
     unsigned shade=p->room?0:(unsigned)lroundf(obstruction_at(p,dx,dz)*63);
     return 1|(angle<<1)|(range<<14)|(shade<<26);
 }
+#include "market_creamery_audio.inc"
+#include "market_quay_audio.inc"
 static SDL_atomic_t sky_pose[5];
 static void weather_positions(const Market *m,float yaw,int silent,int concert,unsigned *pose)
 {
@@ -109,7 +111,11 @@ static void publish_pose(Market *m)
     }
     unsigned sky[5]={0};
     weather_positions(m,yaw,floor || preview || concert,storm,sky);
+    unsigned door,mix=creamery_positions(m,yaw,isolate || (m && m->quay.inside),&door);
+    quay_publish(m);
     SDL_AtomicAdd(&pose_epoch,1);
+    SDL_AtomicSet(&march_door,(int)door);
+    SDL_AtomicSet(&march_mix,(int)mix);
     for(int i=0;i<5;i++)SDL_AtomicSet(&sky_pose[i],(int)sky[i]);
     if(m)publish_space(m,yaw);
     else SDL_AtomicSet(&space_pose[INDOORS],0);
@@ -180,13 +186,21 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
         relay[i][j]=(unsigned)SDL_AtomicGet(&repeats[i][j]);
     unsigned sky[5];
     for(int i=0;i<5;i++)sky[i]=(unsigned)SDL_AtomicGet(&sky_pose[i]);
+    unsigned door=(unsigned)SDL_AtomicGet(&march_door);
+    unsigned mix=(unsigned)SDL_AtomicGet(&march_mix);
     /* Retain the last smooth targets for one block if a publish overlapped. */
     if((epoch&1) || SDL_AtomicGet(&pose_epoch)!=epoch)return s->live;
     unsigned word=pose[0];
     if(word)atomic_store_explicit(&device_rate,rate,memory_order_relaxed);
     if(rate!=s->rate){
         s->rate=rate;s->filter=1.f-expf(-80.f/rate);
+        s->crossing=1.f-expf(-10.f/rate);
     }
+    /* Allow about half a second to settle after a physical cut, then
+       resume the usual short smoothing for panning and performance. */
+    if(s->live && word && s->boundary!=space[BOUNDARY])s->settling=rate*3/5;
+    s->boundary=space[BOUNDARY];
+    if(!word || space[SILENT_CITY])s->settling=0;
     if(word)s->to_array=(float)(word>>31);
     if(!s->live){
         s->random=0x5a7bde31u;s->beat=1;s->step=31;s->live=1;
@@ -195,6 +209,9 @@ int market_audio_begin(MarketAudio *s,unsigned rate,int canvas)
     int acoustics=word && unpack(space[ZONES],3)>.5f;
     int inside=word && space[INDOORS];
     int monitor=!(s->to_array && !canvas);
+    creamery_prepare(&s->creamery,word?rate:0,door,mix,
+                     monitor && !space[SILENT_CITY],acoustics);
+    quay_prepare(&s->quay,word?rate:0,monitor && !space[SILENT_CITY]);
     int audible=weather_prepare(s,sky,monitor,acoustics);
     for(int i=0;i<VANS;i++){
         float d=((pose[i]>>16)&16383u)/(float)VAN_UNITS;
@@ -307,10 +324,12 @@ static void voices(MarketAudio *s,float *v)
 MarketFrame market_audio_frame(MarketAudio *s)
 {
     float raw[3],field[3]={0};
+    s->motion=s->settling?s->crossing:s->filter;
+    if(s->settling)s->settling--;
     voices(s,raw);
     for(int i=0;i<3;i++){
         float *c=s->current[i];
-        for(int j=0;j<4;j++)c[j]+=s->filter*(s->target[i][j]-c[j]);
+        for(int j=0;j<4;j++)c[j]+=s->motion*(s->target[i][j]-c[j]);
         s->low[i]+=c[3]*(raw[i]-s->low[i]);
         for(int j=0;j<3;j++)field[j]+=c[j]*s->low[i];
     }
@@ -327,6 +346,8 @@ MarketFrame market_audio_frame(MarketAudio *s)
     }
     s->elapsed+=1./s->rate;
     room_process(&s->room,field);
+    creamery_output(&s->creamery,field,s->motion);
+    quay_output(&s->quay,field,s->motion,s->filter);
     if(s->score.monitor)score_output(s,field);
     s->route+=s->filter*(s->to_array-s->route);
     if(fabsf(s->to_array-s->route)<.00005f)s->route=s->to_array;

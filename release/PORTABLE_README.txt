@@ -102,6 +102,15 @@ to 110 Hz in 12 seconds. RELEASE restores the beat. Try MIN GAP at 0.50 Hz
 for a 30 BPM pulse. LIVE INPUTS accepts one steady tone on each port, A above
 and B below. Esc returns to the canvas. See docs/FX_CANVAS.md.
 
+SESTRA
+
+Open F11 and select SESTRA or press G in the Control Center. An older
+tapesister.ini may need sestra=yes under [Games]. On foot, use L then Q
+for Night Ferry or L then C for The Creamery. Hold W to enter. Shift+V
+changes the view. For the optional album, film, art and recordings, put
+the Sestra-Media folder beside the executable and reopen Sestra.
+See docs/LOW_MARKET.md for the full guide.
+
 COUNTERWEIGHT
 -------------
 Open F11 and select Counterweight. In Match, Hint (I) and Rescue (R) sit beside

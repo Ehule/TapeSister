@@ -46,6 +46,15 @@ static void sleeve(Market *m)
     label(m,25,241,1,complete(q)?"ENTER THE CITY. PRESS L FOR EAST LINE.":"RESTORE MOSAIC. PATCH THE FX CANVAS.",CREAM);
     enamel(m,25,272,202,33,GOLD);
     label(m,39,281,2,q->progress.found?"ENTER  CONTINUE":"ENTER  BEGIN",NIGHT);
+    enamel(m,335,198,249,64,NIGHT);
+    rect(m,335,198,3,64,GOLD);
+    label(m,351,209,2,"Q  NIGHT FERRY",CREAM);
+    label(m,351,239,1,quay_pcm?"BELL QUAY    /    TWO BANKS":"RECORDINGS OFFLINE    /    H  HELP",MINT);
+    enamel(m,335,272,249,33,NIGHT);
+    rect(m,335,272,3,33,MINT);
+    label(m,351,281,2,"C  THE CREAMERY",CREAM);
+    enamel(m,335,305,249,30,NIGHT);
+    label(m,351,316,1,creamery_audio_ready()?"THREE MINUTES IN MARCH    /    FILM":"PROJECTOR OFFLINE    /    SEE GUIDE",GOLD);
     label(m,25,321,1,complete(q)?"I   PLAY THE ALBUM CUT":"I   OPEN MOSAIC     /     WASD   WALK",MINT);
 }
 static void lead(Market *m,int x0,int y0,int x1,int y1,Color c,int active)
@@ -478,7 +487,9 @@ static void chapter_hud(Market *m)
         const char *prompt=d>=0?(missing(q,d,0)?"E  TAKE CARD":"E  ENTER"):nearby(p)>=0?"E  DRIVE":
             at_stall(p)?"E  TALK":p->held || pickup(p)>=0?"Q  MOVE TILE":"WASD  WALK";
         panel(m,176,315,283,31);label(m,192,323,2,prompt,GOLD);
-        label(m,478,329,1,"RIGHT DRAG  ORBIT",CREAM);
+        panel(m,468,309,158,37);
+        label(m,478,316,1,"SHIFT C  THE CREAMERY",GOLD);
+        label(m,478,332,1,m->standalone?(m->view.first?"F5  THIRD PERSON":"F5  FIRST PERSON"):"SHIFT V  CHANGE VIEW",MINT);
         sources_hud(m);
     }
     score_hint(m);

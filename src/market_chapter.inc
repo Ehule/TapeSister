@@ -277,7 +277,7 @@ static int score_event(Market *m,const SDL_Event *e)
         }
         if(k!=SDL_SCANCODE_I || m->help || m->map || m->player.talk || m->materials.picking)return 0;
         if(e->type==SDL_KEYDOWN && !e->key.repeat){
-            if(!q->album)notify_source(&m->materials,"MOVEMENT I  /  ALBUM PACK REQUIRED");
+            if(!q->album)notify_source(&m->materials,"CHECK SESTRA-MEDIA / SESTRA-I.DAT");
             else score_page(m,complete(q)?LISTEN:LOOM);
         }
         return 1;

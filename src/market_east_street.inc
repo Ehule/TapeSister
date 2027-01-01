@@ -1,9 +1,15 @@
 /* The east approaches stay driveable. All working surfaces are on the
    facades, above the road, or painted on the ground. */
+static void quay_gate(Market *m);
+static void creamery_outside(Market *m);
 static void east_street(Market *m)
 {
     const East *e=&m->east;
-    for(unsigned i=FIRST_EAST;i<SDL_arraysize(blocks);i++)tower(m,blocks[i],(int)i);
+    for(unsigned i=FIRST_EAST;i<SDL_arraysize(blocks);i++){
+        if(i==FIRST_EAST+3)creamery_outside(m);
+        else tower(m,blocks[i],(int)i);
+    }
+    quay_gate(m);
     for(int h=0;h<EAST_LINES;h++){
         Block b=blocks[FIRST_EAST+h];
         float front=b.z-b.d*.5f;

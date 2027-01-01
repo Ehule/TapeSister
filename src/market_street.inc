@@ -290,9 +290,9 @@ static void scene(Market *m)
             mural(m,x+(i<2?u:side),z+(i<2?side:u),i<2?5.5f:0,i<2?0:5.5f,0,1.2f,CONCRETE,0);
         }
     }
-    for(int i=0;i<VANS;i++)van(m,i);
+    for(int i=0;i<VANS;i++)if(!m->view.first || m->player.driver!=i+1)van(m,i);
     crowd(m);
     sound_objects(m);
     locals(m);
-    if(!m->player.driver && !m->mirror && !m->art[WALK].bytes)actor(m);
+    if(!m->view.first && !m->player.driver && !m->mirror && !m->art[WALK].bytes)actor(m);
 }

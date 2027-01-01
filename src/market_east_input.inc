@@ -23,7 +23,7 @@ static int east_travel(Market *m,int id)
            (nearby(&trial)>=0 && !trial.held))continue;
         *p=trial;carry_along(p);
         m->east.show=0;m->weather.playing=0;m->weather.grace=5;
-        east_page(m,EAST_OUTSIDE);threshold(m);
+        east_page(m,EAST_OUTSIDE);m->journey++;threshold(m);
         return 1;
     }
     return 0;

@@ -241,6 +241,17 @@ static void plot_city(Market *m,int full)
             label(m,u-2,v-11,1,num,c);
         }else rect(m,u-1,v-3,3,3,c);
     }
+    if(full){
+        /* Same letters and approach points as the East Line tram map.
+           Leave the street below each pin free for the player's arrow. */
+        for(int i=0;i<2;i++){
+            int x=left+(int)((i?121:95)*scale),y=bottom-(int)((i?6:48)*scale);
+            Color c=i?MINT:GOLD;
+            rect(m,x-7,y-17,15,14,INK);rect(m,x-6,y-16,13,12,c);
+            label(m,x-2,y-14,1,i?"Q":"C",INK);
+            for(int j=0;j<4;j++)rect(m,x-3+j,y-4+j,7-2*j,1,c);
+        }
+    }
     int x=left+(int)((p->room?p->street_x:p->x)*scale);
     int y=bottom-(int)((p->room?p->street_z:p->z)*scale);
     if(fabsf(m->orbit.yaw)>.08f)
@@ -258,7 +269,8 @@ static void city_map(Market *m)
     label(m,213,31,1,"NORTH   /   2034",MINT);
     plot_city(m,1);
     label(m,36,311,1,"7 TAPE SHOP   8 CASTING HALL   9 GLASSHOUSE",GOLD);
-    label(m,36,326,1,"SQUARES  VANS    CROSSES  TILES    DOTS  TOUR",0xd6b9cb);
+    label(m,36,326,1,"C  THE CREAMERY",GOLD);
+    label(m,150,326,1,"Q  NIGHT FERRY",MINT);
     rect(m,310,25,1,306,0x634563);
     if(m->score.album && !complete(&m->score)){score_map(m);return;}
     snprintf(line,sizeof line,"RELAYS   %d / 3",linked(p));
@@ -475,15 +487,15 @@ static void hud(Market *m)
         label(m,352,20,1,"Y FORECAST  K SIGNAL  SHIFT RUN",GOLD);
         const char *lines[]={"I  MOSAIC    TAB THEN 7 8 9  DOORS",
             "RIGHT DRAG  ORBIT   WHEEL  ZOOM",
-            "MIDDLE CLICK  RECENTER VIEW",
-            "Q  CARRY / PLACE   E  TALK",
+            m->standalone?"F5  VIEW    MIDDLE CLICK  CENTER":"SHIFT V  VIEW    MIDDLE  CENTER",
+            "Q  CARRY / PLACE   E  TALK  R RESET",
             "O  MUTE TILES    N  ROLL SOUNDS",
             m->materials.provider?"F  WAV FOLDER   T  MOSAIC CARDS":"F  WAV FOLDER OR DROP FOLDER",
             "W S  MOVE    A D  STEP OR STEER","ARROWS  MOVE AND TURN",
             "SHIFT 1-4  PACE    CTRL  SLOW",
             "P  MARKET TOUR    J  RELAY TOUR",
             "L  EAST LINE    X  PATCH / SOLO","4 5 6  SWAP SOUNDS IN ECHO COURT",
-            "R  RESET     C  CHANGE CHARACTER",
+            "C  CREAMERY    L THEN Q  FERRY",
             "1 2 3  MUTE VAN    M  MUTE ALL",
             m->standalone?"STEREO / D / 92 BPM":"B  ARRAY / F9 AMBISONICS",
             "V  ROOM / DRY    K  KNOCK INSIDE",

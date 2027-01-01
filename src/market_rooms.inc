@@ -243,6 +243,8 @@ static void interior(Market *m)
     sound_objects(m);
     if(m->avatar!=2 && clear_room(p,p->x+1.15f,p->z+.57f,.29f,0))
         walker_art(m,2,p->x+1.15f,p->z+.57f,1);
-    if(m->art[WALK].bytes)walker_art(m,m->avatar,p->x,p->z,0);
-    else actor(m);
+    if(!m->view.first){
+        if(m->art[WALK].bytes)walker_art(m,m->avatar,p->x,p->z,0);
+        else actor(m);
+    }
 }

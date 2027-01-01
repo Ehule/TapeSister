@@ -33,6 +33,7 @@ when changing workspace shortcuts, save paths or capture behavior.
 | `F12` or CFG → AUDIO HEALTH | Open/close [Audio Health](AUDIO_HEALTH.md); Save Session exports the automatically recorded timeline |
 | Click `CPU` in main/Mosaic or FX Canvas | Open Audio Health at module usage; readout shows recent audio buffer load |
 | `Ctrl+Shift+F12` | Mark an audible click in the session log from a TapeSister host window |
+| F11 → SESTRA or G in Control Center | Open [Sestra](LOW_MARKET.md). On foot, L then Q for Night Ferry, L then C for The Creamery, Shift+V for camera |
 | `Shift+F12` or F11 → CREDITS | Open [Credits](CREDITS.md); any key or click closes |
 | `Space` | Main: play/stop audition. Mosaic: play/pause arrangement |
 | `Ctrl+Shift+M` | Enter or leave MIDI Learn in either window |

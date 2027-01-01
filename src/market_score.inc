@@ -120,13 +120,7 @@ static int read_score(Album *a)
 }
 static Album *load_album(void)
 {
-    char *root=SDL_GetBasePath(),*path=NULL;
-    if(!root)return NULL;
-    SDL_asprintf(&path,"%sassets/sestra-i.dat",root);
-    SDL_free(root);
-    if(!path)return NULL;
-    SDL_RWops *r=SDL_RWFromFile(path,"rb");
-    SDL_free(path);
+    SDL_RWops *r=sestra_media("sestra-i.dat");
     if(!r)return NULL;
     Album *a=calloc(1,sizeof *a);
     if(!a){SDL_RWclose(r);return NULL;}

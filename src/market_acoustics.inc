@@ -83,7 +83,7 @@ static float wall_gain(float shadow)
 
 /* Bundle the room with the three bearings in the same publication epoch.
    Read one coherent snapshot or use the previous block's targets. */
-enum { ZONES, SHADOWS, WALLS, HEADING, INDOORS, KNOCK, SILENT_CITY, ROOM_WORDS };
+enum { ZONES, SHADOWS, WALLS, HEADING, INDOORS, KNOCK, SILENT_CITY, BOUNDARY, ROOM_WORDS };
 static SDL_atomic_t space_pose[ROOM_WORDS];
 static unsigned pack_bytes(const float *values,int n,float scale)
 {
@@ -95,6 +95,12 @@ static unsigned pack_bytes(const float *values,int n,float scale)
 static float unpack(unsigned word,int index)
 {
     return ((word>>(index*8))&255u)/255.f;
+}
+static unsigned location_id(const Market *m)
+{
+    unsigned place=m->creamery.inside?16+m->creamery.upper:
+                   m->quay.inside?32+m->quay.ride:m->player.room;
+    return place|(m->journey<<8);
 }
 static void publish_space(const Market *m,float yaw)
 {
@@ -108,6 +114,9 @@ static void publish_space(const Market *m,float yaw)
     int profile=room?room+VENUES*treatment(&m->player):0;
     if(m->east.page==EAST_FLOOR)profile=2*VENUES+1+m->east.hall;
     SDL_AtomicSet(&space_pose[INDOORS],profile);
+    /* Only physical crossings change this word. Never publish a camera
+       position, zoom level or perspective as an acoustic change. */
+    SDL_AtomicSet(&space_pose[BOUNDARY],(int)location_id(m));
     SDL_AtomicSet(&space_pose[KNOCK],(int)m->knocks);
     SDL_AtomicSet(&space_pose[SILENT_CITY],m->muted==7 && m->quiet_tiles);
 }
