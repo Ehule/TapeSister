@@ -41,7 +41,7 @@ function streetIndex(data,cells){
 }
 function drawStreet(lod,E,planes,flip,shadow,software){
  let visible=[];
- const coarse=flip<0?1.78:1;
+ const coarse=G.remote?(G.cpu||G.scale<.65?2.45:1.55):flip<0?1.78:1;
  const threshold=(software?(started?.017:.012):.0033)*coarse;
  for(const b of lod.blocks){
    const {x0,y0,z0,x1,y1,z1,x,y,z}=b;
@@ -57,7 +57,7 @@ function drawStreet(lod,E,planes,flip,shadow,software){
    // walkways remain visible at the edges of adjacent blocks.
    let near=hypot(max(0,x0-E[0],E[0]-x1),max(0,z0-E[2],E[2]-z1));
    let d=.76*near+.24*hypot(x-E[0],z-E[2]);
-   if(!shadow&&d>(software?74:123))continue;
+   if(!shadow&&d>(G.remote&&(G.cpu||G.scale<.65)?58:software?74:123))continue;
    const size=shadow?(software?.12:.024):(d*threshold)**2;
    let level=0;
    while(level<lod.breaks.length-1&&lod.breaks[level]>size)level++;
@@ -77,8 +77,15 @@ function meshBuffer(data,anim=false,lamps=[],cells=[],fine=false){
    gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,k,gl.FLOAT,false,len*4,off*4);off+=k;
  }
  const lod=cells.length&&!fine?streetIndex(data,cells):null;
+ // The full material program is needed for painted surfaces, projections,
+ // portraits and dogs. Ordinary walls use a much smaller program remotely.
+ let art=false;
+ for(let a=9;a<data.length;a+=len*3){
+   const mat=data[a];
+   if((mat>6.5&&mat<10)||(mat>1.5&&mat<2.5)||(mat>3.5&&mat<4.5)){art=true;break}
+ }
  gl.bindVertexArray(null);
- return {vao,buffer,n:data.length/len,lamps,cells,lod,dispose(){if(lod)gl.deleteBuffer(lod.buffer);gl.deleteVertexArray(vao);gl.deleteBuffer(buffer)}};
+ return {vao,buffer,art,n:data.length/len,lamps,cells,lod,dispose(){if(lod)gl.deleteBuffer(lod.buffer);gl.deleteVertexArray(vao);gl.deleteBuffer(buffer)}};
 }
 async function loadCity(){
  const [added,main]=await Promise.all(['studio.bin','market.bin'].map(async path=>{
@@ -147,25 +154,47 @@ function target(w,h,depthOnly=false){
 function initRenderer(){
  gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,powerPreference:'high-performance'});
  if(!gl)throw Error('WebGL 2 unavailable');
- let dbg=gl.getExtension('WEBGL_debug_renderer_info');
- const cpu=dbg&&/swiftshader|llvmpipe/i.test(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL));
- compact=touch||cpu;
- const shared=compact?Light.base.replace('precision highp float;', 'precision highp float;\n#define LIGHT_CPU 1'):Light.base;
- G={cpu,shadow:program(Light.projection,'#version 300 es\nprecision highp float;void main(){}'),
-  solid:program(Light.projection,shared+Light.surface),sky:program(Light.tri,shared+Light.sky),
-  lamp:program(Light.projection,shared+Light.lamp),sunMap:target(cpu?1024:compact?1536:2048,cpu?1024:compact?1536:2048,true),
-  lampV:gl.createVertexArray(),lampB:gl.createBuffer(),pulses:new Float32Array(150),lastShadow:-1,scale:cpu?.58:1};
+ const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+ const renderer=dbg&&gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
+ const cpu=/swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver|swrast/i.test(renderer||'');
+ // A hidden renderer gets a light first frame. Auto can restore full detail
+ // once a few frames have established the browser's actual throughput.
+ const probe=!renderer||/^(WebKit WebGL|Mozilla)$/i.test(renderer);
+ const remote=quality===3||(!quality&&(cpu||probe));
+ compact=touch||cpu||remote;
+ const lite=Light.base.replace('precision highp float;', 'precision highp float;\n#define LIGHT_CPU 1');
+ const shared=touch||cpu?lite:Light.base;
+ G={cpu,remote,probe,autoRemote:cpu||probe,shared,lite,shadow:program(Light.projection,'#version 300 es\nprecision highp float;void main(){}'),
+  solid:program(Light.projection,shared+Light.surface),sky:null,
+  lamp:program(Light.projection,shared+Light.lamp),
+  lampV:gl.createVertexArray(),lampB:gl.createBuffer(),pulses:new Float32Array(150),lastShadow:-1,scale:1};
+ setRenderMode(remote);
  gl.bindVertexArray(G.lampV);gl.bindBuffer(gl.ARRAY_BUFFER,G.lampB);
  for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12)}
  gl.bindVertexArray(null);
 }
+function setRenderMode(remote){
+ G.remote=remote;compact=touch||G.cpu||remote;
+ const res=remote?768:G.cpu?1024:compact?1536:2048;
+ if(G.sunMap?.w!==res){
+    G.sunMap?.dispose();G.sunMap=target(res,res,true);
+ }
+ if(remote){
+    G.road??=program(Light.projection,G.lite+Light.road);
+    G.horizon??=program(Light.tri,G.lite+Light.horizon);
+ }else G.sky??=program(Light.tri,G.shared+Light.sky);
+ G.scale=remote?(G.probe?.68:1):quality===2?(G.cpu?.64:1.32):quality===1?(G.cpu?.32:.59):1;
+ G.dirty=true;dirty=true;
+}
 function resize(){
  const w=canvas.clientWidth,h=canvas.clientHeight;
  if(!w||!h)return;
- const s=min(devicePixelRatio||1,(compact?1130:1820)/max(w,h))*G.scale;
+ const limit=G.remote?(G.cpu?480:900):(compact?1130:1820);
+ const s=min(devicePixelRatio||1,limit/max(w,h))*G.scale;
  let W=max(2,Math.round(w*s)),H=max(2,Math.round(h*s));
- if(W===canvas.width&&H===canvas.height&&G.water)return;
- canvas.width=W;canvas.height=H;G.water?.dispose();
+ if(W===canvas.width&&H===canvas.height&&!!G.water===!G.remote)return;
+ canvas.width=W;canvas.height=H;G.water?.dispose();G.water=null;
+ if(G.remote)return;
  let k=compact?3:2;gl.activeTexture(gl.TEXTURE0);
  G.water=target(max(2,floor(W/k)),max(2,floor(H/k)));
 }
@@ -183,7 +212,7 @@ function viewFrame(cam){
  const batch=[],points=[],hot=[],tints=[];
  function addMesh(m,at=[0,0,0],angle=0,step=0,factor=1,shadow=true){
     if(!m)return;
-    if(!shadow&&G.cpu){
+    if(!shadow&&(G.cpu||G.remote)){
        const distance=(at[0]-eye[0])**2+(at[2]-eye[2])**2;
        if(distance>420||((at[0]-eye[0])*F[0]+(at[2]-eye[2])*F[2]<-1.7))return;
     }
@@ -224,20 +253,28 @@ function viewFrame(cam){
     }
     i('workCount',hot.length/3);if(hot.length){vec('bench',hot);vec('ember',tints)}
     if(u.pulse)gl.uniform1fv(u.pulse,pulses);
+    if(u.tracks)gl.uniform3fv(u.tracks,Dogs.tracks(cam));
     return u;
  }
  function paint(mirror,depthOnly=false){
-    const u=use(depthOnly?G.shadow:G.solid,mirror,depthOnly?1:0);
+    let current=null,u=null;
+    const uniforms=new Map();
     const ey=mirror?-eye[1]:eye[1],flip=mirror?-1:1;
     const planes=[add(scale(F,kx),S),sub(scale(F,kx),S),add(scale(F,lens),A),sub(scale(F,lens),A)];
     for(const {m,at,c,s,step,factor,shadow} of batch){
        if(depthOnly&&!shadow)continue;
        if(mirror&&G.cpu&&!shadow&&((at[0]-eye[0])**2+(at[2]-eye[2])**2>100))continue;
+       const next=depthOnly?G.shadow:G.remote&&!m.art?G.road:G.solid;
+       if(current!==next){
+          current=next;
+          if(uniforms.has(next)){u=uniforms.get(next);gl.useProgram(next.p)}
+          else {u=use(next,mirror,depthOnly?1:0);uniforms.set(next,u)}
+       }
        if(u.dye)gl.uniform1i(u.dye,m.clothing?coat:0);
        gl.uniform3fv(u.offset,at);gl.uniform2f(u.turn,c,s);gl.uniform1f(u.stride,step);gl.uniform1f(u.sizeK,factor);
        gl.bindVertexArray(m.vao);
        if(m.lod&&((compact&&G.scale<=1)||G.scale<.68)){
-          drawStreet(m.lod,eye,planes,flip,depthOnly,G.cpu||G.scale<.62);continue;
+          drawStreet(m.lod,eye,planes,flip,depthOnly,G.remote||G.cpu||G.scale<.62);continue;
        }
        if(!m.cells.length||depthOnly){gl.drawArrays(gl.TRIANGLES,0,m.n);continue}
        let start=-1,end=-1;
@@ -264,14 +301,14 @@ function viewFrame(cam){
  }
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.sunMap.tex);
  gl.bindBuffer(gl.ARRAY_BUFFER,G.lampB);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.STREAM_DRAW);
- for(const mirror of (zone&&zone!==5?[false]:[true,false])){
+ for(const mirror of (G.remote||(zone&&zone!==5)?[false]:[true,false])){
     const rt=G.water;
-    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mirror?null:rt.tex);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mirror||G.remote?null:rt.tex);
     gl.bindFramebuffer(gl.FRAMEBUFFER,mirror?rt.fbo:null);
     gl.viewport(0,0,mirror?rt.w:w,mirror?rt.h:h);
     gl.clearColor(.055,.057,.061,1);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
     paint(mirror);gl.bindVertexArray(null);
-    if(!zone||zone===5){use(G.sky,mirror);gl.drawArrays(gl.TRIANGLES,0,3)}
+    if(!zone||zone===5){use(G.remote?G.horizon:G.sky,mirror);gl.drawArrays(gl.TRIANGLES,0,3)}
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
     const lights=use(G.lamp,mirror,2);
     gl.uniform3f(lights.offset,0,0,0);gl.uniform2f(lights.turn,1,0);gl.uniform1f(lights.sizeK,1);

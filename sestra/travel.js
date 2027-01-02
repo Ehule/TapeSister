@@ -67,7 +67,7 @@ function dismount(force=false){
  car=null;speed=steer=swipe=carOrbit=0;reverse=braking=false;third=walkingView;prevSpot='';
  placeAt(at?.x??0,at?.z??0,a);return true;
 }
-function brake(){held.clear();braking=true;moving=reverse=false;disableTilt()}
+function brake(){clearKeys();braking=true;moving=reverse=false;disableTilt()}
 function vanFits(X,Z,a){
  const s=sin(a),c=cos(a),w=1.17,d=2.27;
  let u=w*abs(c)+d*abs(s),v=w*abs(s)+d*abs(c);

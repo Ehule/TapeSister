@@ -464,3 +464,87 @@ void main(){
 }
 `
 };
+// A single opaque pass for remote desktops. Keep the same world-space
+// geometry, sun, light sweep and actor textures. Static grain also compresses
+// better than per-frame dither on a remote screen.
+Light.road = `
+in vec3 p,n,col;in float m,v;flat in float coverage;
+void main(){
+ vec3 d=p-E; float r2=dot(d,d);
+ vec3 N=normalize(n);N=dot(N,d)>0.?-N:N;
+ float sh=shadow(p+N*.036);
+ vec3 light=vec3(.43,.56,.69)*(.82+.34*N.y)
+    +vec3(1.,.735,.52)*sh*(.21+.94*max(0.,dot(N,L)));
+ float fleck=hash(floor((p.xz+p.y*vec2(.29,1.07))*67.))-.5;
+ vec3 c=col*light*(.96+.165*fleck)+.048*abs(dot(N,vec3(.26,.68,.39)));
+ c*=.56+.44*smoothstep(-.22,1.62,p.y);
+ if(rooms>.5)c=col*(vec3(.54,.47,.42)+.23*abs(N.y))+.035;
+ if(area==22)c=col*vec3(.68,.81,.9)*(.61+.36*abs(N.y))+.028;
+ if(area==23)c=col*vec3(.85,.77,.65)*(.78+.25*abs(N.y));
+ if(m>2.5)c+=col*.097;
+ if(m>.5&&m<1.5)c=m>1.15?col*(.145+1.72*v):col*(1.15+v*1.94)+.12;
+ if(m>3.5)c=col*(m<5.5?1.28+v*.56:.83+.29*sin(time*1.5+p.y*4.5));
+ if(area>=21)c+=workLight(p,N)*(.26+col);
+ c=grade(c);
+ vec3 ray=d*inversesqrt(max(.0001,r2));
+ float sun=max(0.,dot(ray,L));sun*=sun;sun*=sun;
+ c+=vec3(.24,.135,.055)*sun*sun*smoothstep(12.,525.,r2)*(1.-rooms)*float(area<22);
+ float mist=r2/(r2+2310.-fog*1790.)*(1.-rooms*.94);
+ vec3 air=area>=22?vec3(.068,.065,.081):mix(vec3(.62,.70,.74),vec3(1.,.73,.45),sun*.87);
+ if(rain>.5&&rooms<.5){
+   vec2 a=gl_FragCoord.xy*vec2(.38,.036);a.x+=a.y*.62;a.y+=time*29.;
+   c+=vec3(.12,.14,.18)*step(.977,hash(floor(a)))*(1.-fract(a.y));
+ }
+ color=vec4(mix(c,grade(air),mist),1.);
+}
+`;
+Light.horizon = `
+in vec2 uv;
+uniform vec3 tracks[4];
+void main(){
+ vec2 st=uv*2.-1.;
+ vec3 d=normalize(F+S*st.x*k.x+A*st.y*k.y);
+ float beam=max(0.,dot(L,d));beam*=beam;beam*=beam;
+ vec3 mist=mix(vec3(.62,.7,.74),vec3(1.,.73,.45),.87*beam);
+ if(d.y>-.0001){
+    if(area>=22){color=vec4(.038,.049,.058,1.);return;}
+    float rad=length(d-L);
+    vec3 c=mix(mix(mist,vec3(.95,.57,.43),.31),vec3(.105,.235,.32),sqrt(smoothstep(.0,.62,d.y)));
+    vec2 ridge=d.xz/(length(d.xz)+.001);
+    float roll=noise(ridge*vec2(8.,5.));
+    c=mix(c,mist*.67,(1.-smoothstep(.062,.066,d.y-.16*roll))*.85);
+    c+=vec3(.55,.315,.138)*exp(-rad*6.)+vec3(1.4,1.28,.94)*(1.-smoothstep(.062,.064,rad));
+    if(area==21&&d.y>.005){
+       vec3 a=E+d*(11.8-E.y)/d.y;
+       float gap=abs(a.z-sweep+.52*sin(a.x*.61+time*.34));
+       c+=vec3(.33,.89,1.)*(exp(-gap*9.)+.6*exp(-gap*.51))*smoothstep(.005,.105,d.y);
+    }
+    color=vec4(grade(mix(c,mist,rain*.46+fog*.41)),1.);return;
+ }
+ float r=-E.y/d.y;vec3 p=E+d*r; vec2 q=p.xz;
+ float grain=hash(floor(q*77.));
+ vec2 tile=fract(q*vec2(.75,.51))-.5;
+ float seam=smoothstep(.45,.49,max(abs(tile.x),abs(tile.y)));
+ float sheen=noise(q*vec2(.9,.51));
+ float sun=max(0.,dot(L,vec3(d.x,-d.y,d.z)));
+ sun*=sun;sun*=sun;sun*=sun;sun*=sun;
+ vec3 base=mix(vec3(.126,.157,.17),vec3(.314,.227,.184),sheen);
+ if(area>=22)base=area==23?vec3(.177,.123,.109):vec3(.097,.129,.145);
+ float light=shadow(p);
+ vec3 c=base*(.64+light*.28+grain*.23-seam*.21);
+ if(area<22){
+    c+=vec3(.68,.39,.175)*sun*sun*(.27+.7*rain)*(.26+grain*.34+light*.42);
+    c+=vec3(.055,.077,.105)*(.2+sheen)*(.31+rain);
+ }
+ for(int i=0;i<4;i++){
+    vec2 offset=q-tracks[i].xy;
+    float w=clamp(1.-dot(offset,offset)*tracks[i].z,0.,1.);
+    c*=1.-.55*w*w;
+ }
+ if(area>=21)c+=workLight(p,vec3(0.,1.,0.))*.46;
+ if(area==21)c+=vec3(.14,.62,.87)*(.46*exp(-abs(p.z-sweep)*1.3)+.9*exp(-abs(p.z-sweep)*18.));
+ if(area==23)c+=vec3(.22,.154,.088)*exp(-.097*dot(q-vec2(0.,34.),q-vec2(0.,34.)));
+ if(area<22)c=mix(c,mist,smoothstep(38.-fog*25.,118.-fog*69.,r));
+ color=vec4(grade(c),1.);
+}
+`;

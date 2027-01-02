@@ -416,12 +416,17 @@ function shotAt(t){
     for(let i=0;i<2;i++){gl.activeTexture(gl.TEXTURE6+i);gl.bindTexture(gl.TEXTURE_2D,tex[i])}
     gl.activeTexture(gl.TEXTURE0);
     if(!deployed())return;
-    let bo=onMarket(),mode=live?.kind,tm=live?.time||0;
+    const lite=G.remote&&!session&&!closeup;
+    // Avoid rebuilding animals and the tape deck behind the camera. Audio
+    // and foot placement still run at the normal simulation rate.
+    const visible=(x,z,r)=>!lite||(x-66-cam.eye[0])*sin(cam.yaw)-(34-z-cam.eye[2])*cos(cam.yaw)>-r;
+    let bo=onMarket()&&visible(origin.x,origin.z,1.42),mode=live?.kind,tm=live?.time||0;
     if(!bo&&!live&&choice===3)return;
     if(built<0||now-built>=(live||sisters.some(d=>enabled(d)&&d.settle>0)?.001:.04)||!mesh){
        lights=[];let t=mode==='scene'?tm:mode==='replay'?5.92+tm*1.04:mode==='pass'?tm+3.21:.5+.39*sin(now*1.75);
-       let data=puppets({t,bo,detail:!!session,level:live?.86:.19,dogs:session==='pair'?portraitsAt(tm):session?null:actors()},(...a)=>lights.push(a),light);
-       if(!mesh)mesh=meshBuffer(data);
+       const dogs=session==='pair'?portraitsAt(tm):session?null:actors().filter(d=>visible(d.x,2.05-d.z,1.06));
+       let data=puppets({t,bo,lite,detail:!!session,level:live?.86:.19,dogs},(...a)=>lights.push(a),light);
+       if(!mesh){mesh=meshBuffer(data);mesh.art=true}
        else{
          gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);mesh.n=data.length/11;
        }
@@ -430,5 +435,15 @@ function shotAt(t){
     for(let v of lights)glow(...v);
     if(mesh.n)add(mesh);
  }
- return {invited,load,setup,step,follow,draw,here,meet,camera,fold:()=>enabled(sisters[0])?sisters[0].fold||0:0,walking:()=>didLoad()&&choice!==3&&available()};
+ function tracks(cam){
+   const data=new Float32Array(12);
+   for(let i=0;i<4;i++)data[3*i+2]=1;
+   data[0]=data[3]=data[6]=data[9]=1e5;
+   function put(i,p,r){data[i*3]=p.x-66;data[i*3+1]=34-p.z;data[i*3+2]=r}
+   if(cam.show)put(0,player,person===2?5:1.47);
+   if(person!==2&&!cam.encounter&&!D.seat)put(1,cat,5.5);
+   if(deployed()&&!cam.encounter)for(let d of sisters)if(enabled(d)&&d.feet)put(1+d.kind,d,3.92);
+   return data;
+ }
+ return {invited,load,tracks,setup,step,follow,draw,here,meet,camera,fold:()=>enabled(sisters[0])?sisters[0].fold||0:0,walking:()=>didLoad()&&choice!==3&&available()};
 })();

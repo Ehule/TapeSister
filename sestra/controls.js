@@ -3,7 +3,7 @@ let page=0,lastAction='',perfStart=0,perfFrames=0,actualFPS=0;
 const pointsDown=new Map();
 const modals=['atlas','rides','mixer','settings'],tabs=['stroll','destinations','listenTab','toolsTab'];
 function selectPage(n){
- if(n!==4)stopMaster();show("board",n===4);page=n;held.clear();drag=null;pointsDown.clear();
+ if(n!==4)stopMaster();show("board",n===4);page=n;clearInput();sampleAt=0;
  label($('panelLabel'),north?'Northern wards':'Sestra  /  Low Market');
  label($('panelTitle'),['Street map','Vans & rooms','Listening tools','Walking in Sestra','Unmade Light'][n]);
  for(let j=0;j<4;j++){
@@ -65,7 +65,7 @@ function interact(){
 function updateHud(){
  if(!started)return;
  const i=Math.round((player.x-66)/span),j=Math.round(player.z/span);
- const driving=car!==null,active=!!(goal||moving||tilt||reverse||D.auto);
+ const driving=car!==null,active=!!(goal||moving||tilt||reverse||D.auto||manualWalk());
  label($('district'),D.mode?D.title[D.mode]:driving?cabNames[car]:zone?roomTitle():north?district(i,j):'Low Market');
  const action=[active,driving,reverse,zone,closeup,D.mode].join('/');
  if(action!==lastAction){
@@ -103,7 +103,7 @@ function recordFrame(t){
  perfFrames++;
  if(t-perfStart>1100){
     actualFPS=perfFrames*1000/(t-perfStart);perfFrames=0;perfStart=t;
-    if(!$('meter').hidden)label($('meter'),actualFPS.toFixed(1)+' fps  /  '+canvas.width+' × '+canvas.height+(G.cpu?'  /  software':'  /  WebGL 2')+'\n'+player.x.toFixed(1)+'  ·  '+player.z.toFixed(1)+' m');
+    if(!$('meter').hidden)label($('meter'),actualFPS.toFixed(1)+' fps  /  '+canvas.width+' × '+canvas.height+(G.cpu?'  /  software':'  /  WebGL 2')+(G.remote?'  /  Remote':'')+'\n'+player.x.toFixed(1)+'  ·  '+player.z.toFixed(1)+' m');
  }
 }
 function hush(){
@@ -116,7 +116,8 @@ function reroll(){
  field?.seed();shuffleLight();say('New street resonances');
 }
 function toggleDrive(){
- if(car!==null){if(reverse||tilt||moving)brake();else{moving=true;braking=false}updateHud()}
+ advanceClock(performance.now());dirty=true;
+ if(car!==null){if(reverse||tilt||moving||manualWalk())brake();else{moving=true;braking=false}updateHud()}
  else walkToggle();
 }
 function advancePerson(){
@@ -146,12 +147,17 @@ const handlers={
  collect:collectHere,pick:()=>{closePanel();collectHere()}
 };
 for(const [id,fn] of Object.entries(handlers))$(id).onclick=fn;
-panel.addEventListener('close',()=>{held.clear();pointsDown.clear();drag=null});
 let spacing=0;
+function clearInput(){
+ clearKeys();drag=null;swipe=spacing=0;
+ for(const id of pointsDown.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+ pointsDown.clear();
+}
 function pinchGap(){const [p,q]=pointsDown.values();return p&&q?distance(p,q):0}
 canvas.onpointerdown=e=>{
  if(document.body.classList.contains('bare')){document.body.classList.remove('bare');return}
  if(!ready||panel.open)return;
+ if(started)canvas.focus({preventScroll:true});
  if(e.button===1){resetLens();e.preventDefault();return}
  const p={x:e.clientX,z:e.clientY,id:e.pointerId,from:e.clientX};pointsDown.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId);
  if(pointsDown.size>1){spacing=pinchGap();drag=null;return}
@@ -159,6 +165,7 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointermove=e=>{
  let p=pointsDown.get(e.pointerId);if(!p)return;
+ if(e.pointerType==='mouse'&&!e.buttons){releasePointer(e);return}
  const dx=e.clientX-p.x,dy=e.clientY-p.z;
  p.x=e.clientX;p.z=e.clientY;
  if(pointsDown.size>1){
@@ -179,28 +186,40 @@ canvas.onpointermove=e=>{
  dirty=true;
 };
 function releasePointer(e){
- pointsDown.delete(e.pointerId);
+ if(!pointsDown.delete(e.pointerId))return;
  if(drag?.id===e.pointerId)drag=null;
  if(pointsDown.size===1){drag=pointsDown.values().next().value;drag.from=drag.x}
  spacing=0;swipe=0;
 }
-canvas.onlostpointercapture=releasePointer;
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=releasePointer;
 canvas.addEventListener('wheel',e=>{if(!started)return;e.preventDefault();changeZoom(clamp(e.deltaY,-250,250)*.00095)},{passive:false});
 function cameraNudge(amount){
  if(car!==null){carOrbit+=amount;return}
  if(!zone&&third&&orbit===null)orbit=player.yaw;
  yaw=wrap(yaw+amount);dirty=true;
 }
+// Some remote clients only supply the translated key, with no physical code.
+function controlCode(e){
+ if(e.code&&e.code!=='Unidentified')return e.code;
+ const k=e.key;
+ if(/^[a-z]$/i.test(k))return 'Key'+k.toUpperCase();
+ if(/^\d$/.test(k))return 'Digit'+k;
+ return ({' ':'Space',Spacebar:'Space',Shift:'ShiftLeft',Esc:'Escape',Left:'ArrowLeft',Right:'ArrowRight',Up:'ArrowUp',Down:'ArrowDown','/':'Slash',',':'Comma','.':'Period'})[k]||k;
+}
+addEventListener('keyup',e=>{
+ const k=controlCode(e);if(!held.has(k))return;
+ advanceClock(performance.now());held.delete(k);dirty=true;updateHud();
+});
 addEventListener('keydown',e=>{
  if(!ready||e.altKey||e.ctrlKey||e.metaKey)return;
- const k=e.code;
+ const k=controlCode(e);
  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
  if(!started){
     if(e.target.tagName==='BUTTON'&&(k==='Enter'||k==='Space'))return;
-    if(['Enter','Space','KeyM','KeyW','F1'].includes(k)){e.preventDefault();begin();if(k==='KeyM'||k==='F1')openPanel(true);if(k==='KeyW')held.add(k)}
+    if(['Enter','Space','KeyM','KeyW','F1'].includes(k)){e.preventDefault();begin();if(k==='KeyM'||k==='F1')openPanel(true);if(k==='KeyW')pressKey(k)}
     return;
  }
- if(e.repeat&&!k.startsWith('Arrow'))return;
+ if(e.repeat||held.has(k)){if(held.has(k)||k==='Space'||k.startsWith('Arrow'))e.preventDefault();return}
  if(D.mode&&D.key(k,e)){e.preventDefault();return}
  if(k==='F2'){e.preventDefault();record(e.shiftKey);return}
  if(panel.open){
@@ -219,11 +238,11 @@ addEventListener('keydown',e=>{
  if(e.target.tagName==='BUTTON'&&k==='Enter')return;
  if(k==='KeyX'&&zone===5){e.preventDefault();cyclePlate();return}
  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(k)){
-    e.preventDefault();
+    e.preventDefault();advanceClock(performance.now());
     if(goal||tilt||D.auto)halt();
-    if(k!=='ShiftRight'&&k!=='ShiftLeft'&&(car===null?!k.startsWith('Arrow'):['KeyW','KeyS','ArrowUp','ArrowDown'].includes(k))){moving=false;reverse=false}
+    if(['KeyW','KeyS','ArrowUp','ArrowDown'].includes(k)){moving=false;reverse=false}
     if(car!==null&&k.startsWith('Shift'))brake();
-    held.add(k);return;
+    pressKey(k);updateHud();return;
  }
  let actions={
     KeyE:interact,KeyV:cameraMode,F5:cameraMode,KeyC:advancePerson,KeyM:()=>openPanel(true),F1:()=>openPanel(true),KeyR:sky,

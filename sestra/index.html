@@ -9,8 +9,8 @@
 <meta property="og:description" content="A city to explore by ear. Walk through Before The Distance, descend into the FX hall and rest in the sanctuary.">
 <title>Low Market · Sestra</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=6">
-<link rel="stylesheet" href="distance.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="distance.css?v=7">
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -32,7 +32,7 @@
 <symbol id="audioIcon" viewBox="0 0 24 24"><path stroke-width="2" d="M2.5 10v4M7 7v10m5-14v18m5-13v8m4.5-6v4"/></symbol>
 <symbol id="vanIcon" viewBox="0 0 24 24"><path d="M2 17V7q0-2 2-2h12l6 7v5h-3M3 17h1m5 0h6m-1-12v7h7M5 8h6v4H5Z"/><circle cx="6.5" cy="17" r="2.3"/><circle cx="17" cy="17" r="2.3"/></symbol>
 </defs></svg>
-<canvas id="street" aria-label="Sestra, a three-dimensional sound walk"></canvas>
+<canvas id="street" tabindex="-1" aria-label="Sestra, a three-dimensional sound walk"></canvas>
 <div id="shade"></div>
 <header>
  <div id="brand"><svg class="seal" viewBox="0 0 46 46"><g transform="rotate(-30 23 23)"><ellipse cx="23" cy="23" rx="20" ry="14"/><ellipse cx="23" cy="23" rx="13" ry="20"/><path d="M4 28c10 5 28-15 38-10"/></g><circle cx="23" cy="23" r="3.2" fill="#ffb372" stroke="none"/></svg><div><b>SESTRA</b><small id="district" hidden>Low Market</small></div></div>
@@ -44,7 +44,7 @@
  </div>
 </header>
 <main id="intro">
- <div class="overline"><i></i>A sound walk <em></em> 01</div>
+ <div class="overline"><i></i>A sound walk <em></em> <span id="edition">01</span></div>
  <h1>Low Market</h1>
  <div id="loading" role="status">Opening the market…</div>
  <div id="startButtons" class="buttons" hidden>
@@ -174,13 +174,14 @@
    <p>Drag to look around. Use the face button for a close-up. Pinch or scroll to change distance. Drag to orbit and tap the name to change travelers. Tap the face again to reset.</p>
    <p>Tap <b>Walk</b> to keep moving. Tap <b>Stop</b> to pause. On the map, choose a destination for a guided walk.</p>
    <p id="tiltHelp">Hold your phone at a comfortable angle and tap <b>Tilt</b>. Tip the top away to walk forward or toward you to back up. Lean left or right to steer.</p>
-   <p id="keys"><b>W A S D</b> move &nbsp;·&nbsp; <b>← →</b> turn &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>Space</b> walk<br><b>M</b> map &nbsp;·&nbsp; <b>E</b> enter or leave &nbsp;·&nbsp; <b>V</b> view &nbsp;·&nbsp; <b>R</b> weather</p>
+   <p id="keys"><b>W A S D</b> move &nbsp;·&nbsp; <b>← →</b> turn &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>Space</b> walk or stop<br><b>M</b> map &nbsp;·&nbsp; <b>E</b> enter or leave &nbsp;·&nbsp; <b>V</b> view &nbsp;·&nbsp; <b>R</b> weather</p>
    <div id="options">
    <button id="faceMenu">Face / reset</button><button id="coat">Original</button>
    <button id="identity">Traveler <b>Sasna</b></button><button id="changeSky">Sunbreak</button>
    <button id="reroll">Reroll sound</button><button id="quality">Detail · Auto</button>
    <button id="home">South entrance</button><button id="quiet">Hide controls</button>
    </div>
+   <p class="helpText">For RustDesk, choose <b>Detail · Remote</b>. It reduces reflections and adjusts resolution as you walk.</p>
    <details><summary>Keyboard shortcuts</summary>
    <p class="helpText"><b>F1</b> travel · <b>F5 / V</b> camera · <b>C</b> traveler · <b>/</b> face · <b>, .</b> orbit<br>
    <b>J</b> continuous walk · <b>Shift</b> run or brake · <b>E</b> interact · <b>Esc</b> leave<br>
@@ -188,29 +189,29 @@
    <b>F8</b> strike · <b>F9</b> exchange · <b>F10</b> visitor pulse<br>
    <b>F2</b> sound · <b>Shift F2</b> film · <b>F3</b> takes · <b>H</b> clean view · <b>&#96;</b> performance<br>
    <b>U / P</b> Creamery rail or seat · <b>F1 then Tab</b> vans and galleries · <b>X</b> quay print<br>With a local pack · <b>I</b> score · <b>E</b> recover glass · <b>F1 then U</b> street mix</p></details>
-   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 06</p>
+   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 07</p>
  </div>
 </dialog>
 <noscript>This sound walk requires JavaScript and WebGL 2.</noscript>
-<script src="light.js?v=6"></script>
-<script src="sasna.js?v=6"></script>
-<script src="city.js?v=6"></script>
-<script src="works.js?v=6"></script>
-<script src="streets.js?v=6.1"></script>
-<script src="air.js?v=6"></script>
-<script src="portraits.js?v=6"></script>
-<script src="travel.js?v=6"></script>
-<script src="field.js?v=6"></script>
-<script src="takes.js?v=6"></script>
-<script src="pack.js?v=6"></script>
-<script src="walk.js?v=6"></script>
-<script src="distance-score.js?v=6"></script>
-<script src="distance.js?v=6"></script>
-<script src="memory.js?v=6"></script>
-<script src="listening.js?v=6"></script>
-<script src="foundry.js?v=6"></script>
-<script src="footsteps.js?v=6"></script>
-<script src="district-ui.js?v=6"></script>
-<script src="dog-model.js?v=6"></script>
-<script src="dogs.js?v=6"></script>
-<script src="controls.js?v=6"></script></body></html>
+<script src="light.js?v=7"></script>
+<script src="sasna.js?v=7"></script>
+<script src="city.js?v=7"></script>
+<script src="works.js?v=7"></script>
+<script src="streets.js?v=7"></script>
+<script src="air.js?v=7"></script>
+<script src="portraits.js?v=7"></script>
+<script src="travel.js?v=7"></script>
+<script src="field.js?v=7"></script>
+<script src="takes.js?v=7"></script>
+<script src="pack.js?v=7"></script>
+<script src="walk.js?v=7"></script>
+<script src="distance-score.js?v=7"></script>
+<script src="distance.js?v=7"></script>
+<script src="memory.js?v=7"></script>
+<script src="listening.js?v=7"></script>
+<script src="foundry.js?v=7"></script>
+<script src="footsteps.js?v=7"></script>
+<script src="district-ui.js?v=7"></script>
+<script src="dog-model.js?v=7"></script>
+<script src="dogs.js?v=7"></script>
+<script src="controls.js?v=7"></script></body></html>

@@ -102,7 +102,7 @@ function trip(a,b){
 }
 function halt(){
  D.auto=false;
- tour=false;reverse=false;moving=false;route=[];goal=null;held.clear();disableTilt();
+ tour=false;reverse=false;moving=false;route=[];goal=null;clearKeys();disableTilt();
 }
 function backToStreet(){
  if(zone){

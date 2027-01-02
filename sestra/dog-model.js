@@ -173,7 +173,7 @@ function puppets(k,lamp,light){
    }
    let rows=sec.map(([y,x0,x1,h,d,back])=>{
       let arr=[];
-      const cuts=k.detail?32:kind?24:16;for(let i=0;i<=cuts;i++){
+      const cuts=k.detail?32:k.lite?14:kind?24:16;for(let i=0;i<=cuts;i++){
        let a=(i/cuts-.5)*pi,w=sin(a),X=(x1-x0)*.5*w,tx=h+w*((w<0?h-x0:x1-h))*(1+(isB?.47:.275)*(1-w*w)*exp(-(((y-(isB?264:264))/27)**2))),a2=abs(X);
        let dist=(d-4)*cos(a)+4;
        let bump=(mx,sy,h)=>exp(-(((y-h)/sy)**2)-(a2/mx)**3.3);
@@ -364,7 +364,7 @@ function puppets(k,lamp,light){
      uz+=h*(skull[2]-.329);lz+=h*(skull[2]-.329);
      return [lerp(rx,skull[0],h),.5*(uy+ly),.5*(uz+lz),w*mass,.5*(ly-uy),.5*(lz-uz),g,v];
    });
-   skin(sections,k.detail?32:24,tone,true);
+   skin(sections,k.detail?32:k.lite?16:24,tone,true);
 
    function joint(y,z,ty,tz,upper,lower,bend){
      const dy=ty-y,dz=tz-z,L=max(.01,hypot(dy,dz));
@@ -374,7 +374,7 @@ function puppets(k,lamp,light){
    }
    // Each limb is a single tapered surface through moving muscle and bone
    // landmarks. The quadriceps track forward, the elbow points back.
-   const rings=k.detail?18:12;
+   const rings=k.detail?18:k.lite?8:12;
    for(let i=0;i<4;i++){
      const s=i&1?1:-1,hind=i>1;
      let f=d.feet?.[i]||{x:s*(hind?.084:.096)*mass,z:hind?-.242:.21,y:0,curl:0};
@@ -444,8 +444,8 @@ function puppets(k,lamp,light){
      const paw=[[1.73,.004,.42,.47],[1.44,.008,.785,.856],[1.02,.013,.976,1.16],
        [.55,.019,1,1.272],[.17,.019,.891,1.182],[.01,.016,.55,.73]].map(([y,z,r,l])=>
        [px,sole+y*h+flex*.02,pz+z,w*r,0,w*l, .793+.09*y]);
-     skin(paw,10,toesCol);
-     for(let j=-1;j<=1;j++){
+     skin(paw,k.lite?8:10,toesCol);
+     if(!k.lite)for(let j=-1;j<=1;j++){
         const x=px+j*w*.561,z=pz+tip-.009*j*j;
         skin([[x,sole+.032+flex*.018,z,.005,0,.006],[x,sole+.023+flex*.014,z,.014,0,.018],
          [x,sole+.009,z+.003,.014,0,.018],[x,sole+.002,z,.009,0,.012]],6,toesCol);
