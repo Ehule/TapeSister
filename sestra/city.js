@@ -82,7 +82,7 @@ function meshBuffer(data,anim=false,lamps=[],cells=[],fine=false){
 }
 async function loadCity(){
  const [added,main]=await Promise.all(['studio.bin','market.bin'].map(async path=>{
-    const res=await fetch(path);
+    const res=await fetch(D.asset(path));
     if(!res.ok)throw Error(path+' '+res.status);
     return res.arrayBuffer();
  }));
@@ -168,7 +168,7 @@ function resize(){
  G.water=target(max(2,floor(W/k)),max(2,floor(H/k)));
 }
 function viewFrame(cam){
- const hasFilm=showFilm();
+ const hasFilm=D.mode===3?D.memory.render():showFilm();
  resize();const w=canvas.width,h=canvas.height;
  let {yaw,pitch,eye}=cam;
  const L=unit([.055,.204,-1]),U=unit(cross(up,L)),B=cross(L,U);
@@ -192,14 +192,16 @@ function viewFrame(cam){
       if((X-eye[0])**2+(Z-eye[2])**2<3800)points.push(X,at[1]+factor*y,Z,r*factor,0,0,R,g,b);
     }
  }
- function glow(p,r,c){points.push(...p,r,0,0,...c)}
+ function glow(p,r,c,core=0){points.push(...p,r,core,0,...c)}
  function light(p,c){if(hot.length<12){hot.push(...p);tints.push(...c)}}
  populate(addMesh,glow,light,cam);
  const pulses=G.pulses;
  for(let j=0;j<149;j++)pulses[j]=.18+.16*sin(.61*now+j*4.2)+.07*sin(.11*now+j);
+ if(D.mode)D.pulses(pulses);
  let rain=weather===1||weather===2?1:0,dusk=weather===4?.93:0;
  let fog=weather===3?.94:weather===2?.52:.035;
- const bolt=weather===2?max(0,cos(now*.39-.35))**208*(.32+.25*cos(now*37)):0;
+ if(D.mode>1){rain=0;dusk=.94;fog=.29}
+ const bolt=D.mode<2&&weather===2?max(0,cos(now*.39-.35))**208*(.32+.25*cos(now*37)):0;
  function use(prg,mirror,mode=0){
     const u=prg.loc;gl.useProgram(prg.p);
     let f=(name,v)=>{if(u[name])gl.uniform1f(u[name],v)},i=(name,v)=>{if(u[name])gl.uniform1i(u[name],v)},
@@ -209,7 +211,7 @@ function viewFrame(cam){
     vec('F',mode===1?scale(L,-1):flip(F));vec('S',mode===1?U:flip(S));vec('A',mode===1?B:flip(A));
     if(u.k)gl.uniform2f(u.k,kx,lens);
     f('hasfilm',hasFilm?1:0);f('time',now);f('pointScale',min(1,h/720));f('rain',rain);f('dusk',dusk);f('fog',fog);f('storm',bolt);f('rooms',zone&&zone!==5?1:0);
-    i('mode',mode);i('mirrored',+mirror);i('area',zone);i('shadowMap',1);i('reflectionMap',2);i('film',3);i('sasna',4);i('zoya',5);
+    i('mode',mode);i('mirrored',+mirror);i('area',D.mode?20+D.mode:zone);f('sweep',34-D.t*D.meter);i('shadowMap',1);i('reflectionMap',2);i('film',3);i('sasna',4);i('zoya',5);
     if(u.roomHalf){
        vec('roomHalf',zone>=6?[roomTarget.w/2+.12,3.44,roomTarget.d/2+.12]:[0,0,0]);
        if(zone>=6){
@@ -268,7 +270,9 @@ function viewFrame(cam){
     paint(mirror);gl.bindVertexArray(null);
     if(!zone||zone===5){use(G.sky,mirror);gl.drawArrays(gl.TRIANGLES,0,3)}
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
-    use(G.lamp,mirror,2);gl.bindVertexArray(G.lampV);gl.drawArrays(gl.POINTS,0,points.length/9);
+    const lights=use(G.lamp,mirror,2);
+    gl.uniform3f(lights.offset,0,0,0);gl.uniform2f(lights.turn,1,0);gl.uniform1f(lights.sizeK,1);
+    gl.bindVertexArray(G.lampV);gl.drawArrays(gl.POINTS,0,points.length/9);
     gl.disable(gl.BLEND);gl.depthMask(true);
  }
  gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);

@@ -45,6 +45,7 @@ function createField(){
    last=-1;
  }
  function update(){
+   if(D.mode)return;
    const t=ctx.currentTime;if(t-last<.062||!consented||ctx.state!=='running')return;
    last=t;updateLocalSound();
    target(airBus.gain,solo?0:1);
@@ -93,10 +94,11 @@ function setSound(enable){
  if(enable)try{
     field=field||createField();
     field.ctx.resume().catch(()=>{setSound(false);say('Tap the speaker to retry audio')});
-    consented=true;field.fade(true);
+    consented=true;field.fade(!D.mode);
  }catch{say('Audio unavailable in this browser');enable=false}
  muted=!enable;
  if(muted)field?.fade(false);
+ if(D.mode){if(enable&&started)D.sound.resume();D.sound.balance()}
  const title=enable?'Mute sound':'Turn sound on';
  $('sound').setAttribute('aria-label',title);$('sound').title=title;
  $('sound').querySelector('use').setAttribute('href',enable?'#volume':'#mute');

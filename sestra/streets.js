@@ -14,6 +14,7 @@ let yaw=0,pitch=-.181,person=0,third=true,moving=false,route=[],goal=null,rest=0
 const distance=(v,b=player)=>hypot(v.x-b.x,v.z-b.z);
 const rot=(a,b,k)=>a+wrap(b-a)*k;
 function walkable(x,z,margin=.36){
+ if(D.mode)return D.safe(x,z,margin);
  if(zone>=5)return indoorClear(x,z,margin);
  if(upper)return abs(x)<3.25&&z>.4&&z<5.7;
  if(zone){
@@ -99,6 +100,7 @@ function trip(a,b){
  return (north?streetGrid():grid)(a,b);
 }
 function halt(){
+ D.auto=false;
  tour=false;reverse=false;moving=false;route=[];goal=null;held.clear();disableTilt();
 }
 function backToStreet(){
@@ -130,6 +132,7 @@ function enter(venue){
  }
 }
 function startTrip(v){
+ if(D.mode)D.leave();
  halt();closePanel();resetLens();
  if(!dismount())return;
  if(zone||north&&!v.northern)backToStreet();
@@ -145,6 +148,8 @@ function startTrip(v){
  goal=v;rest=0;resetGuide();
 }
 function advance(dt,dx,dz,sprint){
+ if(D.auto){D.pilot(dt);return}
+ if(D.seat&&(dx||dz))D.sit();
  const p=player,X=p.x,Z=p.z;
  if(route.length){
     const pt=route[0],d=distance(pt),k=min(d,(tour?paces[pace]:north?5.7:4.45)*dt);
@@ -170,6 +175,7 @@ function advance(dt,dx,dz,sprint){
  }else rest+=dt;
  p.pose=lerp(p.pose,traveled>.00001?sin(p.dist*4.22):0,1-exp(-26*dt));
  if(!zone){
+    if(D.mode){if(person!==2)followCat(dt,traveled);return}
     if(!north&&p.z>=69&&abs(p.x-66)<1.46&&p.z>Z){enter(places[7]);return}
     if(!north)for(let v of places)if(distance(v)<1.98)noteVisit(v);
     if(person!==2)followCat(dt,traveled);
@@ -185,7 +191,7 @@ function resetCat(){
 }
 function followCat(dt,walked){
  let p=player,c=cat,d=distance(c),a=p.yaw;
- if(!north&&!c.intent&&rest>15&&!goal&&!moving&&d<4){
+ if(!D.mode&&!north&&!c.intent&&rest>15&&!goal&&!moving&&d<4){
     let choices=places.slice(0,8).filter(v=>distance(v)>5).sort((a,b)=>(seen.has(a.name)-seen.has(b.name))*300+distance(a)-distance(b));
     for(const v of choices){
        const path=trip(c,v);
@@ -206,6 +212,7 @@ function followCat(dt,walked){
  if(!c.intent&&c.retry<=0){
     c.retry=.42;
     if(lineFree(c,target,.18))c.path=[];
+    else if(D.mode){if(d>4.2){resetCat();return}}
     else if(!north||d>2)c.path=trip(c,p);
  }
  if(c.path.length)target=c.path[0];
@@ -221,6 +228,7 @@ function followCat(dt,walked){
 function camera(){
  const p=player,wide=canvas.clientWidth/canvas.clientHeight;
  const lens=clamp(.585*max(1,1.1/Math.pow(wide,.47)),.585,.88);
+ if(D.seat)return {eye:scene(player.x,1.16,player.z),yaw,pitch,lens,show:false};
  if(zone)return roomCamera(lens);
  if(car!==null)return vanCamera(lens);
  const catView=person===2;
@@ -238,7 +246,8 @@ function camera(){
 }
 function populate(draw,glow,light,cam){
  if(zone){roomScene(draw,glow,light,cam);return}
- if(north)northScene(draw,light);
+ if(D.mode)D.art.render(draw,glow,light,cam);
+ else if(north)northScene(draw,light);
  else{
     draw(world.mesh.market);draw(marketWorks);residentWorks(draw,glow,light);mobileScene(draw,glow,light,cam);
     world.paths.forEach(([x,z,dx,dz,k],i)=>{
@@ -271,7 +280,7 @@ function populate(draw,glow,light,cam){
    draw(world.mesh['body'+person],here,player.yaw,player.pose,1,false);
    if(person<2)draw(portraits[person].mesh,here,player.yaw,0,1,false);
  }
- if(person===2)return;
+ if(person===2||D.seat)return;
  if(distance(cat)<28){
     draw(world.mesh.body2,scene(cat.x,0,cat.z),cat.yaw,cat.pose,1,false);
     if(cat.intent)glow(scene(cat.x,.49,cat.z),.094,ochre);

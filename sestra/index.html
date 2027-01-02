@@ -6,10 +6,11 @@
 <meta name="theme-color" content="#101617">
 <meta name="description" content="Wander the rainlit streets of Sestra. Follow the cat, visit three working artists and find the projection room at the Creamery. A spatial sound walk by Sasna Kra.">
 <meta property="og:title" content="Sestra — Low Market">
-<meta property="og:description" content="A city to explore by ear. Walk from the Tape Shop to the Creamery, or follow the cat.">
+<meta property="og:description" content="A city to explore by ear. Walk through Before The Distance, descend into the FX hall and rest in the sanctuary.">
 <title>Low Market · Sestra</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="distance.css?v=4">
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -48,11 +49,26 @@
  <div id="loading" role="status">Opening the market…</div>
  <div id="startButtons" class="buttons" hidden>
   <button id="begin" class="primary"><span>Enter city</span><svg><use href="#go"/></svg></button>
+  <button id="intoPlant" hidden>FX underground</button>
   <button id="choose"><svg><use href="#personIcon"/></svg><span>Sasna</span><span class="chev">⇄</span></button>
  </div>
  <div id="listen"><svg><use href="#headset"/></svg>Headphones recommended</div>
 </main>
 <div id="hud" hidden>
+ <div id="transport" hidden>
+    <div class="track"><button id="playhead" aria-label="Pause music">Ⅱ</button><output id="position">0:00</output>
+    <input type="range" id="scrub" aria-label="Movement time" min="0" max="317.98" step=".01" value="0">
+    <span>5:18</span></div>
+    <div class="track listen"><button id="far" title="Listen to the full mix">Macro</button>
+    <input type="range" id="blend" aria-label="Full mix to local cards" min="0" max="100" step="1" value="0">
+    <button id="near" title="Listen to nearby cards">Micro</button></div>
+ </div>
+ <div id="switches" hidden>
+   <button id="liftFx">↓ FX</button>
+   <button id="follow" aria-pressed="false">Autopilot</button>
+   <button id="chamber">Sanctuary</button>
+ </div>
+ <button id="pathCounter" hidden></button>
  <div id="rack">
   <button id="swap" hidden title="Change traveler"></button>
   <button class="round" id="face" title="Face or reset (/)" aria-label="Face close-up"><svg><use href="#faceIcon"/></svg></button>
@@ -79,8 +95,19 @@
  <button id="close" class="round" aria-label="Close"><svg><use href="#closeIcon"/></svg></button></div>
  <nav id="section" aria-label="Sestra menus"><button id="stroll">Map</button><button id="destinations">Vans &amp; rooms</button><button id="listenTab">Sound</button><button id="toolsTab">Controls</button></nav>
  <div id="atlas">
+  <div id="districtStops" class="row">
+    <button id="toDistrict">Before The Distance</button><button id="toPlant">FX underground</button><button id="toChapel">Sanctuary</button>
+  </div>
   <p id="mapNote">Choose a stop and your traveler will walk there.</p>
   <canvas id="plan" aria-label="Street map with numbered stops"></canvas>
+  <div id="distanceTools" hidden>
+    <div class="row"><button id="backMarket">Low Market</button><button id="toStart">From 0:00</button><button id="toOverlap">Overlap · 3:40</button></div>
+    <label class="traceTitle" for="whichCard">Trace a sound</label>
+    <select id="whichCard"></select>
+    <p id="routeInfo" class="helpText"></p>
+    <div class="row" id="traceTools"><button id="toCard">Visit card</button><button id="toLine">Follow its sends</button><button id="allCards">Clear trace</button></div>
+    <div id="stations" class="pad"></div>
+  </div>
   <div id="stops"></div>
   <div class="row"><button id="tour">Continuous walk</button><button id="pace">Pace · Walk</button></div>
  </div>
@@ -93,6 +120,20 @@
  <div id="mixer" hidden>
    <div class="row"><button id="record">Record sound</button><button id="film">Record film</button></div>
    <div id="takes"></div>
+   <div id="pathWork" hidden>
+    <h3>Walk to Mosaic</h3>
+    <div class="row"><button id="pathRecord">Record path</button></div>
+    <p class="helpText">The two strongest nearby cards become an editable TapeSister arrangement. Tap the path counter to finish, then save the project ZIP before leaving.</p>
+    <div id="pathTakes"></div>
+   </div>
+   <div id="memoryTools">
+     <h3>Sanctuary</h3>
+     <p class="helpText">Your camera prints join the projection. You can add up to 32 images for this visit. Only this tab sees them.</p>
+     <div class="row"><button id="memoryDoor">Enter room</button><button id="importButton">Add images</button><input id="importImages" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple hidden></div>
+     <div class="row"><button id="cityImages">City views on</button><button id="clearImages">Clear my images</button></div>
+     <p class="helpText" id="imageCount" role="status"></p>
+   </div>
+   <div id="cityTools">
    <h3 id="atWork">Street resonances</h3>
    <div class="pad"><button id="strike">Ring work</button><button id="reply">Hear exchange</button><button id="pulse">Send pulse</button><button id="workshops">Workshop solo</button><button id="listeners">Walkers on</button><button id="seed">Reroll</button></div>
    <h3>Field collection</h3>
@@ -105,6 +146,7 @@
     <button id="resumeMedia">Resume media</button><button id="detach">Detach pack</button>
    </div>
    <p class="helpText" id="packNote" role="status"></p>
+   </div>
    <p class="credit">Recordings use the city mix. Your microphone stays closed. Takes stop after five minutes or when you switch tabs. Save them before leaving this page.</p>
  </div>
  <div id="board" hidden>
@@ -115,6 +157,13 @@
    <button id="returnMix">Listening tools</button>
  </div>
  <div id="settings" hidden>
+   <div id="distanceHelp" hidden>
+    <p><b>Macro</b> plays Sasna Kra’s stereo recording of Before The Distance. Move toward <b>Micro</b> to hear the individual sounds around you. Turn to hear them change sides.</p>
+    <p>On the street, the blue light follows the recording. <b>Autopilot</b> walks along it. Below, Autopilot tours the machinery. Take over with Walk or a movement key.</p>
+    <p>Open <b>Map</b> to trace a card, visit a machine or return to Low Market. In the sanctuary, use the sound menu to add pictures.</p>
+    <p class="helpText">The street follows the first 5:18 of Mosaic 001. The lights use the saved routes, fades and source levels. Micro is a spatial interpretation with simplified effects. The recording stays intact.</p>
+    <p class="helpText">J · Autopilot &nbsp; E · Interact &nbsp; L · Lift &nbsp; I · Sound &nbsp; H · Hide controls</p>
+   </div>
    <div id="roomControls" class="pad" hidden><button id="rail">Upper rail</button><button id="seat">Take a seat</button></div>
    <p>Drag to look around. Use the face button for a close-up. Pinch or scroll to change distance. Drag to orbit and tap the name to change travelers. Tap the face again to reset.</p>
    <p>Tap <b>Walk</b> to keep moving. Tap <b>Stop</b> to pause. On the map, choose a destination for a guided walk.</p>
@@ -133,19 +182,26 @@
    <b>F8</b> strike · <b>F9</b> exchange · <b>F10</b> visitor pulse<br>
    <b>F2</b> sound · <b>Shift F2</b> film · <b>F3</b> takes · <b>H</b> clean view · <b>&#96;</b> performance<br>
    <b>U / P</b> Creamery rail or seat · <b>F1 then Tab</b> vans and galleries · <b>X</b> quay print<br>With a local pack · <b>I</b> score · <b>E</b> recover glass · <b>F1 then U</b> street mix</p></details>
-   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 03</p>
+   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 04</p>
  </div>
 </dialog>
 <noscript>This sound walk requires JavaScript and WebGL 2.</noscript>
-<script src="light.js?v=3"></script>
-<script src="city.js?v=3"></script>
-<script src="works.js?v=3"></script>
-<script src="streets.js?v=3"></script>
-<script src="air.js?v=3"></script>
-<script src="portraits.js?v=3"></script>
-<script src="travel.js?v=3"></script>
-<script src="field.js?v=3"></script>
-<script src="takes.js?v=3"></script>
-<script src="pack.js?v=3"></script>
-<script src="walk.js?v=3"></script>
-<script src="controls.js?v=3"></script></body></html>
+<script src="light.js?v=4"></script>
+<script src="city.js?v=4"></script>
+<script src="works.js?v=4"></script>
+<script src="streets.js?v=4"></script>
+<script src="air.js?v=4"></script>
+<script src="portraits.js?v=4"></script>
+<script src="travel.js?v=4"></script>
+<script src="field.js?v=4"></script>
+<script src="takes.js?v=4"></script>
+<script src="pack.js?v=4"></script>
+<script src="walk.js?v=4"></script>
+<script src="distance-score.js?v=4"></script>
+<script src="distance.js?v=4"></script>
+<script src="memory.js?v=4"></script>
+<script src="listening.js?v=4"></script>
+<script src="foundry.js?v=4"></script>
+<script src="footsteps.js?v=4"></script>
+<script src="district-ui.js?v=4"></script>
+<script src="controls.js?v=4"></script></body></html>

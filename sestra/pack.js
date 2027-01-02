@@ -125,6 +125,7 @@ function showFilm(){
        }finally{img.close()}
     }).catch(()=>{if(pack===album)pack.reel=null}).finally(()=>videoPending=false);
  }
+ if(decoded>=0){gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,reelTexture);gl.activeTexture(gl.TEXTURE0)}
  return decoded>=0;
 }
 function detach(){
@@ -185,7 +186,7 @@ function updateLocalSound(force=false){
  if(!force&&p.last!==undefined&&t-p.last<.079)return;
  p.last=t;
  if((zone===4||zone===5)&&!p['tried'+zone]){p['tried'+zone]=true;venueMedia(p,zone)}
- const open=!zone&&!north&&!solo&&wantWash&&master<0&&(!panel.open||page!==4);
+ const open=!D.mode&&!zone&&!north&&!solo&&wantWash&&master<0&&(!panel.open||page!==4);
  setTrack(p.bg,master===0?.85:open?.17+.009*p.cards.filter(c=>c.placed).length:0);
  setTrack(p.tour,master===1?.85:0);
  setTrack(p.cream,zone===4&&!solo&&master<0?.64:0);

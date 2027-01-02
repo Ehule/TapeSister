@@ -28,6 +28,7 @@ function selectPage(n){
  }
  if(n===2){updateStudio();mediaUI()}
  if(n===4)scorePanel();
+ D.panel(n);
 }
 function openPanel(map){
  if(!started)return;
@@ -54,6 +55,7 @@ function nearbyAction(){
  return null;
 }
 function interact(){
+ if(D.mode){D.interact();return}
  if(car!==null){dismount();return}
  if(closeFragment()){recover();return}
  const a=nearbyAction();if(a)a[1]();
@@ -63,9 +65,9 @@ function interact(){
 function updateHud(){
  if(!started)return;
  const i=Math.round((player.x-66)/span),j=Math.round(player.z/span);
- const driving=car!==null,active=!!(goal||moving||tilt||reverse);
- label($('district'),driving?cabNames[car]:zone?roomTitle():north?district(i,j):'Low Market');
- const action=[active,driving,reverse,zone,closeup].join('/');
+ const driving=car!==null,active=!!(goal||moving||tilt||reverse||D.auto);
+ label($('district'),D.mode?D.title[D.mode]:driving?cabNames[car]:zone?roomTitle():north?district(i,j):'Low Market');
+ const action=[active,driving,reverse,zone,closeup,D.mode].join('/');
  if(action!==lastAction){
     lastAction=action;
     label($('walk').querySelector('span'),driving?(active?'Brake':'Drive'):(active?'Stop':'Walk'));
@@ -76,6 +78,7 @@ function updateHud(){
     $('face').setAttribute('aria-label',closeup?'Reset camera':'Face close-up');
     $('backward').classList.toggle('active',reverse);
  }
+ if(D.mode){D.hud();updateCounter();return}
  const a=nearbyAction();
  const fragment=closeFragment();show('recover',!!fragment);show('visit',!!a);if(a)label($('visit'),a[0]);
  const f=!fragment&&!goal&&!driving&&!ride&&!closeup?currentFind():null;
@@ -191,12 +194,14 @@ function cameraNudge(amount){
 addEventListener('keydown',e=>{
  if(!ready||e.altKey||e.ctrlKey||e.metaKey)return;
  const k=e.code;
+ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
  if(!started){
     if(e.target.tagName==='BUTTON'&&(k==='Enter'||k==='Space'))return;
     if(['Enter','Space','KeyM','KeyW','F1'].includes(k)){e.preventDefault();begin();if(k==='KeyM'||k==='F1')openPanel(true);if(k==='KeyW')held.add(k)}
     return;
  }
  if(e.repeat&&!k.startsWith('Arrow'))return;
+ if(D.mode&&D.key(k,e)){e.preventDefault();return}
  if(k==='F2'){e.preventDefault();record(e.shiftKey);return}
  if(panel.open){
     if(k==='F1'||k==='KeyM')closePanel();
@@ -215,7 +220,7 @@ addEventListener('keydown',e=>{
  if(k==='KeyX'&&zone===5){e.preventDefault();cyclePlate();return}
  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(k)){
     e.preventDefault();
-    if(goal||tilt)halt();
+    if(goal||tilt||D.auto)halt();
     if(k!=='ShiftRight'&&k!=='ShiftLeft'&&(car===null?!k.startsWith('Arrow'):['KeyW','KeyS','ArrowUp','ArrowDown'].includes(k))){moving=false;reverse=false}
     if(car!==null&&k.startsWith('Shift'))brake();
     held.add(k);return;

@@ -1,0 +1,86 @@
+/* Unmade Light shares the walk, settings, camera and recording controls. */
+.inDistance #intro{max-width:90vw}
+.inDistance #intro .overline{color:#ffe0b4}
+.inDistance #startButtons{flex-wrap:wrap}
+#transport,#switches{position:fixed;z-index:1;display:flex;align-items:center;gap:6px}
+#switches{left:var(--left);top:calc(var(--top) + 61px);flex-direction:column;align-items:flex-start}
+#switches button{background-color:#0a1318cf;font-size:14px;padding:0 14px;min-height:43px}
+#switches button[aria-pressed=true]{background:#f2c494;color:#1a2426;border-color:#ffdda1}
+#transport{left:50%;transform:translateX(-50%);bottom:var(--bottom);background:#081113e8;border:1px solid #fff0d24d;border-radius:9px;width:min(530px,calc(100% - 500px));padding:0 11px 0 4px;box-shadow:0 4px 21px #0003}
+#transport .track{display:flex;align-items:center;gap:7px;flex:1.43;min-width:0;font:12px ui-monospace,monospace}
+#transport .listen{flex:1;border-left:1px solid #fff3;gap:3px;padding-left:6px}
+#transport input{flex:1;min-width:28px;cursor:pointer;appearance:none;-webkit-appearance:none;height:43px;margin:0;touch-action:pan-y;background:linear-gradient(to right,#f0bc85 var(--pct,0%),#f9efdc4f var(--pct,0%)) center / 100% 3px no-repeat}
+#transport input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#fff4de;box-shadow:0 0 2px #101719}
+#transport input::-moz-range-thumb{width:14px;height:14px;border:none;border-radius:50%;background:#fff4de}
+#transport button{min-height:44px;padding:0 6px;font-size:13px;color:#c7c9c4;border:none;background:transparent;box-shadow:none}
+#transport #playhead{font:600 18px serif;min-width:37px;color:#ffe5be}
+#transport button.bright{color:#ffca8b}
+.inDistance #guide{bottom:calc(var(--bottom) + 61px);max-width:calc(100vw - 160px)}
+.inDistance #enroute{font:12px ui-monospace,monospace;letter-spacing:.03em}
+.inDistance #notice{max-width:46vw}
+.inDistance #meter,.inDistance #recLight{left:auto;right:var(--right)}
+.inDistance #atlas #plan{float:none;width:100%;height:clamp(147px,25vh,252px)}
+.inDistance #settings>details,.inDistance #settings>.credit,.inDistance #settings>#keys,.inDistance #settings>p:nth-of-type(2){display:none}
+.traceTitle{display:block;font:22px Georgia,serif;margin:18px 0 8px}
+#whichCard{width:100%;background:#182829;color:#ffe1be;padding:10px;border:1px solid #fdc88760;border-radius:6px;font:14px system-ui;min-height:45px}
+#stations{margin-top:12px}
+#districtStops{margin-top:14px}
+#districtStops button,#traceTools button{padding:6px;font-size:13px}
+#memoryTools{margin-top:14px}
+#intoPlant{color:#ffddaf;background:#111a1adb}
+@media(max-width:1000px){
+ #transport{bottom:calc(var(--bottom) + 59px);width:min(525px,calc(100vw - 166px))}
+ .inDistance #guide{bottom:calc(var(--bottom) + 116px)}
+}
+@media(max-width:675px){
+ .inDistance h1{font-size:clamp(41px,11.9vw,70px);max-width:85vw;line-height:1.02;text-wrap:balance}
+ .inDistance #choose{display:none}
+ .inDistance #startButtons button{padding:0 12px;gap:7px;font-size:14px}
+ #switches{flex-direction:row;gap:5px;top:calc(var(--top) + 54px)}
+ #switches button{font-size:13px;padding-inline:11px}
+ #transport{left:var(--left);transform:none;width:calc(100vw - var(--left) - var(--right) - 55px);display:block;padding-inline:5px 10px}
+ #transport .listen{border:none;padding-left:0}
+ #transport .track{font-size:12px;gap:4px}
+ #transport button,#transport input{min-height:39px;height:39px}
+ #transport #playhead{min-width:31px}
+ .inDistance #guide{bottom:calc(var(--bottom) + 147px);left:var(--left);max-width:calc(100% - 92px);transform:none}
+ .inDistance #enroute{padding:7px 9px;font-size:11px}
+ .inDistance #notice{max-width:calc(100vw - 55px);top:calc(var(--top) + 107px);font-size:13px}
+ .inDistance #recLight{top:calc(var(--top) + 105px)}
+ .inDistance #meter{top:calc(var(--top) + 160px)}
+ .inDistance #weather{display:none}
+}
+@media(max-height:500px){
+ .inDistance #switches{flex-direction:column;top:calc(var(--top) + 50px)}
+ #switches button{font-size:12px;padding:0 9px;min-height:36px}
+ .inDistance #weather,.inDistance #face,.inDistance #guide{display:none}
+ .inDistance #startButtons button{height:43px}
+ .inDistance h1{font-size:min(11vh,8vw)}
+ #transport{width:min(47vw,420px);bottom:var(--bottom);left:51%;transform:translateX(-50%);display:block;padding:0 8px}
+ #transport .listen{border:none;padding-left:0}
+ #transport button,#transport input{min-height:35px;height:35px}
+ .inDistance #notice{max-width:43vw;top:var(--top);font-size:12px}
+}
+@media(max-width:760px) and (max-height:500px){
+ #transport{bottom:calc(var(--bottom) + 53px);width:53vw}
+ .inDistance #notice{top:calc(var(--top) + 54px)}
+}
+@media(max-width:370px){
+ .inDistance #startButtons button{font-size:13px;padding:0 9px}
+ .inDistance #startButtons svg{display:none}
+ #switches button{padding-inline:8px}
+}
+@media(min-width:1001px){
+ #transport{width:min(531px,calc(100vw - 595px));left:52%}
+}
+@media(max-height:500px) and (min-width:761px){
+ #transport{left:55%;width:min(44vw,480px)}
+}
+@media(max-height:500px) and (min-width:761px) and (max-width:850px){
+ #transport{left:54.5%;width:39vw}
+}
+.inDistance #visit{pointer-events:auto}
+#pathCounter{position:fixed;right:var(--right);top:calc(var(--top) + 113px);font-size:13px;min-height:42px;color:#ffd9a8;background:#101617e8}
+#pathTakes a{margin-left:auto}
+.inDistance #recLight{top:calc(var(--top) + 62px)}
+@media(max-width:675px){#pathCounter{top:calc(var(--top) + 107px)}.inDistance #recLight{top:calc(var(--top) + 153px)}}

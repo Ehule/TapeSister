@@ -6,7 +6,7 @@ const portraits=[],wardrobes=['Original','Oxide','Verdigris','Ash'];
 let coat=0,zoom=1,closeup=false,orbit=null;
 async function loadPortraits(){
  await Promise.all(['sasna','zoya'].map(async (name,i)=>{
-   const pic=new Image();pic.src=name+'.png';await pic.decode();
+   const pic=new Image();pic.src=D.asset(name+'.png');await pic.decode();
    const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pic);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);

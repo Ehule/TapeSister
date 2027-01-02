@@ -59,6 +59,7 @@ function begin(){
  started=true;last=performance.now();dirty=true;
  if(!muted)setSound(true);
  noteVisit(places[8]);yaw=0;rest=0;
+ if(D.preview){D.go(D.mode,true);return}
  if(northInvite){
     north=true;G.dirty=true;
     const i=Number(northInvite[1]),j=Number(northInvite[2]);
@@ -68,7 +69,7 @@ function begin(){
  updateHud();
 }
 function walkToggle(){
- if(goal||moving||tilt){halt()}else{if(benchSeat)creamery();moving=true}
+ if(goal||moving||tilt||D.auto){halt()}else{if(benchSeat)creamery();moving=true}
  updateHud();
 }
 function closePanel(){
@@ -83,6 +84,7 @@ function crossings(){
  }).concat([{name:'Low Market',return:true}]);
 }
 function drawMap(){
+ if(D.mode){D.map();return}
  const plan=$('plan'),ctx=plan.getContext('2d'),w=plan.clientWidth,h=plan.clientHeight,k=min(2,devicePixelRatio||1);
  plan.width=w*k;plan.height=h*k;ctx.scale(k,k);
  const personAt=zone?roomTarget:player;
@@ -129,6 +131,7 @@ function drawMap(){
  ctx.fillStyle='#fcf9eb';ctx.strokeStyle='#172525';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore();
 }
 $('plan').onclick=e=>{
+ if(D.mode){D.mapClick(e);return}
  const {w,h,zoom,cx,cz,stops}=chart;
  const pt={x:(e.offsetX-w/2)/zoom+cx,z:(h/2-e.offsetY)/zoom+cz};
  const hits=chart.pins.map(([x,y],j)=>({j,d:hypot(e.offsetX-x,e.offsetY-y)})).filter(t=>t.d<=15);
@@ -183,6 +186,7 @@ async function sharePlace(){
       url.hash='north/'+i+'/'+j;title=district(i,j)+' · '+address(i,j)+' · Sestra';
    }
  }
+ if(D.mode){url.hash=D.hash[D.mode];title=D.title[D.mode]+' · Sestra'}
  try{
     if(navigator.share){await navigator.share({title,url:url.href});return}
     await navigator.clipboard.writeText(url.href);say('Link copied  ·  '+title);
@@ -210,6 +214,7 @@ document.addEventListener('visibilitychange',()=>{
  else if(field&&!muted)field.ctx.resume().catch(()=>setSound(false));
 });
 function logic(delta){
+ if(D.mode&&started)D.sound.clock(delta);
  const key=k=>held.has(k)?1:0;
  let turn=key('ArrowRight')-key('ArrowLeft');
  const x=key('KeyD')-key('KeyA'),z=moving?1:max(key('KeyW'),key('ArrowUp'))-max(key('KeyS'),key('ArrowDown'));
@@ -231,6 +236,7 @@ function logic(delta){
     advance(dt,x,z+tiltForward,run);
     if(zone!==oldZone||north!==oldNorth)break;
  }
+ if(D.mode&&started){D.sound.update();D.path.step(delta)}
  updateHud();if(field&&!muted)field.update();
 }
 let meanFrame=0,frames=0;
@@ -257,7 +263,7 @@ function paintStreet(t){
 function tick(t){
  const dt=min(.28,max(0,(t-last)/1000));last=t;
  if(!document.hidden&&!gl.isContextLost()){
-    if(!panel.open)logic(dt);else if(recording)updateCounter();
+    if(!panel.open)logic(dt);else {if(D.mode){D.sound.clock(dt);D.sound.update();if(page===0)D.map(false)}if(recording)updateCounter()}
     paintStreet(t);
  }
  requestAnimationFrame(tick);
@@ -271,9 +277,9 @@ canvas.addEventListener('webglcontextrestored',()=>location.reload());
 async function startCity(){
  identity();initRenderer();await Promise.all([loadPortraits(),loadCity()]);streetWorks();setupTravel();setupField();setupPack();
  label($('coat'),wardrobes[coat]);label($('pace'),'Pace · '+paceLabels[pace]);yaw=.055;
- paintStreet(performance.now());last=performance.now();
+ D.setup();paintStreet(performance.now());last=performance.now();
  show('loading',false);show('startButtons',true);
- if(northInvite){
+ if(D.preview){}else if(northInvite){
    const i=Number(northInvite[1]),j=Number(northInvite[2]);
    label($('intro').querySelector('.overline'),'North wards  /  '+address(i,j));
    label(document.querySelector('h1'),district(i,j));

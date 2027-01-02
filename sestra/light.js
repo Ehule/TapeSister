@@ -42,6 +42,7 @@ void main(){
  vec3 d=p-E;float z=dot(d,F);
  gl_Position=vec4(dot(d,S)/k.x,dot(d,A)/k.y,z*1.00062-.138,z);
  if(mode==1)gl_Position=vec4(dot(p-origin,S)/100.,dot(p-origin,A)/100.,dot(p-origin,F)/114.,1.);
+ if(mode==2){v=N.y>.5?2.0:v;}
  if(mode==2)gl_PointSize=pointScale*clamp((1.6+v)*N.x*2100./max(1.,z),3.,140.);
 }
 `,
@@ -51,7 +52,7 @@ precision highp int;
 precision highp sampler2D;
 uniform sampler2D shadowMap,reflectionMap,film,sasna,zoya;
 uniform float rain,dusk,fog,storm,rooms,hasfilm;uniform int area;
-uniform int workCount;
+uniform int workCount;uniform float sweep;
 uniform vec3 bench[4],ember[4];
 uniform vec3 roomCenter,roomHalf,roomTint;
 vec3 workLight(vec3 p,vec3 N){
@@ -85,6 +86,8 @@ float cloud(vec2 p){
  for(int i=0;i<layers;i++){r+=noise(p)*a;p=w*p+71.;a*=.49;}return r;
 }
 vec3 haze(vec3 d){
+ if(area==22)return vec3(.037,.066,.078);
+ if(area==23)return vec3(.096,.063,.078);
  float t=pow(max(0.,dot(d,L)),5.);
  return mix(vec3(.65,.72,.73),vec3(1.,.72,.44),(.88-rain*.64)*t);
 }
@@ -130,7 +133,16 @@ vec3 sky(vec3 d){
 void main(){
  vec2 st=uv*2.-1.;
  vec3 d=normalize(F+S*st.x*k.x+A*st.y*k.y);
- if(d.y>=-.0001||mirrored==1){color=vec4(grade(sky(d))+grain(),1.);return;}
+ if(d.y>=-.0001||mirrored==1){
+    vec3 clr=area>=22?vec3(.038,.049,.058):grade(sky(d));
+    if(area==21&&d.y>.005){
+       vec3 p=E+d*(11.8-E.y)/d.y;
+       float strand=noise(vec2(p.x*.57,time*.28));
+       float gap=abs(p.z-sweep+.52*sin(p.x*.61+time*.34)+.27*strand);
+       clr+=vec3(.33,.89,1.)*(exp(-gap*9.)+exp(-gap*.51)*(.28+.62*strand))*smoothstep(.005,.105,d.y);
+    }
+    color=vec4(clr+grain(),1.);return;
+ }
  float t=-E.y/d.y;vec3 p=E+d*t;
  vec2 q=p.xz;float r=length(q);
  float scale=min(1.,19./t);
@@ -144,7 +156,7 @@ void main(){
  vec3 under=mix(vec3(.045,.126,.153),vec3(.248,.293,.285),loc);
  float sh=shadow(p);
  float fresnel=clamp(pow(1.+d.y,3.)+.12,.06,.89);
- if(area==0){
+ if(area==0||area>=21){
     vec2 st=p.xz*vec2(.75,.51);vec2 a=fract(st)-.5;
     float joint=smoothstep(.472,.49,max(abs(a.x),abs(a.y)));
     float rust=cloud(st*.42);
@@ -155,6 +167,16 @@ void main(){
     if(abs(q.x)<4.6)fresnel*=1.20;
     fresnel=min(fresnel,.94);
  }
+ if(area>=22){
+    float seam=step(.495,abs(fract(q.x*.61)-.5))+step(.495,abs(fract(q.y*.53)-.5));
+    vec3 slab=area==23?vec3(.158,.125,.113):vec3(.081,.113,.124);
+    float z=area==23?length(q-vec2(0.,34.)):0.;
+    vec3 val=slab*(.78+.19*grit+.19*loc-.12*seam);
+    val=mix(val,ref,area==23?.17:min(.77,.25+.61*fresnel));
+    if(area==23)val+=vec3(.26,.19,.136)*exp(-.097*z*z)*(.82+.32*loc);
+    val+=workLight(p,vec3(0,1,0))*.71;
+    color=vec4(val+grain(),1.);return;
+ }
  float silt=smoothstep(.53,.66,loc+tiny*.042);
  vec3 dry=vec3(.263,.222,.19)*(.46+.54*grit)*(.58+.69*sh);
  vec3 c=mix(grade(under*(.68+.24*sh+rip*.09+tiny*.06)),ref,fresnel);
@@ -163,6 +185,7 @@ void main(){
  c+=vec3(.27,.11,.025)*pow(max(0.,dot(L,reflect(d,normalize(vec3(off.y*3.,1.,off.x*8.))))),42.)*sh;
  c=mix(c,grade(haze(d)),smoothstep(52.-fog*31.,166.-fog*90.,t));
  c+=workLight(p,vec3(0,1,0))*.48;
+ if(area==21)c+=vec3(.14,.62,.87)*(.46*exp(-abs(p.z-sweep)*1.3)+.9*exp(-abs(p.z-sweep)*18.));
  // Thin boundary ripple
  if(area==6)c+=vec3(.16,.29,.26)*(1.-smoothstep(0.,.26,abs(r-57.)))*(.55+tiny);
  color=vec4(c+grain(),1.);
@@ -313,13 +336,31 @@ void main(){
       c+=roomTint*.048*min(1.,r/8.);
    }
  }
+ if(area==22)c=albedo*(vec3(.51,.64,.68)*(.78+.41*abs(N.y))+.21*max(0.,N.z))
+    +vec3(.087,.17,.209)*pow(1.-abs(dot(N,d)),3.)+.044*patina;
+ if(area==23)c=albedo*(vec3(.8,.68,.61)+.39*abs(N.y))*(.61+.61*smoothstep(.1,10.,p.y));
  c+=workLight(p,N)*(.24+albedo);
  if(m>2.5){
     // Local diffuse fill lets the face read in the shade of the upper walk.
     vec3 bounce=col*(.53+.26*max(0.,dot(N,normalize(vec3(.15,.55,.64)))));
     c=mix(c,bounce,.21)+.025*col;
  }else if(m>.5)c=col*(1.15+v*.98)+vec3(.12);
- if(m>1.5&&m<2.5){
+ if(m>1.15&&m<1.45)c=col*(.145+1.72*v)+vec3(.021+.067*v);
+ if(area==23&&m>1.5&&m<2.5){
+    float y=clamp((6.88-p.y)/5.71,0.,1.);
+    bool centre=p.z<23.4;
+    float x=centre?p.x/8.973+.5:fract(.5+atan(p.x,34.-p.z)*1.27324);
+    vec2 st=vec2(x,y);
+    float clouding=noise(st*10.+time*.009);
+    float f=centre?fract((x-.006)*3.):x;
+    float edge=smoothstep(-.02,.123,min(min(f,1.-f),min(y,1.-y))+.027*clouding);
+    vec3 plate=texture(film,clamp(st,0.,1.)).rgb;
+    float band=smoothstep(.47,.55,y+.056*clouding+.021*sin(time*.15+p.x*.31));
+    vec3 pigment=mix(vec3(.139,.052,.072),vec3(.048,.054,.092),band);
+    if(!centre)pigment+=col*(.6+.25*clouding);
+    c=mix(pigment,plate*(.74+.43*clouding),edge*(centre?.91:.205));
+    c+=.02*stain+grain();
+ }else if(m>1.5&&m<2.5){
     vec2 uv=vec2(p.x/6.6+.5,(5.15625-p.y)/3.7125);
     if(hasfilm>.5)c=texture(film,uv).rgb;
     else{
@@ -332,7 +373,7 @@ void main(){
  float h=1.-exp(-pow(r/(52.-fog*27.),1.58)*(.91+.26*exp(-abs(p.y))));
  c=mix(c,grade(haze(d)),h*(1.-rooms*.91));
  float scatter=pow(max(.0,dot(L,d)),7.);
- if(scatter>.03 && rooms<.5){
+ if(scatter>.03 && rooms<.5&&area<22){
    float a=0.;
    #ifdef LIGHT_CPU
    const int taps=3;
@@ -359,6 +400,10 @@ lamp: `
 in vec3 col; in float v;
 void main(){
  float r=length(gl_PointCoord-.5)*2.;
+ if(v>1.6){
+   float inner=1.-smoothstep(.061,.132,r);
+   color=vec4(col*exp(-r*4.)*1.46+inner*(vec3(.59)+.36*col),1.);return;
+ }
  color=vec4(col*(.15+.55*v)*exp(-r*5.)*(1.-smoothstep(.65,1.,r)),1);
 }
 `

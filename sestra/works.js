@@ -59,7 +59,7 @@ function atelier(){
        halo(x,b,z,.25,scale(col,.42));
     }
  }
- return {box,rail,mural,harp,halo,piece,count:()=>v.length/11,done:(cells,fine)=>meshBuffer(new Float32Array(v),false,lamps,cells,fine)};
+ return {sheet,box,rail,mural,harp,halo,piece,count:()=>v.length/11,done:(cells,fine)=>meshBuffer(new Float32Array(v),false,lamps,cells,fine)};
 }
 const makers=[
  {name:'Ilex',x:20.7,z:32.5,color:ice,work:'A hinge in the tide'},

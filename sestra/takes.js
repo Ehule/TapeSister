@@ -47,6 +47,7 @@ function putTake(blob,ext,type){
 function takePrint(){
  if(!ready||!started)return;
  viewFrame(camera());
+ D.memory.collect(canvas);
  canvas.toBlob(b=>putTake(b,'png','Print'),'image/png');
 }
 function updateCounter(){
@@ -105,7 +106,7 @@ async function record(film=false){
       rec.onerror=()=>{if(recording===t)stopTake()};
       field.compressor.connect(dest);rec.start(1000);
    }else{
-      if(ctx.audioWorklet&&!prepared)prepared=ctx.audioWorklet.addModule('recorder.js?v=3').then(()=>true,()=>false);
+      if(ctx.audioWorklet&&!prepared)prepared=ctx.audioWorklet.addModule(D.asset('recorder.js')).then(()=>true,()=>false);
       const part=(l,r,n)=>{if(t===recording)t.chunks.push(pcm24(l,r,n))};
       if(await prepared){
          const node=t.node=new AudioWorkletNode(ctx,'sestra-street',{channelCount:2,channelCountMode:'explicit'});
