@@ -21,11 +21,15 @@ uniform vec3 origin;uniform vec3 E,F,S,A; uniform float time,pointScale;uniform 
 uniform vec3 offset; uniform vec2 turn;uniform float stride;uniform float sizeK;
 layout(location=5)in vec3 stepL;layout(location=6)in vec3 stepR;
 vec3 spun(vec3 a){return vec3(a.x*turn.x-a.z*turn.y,a.y,a.z*turn.x+a.x*turn.y);}
-uniform int mode;
+uniform int mode,dye;
 out vec3 p,n,col;out float m,v;flat out float coverage;
 void main(){
  coverage=M>=10.?M-(M>=12.?12.:10.):1.;
  p=offset+sizeK*spun(P+stepL*max(0.,-stride)+stepR*max(0.,stride));n=M>3.5?N:spun(N);col=C;m=M<10.?M:float(M>=12.);v=pulse[clamp(int(I+.5),0,149)];
+ if(dye>0&&M==3.&&P.y<1.59&&P.y>.18&&C.b>C.g*.99&&C.b>C.r*.42&&max(C.r,C.b)<.39){
+   vec3 tint=dye==1?vec3(.54,.195,.105):dye==2?vec3(.098,.42,.385):vec3(.54,.493,.438);
+   col=tint*(.32+1.56*max(C.r,C.b));
+ }
  if(M<-.5){
    float flex=.025*sin(P.y*2.73+P.z*1.75+.43*time+I)+.016*v;
    p+=N*flex;
@@ -45,7 +49,7 @@ base: `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
-uniform sampler2D shadowMap,reflectionMap,film;
+uniform sampler2D shadowMap,reflectionMap,film,sasna,zoya;
 uniform float rain,dusk,fog,storm,rooms,hasfilm;uniform int area;
 uniform int workCount;
 uniform vec3 bench[4],ember[4];
@@ -215,6 +219,30 @@ vec3 printWall(vec2 uv,float seed,vec3 ink){
 
 void main(){
  vec3 d=normalize(p-E);
+ if(m>6.5){
+   vec4 texel=m<7.5?texture(sasna,col.xy):texture(zoya,col.xy);
+   vec3 hue=m<7.5?vec3(.18,.077,.044):vec3(.088,.041,.055);
+   vec3 ink=mix(hue,texel.rgb,texel.a);
+   // Both halves of the sculpt come from a three-quarter view.
+   // Centre the look within the original lids when they meet.
+   if(m>7.5){
+     vec2 xy=col.xy*vec2(636.,540.);
+     vec2 q=xy-vec2(470.,307.);
+     float y=q.y-q.x*.19;
+     float offset=q.x<4.?q.x+1.:min(2.,5.-(q.x-4.)*1.44);
+     vec2 st=vec2(482.+offset,306.+y+offset*.19);
+     vec3 iris=texture(zoya,st/vec2(636.,540.)).rgb;
+     if(q.x>4.&&offset> -11.)iris=texture(zoya,vec2(485.,306.+y)/vec2(636.,540.)).rgb;
+     float weight=1.-smoothstep(.8,1.1,length(vec2(q.x/32.,y/15.2)));
+     ink=mix(ink,iris,weight);
+   }
+   float facing=abs(dot(normalize(n),normalize(vec3(.48,.75,.56))));
+   vec3 value=ink*(.92+.18*facing)*col.z+.016;
+   value=mix(value,grade(value),.28);
+   float air=1.-exp(-pow(length(p-E)/(53.-fog*26.),1.58));
+   color=vec4(mix(value,grade(haze(d)),air)+grain(),1.);
+   return;
+ }
  if(m>3.5){
     float rr=length(p-E);
     vec3 ink=col;

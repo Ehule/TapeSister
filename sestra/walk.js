@@ -7,14 +7,17 @@ const label=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const pad=n=>String(n).padStart(2,'0');
 const links=['tape-shop','casting-hall','glasshouse','creamery','ilex','sump','sieve','north','market'];
 const invitation=links.indexOf(location.hash.slice(1));
+const roomLink=/^#loft\/([1-6])$/.exec(location.hash);
+const specialStop=()=>location.hash==='#bell-quay'?river:roomLink?halls[Number(roomLink[1])-1]:null;
 const northInvite=/^#north\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(location.hash);
 try{
  const state=JSON.parse(localStorage.getItem('sestra.web.1')||'{}');
- person=state.person===1?1:0;
+ person=[1,2].includes(state.person)?state.person:0;
+ coat=wardrobes[state.coat]?state.coat:0;pace=paces[state.pace]?state.pace:1;
  seen=new Set((state.visits||[]).filter(k=>places.some(v=>v.name===k)));
 }catch{}
 function remember(){
- try{localStorage.setItem('sestra.web.1',JSON.stringify({person,visits:Array.from(seen)}))}catch{}
+ try{localStorage.setItem('sestra.web.1',JSON.stringify({person,coat,pace,visits:Array.from(seen)}))}catch{}
 }
 function noteVisit(v){
  if(!seen.has(v.name)&&places.includes(v)){seen.add(v.name);remember()}
@@ -23,11 +26,15 @@ function say(s,time=3650){
  label($('notice'),s);show('notice',true);clearTimeout(toast);toast=setTimeout(()=>show('notice',false),time);
 }
 function identity(){
- const t=person?'Zoya':'Sasna';
+ const t=['Sasna','Zoya','Cat'][person];
  label($('choose').querySelector('span'),t);label($('identity').querySelector('b'),t);
- $('choose').title='Switch to '+(person?'Sasna':'Zoya');dirty=true;
+ label($('swap'),['Zoya','Cat','Sasna'][person]);$('choose').title='Switch to '+['Zoya','Cat','Sasna'][person];dirty=true;
 }
-function switchPerson(){person=1-person;identity();remember()}
+function switchPerson(){
+ if(car!==null)return;
+ person=(person+1)%3;identity();remember();resetCat();
+ if(started&&!panel.open)say(['Sasna','Zoya','Cat'][person],1100);
+}
 function sky(){
  weather=(weather+1)%5;
  label($('skyName'),skyNames[weather]);label($('changeSky'),skyNames[weather]);
@@ -40,42 +47,10 @@ function pickQuality(){
  label($('quality'),'Detail · '+['Auto','Low','High'][quality]);dirty=true;
 }
 function cameraMode(){
- if(zone){say('Rooms use first person');return}
+ if(zone&&zone!==5){say('Rooms use first person');return}
+ resetLens();carOrbit=0;
  third=!third;pitch=third?-.181:-.075;
  say(third?'Third person':'First person',1200);dirty=true;
-}
-function updateHud(){
- if(!started)return;
- const i=Math.round((player.x-66)/span),j=Math.round(player.z/span);
- const locationName=zone?places[zone-1].name:north?district(i,j):'Low Market';
- label($('district'),locationName);
- const active=!!(goal||moving||tilt);
- if(prevSpot!==String(active)){
-   label($('walk').querySelector('span'),active?'Stop':'Walk');
-   $('walk').querySelector('use').setAttribute('href',active?'#stop':'#foot');
-   prevSpot=String(active);
- }
- show('view',!zone);
- show('weather',!zone);
- spot=null;
- if(!goal&&!north&&!zone)spot=places.find(v=>((v.room||v.gate)&&distance(v)<2.48));
- if(zone||spot||north&&distance({x:66,z:-3.55})<2.4){
-   label($('visit'),zone?'Leave '+locationName:north?'Back to Low Market':spot.room?'Enter '+spot.name:'Cross North Arch');
-   show('visit',true);
- }else show('visit',false);
- let status='';
- if(goal){
-   let d=0,a=player;for(let pt of route){d+=distance(a,pt);a=pt}
-   status=goal.name+'  ·  '+Math.ceil(d)+' m';
- }else if(!zone&&!north&&!spot){
-   const k=makers.find(m=>distance(m)<3.6);
-   if(k)status=k.name+'  ·  '+k.work;
- }else if(north&&!spot&&$('visit').hidden)status=address(i,j);
- label($('enroute'),status);
-}
-function interact(){
- if(zone||north&&distance({x:66,z:-3.55})<2.4){backToStreet();return}
- if(spot)enter(spot);else if(!zone)say('Walk up to a doorway or choose a stop on the map');
 }
 function begin(){
  if(started||!ready)return;
@@ -88,28 +63,17 @@ function begin(){
     north=true;G.dirty=true;
     const i=Number(northInvite[1]),j=Number(northInvite[2]);
     placeAt(66+i*span,j*span,0);say(district(i,j)+'  ·  '+address(i,j));
- }else if(invitation>=0&&invitation<8)startTrip(places[invitation]);
+ }else if(specialStop())startTrip(specialStop());else if(invitation>=0&&invitation<8)startTrip(places[invitation]);
  else say(touch?'Tap Walk and drag to steer, or choose a stop on the map.':'W A S D to walk  ·  Drag to look  ·  M for map',4800);
  updateHud();
 }
 function walkToggle(){
- if(goal||moving||tilt){halt()}else moving=true;
+ if(goal||moving||tilt){halt()}else{if(benchSeat)creamery();moving=true}
  updateHud();
 }
 function closePanel(){
  if(panel.open)panel.close();
  held.clear();last=performance.now();dirty=true;
-}
-function openPanel(map){
- if(!started)return;
- if(panel.open){closePanel();return}
- document.body.classList.remove('bare');held.clear();disableTilt();drag=null;
- label($('panelLabel'),map?(north?'Northern wards':'Low Market'):'Sestra');
- label($('panelTitle'),map?'Street map':'Walking in Sestra');
- show('settings',!map);show('atlas',map);show('tiltHelp',canTilt);show('keys',!touch);
- panel.classList.toggle('prefs',!map);
- panel.showModal();panel.scrollTop=0;
- if(map)drawMap();
 }
 function crossings(){
  const a=Math.round((player.x-66)/span),b=Math.round(player.z/span);
@@ -121,7 +85,7 @@ function crossings(){
 function drawMap(){
  const plan=$('plan'),ctx=plan.getContext('2d'),w=plan.clientWidth,h=plan.clientHeight,k=min(2,devicePixelRatio||1);
  plan.width=w*k;plan.height=h*k;ctx.scale(k,k);
- const personAt=zone?places[zone-1]:player;
+ const personAt=zone?roomTarget:player;
  const stops=north?crossings():places;
  label($('mapNote'),north?'Walk to a crossing, tap a street, or return to Low Market.':'Pick a stop or tap a street. Your traveler will walk there.');
  const zoom=north?min((w-22)/150,(h-22)/150):min((w-30)/143,(h-24)/78);
@@ -208,9 +172,10 @@ async function toggleTilt(){
  }catch{disableTilt();say('Tilt is unavailable. Tap Walk or open the map.')}
 }
 async function sharePlace(){
- const near=zone?zone-1:north?7:goal&&places.includes(goal)?places.indexOf(goal):places.findIndex(v=>distance(v)<3.4);
+ const near=zone?(zone<5?zone-1:-1):north?7:goal&&places.includes(goal)?places.indexOf(goal):places.findIndex(v=>distance(v)<3.4);
  const url=new URL(location.href);url.search='';url.hash=near>=0&&near<8?links[near]:'';
  let title=near>=0&&near<8?places[near].name+' · Sestra':'Low Market · Sestra';
+ if(zone>=5){url.hash=zone===5?'bell-quay':'loft/'+(zone-5);title=roomTarget.name+' · Sestra'}
  if(north){
    const target=goal?.northern?goal:player;
    const i=Math.round((target.x-66)/span),j=Math.round(target.z/span);
@@ -228,7 +193,7 @@ $('choose').onclick=$('identity').onclick=switchPerson;
 $('sound').onclick=()=>setSound(muted||!consented);
 $('share').onclick=sharePlace;$('help').onclick=()=>openPanel(false);
 $('map').onclick=()=>openPanel(true);$('close').onclick=closePanel;
-$('visit').onclick=interact;$('tilt').onclick=toggleTilt;$('view').onclick=cameraMode;
+$('visit').onclick=()=>interact();$('tilt').onclick=toggleTilt;$('view').onclick=cameraMode;
 $('weather').onclick=$('changeSky').onclick=sky;$('quality').onclick=pickQuality;
 $('home').onclick=()=>{closePanel();backToStreet();placeAt(0,0,0);say('Low Market  ·  South entrance')};
 $('quiet').onclick=()=>{closePanel();document.body.classList.add('bare');say('Tap the street or press H to restore controls',2600)};
@@ -237,40 +202,8 @@ panel.addEventListener('cancel',e=>{e.preventDefault();closePanel()});
 panel.addEventListener('click',e=>{if(e.target===panel){const r=panel.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePanel()}});
 addEventListener('resize',()=>{dirty=true;if(panel.open&&!$('atlas').hidden)drawMap()});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.onpointerdown=e=>{
- if(document.body.classList.contains('bare')){document.body.classList.remove('bare');return}
- if(!ready||drag||panel.open)return;
- drag={x:e.clientX,y:e.clientY,id:e.pointerId};canvas.setPointerCapture(e.pointerId);
-};
-canvas.onpointermove=e=>{
- if(!drag||drag.id!==e.pointerId)return;
- const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
- if(goal&&hypot(dx,dy)<2)return;
- if(goal)halt();
- yaw-=dx*(touch?.0075:.0056);pitch=clamp(pitch+dy*.0045,zone||!third?-1.28:-.75,zone||!third?1.28:.374);
- drag.x=e.clientX;drag.y=e.clientY;dirty=true;
-};
-canvas.onlostpointercapture=()=>drag=null;
-addEventListener('keydown',e=>{
- if(!ready||e.altKey||e.ctrlKey||e.metaKey)return;
- const k=e.code;
- if(panel.open){if(k==='KeyM')closePanel();return}
- if(e.target.tagName==='BUTTON'&&(k==='Enter'||k==='Space')&&e.target.matches(':focus-visible'))return;
- if(!started){
-    if(k==='Enter'||k==='Space'||k==='KeyM'||k==='KeyW'){e.preventDefault();begin();if(k==='KeyM')openPanel(true);if(k==='KeyW')held.add(k)}
-    return;
- }
- if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(k)){
-    e.preventDefault();if(goal||tilt)halt();
-    if(!k.startsWith('Arrow')&&!k.startsWith('Shift'))moving=false;
-    held.add(k);return;
- }
- if(e.repeat)return;
- let actions={KeyE:interact,KeyV:cameraMode,KeyM:()=>openPanel(true),KeyR:sky,KeyH:()=>document.body.classList.toggle('bare'),KeyN:()=>$('reroll').click(),Space:walkToggle,Slash:()=>openPanel(false),Escape:()=>{halt();document.body.classList.remove('bare')}};
- if(actions[k]){e.preventDefault();actions[k]()}
-});
 addEventListener('keyup',e=>held.delete(e.code));
-addEventListener('blur',()=>{held.clear();drag=null;disableTilt()});
+addEventListener('blur',()=>{held.clear();drag=null;pointsDown.clear();disableTilt();if(car!==null)brake()});
 document.addEventListener('visibilitychange',()=>{
  last=performance.now();dirty=true;
  if(document.hidden){held.clear();disableTilt();field?.ctx.suspend().catch(()=>{})}
@@ -288,9 +221,14 @@ function logic(delta){
        tiltForward=lerp(tiltForward,tilt.forward,1-exp(-10*dt));tiltTurn=lerp(tiltTurn,tilt.turn,1-exp(-9*dt));
        if(abs(tiltForward)<.008)tiltForward=0;if(abs(tiltTurn)<.008)tiltTurn=0;
     }
-    yaw+=dt*(1.96*turn+1.41*tiltTurn);
+    if(ride){sail(dt);continue}
+    const run=held.has('ShiftLeft')||held.has('ShiftRight');
+    if(car!==null){drive(dt,z+tiltForward,x+turn+tiltTurn,run);continue}
+    const da=dt*(1.96*turn+1.41*tiltTurn);yaw+=da;
+    if(orbit!==null)orbit+=da;
+    if(benchSeat&&(x||z||tiltForward))creamery();
     const oldZone=zone,oldNorth=north;
-    advance(dt,x,z+tiltForward,held.has('ShiftLeft')||held.has('ShiftRight'));
+    advance(dt,x,z+tiltForward,run);
     if(zone!==oldZone||north!==oldNorth)break;
  }
  updateHud();if(field&&!muted)field.update();
@@ -302,7 +240,7 @@ function paintStreet(t){
     gl.deleteSync(frameWait);frameWait=null;
  }
  if(!dirty){
-    if(panel.open||(!started&&(G.cpu||matchMedia('(prefers-reduced-motion:reduce)').matches)))return;
+    if((panel.open&&!recording)||(!started&&(G.cpu||matchMedia('(prefers-reduced-motion:reduce)').matches)))return;
     if(t-rendered<(G.cpu?100:!started?46:touch?28:13))return;
  }
  if(started&&!dirty&&!quality&&rendered>0){
@@ -313,13 +251,13 @@ function paintStreet(t){
        else if(avg<26&&!G.cpu&&G.scale<1)G.scale=min(1,G.scale*1.045);
     }
  }
- viewFrame(camera());rendered=t;dirty=false;
+ viewFrame(camera());rendered=t;dirty=false;recordFrame(t);
  frameWait=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
 }
 function tick(t){
  const dt=min(.28,max(0,(t-last)/1000));last=t;
  if(!document.hidden&&!gl.isContextLost()){
-    if(!panel.open)logic(dt);
+    if(!panel.open)logic(dt);else if(recording)updateCounter();
     paintStreet(t);
  }
  requestAnimationFrame(tick);
@@ -330,17 +268,19 @@ function failure(err){
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();halt();say('Graphics paused. Waiting for the browser to restore the street.',10000)});
 canvas.addEventListener('webglcontextrestored',()=>location.reload());
-(async()=>{
- identity();initRenderer();await loadCity();streetWorks();yaw=.055;
+async function startCity(){
+ identity();initRenderer();await Promise.all([loadPortraits(),loadCity()]);streetWorks();setupTravel();setupField();setupPack();
+ label($('coat'),wardrobes[coat]);label($('pace'),'Pace · '+paceLabels[pace]);yaw=.055;
  paintStreet(performance.now());last=performance.now();
  show('loading',false);show('startButtons',true);
  if(northInvite){
    const i=Number(northInvite[1]),j=Number(northInvite[2]);
    label($('intro').querySelector('.overline'),'North wards  /  '+address(i,j));
    label(document.querySelector('h1'),district(i,j));
- }else if(invitation>=0&&invitation<8){
+ }else if(specialStop()||(invitation>=0&&invitation<8)){
    label($('begin').querySelector('span'),'Start walk');
-   label($('intro').querySelector('.overline'),'To '+places[invitation].name);
+   label($('intro').querySelector('.overline'),'To '+(specialStop()||places[invitation]).name);
  }
  ready=true;requestAnimationFrame(tick);
-})().catch(failure);
+}
+addEventListener('DOMContentLoaded',()=>startCity().catch(failure));

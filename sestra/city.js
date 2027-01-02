@@ -81,15 +81,22 @@ function meshBuffer(data,anim=false,lamps=[],cells=[],fine=false){
  return {vao,buffer,n:data.length/len,lamps,cells,lod,dispose(){if(lod)gl.deleteBuffer(lod.buffer);gl.deleteVertexArray(vao);gl.deleteBuffer(buffer)}};
 }
 async function loadCity(){
- let payload;
- if(window.cityData)payload=Uint8Array.from(atob(window.cityData),c=>c.charCodeAt(0));
- else {let res=await fetch('market.bin');if(!res.ok)throw Error('Market data '+res.status);payload=await res.arrayBuffer()}
+ const [added,main]=await Promise.all(['studio.bin','market.bin'].map(async path=>{
+    const res=await fetch(path);
+    if(!res.ok)throw Error(path+' '+res.status);
+    return res.arrayBuffer();
+ }));
+ const ext=await readCity(added,[]);
+ world=await readCity(main,ext.park);
+ Object.assign(world.mesh,ext.mesh);world.bays=ext.bays;world.blank=ext.blank;
+}
+async function readCity(payload,park){
  const unzipped=new Blob([payload]).stream().pipeThrough(new DecompressionStream('gzip'));
  const raw=await new Response(unzipped).arrayBuffer(),size=new DataView(raw).getUint32(0,true);
- world=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,size)));
+ const page=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,size)));
  let p=4+size;const stream=new DataView(raw);
  const take16=()=>{p+=2;return stream.getInt16(p-2,true)};
- for(const [key,info] of Object.entries(world.mesh)){
+ for(const [key,info] of Object.entries(page.mesh)){
    const {count:n,scale:s,anim,lamps,cells}=info,step=anim?17:11,v=new Float32Array(step*n);
    for(let k=0;k<3;k++){
      let pos=0;
@@ -100,9 +107,12 @@ async function loadCity(){
      let o=j*step+k;v[o]=v[o+step]=v[o+step*2]=f;
    }
    if(anim)for(let k=11;k<17;k++)for(let j=0;j<n;j++)v[j*step+k]=stream.getInt8(p++)/263;
-   world.mesh[key]=meshBuffer(v,anim,lamps,cells);
+   if(key==='market')for(let [a,b] of park)v.fill(0,33*a,33*b);
+   const body=key==='body0'||key==='body1';
+   page.mesh[key]=meshBuffer(body?v.subarray(0,8040*17):v,anim,body?lamps.slice(0,7):lamps,cells);
+   page.mesh[key].clothing=body;
  }
- if(p!==raw.byteLength)throw Error('Mismatched mesh version');
+ if(p!==raw.byteLength)throw Error('Mismatched mesh version');return page;
 }
 function program(vert,frag){
  const p=gl.createProgram();
@@ -158,11 +168,16 @@ function resize(){
  G.water=target(max(2,floor(W/k)),max(2,floor(H/k)));
 }
 function viewFrame(cam){
+ const hasFilm=showFilm();
  resize();const w=canvas.width,h=canvas.height;
  let {yaw,pitch,eye}=cam;
  const L=unit([.055,.204,-1]),U=unit(cross(up,L)),B=cross(L,U);
  const F=[sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch)],S=[cos(yaw),0,sin(yaw)],A=cross(S,F);
  const lens=cam.lens,kx=lens*w/h,origin=zone?[0,0,0]:[60*floor((player.x-36)/60),0,34-60*floor((player.z+30)/60)];
+ for(let j=0;j<2;j++){
+    gl.activeTexture(gl.TEXTURE4+j);gl.bindTexture(gl.TEXTURE_2D,portraits[j].texture);
+ }
+ gl.activeTexture(gl.TEXTURE0);
  const batch=[],points=[],hot=[],tints=[];
  function addMesh(m,at=[0,0,0],angle=0,step=0,factor=1,shadow=true){
     if(!m)return;
@@ -193,8 +208,15 @@ function viewFrame(cam){
     vec('origin',origin);vec('E',flip(eye));vec('L',L);vec('U',U);vec('B',B);
     vec('F',mode===1?scale(L,-1):flip(F));vec('S',mode===1?U:flip(S));vec('A',mode===1?B:flip(A));
     if(u.k)gl.uniform2f(u.k,kx,lens);
-    f('time',now);f('pointScale',min(1,h/720));f('rain',rain);f('dusk',dusk);f('fog',fog);f('storm',bolt);f('rooms',zone?1:0);
-    i('mode',mode);i('mirrored',+mirror);i('area',zone);i('shadowMap',1);i('reflectionMap',2);i('film',3);
+    f('hasfilm',hasFilm?1:0);f('time',now);f('pointScale',min(1,h/720));f('rain',rain);f('dusk',dusk);f('fog',fog);f('storm',bolt);f('rooms',zone&&zone!==5?1:0);
+    i('mode',mode);i('mirrored',+mirror);i('area',zone);i('shadowMap',1);i('reflectionMap',2);i('film',3);i('sasna',4);i('zoya',5);
+    if(u.roomHalf){
+       vec('roomHalf',zone>=6?[roomTarget.w/2+.12,3.44,roomTarget.d/2+.12]:[0,0,0]);
+       if(zone>=6){
+          vec('roomCenter',[0,3.35,-roomTarget.d/2]);
+          vec('roomTint',scale(inks[(zone+floorNo)%4],.72));
+       }
+    }
     i('workCount',hot.length/3);if(hot.length){vec('bench',hot);vec('ember',tints)}
     if(u.pulse)gl.uniform1fv(u.pulse,pulses);
     return u;
@@ -206,6 +228,7 @@ function viewFrame(cam){
     for(const {m,at,c,s,step,factor,shadow} of batch){
        if(depthOnly&&!shadow)continue;
        if(mirror&&G.cpu&&!shadow&&((at[0]-eye[0])**2+(at[2]-eye[2])**2>100))continue;
+       if(u.dye)gl.uniform1i(u.dye,m.clothing?coat:0);
        gl.uniform3fv(u.offset,at);gl.uniform2f(u.turn,c,s);gl.uniform1f(u.stride,step);gl.uniform1f(u.sizeK,factor);
        gl.bindVertexArray(m.vao);
        if(m.lod&&((compact&&G.scale<=1)||G.scale<.68)){
@@ -236,14 +259,14 @@ function viewFrame(cam){
  }
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.sunMap.tex);
  gl.bindBuffer(gl.ARRAY_BUFFER,G.lampB);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.STREAM_DRAW);
- for(const mirror of (zone?[false]:[true,false])){
+ for(const mirror of (zone&&zone!==5?[false]:[true,false])){
     const rt=G.water;
     gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mirror?null:rt.tex);
     gl.bindFramebuffer(gl.FRAMEBUFFER,mirror?rt.fbo:null);
     gl.viewport(0,0,mirror?rt.w:w,mirror?rt.h:h);
     gl.clearColor(.055,.057,.061,1);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
     paint(mirror);gl.bindVertexArray(null);
-    if(!zone){use(G.sky,mirror);gl.drawArrays(gl.TRIANGLES,0,3)}
+    if(!zone||zone===5){use(G.sky,mirror);gl.drawArrays(gl.TRIANGLES,0,3)}
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
     use(G.lamp,mirror,2);gl.bindVertexArray(G.lampV);gl.drawArrays(gl.POINTS,0,points.length/9);
     gl.disable(gl.BLEND);gl.depthMask(true);

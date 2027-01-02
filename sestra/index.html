@@ -9,7 +9,7 @@
 <meta property="og:description" content="A city to explore by ear. Walk from the Tape Shop to the Creamery, or follow the cat.">
 <title>Low Market · Sestra</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -27,6 +27,9 @@
 <symbol id="stop" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 5h14v14H5z"/></symbol>
 <symbol id="sunIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M3 12H1m22 0h-2M12 3V1m0 22v-2M5.6 5.6 4 4m16 16-1.6-1.6M5.6 18.4 4 20M20 4l-1.6 1.6"/></symbol>
 <symbol id="headset" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4M7 13H3v7h4zm10 0h4v7h-4z"/></symbol>
+<symbol id="faceIcon" viewBox="0 0 24 24"><path d="M3 8V4q0-1 1-1h4m8 0h4q1 0 1 1v4M3 16v4q0 1 1 1h4m8 0h4q1 0 1-1v-4M8 9v1m8-1v1M8 15q4 4 8 0"/></symbol>
+<symbol id="audioIcon" viewBox="0 0 24 24"><path stroke-width="2" d="M2.5 10v4M7 7v10m5-14v18m5-13v8m4.5-6v4"/></symbol>
+<symbol id="vanIcon" viewBox="0 0 24 24"><path d="M2 17V7q0-2 2-2h12l6 7v5h-3M3 17h1m5 0h6m-1-12v7h7M5 8h6v4H5Z"/><circle cx="6.5" cy="17" r="2.3"/><circle cx="17" cy="17" r="2.3"/></symbol>
 </defs></svg>
 <canvas id="street" aria-label="Sestra, a three-dimensional sound walk"></canvas>
 <div id="shade"></div>
@@ -50,7 +53,14 @@
  <div id="listen"><svg><use href="#headset"/></svg>Headphones recommended</div>
 </main>
 <div id="hud" hidden>
- <div id="guide"><span id="enroute"></span><button id="visit" hidden></button></div>
+ <div id="rack">
+  <button id="swap" hidden title="Change traveler"></button>
+  <button class="round" id="face" title="Face or reset (/)" aria-label="Face close-up"><svg><use href="#faceIcon"/></svg></button>
+  <button class="round" id="studio" title="Listening tools (I)" aria-label="Listening tools"><svg><use href="#audioIcon"/></svg></button>
+  <button class="round" id="snapshot" title="Save this view" aria-label="Save this view"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4.1"/></svg></button>
+ </div>
+ <div id="drivebar" class="buttons" hidden><button id="backward">Back</button><button id="brake">Brake</button><button id="getout">Get out</button></div>
+ <div id="guide"><span id="enroute"></span><div id="proximity"><button id="visit" hidden></button><button id="recover" hidden>Recover</button><button id="collect" hidden></button></div></div>
  <div id="bar">
    <div class="buttons">
     <button id="walk" class="primary"><svg><use href="#foot"/></svg><span>Walk</span></button>
@@ -62,33 +72,80 @@
    </div>
  </div>
 </div>
+<button id="recLight" hidden></button><output id="meter" hidden></output>
 <div id="notice" role="status" hidden></div>
 <dialog id="panel" aria-labelledby="panelTitle">
  <div class="panelTop"><div><div class="overline"><i></i><span id="panelLabel">Sestra</span></div><h2 id="panelTitle">Street map</h2></div>
  <button id="close" class="round" aria-label="Close"><svg><use href="#closeIcon"/></svg></button></div>
+ <nav id="section" aria-label="Sestra menus"><button id="stroll">Map</button><button id="destinations">Vans &amp; rooms</button><button id="listenTab">Sound</button><button id="toolsTab">Controls</button></nav>
  <div id="atlas">
   <p id="mapNote">Choose a stop and your traveler will walk there.</p>
   <canvas id="plan" aria-label="Street map with numbered stops"></canvas>
   <div id="stops"></div>
+  <div class="row"><button id="tour">Continuous walk</button><button id="pace">Pace · Walk</button></div>
+ </div>
+ <div id="rides" hidden>
+  <p>Choose a van to walk over and board, or a door to walk inside.</p>
+  <div id="addresses" class="pad"></div>
+  <div class="row"><button id="quay">Bell Quay &amp; ferry</button><button id="park">Reset van parking</button></div>
+  <p class="helpText">Tap Drive and drag sideways to steer, or turn on Tilt. Brake before getting out. The eye switches between chase view and the cab.</p>
+ </div>
+ <div id="mixer" hidden>
+   <div class="row"><button id="record">Record sound</button><button id="film">Record film</button></div>
+   <div id="takes"></div>
+   <h3 id="atWork">Street resonances</h3>
+   <div class="pad"><button id="strike">Ring work</button><button id="reply">Hear exchange</button><button id="pulse">Send pulse</button><button id="workshops">Workshop solo</button><button id="listeners">Walkers on</button><button id="seed">Reroll</button></div>
+   <h3>Field collection</h3>
+   <div class="row"><button id="pick">Collect</button><button id="prints">Print this view</button></div>
+   <p id="findHint" class="helpText"></p><div id="finds"></div>
+   <h3>Unmade Light</h3>
+   <div class="row"><button id="attach">Open local pack</button><input type="file" id="packFile" accept=".zip,.dat,.pcm,.reel" multiple hidden></div>
+   <div id="lightTools" class="pad" hidden>
+    <button id="scoreButton">Score</button><button id="wash">Street mix on</button>
+    <button id="resumeMedia">Resume media</button><button id="detach">Detach pack</button>
+   </div>
+   <p class="helpText" id="packNote" role="status"></p>
+   <p class="credit">Recordings use the city mix. Your microphone stays closed. Takes stop after five minutes or when you switch tabs. Save them before leaving this page.</p>
+ </div>
+ <div id="board" hidden>
+   <p id="counts"></p>
+   <div id="available" class="pad"></div>
+   <p id="boardHelp" class="helpText" role="status"></p>
+   <div id="patch" class="pad"></div>
+   <button id="returnMix">Listening tools</button>
  </div>
  <div id="settings" hidden>
-   <p>Drag to look around. When standing still you can circle all the way around your traveler.</p>
+   <div id="roomControls" class="pad" hidden><button id="rail">Upper rail</button><button id="seat">Take a seat</button></div>
+   <p>Drag to look around. Use the face button for a close-up. Pinch or scroll to change distance. Drag to orbit and tap the name to change travelers. Tap the face again to reset.</p>
    <p>Tap <b>Walk</b> to keep moving. Tap <b>Stop</b> to pause. On the map, choose a destination for a guided walk.</p>
    <p id="tiltHelp">Hold your phone at a comfortable angle and tap <b>Tilt</b>. Tip the top away to walk forward or toward you to back up. Lean left or right to steer.</p>
    <p id="keys"><b>W A S D</b> move &nbsp;·&nbsp; <b>← →</b> turn &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>Space</b> walk<br><b>M</b> map &nbsp;·&nbsp; <b>E</b> enter or leave &nbsp;·&nbsp; <b>V</b> view &nbsp;·&nbsp; <b>R</b> weather</p>
    <div id="options">
+   <button id="faceMenu">Face / reset</button><button id="coat">Original</button>
    <button id="identity">Traveler <b>Sasna</b></button><button id="changeSky">Sunbreak</button>
    <button id="reroll">Reroll sound</button><button id="quality">Detail · Auto</button>
    <button id="home">South entrance</button><button id="quiet">Hide controls</button>
    </div>
-   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 01</p>
+   <details><summary>Keyboard shortcuts</summary>
+   <p class="helpText"><b>F1</b> travel · <b>F5 / V</b> camera · <b>C</b> traveler · <b>/</b> face · <b>, .</b> orbit<br>
+   <b>J</b> continuous walk · <b>Shift</b> run or brake · <b>E</b> interact · <b>Esc</b> leave<br>
+   <b>I</b> sound · <b>N / End</b> reroll · <b>B</b> workshop solo · <b>Z</b> collect<br>
+   <b>F8</b> strike · <b>F9</b> exchange · <b>F10</b> visitor pulse<br>
+   <b>F2</b> sound · <b>Shift F2</b> film · <b>F3</b> takes · <b>H</b> clean view · <b>&#96;</b> performance<br>
+   <b>U / P</b> Creamery rail or seat · <b>F1 then Tab</b> vans and galleries · <b>X</b> quay print<br>With a local pack · <b>I</b> score · <b>E</b> recover glass · <b>F1 then U</b> street mix</p></details>
+   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 03</p>
  </div>
 </dialog>
 <noscript>This sound walk requires JavaScript and WebGL 2.</noscript>
-<script src="light.js?v=2"></script>
-<script src="city.js?v=2"></script>
-<script src="works.js?v=2"></script>
-<script src="streets.js?v=2"></script>
-<script src="air.js?v=2"></script>
-<script src="walk.js?v=2"></script>
-</body></html>
+<script src="light.js?v=3"></script>
+<script src="city.js?v=3"></script>
+<script src="works.js?v=3"></script>
+<script src="streets.js?v=3"></script>
+<script src="air.js?v=3"></script>
+<script src="portraits.js?v=3"></script>
+<script src="travel.js?v=3"></script>
+<script src="field.js?v=3"></script>
+<script src="takes.js?v=3"></script>
+<script src="pack.js?v=3"></script>
+<script src="walk.js?v=3"></script>
+<script src="controls.js?v=3"></script></body></html>

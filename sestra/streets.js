@@ -14,6 +14,8 @@ let yaw=0,pitch=-.181,person=0,third=true,moving=false,route=[],goal=null,rest=0
 const distance=(v,b=player)=>hypot(v.x-b.x,v.z-b.z);
 const rot=(a,b,k)=>a+wrap(b-a)*k;
 function walkable(x,z,margin=.36){
+ if(zone>=5)return indoorClear(x,z,margin);
+ if(upper)return abs(x)<3.25&&z>.4&&z<5.7;
  if(zone){
    const h=half[zone],d=depth[zone];
    if(abs(x)>h-margin||z<margin||z>d-margin)return false;
@@ -97,11 +99,11 @@ function trip(a,b){
  return (north?streetGrid():grid)(a,b);
 }
 function halt(){
- moving=false;route=[];goal=null;held.clear();disableTilt();
+ tour=false;reverse=false;moving=false;route=[];goal=null;held.clear();disableTilt();
 }
 function backToStreet(){
  if(zone){
-    const v=places[zone-1];zone=0;placeAt(v.x,v.z,pi);
+    const v=roomTarget;roomTarget=null;zone=0;ride=0;upper=benchSeat=false;floorNo=0;exhibit?.dispose();exhibit=null;placeAt(v.x,v.z,pi);
  }else if(north){
     north=false;G.dirty=true;
     for(let m of wards.values())m.dispose();
@@ -109,16 +111,17 @@ function backToStreet(){
  }
 }
 function placeAt(x,z,a){
- halt();yaw=a;pitch=zone?(zone===4?.17:.026):-.181;
+ halt();resetLens();yaw=a;pitch=zone?(zone===4?.17:zone===5?-.17:.026):-.181;
  Object.assign(player,{x,z,yaw:a,pose:0});resetCat();rest=0;
 }
 function enter(venue){
  halt();noteVisit(venue);closePanel();
+ if(venue.van!==undefined){board(venue.van);return}
  if(venue.gate){
     north=true;G.dirty=true;placeAt(66,0,0);
     say('North of Low Market  ·  Pick another crossing on the map');
  }else if(venue.room){
-    zone=venue.room;placeAt(0,1.05,0);say(venue.name+'  ·  '+venue.detail);
+    arrive(venue);
  }else if(venue.return){
     backToStreet();say('Low Market  ·  North Arch');
  }else{
@@ -127,9 +130,16 @@ function enter(venue){
  }
 }
 function startTrip(v){
- halt();closePanel();
+ halt();closePanel();resetLens();
+ if(!dismount())return;
  if(zone||north&&!v.northern)backToStreet();
  if(v.return){say('Low Market  ·  North Arch');return}
+ if(v.van!==undefined){
+    if(person===2){person=0;identity();remember()}
+    const side=exitPosition(v.van,.59);
+    if(!side){say('No space at the doors. Reset van parking on the map.');return}
+    v={...v,...side};
+ }
  route=trip(player,v);
  if(!route.length){say('Choose another spot on the street');return}
  goal=v;rest=0;resetGuide();
@@ -137,7 +147,7 @@ function startTrip(v){
 function advance(dt,dx,dz,sprint){
  const p=player,X=p.x,Z=p.z;
  if(route.length){
-    const pt=route[0],d=distance(pt),k=min(d,(north?5.7:4.45)*dt);
+    const pt=route[0],d=distance(pt),k=min(d,(tour?paces[pace]:north?5.7:4.45)*dt);
     if(d>.001){
        let a=atan2(pt.x-p.x,pt.z-p.z);
        yaw=rot(yaw,a,1-exp(-4.25*dt));pitch=lerp(pitch,-.172,1-exp(-2*dt));
@@ -145,11 +155,12 @@ function advance(dt,dx,dz,sprint){
     }
     if(d<=k+.001){
        p.x=pt.x;p.z=pt.z;route.shift();
-       if(!route.length){enter(goal);return}
+       if(!route.length){if(tour)nextLeg();else enter(goal);return}
     }
  }else if(dx||dz){
-   let speed=dt*(zone?1.84:sprint?5.15:2.91)/max(1,hypot(dx,dz));
-   let mx=(dx*cos(yaw)+dz*sin(yaw))*speed,mz=(dz*cos(yaw)-dx*sin(yaw))*speed;
+   let speed=dt*(zone&&zone!==5?1.84:sprint?6:paces[pace])/max(1,hypot(dx,dz));
+   const heading=orbit??yaw;
+   let mx=(dx*cos(heading)+dz*sin(heading))*speed,mz=(dz*cos(heading)-dx*sin(heading))*speed;
    if(walkable(p.x+mx,p.z))p.x+=mx;
    if(walkable(p.x,p.z+mz))p.z+=mz;
  }
@@ -161,7 +172,7 @@ function advance(dt,dx,dz,sprint){
  if(!zone){
     if(!north&&p.z>=69&&abs(p.x-66)<1.46&&p.z>Z){enter(places[7]);return}
     if(!north)for(let v of places)if(distance(v)<1.98)noteVisit(v);
-    followCat(dt,traveled);
+    if(person!==2)followCat(dt,traveled);
  }
 }
 function resetGuide(){cat.path=[];cat.intent=null;cat.delay=0;cat.retry=0}
@@ -210,23 +221,40 @@ function followCat(dt,walked){
 function camera(){
  const p=player,wide=canvas.clientWidth/canvas.clientHeight;
  const lens=clamp(.585*max(1,1.1/Math.pow(wide,.47)),.585,.88);
- if(zone)return {eye:[p.x,1.64,-p.z],yaw,pitch,lens:max(lens,.655),show:false};
- let b=third?3.71:0;
+ if(zone)return roomCamera(lens);
+ if(car!==null)return vanCamera(lens);
+ const catView=person===2;
+ const angle=yaw;
+ let b=third?(closeup?(catView?1.08:1.535):catView?2.13:3.71)*zoom:0;
+ const focus=closeup?(catView?.36:person?1.825:1.761):catView?.43:1.375;
+ const first=catView?.445:1.67;
  if(third){
-    for(let t=.12;t<b;t+=.095)if(!walkable(p.x-t*sin(yaw),p.z-t*cos(yaw),.105)){b=max(.03,t-.11);break}
+    for(let t=.1;t<b;t+=.066)if(!walkable(p.x-t*sin(angle),p.z-t*cos(angle),.09)){b=max(.03,t-.09);break}
  }
- const drop=clamp(-pitch*1.28,-.48,.86),eye=scene(p.x-b*sin(yaw),max(.36,lerp(1.67,1.412,b/3.71)+b*drop),p.z-b*cos(yaw));
- return {eye,yaw,pitch,lens,show:b>.67};
+ let k=clamp((b-.3)/.69,0,1);
+ let h=max(.19,lerp(first,focus,k)-b*Math.tan(pitch));
+ const eye=scene(p.x-b*sin(angle),h,p.z-b*cos(angle));
+ return {eye,yaw:angle,pitch,lens:closeup?clamp(.435/max(.535,wide),.413,.748):lens,show:b>(catView?.36:.52)};
 }
 function populate(draw,glow,light,cam){
- if(zone){draw(world.mesh['room'+zone]);return}
+ if(zone){roomScene(draw,glow,light,cam);return}
  if(north)northScene(draw,light);
  else{
-    draw(world.mesh.market);draw(marketWorks);residentWorks(draw,glow,light);
+    draw(world.mesh.market);draw(marketWorks);residentWorks(draw,glow,light);mobileScene(draw,glow,light,cam);
     world.paths.forEach(([x,z,dx,dz,k],i)=>{
        let len=hypot(dx,dz),period=len/(1.04+.104*(i%5)),half=period+3.85+(i%4);
        let t=(now+k*2*half)%(2*half),out=t<half,q=t%half,v=min(q/period,1),pos=out?v:1-v;
-       let X=x+dx*pos,Z=z+dz*pos,offset=scene(X,0,Z);
+       let X=x+dx*pos,Z=z+dz*pos;
+       for(let [a,b,f] of world.parked){
+          const u=abs(cos(f)),v=abs(sin(f)),w=1.17*u+2.27*v,d=1.17*v+2.27*u;
+          const side=dx?Z-b:X-a,near=(dx?d:w)+.46-abs(side);
+          if(near<=0)continue;
+          const t=clamp(1-(abs(dx?X-a:Z-b)-(dx?w:d)-.42)/2.1,0,1);
+          const shift=(side<0?-1:1)*near*t*t*(3-2*t);
+          if(dx)Z+=shift;else X+=shift;
+       }
+       audience[i].x=X;audience[i].z=Z;
+       let offset=scene(X,0,Z);
        if(hypot(X-player.x,Z-player.z)>(compact?36:62)||hypot(offset[0]-cam.eye[0],offset[2]-cam.eye[2])<.77)return;
        const dir=atan2(dx,dz)+(out?0:pi),idle=q>period;
        let look=dir;
@@ -237,7 +265,13 @@ function populate(draw,glow,light,cam){
        draw(world.mesh['body'+(3+i%6)],offset,look,idle?0:sin(len*pos*4.78)*(out?1:-1),1,false);
     });
  }
- if(cam.show)draw(world.mesh['body'+person],scene(player.x,0,player.z),player.yaw,player.pose,1,false);
+ if(car!==null)return;
+ if(cam.show){
+   const here=scene(player.x,0,player.z);
+   draw(world.mesh['body'+person],here,player.yaw,player.pose,1,false);
+   if(person<2)draw(portraits[person].mesh,here,player.yaw,0,1,false);
+ }
+ if(person===2)return;
  if(distance(cat)<28){
     draw(world.mesh.body2,scene(cat.x,0,cat.z),cat.yaw,cat.pose,1,false);
     if(cat.intent)glow(scene(cat.x,.49,cat.z),.094,ochre);

@@ -98,7 +98,7 @@ function residentWorks(draw,glow,light){
    const phase=now*.78+i*2.3;
    draw(world.mesh['site'+i],at);draw(world.mesh['maker'+i],at,0,sin(phase*2.7)*(.64+.36*cos(phase)),1,false);
    light(p,scale(color,1.12+.5*sin(phase)));glow(p,.18,color);
-   const t=floor(now/13)+i*3,cycle=floor(t/10),tier=t%10+1;
+   const t=floor(now/13)+i*3+changes[i],cycle=floor(t/10),tier=t%10+1;
    if(builds[i]?.t!==t||builds[i]?.edition!==edition){
       const a=atelier();a.piece(x+.87,.45,z+1.37,.74,i,edition+cycle*147+i*9845,tier);
       builds[i]?.mesh.dispose();builds[i]={mesh:a.done(),t,edition};
