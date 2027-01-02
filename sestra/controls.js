@@ -102,8 +102,9 @@ function cyclePlate(){inspection=(inspection+1)%3;buildInside();say(['Fold','Por
 function recordFrame(t){
  perfFrames++;
  if(t-perfStart>1100){
-    actualFPS=perfFrames*1000/(t-perfStart);perfFrames=0;perfStart=t;
-    if(!$('meter').hidden)label($('meter'),actualFPS.toFixed(1)+' fps  /  '+canvas.width+' × '+canvas.height+(G.cpu?'  /  software':'  /  WebGL 2')+(G.remote?'  /  Remote':'')+'\n'+player.x.toFixed(1)+'  ·  '+player.z.toFixed(1)+' m');
+    const rate=1000/(t-perfStart),refresh=refreshCount*rate;
+    actualFPS=perfFrames*rate;perfFrames=refreshCount=0;perfStart=t;
+    if(!$('meter').hidden)label($('meter'),actualFPS.toFixed(1)+' fps  /  '+canvas.width+' × '+canvas.height+(G.cpu?'  /  software':'  /  WebGL 2')+(G.remote?'  /  Remote':'')+'\n'+player.x.toFixed(1)+'  ·  '+player.z.toFixed(1)+' m  /  '+refresh.toFixed(1)+' browser ticks/s');
  }
 }
 function hush(){

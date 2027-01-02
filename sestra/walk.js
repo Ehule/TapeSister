@@ -61,6 +61,7 @@ function begin(){
  document.body.classList.add('inside');
  show('intro',false);show('hud',true);show('district',true);show('help',true);show('tilt',canTilt);
  started=true;last=performance.now();resetTiming();dirty=true;canvas.focus({preventScroll:true});
+ setInterval(coverSlowRefresh,32);
  if(!muted)setSound(true);
  noteVisit(places[8]);yaw=0;rest=0;
  if(D.preview){D.go(D.mode,true);return}
@@ -266,9 +267,9 @@ function logic(delta){
  if(D.mode&&started){D.sound.update();D.path.step(delta)}
  Dogs.step(delta);updateHud();if(field&&!muted)field.update();
 }
-let meanFrame=0,frames=0,slowFrames=0,sampleAt=0;
+let meanFrame=0,frames=0,slowFrames=0,sampleAt=0,lastRefresh=0,refreshCount=0;
 function resetTiming(){
- meanFrame=frames=slowFrames=sampleAt=perfFrames=0;perfStart=performance.now();
+ meanFrame=frames=slowFrames=sampleAt=perfFrames=refreshCount=0;perfStart=performance.now();
 }
 function adaptDetail(t){
  // Measure presented frame intervals, including time spent waiting for the
@@ -313,12 +314,21 @@ function paintStreet(t){
 // runs independently of the renderer, even while it waits on a GPU fence.
 function advanceClock(t){
  if(t<=last)return;
- const dt=min(.18,(t-last)/1000);last=t;
+ const dt=min(.25,(t-last)/1000);last=t;
  if(document.hidden||gl.isContextLost())return;
  if(!panel.open)logic(dt);else {if(D.mode){D.sound.clock(dt);D.sound.update();if(page===0)D.map(false)}if(recording)updateCounter()}
 }
+// Some remote displays only offer a few animation callbacks per second.
+// Keep time between callbacks, with at most one catch-up draw if the GPU was
+// still busy at the last callback. Never accumulate a queue of stale frames.
+function coverSlowRefresh(){
+ const t=performance.now();
+ if(t-lastRefresh<48||document.hidden||panel.open&&!recording||gl.isContextLost())return;
+ if(t-last>=12)advanceClock(t);
+ if(G.remote&&rendered<lastRefresh&&t-rendered>=48)paintStreet(t);
+}
 function tick(){
- const t=performance.now();advanceClock(t);
+ const t=performance.now();lastRefresh=t;refreshCount++;advanceClock(t);
  if(!document.hidden&&!gl.isContextLost())paintStreet(t);
  requestAnimationFrame(tick);
 }
