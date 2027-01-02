@@ -169,11 +169,12 @@ function resetCat(){
  resetGuide();
  let a=player.yaw;
  cat.x=player.x+.93*cos(a)-.67*sin(a);cat.z=player.z-.93*sin(a)-.67*cos(a);
+ if(!walkable(cat.x,cat.z,.19)){cat.x=player.x;cat.z=player.z}
  cat.yaw=a;cat.pose=0;
 }
 function followCat(dt,walked){
  let p=player,c=cat,d=distance(c),a=p.yaw;
- if(!north&&!c.intent&&rest>15&&!goal){
+ if(!north&&!c.intent&&rest>15&&!goal&&!moving&&d<4){
     let choices=places.slice(0,8).filter(v=>distance(v)>5).sort((a,b)=>(seen.has(a.name)-seen.has(b.name))*300+distance(a)-distance(b));
     for(const v of choices){
        const path=trip(c,v);
@@ -202,7 +203,7 @@ function followCat(dt,walked){
  if(gap<.105||(!c.path.length&&!c.intent&&target===p&&gap<.61)){c.pose*=exp(-11*dt);return}
  let h=atan2(target.x-c.x,target.z-c.z),k=min(gap,dt*(c.intent?2.37:c.path.length?4.92:min(7.36,6.4*gap)));
  const tx=c.x+sin(h)*k,tz=c.z+cos(h)*k;
- if(walkable(tx,tz,.15)){c.x=tx;c.z=tz;c.dist+=k}else c.retry=0;
+ if(walkable(tx,tz,.15)){c.x=tx;c.z=tz;c.dist+=k}else c.retry=min(c.retry,.15);
  c.pose=lerp(c.pose,sin(c.dist*7.66),1-exp(-26*dt));
  c.yaw=rot(c.yaw,h,1-exp(-10*dt));
 }
