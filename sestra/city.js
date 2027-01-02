@@ -8,7 +8,66 @@ const scene=(x,y,z)=>[x-66,y,34-z],wrap=a=>atan2(sin(a),cos(a));
 const rng=s=>()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
 const canvas=$('street'),touch=matchMedia('(pointer: coarse)').matches;
 let gl,world,G,started=false,now=0,weather=0,zone=0,compact=false;
-function meshBuffer(data,anim=false,lamps=[],cells=[]){
+// Keep an index for each street block in descending projected size. This
+// lets the low-power path skip distant rivets while retaining the building
+// around them, without decoding or downloading a second set of models.
+function streetIndex(data,cells){
+ const indices=new Uint32Array(data.length/11);
+ let out=0;
+ const breaks=[1.25,.42,.16,.065,.024,.009,.0036,.0014,.0005,.00012,0];
+ const bins=breaks.map(()=>[]);
+ const blocks=[];
+ for(const [start,n,x0,y0,z0,x1,y1,z1] of cells){
+   for(let a=start;a<start+n;a+=3){
+     const p=11*a;
+     let x=data[p+11]-data[p],y=data[p+12]-data[p+1],z=data[p+13]-data[p+2];
+     let u=data[p+22]-data[p],v=data[p+23]-data[p+1],w=data[p+24]-data[p+2];
+     const l=y*w-z*v,b=z*u-x*w,c=x*v-y*u;
+     let weight=sqrt(l*l+b*b+c*c)*.5;
+     if(data[p+9]>.5)weight*=3.6;
+     let j=0;while(j<breaks.length-1&&weight<breaks[j])j++;
+     bins[j].push(a);
+   }
+   let at=out,counts=[];
+   for(const group of bins){
+      for(let t of group){indices[out++]=t;indices[out++]=t+1;indices[out++]=t+2}
+      counts.push(out-at);group.length=0;
+   }
+   blocks.push({at:at*4,counts,x0,y0,z0,x1,y1,z1,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2});
+ }
+ const buffer=gl.createBuffer();
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+ return {buffer,blocks,breaks};
+}
+function drawStreet(lod,E,planes,flip,shadow,software){
+ let visible=[];
+ const coarse=flip<0?1.78:1;
+ const threshold=(software?(started?.017:.012):.0033)*coarse;
+ for(const b of lod.blocks){
+   const {x0,y0,z0,x1,y1,z1,x,y,z}=b;
+   if(!shadow){
+      let outside=false;
+      for(const [X,t,Z] of planes){
+         let Y=t*flip;
+         if(X*((X>0?x1:x0)-E[0])+Y*((Y>0?y1:y0)-E[1]*flip)+Z*((Z>0?z1:z0)-E[2])<0){outside=true;break}
+      }
+      if(outside)continue;
+   }
+   // Closest horizontal distance plus a small centre weighting. Long
+   // walkways remain visible at the edges of adjacent blocks.
+   let near=hypot(max(0,x0-E[0],E[0]-x1),max(0,z0-E[2],E[2]-z1));
+   let d=.76*near+.24*hypot(x-E[0],z-E[2]);
+   if(!shadow&&d>(software?74:123))continue;
+   const size=shadow?(software?.12:.024):(d*threshold)**2;
+   let level=0;
+   while(level<lod.breaks.length-1&&lod.breaks[level]>size)level++;
+   const count=b.counts[level];
+   if(count)visible.push([d,b.at,count]);
+ }
+ visible.sort((a,b)=>a[0]-b[0]);
+ for(let [d,at,count] of visible)gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,at);
+}
+function meshBuffer(data,anim=false,lamps=[],cells=[],fine=false){
  const vao=gl.createVertexArray(),buffer=gl.createBuffer();
  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
@@ -17,8 +76,9 @@ function meshBuffer(data,anim=false,lamps=[],cells=[]){
    if(!anim&&i>4)break;
    gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,k,gl.FLOAT,false,len*4,off*4);off+=k;
  }
+ const lod=cells.length&&!fine?streetIndex(data,cells):null;
  gl.bindVertexArray(null);
- return {vao,buffer,n:data.length/len,lamps,cells,dispose(){gl.deleteVertexArray(vao);gl.deleteBuffer(buffer)}};
+ return {vao,buffer,n:data.length/len,lamps,cells,lod,dispose(){if(lod)gl.deleteBuffer(lod.buffer);gl.deleteVertexArray(vao);gl.deleteBuffer(buffer)}};
 }
 async function loadCity(){
  let payload;
@@ -81,7 +141,7 @@ function initRenderer(){
  const shared=compact?Light.base.replace('precision highp float;', 'precision highp float;\n#define LIGHT_CPU 1'):Light.base;
  G={cpu,shadow:program(Light.projection,'#version 300 es\nprecision highp float;void main(){}'),
   solid:program(Light.projection,shared+Light.surface),sky:program(Light.tri,shared+Light.sky),
-  lamp:program(Light.projection,shared+Light.lamp),sunMap:target(compact?1536:2048,compact?1536:2048,true),
+  lamp:program(Light.projection,shared+Light.lamp),sunMap:target(cpu?1024:compact?1536:2048,cpu?1024:compact?1536:2048,true),
   lampV:gl.createVertexArray(),lampB:gl.createBuffer(),pulses:new Float32Array(150),lastShadow:-1,scale:cpu?.58:1};
  gl.bindVertexArray(G.lampV);gl.bindBuffer(gl.ARRAY_BUFFER,G.lampB);
  for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12)}
@@ -106,6 +166,10 @@ function viewFrame(cam){
  const batch=[],points=[],hot=[],tints=[];
  function addMesh(m,at=[0,0,0],angle=0,step=0,factor=1,shadow=true){
     if(!m)return;
+    if(!shadow&&G.cpu){
+       const distance=(at[0]-eye[0])**2+(at[2]-eye[2])**2;
+       if(distance>420||((at[0]-eye[0])*F[0]+(at[2]-eye[2])*F[2]<-1.7))return;
+    }
     let c=cos(angle),s=sin(angle);
     batch.push({m,at,c,s,step,factor,shadow});
     for(const [x,y,z,r,R,g,b] of m.lamps){
@@ -141,8 +205,12 @@ function viewFrame(cam){
     const planes=[add(scale(F,kx),S),sub(scale(F,kx),S),add(scale(F,lens),A),sub(scale(F,lens),A)];
     for(const {m,at,c,s,step,factor,shadow} of batch){
        if(depthOnly&&!shadow)continue;
+       if(mirror&&G.cpu&&!shadow&&((at[0]-eye[0])**2+(at[2]-eye[2])**2>100))continue;
        gl.uniform3fv(u.offset,at);gl.uniform2f(u.turn,c,s);gl.uniform1f(u.stride,step);gl.uniform1f(u.sizeK,factor);
        gl.bindVertexArray(m.vao);
+       if(m.lod&&((compact&&G.scale<=1)||G.scale<.68)){
+          drawStreet(m.lod,eye,planes,flip,depthOnly,G.cpu||G.scale<.62);continue;
+       }
        if(!m.cells.length||depthOnly){gl.drawArrays(gl.TRIANGLES,0,m.n);continue}
        let start=-1,end=-1;
        for(let j=0;j<m.cells.length;j++){
@@ -152,6 +220,7 @@ function viewFrame(cam){
              const [X,t,Z]=planes[q],Y=t*flip;
              if(X*((X>0?x1:x0)-eye[0])+Y*((Y>0?y1:y0)-ey)+Z*((Z>0?z1:z0)-eye[2])<0){visible=false;break}
           }
+          if(visible&&G.cpu&&hypot((x0+x1)/2-eye[0],(z0+z1)/2-eye[2])>36)visible=false;
           if(!visible)continue;
           if(a!==end){if(start>=0)gl.drawArrays(gl.TRIANGLES,start,end-start);start=a}
           end=a+b;

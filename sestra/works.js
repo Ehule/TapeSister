@@ -59,7 +59,7 @@ function atelier(){
        halo(x,b,z,.25,scale(col,.42));
     }
  }
- return {box,rail,mural,harp,halo,piece,done:()=>meshBuffer(new Float32Array(v),false,lamps)};
+ return {box,rail,mural,harp,halo,piece,count:()=>v.length/11,done:(cells,fine)=>meshBuffer(new Float32Array(v),false,lamps,cells,fine)};
 }
 const makers=[
  {name:'Ilex',x:20.7,z:32.5,color:ice,work:'A hinge in the tide'},
@@ -68,7 +68,13 @@ const makers=[
 ];
 let marketWorks,builds=[],north=false;
 function streetWorks(){
- const a=atelier();
+ const a=atelier(),cells=[];
+ let start=0;
+ function sector(x,z,r){
+    let end=a.count();
+    cells.push([start,end-start,x-66-r,-1,34-z-r,x-66+r,13,34-z+r]);
+    start=end;
+ }
  // The original signs and shop fronts stay legible. Prints occupy blind
  // end walls, the backs of the upper walks and the old roller shutters.
  const prints=[[5-.21,5.76,11.2,6.2,3.83,1],[10.8,2.52,17.18,7.3,3.52,0],
@@ -77,16 +83,17 @@ function streetWorks(){
  [70.64,4.4,34,9,5.4,1],[70.68,7.19,55,7.2,6,1],[99,5.1,27.62,9,6.1,0],
  [106.39,4.5,53.86,7.42,5.43,1],[114.69,3.8,11,7,4.3,1],[120,3.6,49.59,9.1,4,0],
  [92.6,6.9,54.5,7.1,4.7,1],[120,6,40.9,8.83,5,0],[-4.65,2.8,35.1,8.27,3.23,1]];
- prints.forEach(([x,y,z,w,h,s],i)=>a.mural(x,y,z,w,h,s*pi/2,7+i*13,inks[(i+1)%4]));
- for(const [i,[x,y,z,w,s]] of [[0,5.9,15.7,10,0],[22,6.4,21,12,0],[33,6.8,24,14,1],[19,5.55,38,16,0],[66,6.7,29,17,0],[87,6,43,13,0],[110,6.5,28,12,0],[106,6.8,66,12,1],[55,5.6,46,13,1],[66,6.8,66.55,10,0]].entries())a.harp(x,y,z,w,s*pi/2,i*373+19,inks[i%4]);
+ prints.forEach(([x,y,z,w,h,s],i)=>{a.mural(x,y,z,w,h,s*pi/2,7+i*13,inks[(i+1)%4]);sector(x,z,w/2+.21)});
+ for(const [i,[x,y,z,w,s]] of [[0,5.9,15.7,10,0],[22,6.4,21,12,0],[33,6.8,24,14,1],[19,5.55,38,16,0],[66,6.7,29,17,0],[87,6,43,13,0],[110,6.5,28,12,0],[106,6.8,66,12,1],[55,5.6,46,13,1],[66,6.8,66.55,10,0]].entries()){a.harp(x,y,z,w,s*pi/2,i*373+19,inks[i%4]);sector(x,z,w/2+.2)}
  for(const [i,[x,z]] of [[2.1,22],[29.6,33.5],[46,50],[88,18],[103,44],[132,19],[73,66],[18.65,59]].entries()){
-   a.piece(x,.17,z,1.13+i%3*.53,i%3,1234+i*905,6+i%4);
+   a.piece(x,.17,z,1.13+i%3*.53,i%3,1234+i*905,6+i%4);sector(x,z,3);
  }
- marketWorks=a.done();
+ marketWorks=a.done(cells,true);
 }
 function residentWorks(draw,glow,light){
  const edition=Math.floor(Date.now()/86400000);
  makers.forEach(({x,z,color},i)=>{
+   if(compact&&hypot(x-player.x,z-player.z)>(G.cpu?24:42))return;
    const at=scene(x,0,z),p=scene(x+.8,1.65,z+.5);
    const phase=now*.78+i*2.3;
    draw(world.mesh['site'+i],at);draw(world.mesh['maker'+i],at,0,sin(phase*2.7)*(.64+.36*cos(phase)),1,false);
@@ -172,8 +179,7 @@ function construct(i,j,day){
  }
  if(nr()<.56)a.piece(x,.1,Z+2,1.28,(side+1)%3,seed^day,5);
  if(!i&&!j){for(let dx of [-3,3])a.box(66+dx,2.8,-3.55,.2,5.6,.2,iron);a.harp(66,5.64,-3.55,6,0,37,ice)}
- const m=a.done();
- m.cells=[[0,m.n,x-66-21,-1,34-z-21,x-66+21,43,34-z+21]];
+ const m=a.done([[0,a.count(),x-66-21,-1,34-z-21,x-66+21,43,34-z+21]]);
  return m;
 }
 function northScene(draw,light){

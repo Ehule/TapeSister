@@ -214,7 +214,6 @@ vec3 printWall(vec2 uv,float seed,vec3 ink){
 }
 
 void main(){
- if(coverage<1. && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=coverage)discard;
  vec3 d=normalize(p-E);
  if(m>3.5){
     float rr=length(p-E);

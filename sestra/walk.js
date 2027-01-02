@@ -7,6 +7,7 @@ const label=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const pad=n=>String(n).padStart(2,'0');
 const links=['tape-shop','casting-hall','glasshouse','creamery','ilex','sump','sieve','north','market'];
 const invitation=links.indexOf(location.hash.slice(1));
+const northInvite=/^#north\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(location.hash);
 try{
  const state=JSON.parse(localStorage.getItem('sestra.web.1')||'{}');
  person=state.person===1?1:0;
@@ -35,7 +36,7 @@ function sky(){
 }
 function pickQuality(){
  quality=(quality+1)%3;
- G.scale=quality===0?(G.cpu?.58:1):quality===1?.59:1.32;
+ G.scale=quality===0?(G.cpu?.58:1):quality===1?(G.cpu?.32:.59):1.32;
  label($('quality'),'Detail · '+['Auto','Low','High'][quality]);dirty=true;
 }
 function cameraMode(){
@@ -83,7 +84,11 @@ function begin(){
  started=true;last=performance.now();dirty=true;
  if(!muted)setSound(true);
  noteVisit(places[8]);yaw=0;rest=0;
- if(invitation>=0&&invitation<8)startTrip(places[invitation]);
+ if(northInvite){
+    north=true;G.dirty=true;
+    const i=Number(northInvite[1]),j=Number(northInvite[2]);
+    placeAt(66+i*span,j*span,0);say(district(i,j)+'  ·  '+address(i,j));
+ }else if(invitation>=0&&invitation<8)startTrip(places[invitation]);
  else say(touch?'Tap Walk and drag to steer, or choose a stop on the map.':'W A S D to walk  ·  Drag to look  ·  M for map',4800);
  updateHud();
 }
@@ -205,7 +210,14 @@ async function toggleTilt(){
 async function sharePlace(){
  const near=zone?zone-1:north?7:goal&&places.includes(goal)?places.indexOf(goal):places.findIndex(v=>distance(v)<3.4);
  const url=new URL(location.href);url.search='';url.hash=near>=0&&near<8?links[near]:'';
- const title=near>=0&&near<8?places[near].name+' · Sestra':'Low Market · Sestra';
+ let title=near>=0&&near<8?places[near].name+' · Sestra':'Low Market · Sestra';
+ if(north){
+   const target=goal?.northern?goal:player;
+   const i=Math.round((target.x-66)/span),j=Math.round(target.z/span);
+   if(abs(i)<=9999&&abs(j)<=9999){
+      url.hash='north/'+i+'/'+j;title=district(i,j)+' · '+address(i,j)+' · Sestra';
+   }
+ }
  try{
     if(navigator.share){await navigator.share({title,url:url.href});return}
     await navigator.clipboard.writeText(url.href);say('Link copied  ·  '+title);
@@ -295,9 +307,9 @@ function paintStreet(t){
  }
  if(started&&!dirty&&!quality&&rendered>0){
     meanFrame+=min(230,t-rendered);frames++;
-    if(frames>=32){
+    if(frames>=(G.cpu?3:24)){
        const avg=meanFrame/frames;meanFrame=frames=0;
-       if(avg>52)G.scale=max(G.cpu?.34:.54,G.scale*.85);
+       if(avg>52)G.scale=max(G.cpu?.34:.54,G.scale*(G.cpu?.63:.85));
        else if(avg<26&&!G.cpu&&G.scale<1)G.scale=min(1,G.scale*1.045);
     }
  }
@@ -322,7 +334,11 @@ canvas.addEventListener('webglcontextrestored',()=>location.reload());
  identity();initRenderer();await loadCity();streetWorks();yaw=.055;
  paintStreet(performance.now());last=performance.now();
  show('loading',false);show('startButtons',true);
- if(invitation>=0&&invitation<8){
+ if(northInvite){
+   const i=Number(northInvite[1]),j=Number(northInvite[2]);
+   label($('intro').querySelector('.overline'),'North wards  /  '+address(i,j));
+   label(document.querySelector('h1'),district(i,j));
+ }else if(invitation>=0&&invitation<8){
    label($('begin').querySelector('span'),'Start walk');
    label($('intro').querySelector('.overline'),'To '+places[invitation].name);
  }
