@@ -241,8 +241,11 @@ function camera(){
  if(car!==null)return vanCamera(lens);
  const catView=person===2;
  const angle=yaw;
- let b=third?(closeup?(catView?1.08:1.535):catView?2.13:3.71)*zoom:0;
- const focus=closeup?(catView?.36:person?1.825:1.761):catView?.43:1.375;
+ // A wide viewport has less ground below the walker. Include the cat's
+ // trailing feet without changing portrait, first person or close-up views.
+ const group=started&&third&&!closeup&&!catView&&Dogs.walking()?clamp((wide-.77)*3.3,0,1):0;
+ let b=third?(closeup?(catView?1.08:1.535):catView?2.13:3.71+.354*group)*zoom:0;
+ const focus=closeup?(catView?.36:person?1.825:1.761):catView?.43:1.375-.249*group;
  const first=catView?.445:1.67;
  if(third){
     for(let t=.1;t<b;t+=.066)if(!walkable(p.x-t*sin(angle),p.z-t*cos(angle),.09)){b=max(.03,t-.09);break}
