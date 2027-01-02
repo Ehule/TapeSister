@@ -109,7 +109,9 @@ async function readCity(payload,park){
    if(anim)for(let k=11;k<17;k++)for(let j=0;j<n;j++)v[j*step+k]=stream.getInt8(p++)/263;
    if(key==='market')for(let [a,b] of park)v.fill(0,33*a,33*b);
    const body=key==='body0'||key==='body1';
-   page.mesh[key]=meshBuffer(body?v.subarray(0,8040*17):v,anim,body?lamps.slice(0,7):lamps,cells);
+   const pins=body?lamps.slice(0,7):lamps;
+   const model=body?v.subarray(0,8040*17):v;
+   page.mesh[key]=meshBuffer(key==='body0'?sasnaClothes(model,pins):model,anim,pins,cells);
    page.mesh[key].clothing=body;
  }
  if(p!==raw.byteLength)throw Error('Mismatched mesh version');return page;

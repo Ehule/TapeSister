@@ -236,6 +236,7 @@ function logic(delta){
     if(benchSeat&&(x||z||tiltForward))creamery();
     const oldZone=zone,oldNorth=north;
     advance(dt,x,z+tiltForward,run);
+    Dogs.follow(dt);
     if(zone!==oldZone||north!==oldNorth)break;
  }
  if(D.mode&&started){D.sound.update();D.path.step(delta)}

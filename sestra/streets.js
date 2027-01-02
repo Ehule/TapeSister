@@ -1,5 +1,5 @@
 'use strict';
-const player={x:0,z:0,yaw:0,pose:0,dist:0},cat={x:.93,z:-.69,yaw:0,dist:0,pose:0,delay:0,path:[],intent:null};
+const player={x:0,z:0,yaw:0,pose:0,dist:0},cat={x:.315,z:-1.319,yaw:0,dist:0,pose:0,delay:0,path:[],intent:null};
 const places=[
  {name:'Tape Shop',x:8,z:3.5,room:1,detail:'Reels & felt'},
  {name:'Casting Hall',x:55,z:4.5,room:2,detail:'Pipe organ'},
@@ -183,10 +183,17 @@ function advance(dt,dx,dz,sprint){
  }
 }
 function resetGuide(){cat.path=[];cat.intent=null;cat.delay=0;cat.retry=0}
+// Leave the outside tracks for the dogs. The cat can still break away to guide.
+function catPlace(speed=0){
+ const a=player.yaw,pack=Dogs.walking();
+ const fold=pack?Dogs.fold():0;
+ const x=pack?.315+.116*fold:.87,b=pack?1.319+.468*fold-min(.686,speed*.132):.69;
+ return {x:player.x+x*cos(a)-b*sin(a),z:player.z-x*sin(a)-b*cos(a)};
+}
 function resetCat(){
  resetGuide();
  let a=player.yaw;
- cat.x=player.x+.93*cos(a)-.67*sin(a);cat.z=player.z-.93*sin(a)-.67*cos(a);
+ Object.assign(cat,catPlace());
  if(!walkable(cat.x,cat.z,.19)){cat.x=player.x;cat.z=player.z}
  cat.yaw=a;cat.pose=0;
 }
@@ -207,7 +214,7 @@ function followCat(dt,walked){
       c.delay+=dt;c.pose*=exp(-10*dt);c.yaw=rot(c.yaw,atan2(p.x-c.x,p.z-c.z),1-exp(-3.8*dt));return;
    }else c.delay=0;
  }
- let target={x:p.x+.87*cos(a)-.69*sin(a),z:p.z-.87*sin(a)-.69*cos(a)};
+ let target=catPlace(walked/max(dt,.001));
  if(!walkable(target.x,target.z,.21))target=p;
  c.retry-=dt;
  if(!c.intent&&c.retry<=0){

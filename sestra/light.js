@@ -240,6 +240,17 @@ vec3 printWall(vec2 uv,float seed,vec3 ink){
  return mix(col,vec3(.02,.034,.039),smoothstep(.94,.994,edge));
 }
 
+// The last component of a sister's UV carries a feathered mask. Give the
+// portrait margins and the untinted coat the same warm and cool street light.
+vec3 shortCoat(vec3 base,vec3 norm,vec3 d,vec3 edge,float shine){
+  float key=dot(norm,normalize(vec3(.43,.8,.43)));
+  float sky=smoothstep(-.5,.86,norm.y);
+  vec3 light=base*vec3(.96,.965,1.08)*(.727+.345*key+.16*sky);
+  light+=vec3(.062,.043,.027)*pow(max(key,0.),4.);
+  light+=edge*shine*.48;
+  light+=vec3(.098,.079,.082)*pow(max(0.,dot(reflect(d,norm),normalize(vec3(-.45,.89,.38)))),13.);
+  return light+vec3(.008,.009,.019);
+}
 void main(){
  vec3 d=normalize(p-E);
  if(m>8.6 && m<9.9){
@@ -252,9 +263,15 @@ void main(){
    float smoke=hash(floor(gl_FragCoord.xy*.68))-.5;
    vec3 value;
    if(m<9.1){
-     value=(m<8.9?texture(pairPortraits,col.xy/vec2(1024.,1536.)):texture(scoutPortraits,col.xy/vec2(1024.,1536.))).rgb*col.z;
+     value=(m<8.9?texture(pairPortraits,col.xy/vec2(1024.,1536.)):texture(scoutPortraits,col.xy/vec2(1024.,1536.))).rgb*min(col.z,1.);
      value*=(.97+.07*norm.y);
      value+=edge*.19*shine+vec3(.01,.005,.008);
+     if(m<8.9&&col.z>1.5){
+       bool pasha=col.z<3.5;
+       vec3 pigment=pasha?vec3(.317,.255,.249):vec3(.276,.224,.215);
+       float w=clamp(col.z-(pasha?2.:4.),0.,1.);
+       value=mix(shortCoat(pigment,norm,d,edge,shine),value,w);
+     }
    }else if(m<9.35||m>9.7){
      value=col;
      if(m>9.7){
@@ -263,6 +280,8 @@ void main(){
         value+=vec3(.17,.115,.082)*pow(max(0.,dot(reflect(d,norm),normalize(vec3(.37,.98,.32)))),19.);
         value+=edge*.155*shine;
      }
+   }else if(m<9.4){
+     value=shortCoat(col,norm,d,edge,shine);
    }else{
      vec2 fxy=vec2(p.x+p.z*.63,p.y+p.z*.31);
      float fuzz=hash(floor(fxy*550.));

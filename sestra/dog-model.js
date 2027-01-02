@@ -19,7 +19,9 @@ function puppets(k,lamp,light){
      let v=index===0?a:index===1?b:c;
      const x=v[0]*co+v[2]*si+base[0],y=v[1]+base[1],z=v[2]*co-v[0]*si+base[2];
      verts[used++]=x-66;verts[used++]=y;verts[used++]=34-floorZ+z;
-     verts[used++]=nx;verts[used++]=ny;verts[used++]=nz;
+     if(v.length>=9){
+       verts[used++]=v[6]*co+v[8]*si;verts[used++]=v[7];verts[used++]=v[8]*co-v[6]*si;
+     }else{verts[used++]=nx;verts[used++]=ny;verts[used++]=nz}
      if(ghost>0){
        const scan=.5+.5*sin(290*y+T*7.6);
        const f=.08+.26*abs(ny)+.45*scan+.16*cos(x*5-T*11);
@@ -40,9 +42,33 @@ function puppets(k,lamp,light){
    let ps=[];for(let pm of [-1,1])for(let qm of [-1,1])for(let rm of [-1,1])ps.push([x+pm*w/2,y+qm*h/2,z+rm*l/2]);
    for(const [a,b,c,d] of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[1,5,7,3],[0,2,6,4]]) panel(ps[a],ps[b],ps[c],ps[d],col,mat);
  }
+ // Shared vertex normals round the silhouette in moving light. Keep the
+ // discontinuity along the lip of each ear and the hard corners of the case.
+ function soften(rows,colour,closed=true){
+   const n=rows[0].length-(closed?1:0);
+   for(let i=0;i<rows.length;i++){
+     const back=rows[max(0,i-1)],next=rows[min(i+1,rows.length-1)],row=rows[i];
+     for(let j=0;j<n;j++){
+       let a=row[j>0?j-1:closed?n-1:0],b=row[j+1<n?j+1:closed?0:n-1],c=back[j],d=next[j];
+       let u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2];
+       if(abs(u)+abs(v)+abs(w)<1e-6){
+         const r=i?back:next;
+         a=r[j>0?j-1:n-1];b=r[(j+1)%n];
+         u=b[0]-a[0];v=b[1]-a[1];w=b[2]-a[2];
+       }
+       let x=d[0]-c[0],y=d[1]-c[1],z=d[2]-c[2];
+       let nx=v*z-w*y,ny=w*x-u*z,nz=u*y-v*x;
+       let inv=1/max(1e-8,sqrt(nx*nx+ny*ny+nz*nz)),p=row[j];
+       if(p.length===3)p.push(colour[0],colour[1],colour[2]);
+       p[6]=nx*inv;p[7]=ny*inv;p[8]=nz*inv;
+     }
+     if(closed)row[n]=row[0];
+   }
+   return rows;
+ }
  function pipe(path,col,mat=m,N=10){
    let axis=[1,0,0];
-   if(!k.detail)N=min(N,7);let rings=path.map((h,i)=>{
+   if(!k.detail)N=min(N,mat===9.43?10:7);let rings=path.map((h,i)=>{
      let ray=unit(sub(path[min(i+1,path.length-1)].slice(0,3),path[max(0,i-1)].slice(0,3)));
      if(hypot(...ray)<.1)ray=[0,0,1];
      if(abs(ray[0])>.996&&i===0) axis=[0,1,0];
@@ -55,7 +81,7 @@ function puppets(k,lamp,light){
      }
      return pts;
    });
-   join(rings,col,mat)
+   join(mat===9.38||mat===9.43||mat===9.59?soften(rings,col):rings,col,mat)
  }
  function blob(x,y,z,w,h,l,col,mat=m,D=10){
    if(!k.detail)D=6;
@@ -63,7 +89,7 @@ function puppets(k,lamp,light){
      let a=pi*(i/6-.5),r=cos(a),pts=[];
      for(let j=0;j<=D;j++){let b=j/D*tau;pts.push([x+w*r*sin(b),y+h*sin(a),z+l*r*cos(b)])}
      rings.push(pts)
-   }join(rings,col,mat);
+   }join(mat===9.38||mat===9.43||mat===9.59?soften(rings,col):rings,col,mat);
  }
  function lightAt(x,y,z,r,col,core=0){lamp(S(...pos([x,y,z])),r,col,core)}
  function disc(x,y,z,r,d,col,mat=9.8,n=22){pipe([[x,y,z-d*.5,0],[x,y,z-d*.5,r],[x,y,z+d*.5,r],[x,y,z+d*.5,0]],col,mat,n)}
@@ -132,6 +158,12 @@ function puppets(k,lamp,light){
     [169,203,427,321,95,96],[188,203,429,323,101,102],[207,205,425,323,96,100],
     [221,210,423,326,99,98],[240,215,419,330,103,97],[260,225,411,334,101,91],
     [276,241,402,337,100,81],[293,254,391,339,94,78],[306,283,379,340,92,71],[315,321,362,341,83,65]];
+   if(kind){
+      // Round the break above the nose, widen the jowls below it. Keeping
+      // the lower jaw deep avoids projecting the portrait onto a cone.
+      if(kind===1)sec.splice(6,0,[190,225,431,358,104,113]);
+      else sec.splice(6,0,[223,603,783,662,101,110]);
+   }
    const cy=kind===1?193:kind===2?209:isB?222:220, u=kind?.00109:isB?.00095:.00096,faceMat=kind?8.78:9;
    function pt(X,Y,D,U,V,K=1,flutter=0){
       let x=X*u,y=(cy-Y)*u,z=D*u;
@@ -141,19 +173,29 @@ function puppets(k,lamp,light){
    }
    let rows=sec.map(([y,x0,x1,h,d,back])=>{
       let arr=[];
-      const cuts=k.detail?32:16;for(let i=0;i<=cuts;i++){
+      const cuts=k.detail?32:kind?24:16;for(let i=0;i<=cuts;i++){
        let a=(i/cuts-.5)*pi,w=sin(a),X=(x1-x0)*.5*w,tx=h+w*((w<0?h-x0:x1-h))*(1+(isB?.47:.275)*(1-w*w)*exp(-(((y-(isB?264:264))/27)**2))),a2=abs(X);
        let dist=(d-4)*cos(a)+4;
        let bump=(mx,sy,h)=>exp(-(((y-h)/sy)**2)-(a2/mx)**3.3);
-       dist+=kind?76*bump(67,55,kind===1?231:250)+13*bump(41,26,kind===1?217:244):isB?49*bump(47,43,269)+9*bump(30,16,255):83*bump(67,48,274)+22*bump(34,21,257);
-       arr.push(pt(X,y,dist,tx,y,1));
+       if(kind){
+         const line=kind===1?y:y-20;
+         const width=lerp(41,64,smooth(171,237,line));
+         const muzzle=smooth(169,204,line)*(1-.572*smooth(249,307,line));
+         const bridge=(66*muzzle+18*bump(42,25,kind===1?207:232))*exp(-((a2/width)**4.6));
+         dist+=bridge+7*bump(52,51,kind===1?221:239);
+         const fade=1-smooth(.61,.984,abs(w));
+         arr.push(pt(X,y,dist,tx,y,kind*2+fade));
+       }else{
+         dist+=isB?49*bump(47,43,269)+9*bump(30,16,255):83*bump(67,48,274)+22*bump(34,21,257);
+         arr.push(pt(X,y,dist,tx,y,1));
+       }
       }return arr
    });
-   join(rows,null,faceMat);
-   const coat=kind?[.271,.223,.21]:isB?brindle:nightcoat,form=isB?9.59:9.43;
+   join(kind?soften(rows,null,false):rows,null,faceMat);
+   const coat=kind===1?[.317,.255,.249]:kind===2?[.276,.224,.215]:isB?brindle:nightcoat,form=kind?9.38:isB?9.59:9.43;
    const back=sec.map(([y,x0,x1,h,d,dep])=>Array.from({length:16},(_,i)=>{
       let a=i/15*pi;return pt(.5*(x1-x0)*cos(a),y,4-dep*sin(a),1,1).slice(0,3);
-   }));join(back,coat,form);
+   }));join(soften(back,coat,false),coat,form);
    for(let a of [0,sec.length-1]){
      const centerPoint=pt(0,sec[a][0]+(a?0:-3),0,1,1).slice(0,3);
      let ring=rows[a].concat(back[a]).map(p=>p.slice(0,3));
@@ -178,14 +220,17 @@ function puppets(k,lamp,light){
        let tx=lerp(x0,x1,i/8),f=(1-j/(ears[side].length-1)),x=tx-(kind===1?336:kind===2?705:isB?744:315);
        if(kind){
          // Fold the back edge into the skull. The tip can still flick independently.
-         let inward=side?1:kind===2?.81:.912;
-         return pt(x*inward*(.85+.18*f),y+13,31+22*cos(i*pi/4)+f*(earSpin*a*22+18),tx,y,1,a*f*earSpin*.13)
+         let inward=(side?1:kind===2?.81:.912)*(1+.137*sin(pi*f));
+         return pt(x*inward*(.85+.18*f),y+14,22+24*cos(i*pi/4)+f*(earSpin*a*15+14)-26*sin(j*pi/6),tx,y,1,a*f*earSpin*.13)
        }
        return pt(x,y,21+16*cos(i*pi/4)+earSpin*a*44*f+13*f*f,tx,y,1,a*f*earSpin*.29)
      }));
      join(strips,null,faceMat);
      const backE=strips.map(row=>row.map(o=>[o[0]-.011*sin(turn),o[1],o[2]-.011*cos(turn)]));
-     join(backE,coat,form);
+     join(soften(backE,coat,false),coat,form);
+     if(kind)for(let i of [0,strips.length-1])for(let j=1;j<=8;j++){
+       panel(strips[i][j-1].slice(0,3),strips[i][j].slice(0,3),backE[i][j],backE[i][j-1],coat,form);
+     }
      for(let j of [0,8])for(let i=1;i<strips.length;i++)panel(strips[i-1][j].slice(0,3),strips[i][j].slice(0,3),backE[i][j],backE[i-1][j],coat,form);
    }
  }
@@ -248,15 +293,186 @@ function puppets(k,lamp,light){
    [.254,.401,.352,.212,.357,.236, -.234,.351,-.408,.096,-.458,.182],
    [.294,.385,.436,.248,.354,.258, -.275,.393,-.509,.217,-.498,.296]];
  function cycle(a){let j=(a-floor(a))*sprintFrames.length,f=floor(j);return sprintFrames[f].map((q,i)=>lerp(q,sprintFrames[(f+1)%sprintFrames.length][i],j-f))}
+ // Pasha and Olga. Dorsal and ventral contours are independent, so the
+ // sloping neck, deep sternum and tucked flank form one continuous surface.
+ function sister(d){
+   const {kind,phase=0,awake=0,trot=0,head=0,tilt=0,lean=0,nose=0}=d;
+   const time=d.time??T,pasha=kind===1, tone=pasha?[.317,.255,.249]:[.276,.224,.215];
+   const mass=pasha?1:.943, t=phase*tau, breathing=.0037*sin(time*2.67+kind);
+   const roll=awake*sin(t), lift=-awake*cos(2*t-1.2);
+   const chest=breathing+.009*lift-.016*lean,hip=.007*lift+.004*roll+.002*lean;
+   const leanX=.009*roll, hipX=-.008*roll;
+   const chin=.596+breathing+.006*lift-.132*lean+(pasha?.006:0);
+   const skull=[leanX+.031*sin(head),chin,.329+.074*lean+.021*awake];
+   // A section is centre XYZ, half span, vertical and forward components
+   // of the other radius, coat value, and optional portrait landmark row.
+   function skin(path,N,col=tone,bib=false){
+     let rows=[];
+     for(let i=0;i<path.length;i++){
+       const [x,y,z,w,h,l,g=1]=path[i],row=[];
+       for(let j=0;j<N;j++){
+         const a=tau*j/N,c=cos(a),q=sin(a);
+         const shade=g*(bib?1-.093*c:1);
+         row.push([x+w*q,y+h*c,z+l*c,col[0]*shade,col[1]*shade,col[2]*shade]);
+       }
+       row.push(row[0]);rows.push(row);
+     }
+     soften(rows,col);
+     if(!bib){join(rows,col,m);return}
+     // Sample the original white markings on the skin itself. Moving the
+     // throat can no longer pull a flat patch away from the chest.
+     const middle=pasha?331:678,edge=Math.round(N*.178);
+     let bibRows=rows.map((r,i)=>r.map((p,j)=>{
+       const u=sin(tau*j/N),v=path[i][7];
+       if(v==null)return p;
+       const U=middle+u*path[i][3]*823+(pasha?0:(430-v)*.061);
+       const weight=(1-smooth(.585,.859,abs(u)))*(1-smooth(469,511,v));
+       return [p[0],p[1],p[2],U,v+(pasha?0:5),kind*2+weight,p[6],p[7],p[8]];
+     }));
+     for(let i=1;i<rows.length;i++)for(let j=0;j<N;j++){
+       const patch=path[i-1][7]!=null&&(j<edge||j>=N-edge);
+       const r=patch?bibRows:rows;
+       panel(r[i-1][j],r[i-1][j+1],r[i][j+1],r[i][j],tone,patch?8.78:m);
+     }
+   }
+   const rib=pasha?.004:-.003,loins=pasha?.004:-.006;
+   let sections=[
+    [.422,-.322,.401,-.321,.018,.81],
+    [.472,-.302,.359,-.306,.069,.95],
+    [.505,-.267,.338,-.271,.096,1],
+    [.524,-.218,.326,-.222,.108+loins,1.04],
+    [.523,-.163,.331,-.172,.106+loins,1.01],
+    [.519,-.094,.324,-.111,.096+loins,.992],
+    [.516,-.028,.302,-.049,.103+loins,1],
+    [.518,.031,.271,.003,.119+rib,1.02],
+    [.524,.083,.247,.063,.129+rib,1.03],
+    [.533,.123,.231,.121,.136+rib,1.025],
+    [.542,.149,.23,.176,.139+rib,1,511],
+    [.553,.165,.244,.239,.141+rib,1,499],
+    [.57,.18,.272,.297,.145+rib,1,478],
+    [.593,.193,.313,.337,.141+rib,1,455],
+    [.617,.207,.361,.366,.133+rib,.982,425],
+    [.64,.22,.41,.384,.121+rib,.981,389],
+    [.662,.24,.454,.396,.113+rib,1,351],
+    [.679,.266,.497,.401,.102,1,316],
+    [.686,.302,.535,.39,.095,.99,293],
+    [.669,.331,.557,.376,.076,.96,284]
+   ].map(([uy,uz,ly,lz,w,g,v],i)=>{
+     const f=smooth(3,11,i),h=smooth(10,18,i),rx=lerp(hipX,leanX,f);
+     const y=lerp(hip,chest,f);
+     uy+=lerp(y,chin-.598,h);ly+=lerp(y,chin-.598,h*h);
+     uz+=h*(skull[2]-.329);lz+=h*(skull[2]-.329);
+     return [lerp(rx,skull[0],h),.5*(uy+ly),.5*(uz+lz),w*mass,.5*(ly-uy),.5*(lz-uz),g,v];
+   });
+   skin(sections,k.detail?32:24,tone,true);
+
+   function joint(y,z,ty,tz,upper,lower,bend){
+     const dy=ty-y,dz=tz-z,L=max(.01,hypot(dy,dz));
+     const u=clamp((L*L+upper*upper-lower*lower)/(2*L),.29*L,.73*L);
+     const h=bend*sqrt(max(.00055,upper*upper-u*u));
+     return [y+(u*dy+h*dz)/L,z+(u*dz-h*dy)/L];
+   }
+   // Each limb is a single tapered surface through moving muscle and bone
+   // landmarks. The quadriceps track forward, the elbow points back.
+   const rings=k.detail?18:12;
+   for(let i=0;i<4;i++){
+     const s=i&1?1:-1,hind=i>1;
+     let f=d.feet?.[i]||{x:s*(hind?.084:.096)*mass,z:hind?-.242:.21,y:0,curl:0};
+     const px=f.x,py=f.y,pz=f.z, flex=f.curl;
+     const load=1-.128*min(1,py/.07),size=mass*(hind?.922:1);
+     const limb=[];
+     function band(x,y,z,w,r,g=1){limb.push([x,y,z,w*mass,0,r*mass,g])}
+     if(!hind){
+       const push=pz-.21, sx=s*.099*mass+leanX;
+       const sy=.398+chest+.008*s*roll,sz=.214+.423*push;
+       const wy=py+.085+.056*flex,wz=pz-.021-push*.05+.097*flex;
+       const [el,reach]=joint(sy,sz,wy,wz,.148,.178,-1);
+       const ey=min(sy-.092,el),ez=max(.015,reach);
+       const ex=lerp(sx,px,.41)+s*.009;
+       band(sx*.73,sy+.134,sz-.063,.008,.013,1);
+       band(sx*.86,sy+.111,sz-.047,.043,.066,1.04);
+       band(sx*.97,sy+.072,sz-.031,.068,.093,1.08);
+       band(sx,sy+.032,sz-.009,.079,.096,1.096);
+       band(sx,sy-.004,sz,.078,.091,1.053);
+       band(lerp(sx,ex,.37),lerp(sy,ey,.37),lerp(sz,ez,.32),.069,.080,.975);
+       band(lerp(sx,ex,.69),lerp(sy,ey,.69),lerp(sz,ez,.72),.057,.064,.93);
+       band(ex,ey,ez+.005,.043,.059,.91);
+       band(lerp(ex,px,.226),lerp(ey,wy,.226),lerp(ez,wz,.25),.039,.045,1);
+       band(lerp(ex,px,.493),lerp(ey,wy,.493),lerp(ez,wz,.506),.032,.035,.97);
+       band(lerp(ex,px,.78),lerp(ey,wy,.78),lerp(ez,wz,.79),.025,.026,.96);
+       band(px,wy+.006,wz-.002,.026,.029,.85);
+       band(px,wy-.012,wz,.026,.025,.93);
+       band(px,lerp(wy,py,.455),lerp(wz,pz,.465),.022,.024,.97);
+     }else{
+       const push=pz+.242;
+       const sx=s*.078*mass+hipX,sy=.418+hip-.008*s*roll,sz=-.213+.269*push;
+       const hy=py+.131-.019*flex-.102*abs(push),hz=pz-.059-.217*push-.012*flex;
+       const [knee,kneeZ]=joint(sy,sz,hy,hz,.17,.16,1);
+       const ky=max(hy+.066,knee),kz=min(-.009,kneeZ);
+       const kx=s*.098*mass+.29*(px-s*.084);
+       band(sx*.54,sy+.107,sz-.012,.012,.018,.978);
+       band(sx*.72,sy+.093,sz-.016,.049,.065,1.046);
+       band(sx*.92,sy+.066,sz-.018,.072,.091,1.069);
+       band(sx,sy+.024,sz-.01,.084,.106,1.045);
+       band(sx,sy-.018,sz,.083,.112,1.015);
+       band(lerp(sx,kx,.396),lerp(sy,ky,.396),lerp(sz,kz,.327),.078,.106,.983);
+       band(lerp(sx,kx,.733),lerp(sy,ky,.733),lerp(sz,kz,.667),.065,.088,.948);
+       band(kx,ky,kz-.024,.049,.071,.931);
+       band(lerp(kx,px,.288),lerp(ky,hy,.285),lerp(kz,hz,.32),.042,.061,1);
+       band(lerp(kx,px,.56),lerp(ky,hy,.56),lerp(kz,hz,.60),.035,.047,.965);
+       band(lerp(kx,px,.825),lerp(ky,hy,.83),lerp(kz,hz,.844),.028,.037,.918);
+       band(px,hy+.006,hz-.006,.023,.032,.854);
+       band(px,hy-.014,hz+.002,.022,.025,.892);
+       band(px,lerp(hy,py,.45),lerp(hz,pz,.478),.019,.021,.939);
+       band(px,py+.042,pz-.014,.021,.023,.91);
+     }
+     band(px,py+.027,pz-.009,.024,.026,.877);
+     band(px,py+.014,pz,.018,.019,.849);
+     // Rotate the lower leg sections across each bone, particularly
+     // when the forearm or shin approaches horizontal during recovery.
+     for(let j=3;j<limb.length-1;j++){
+       const a=limb[j-1],b=limb[j+1],p=limb[j];
+       const q=clamp(atan2(b[2]-a[2],a[1]-b[1]),-1.27,1.27);
+       const angle=q*lerp(.17,.975,smooth(4,8,j));
+       const r=p[5]*(1-.129*abs(sin(angle)));
+       p[4]=sin(angle)*r;p[5]=cos(angle)*r;
+     }
+     skin(limb,rings);
+     const toesCol=pasha&&!hind?[.79,.705,.616]:scale(tone,.891);
+     const w=.038*size*load,h=.029*size;
+     const sole=py+.002,tip=.059*size;
+     const paw=[[1.73,.004,.42,.47],[1.44,.008,.785,.856],[1.02,.013,.976,1.16],
+       [.55,.019,1,1.272],[.17,.019,.891,1.182],[.01,.016,.55,.73]].map(([y,z,r,l])=>
+       [px,sole+y*h+flex*.02,pz+z,w*r,0,w*l, .793+.09*y]);
+     skin(paw,10,toesCol);
+     for(let j=-1;j<=1;j++){
+        const x=px+j*w*.561,z=pz+tip-.009*j*j;
+        skin([[x,sole+.032+flex*.018,z,.005,0,.006],[x,sole+.023+flex*.014,z,.014,0,.018],
+         [x,sole+.009,z+.003,.014,0,.018],[x,sole+.002,z,.009,0,.012]],6,toesCol);
+     }
+   }
+   const tail=[];
+   for(let i=0;i<=16;i++){
+     const u=i/16,beat=time*(pasha?4.59:5.43)+kind;
+     const wag=sin(beat-1.89*u)*(.123+.044*awake);
+     const reach=.309-.056*awake;
+     tail.push([hipX+u*wag,.459+hip-u*reach+u*u*(.09+.058*sin(beat*.56-u)+.113*awake),
+       -.272-.333*u+.101*u*u-.069*awake*u,.025*(1-u)**.82+.0033]);
+   }
+   pipe(tail,tone,m,10);
+   face(false,skull,head-.042*roll,tilt+.019*roll,nose-.084*awake+.02*lift,
+       .19*cos(4*time+kind)+.29*lift,kind);
+ }
  function dog(d){
-   let {x,z,a=0,run=0,step=0,bob=0,lean=0,head=0,tilt=0,nose=0,kind=0}=d, stock=kind>0;
-   const tone=stock?(kind===1?[.316,.244,.235]:[.268,.222,.201]):nightcoat;
+   let {x,z,a=0,run=0,step=0,bob=0,lean=0,head=0,tilt=0,nose=0,kind=0}=d;
+   const tone=nightcoat;
    m=9.43;base=[x,0,z];yaw=a;
+   if(kind){m=9.38;sister(d);yaw=0;base=[0,0,0];return}
    const contact=cycle(run),sprinting=!!d.sprint,gr=sprinting?1:0;
-   const width=stock?1.24:1, H=stock?.018:0, walk=step;
+   const width=1,H=0,walk=step;
    let fz=sprinting?contact[0]:.168,fy=sprinting?contact[1]:.37+H+bob-.135*lean,
        hz=sprinting?contact[6]:-.198,hy=sprinting?contact[7]:.381+H+.003*sin(T*3.8)+.023*lean;
-   let c=stock?.106:.085;
+   let c=.085;
    let hump=sprinting?.05*(1.1+cos(tau*(run-.55))):0;
    let top=H+.013*sin(T*2.62);
    let skull=[0,fy+.183+top-.035*lean-.098*gr,.157+fz+.067*lean+.072*gr];
@@ -264,19 +480,10 @@ function puppets(k,lamp,light){
     [0,hy+.007+hump,hz*.48,c*.83,.078],
     [0,(fy+hy)*.5+hump,.018,c,.107],
     [0,fy,fz*.62,c*1.14,c*1.39],[0,fy,fz,c*1.17,c*1.48],
-    [0,fy+.035,fz+.062,c,.106],[0,fy+.093-.035*gr,fz+.111,stock?.088:.083,stock?.062:.085],
+    [0,fy+.035,fz+.062,c,.106],[0,fy+.093-.035*gr,fz+.111,.083,.085],
     [0,skull[1]-.013,skull[2]-.034,c*.87,c],[0,skull[1],skull[2]+.012,.042]],tone,m,13);
-   if(!stock){
      if(!sprinting)pipe([[0,skull[1]-.052,skull[2]+.064,.015],[0,skull[1]-.098,skull[2]+.052,.012],[0,skull[1]-.134,skull[2]+.039,.023],[0,skull[1]-.149,skull[2]+.029,.002]],ivory,m);
      blob(0,fy-.04,fz+.093,.012,.006,.006,ivory)
-   }else{
-     // Wrap the bib to the front of the neck and between the forelegs.
-     const white=kind===1,center=white?331:677;
-     const mantle=[[.149,.073,.225,301],[.111,.086,.237,329],[.069,.098,.224,369],[.024,.115,.211,403],[-.007,.116,.191,432],[-.043,.112,.161,462],[-.080,.095,.124,486],[-.108,.063,.111,501],[-.125,.032,.073,508]].map(([h,w,d,v])=>Array.from({length:15},(_,i)=>{
-       const u=(i-7)/7;
-       return [w*u,fy+h,fz+d+lean*.065-w*(1-sqrt(1-u*u))*.786,center+u*w*890+(white?0:h*50),v+(white?0:5),.948-.115*u*u]}));
-     join(mantle,null,8.78);
-   }
    for(let s of [-1,1]){
      const g=cycle(run+s*.064),w=s*.079*width;
      const drive=s*walk;
@@ -284,7 +491,7 @@ function puppets(k,lamp,light){
        carpalZ=sprinting?g[4]:.158+.117*drive+.158*lean,carpalY=sprinting?g[5]:ankleY+.064;
      let elbowZ=sprinting?lerp(g[0],carpalZ,.41)-.076:fz-.052+.028*drive+.04*lean,elbowY=sprinting?lerp(g[1],carpalY,.53)+.018:fy-.127;
      pipe([[w*.69,fy+.082,fz-.013,.014],[w*.82,fy+.022,fz,.062*width],[w,fy*.42+elbowY*.58,lerp(fz,elbowZ,.58),.047*width],[w,elbowY,elbowZ,.035*width],[w*.99,carpalY,carpalZ,.019*width],[w,ankleY+.024,ankleZ,.021*width]],tone,m,8)
-     toes(w,ankleY,ankleZ,.029*width,stock&&kind==1?ivory:tone);
+     toes(w,ankleY,ankleZ,.029*width,tone);
      let az=sprinting?g[8]:hz-.084-.134*drive,ay=sprinting?g[9]:.003+max(0,-s*d.lift||0)*.049;
      let kZ=sprinting?lerp(g[6],g[10],.42)+.106:hz+.081-.038*drive,kY=sprinting?lerp(g[7],g[11],.46)-.038:hy-.166;
      let hockZ=sprinting?g[10]:az-.058,hockY=sprinting?g[11]:ay+.112;

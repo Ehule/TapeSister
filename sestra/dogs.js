@@ -131,38 +131,179 @@ const Dogs=(()=>{
    document.addEventListener('pointerdown',e=>{if(session&&e.target===canvas)clearShot()},true);
    $('panel').addEventListener('close',()=>{built=-1});
  }
+ // Four ground contacts in street space. Each stance keeps the paw on its
+ // landing point. The shoulder, wrist, stifle and hock solve towards it.
+ function footwork(d,dt,travel,turn){
+   const pace=travel/dt, pivot=.235*abs(turn)/dt;
+   d.speed=lerp(d.speed,pace,1-exp(-15*dt));
+   const speed=max(d.speed,pivot*.73);
+   const walking=pace+pivot>.05;
+   d.settle=walking?.45:max(0,d.settle-dt);
+   d.w=lerp(d.w,min(1,speed/.88),1-exp(-12*dt));
+   const trot=clamp((speed-1.19)/1.04,0,1), stride=(.565+.261*speed)*(d.kind===1?1.023:.982);
+   const duty=min(.643,.455/stride);
+   // Finish the recovery stroke on stopping instead of freezing a raised leg.
+   const freq=max(speed/stride,d.settle>0?1.32:0);
+   d.phase=(d.phase+dt*freq)%1;
+   d.trot=lerp(d.trot,trot,1-exp(-7*dt));
+   const co=cos(d.facing),si=sin(d.facing);
+   for(let i=0;i<4;i++){
+      const side=i&1?1:-1,back=i>1;
+      const f=d.feet[i], x=side*(back?.084:.096)*(d.kind===2?.95:1);
+      const z=back?-.242:.21;
+      const q=(d.phase+(i&1)*.5+(back?.222+.278*d.trot:0))%1;
+      const step=clamp((q-duty)/(1-duty),0,1);
+      const toe=sin(pi*step),swing=step*step*(3-2*step);
+      const length=min(2.23,speed/max(.01,freq));
+      // At both ends of the swing the paw is moving back at ground speed.
+      const forward=z+clamp(length*(swing+.5*duty-q),-.26,.256);
+      let px=x+side*.013*toe*d.w,pz=forward;
+      const lift=(back?.069:.085)*toe*toe*d.w*(.75+.25*d.trot);
+      if(f.planted){
+         const dx=f.wx-d.x,dz=f.wz-d.z;
+         const hold=q<duty?1:1-clamp(step/.32,0,1);
+         const ax=si*dz-co*dx,az=co*dz+si*dx;
+         px=lerp(px,x+side*clamp(side*(ax-x),-.043,.072),hold);
+         pz=lerp(pz,z+clamp(az-z,-.261,.258),hold);
+      }
+      if(q<duty&&!f.planted){
+         f.wx=d.x-co*px+si*pz;f.wz=d.z+si*px+co*pz;
+      }
+      f.planted=q<duty||(f.planted&&step<.32);
+      f.x=px;f.z=pz;f.y=lift;f.curl=toe*toe*(1-step)*d.w;
+      if(d.settle===0){
+        f.planted=false;
+        f.x=lerp(px,x,1-exp(-9*dt));f.z=lerp(pz,z,1-exp(-9*dt));
+        f.y=0; f.curl=0;
+      }
+   }
+ }
+ const enabled=d=>choice===0||choice===d.kind;
+ function goalFor(d,dt,reset){
+   const s=d.side,c=cos(player.yaw),f=sin(player.yaw);
+   function offset(x,z){return {x:player.x+s*x*c+z*f,z:player.z-s*x*f+z*c}}
+   // Look a body length ahead. Round an obstruction on the inside of
+   // the turn before asking the longer-range planner for a route.
+   const clear=(x,z)=>{const a=offset(x,z);return walkable(a.x,a.z,.236)};
+   const ahead=s>0?.534:.192;
+   const pinch=!clear(1.015,ahead)||!clear(1.015,ahead+.79);
+   if(reset)d.tucked=0;
+   if(pinch)d.tucked=1;
+   else if(d.tucked&&clear(1.015,-1.143)&&clear(1.015,-.513))d.tucked=0;
+   d.fold=reset?d.tucked:lerp(d.fold,d.tucked,1-exp(-dt*9));
+   if(d.fold>.002){
+     const a=offset(lerp(1.015,.351,d.fold),lerp(ahead,s>0?.857:-.702,d.fold));
+     if(walkable(a.x,a.z,.206))return a;
+   }
+   // Stagger at heel. A narrow passage changes the pair to single file.
+   for(let [x,z] of [[1.015,ahead],[.863,-.38],[.667,-.83],[.19,s>0?-2.28:-1.26],[-.46,s>0?-1.19:-2.19],[.35,1.06]]){
+     const a=offset(x,z);
+     if(walkable(a.x,a.z,.211)&&(person===2||distance(a,cat)>.896))return a;
+   }
+   return player;
+ }
+ function moveTo(d,x,z){
+   if(!walkable(x,z,.182))return false;
+   d.x=x;d.z=z;return true;
+ }
  function walk(d,dt,reset){
-   const turn=player.yaw,side=d.side;
-   const movingFast=distance({x:lastX,z:lastZ})>.0001;
-   const offset=(s,b)=>({x:player.x+s*cos(turn)-b*sin(turn),z:player.z-s*sin(turn)-b*cos(turn)});
-   let target=offset(side*(side>0?.89:.84),side>0?.016:.36);
-   if(!walkable(target.x,target.z,.215))target=offset(side*.36,.9);
-   if(!walkable(target.x,target.z,.17))target=player;
+   let target=goalFor(d,dt,reset);
    if(reset||distance(d)>10||d.blocked>3){
-     Object.assign(d,{x:target.x,z:target.z,facing:turn,phase:0,w:0,blocked:0,trail:[],think:0});
+     Object.assign(d,{x:target.x,z:target.z,facing:player.yaw,phase:d.side<0?.04:.351,
+       w:0,trot:0,speed:0,vx:0,vz:0,settle:0,feet:[{},{},{},{}],blocked:0,trail:[],think:0});
    }
+   d.oldX=d.x;d.oldZ=d.z;
+   if(abs(lastX-player.x)+abs(lastZ-player.z)>.00001||reset)d.pause=0;
+   else d.pause+=dt;
+   // Once the walker has stopped, keep a good spot, even if a preferred
+   // flank lies on the other side of a wall or the cat starts a guided walk.
+   if(d.pause>1.05&&distance(d)<2.9){
+     d.trail=[];d.vx=d.vz=0;d.blocked=0;return;
+   }
+   d.think-=dt;
    if(d.think<=0){
-     d.think=.37;
-     if(lineFree(d,target,.18))d.trail=[];
-     else if(!D.mode&&!north)d.trail=trip(d,player);
+     d.think=.25;
+     if(lineFree(d,target,.185))d.trail=[];
+     else if(!D.mode&&!north)d.trail=trip(d,target);
      else d.trail=[];
-   }else d.think-=dt;
-   if(d.trail.length&&distance(d,d.trail[0])<.15)d.trail.shift();
-   if(d.trail.length)target=d.trail[0];
-   let dx=target.x-d.x,dz=target.z-d.z;
-   let gap=hypot(dx,dz),step=min(7.64*dt,gap*(1-exp(-7.6*dt)));
-   let go=gap>(target===player?.55:.062),running=false;
-   if(go){
-     let nx=d.x+step*dx/gap,nz=d.z+step*dz/gap;
-     if(walkable(nx,nz,.158)){
-       d.x=nx;d.z=nz;d.phase+=step*7.62;d.facing=rot(d.facing,atan2(dx,dz),1-exp(-13*dt));running=true;d.blocked=0;
-     }else{d.think=min(.16,d.think);d.blocked+=dt}
-   }else{
-     d.blocked=0;
-     const toPlayer=atan2(player.x-d.x,player.z-d.z);
-     d.facing=rot(d.facing,rest>1.86&&!movingFast?toPlayer:turn,1-exp(-3.6*dt))
    }
-   d.w=lerp(d.w,running?1:0,1-exp(-18*dt));
+   while(d.trail.length&&distance(d,d.trail[0])<.17)d.trail.shift();
+   if(d.trail.length)target=d.trail[0];
+   const dx=target.x-d.x,dz=target.z-d.z,gap=hypot(dx,dz);
+   let k=gap>(target===player?.82:.026)?min(8.6,7.22/gap):0;
+   let vx=k*dx,vz=k*dz;
+   // Steer round a companion before contact, including on a U-turn.
+   function yieldTo(p,r){
+     let x=d.x-p.x,z=d.z-p.z,h=hypot(x,z);
+     if(h>r+.26||h<.001)return;
+     x/=h;z/=h;
+     const approaching=max(0,-vx*x-vz*z);
+     const pressure=clamp(1+(r-h)/.26,0,1)*approaching+max(0,r-h)*9;
+     vx+=pressure*x;vz+=pressure*z;
+     if(approaching>1&&h<r+.125){
+       const slide=vx*z-vz*x>=0?1:-1;
+       vx+=slide*z*.28*pressure;vz-=slide*x*.28*pressure;
+     }
+   }
+   yieldTo(player,d.fold>.32?.702:.825);
+   if(person!==2)yieldTo(cat,.971);
+   if(!reset&&choice===0)yieldTo(sisters[2-d.kind],1.055);
+   const ease=1-exp(-22*dt);
+   d.vx=lerp(d.vx,vx,ease);d.vz=lerp(d.vz,vz,ease);
+   let nx=d.x+d.vx*dt,nz=d.z+d.vz*dt;
+   if(moveTo(d,nx,nz))d.blocked=0;
+   else {
+     if(!moveTo(d,nx,d.z))moveTo(d,d.x,nz);
+     d.think=min(.123,d.think);d.blocked+=dt;
+   }
+ }
+ function separate(d,p,space,canMove){
+   const dx=d.x-p.x,dz=d.z-p.z,gap=hypot(dx,dz);
+   if(gap>=space)return;
+   const ux=gap>.001?dx/gap:d.side,uz=gap>.001?dz/gap:0;
+   const offset=space-gap+.0001;
+   if(moveTo(d,d.x+ux*offset,d.z+uz*offset))return;
+   // A wall can make a radial correction impossible. Slide along it instead.
+   for(let i=1;i<=16;i++){
+     const a=(i&1?1:-1)*((i+1)>>1)*.026*d.side,c=cos(a),s=sin(a);
+     if(moveTo(d,p.x+space*(ux*c-uz*s),p.z+space*(uz*c+ux*s)))return;
+   }
+   if(canMove&&walkable(p.x-ux*offset,p.z-uz*offset,.158)){
+     p.x-=ux*offset;p.z-=uz*offset;
+   }
+ }
+ function follow(dt){
+   if(!deployed()){lastArea='';return}
+   const area=D.mode*2+Number(north)+1;
+   const reset=area!==lastArea||hypot(lastX-player.x,lastZ-player.z)>6;
+   if(reset&&live&&!session){live=null;stop()}
+   for(let d of sisters)if(enabled(d))walk(d,dt,reset);
+   for(let n=0;n<2;n++)for(let d of sisters)if(enabled(d)){
+     separate(d,player,.732,false);
+     if(choice===0)separate(d,sisters[2-d.kind],.963,true);
+     if(person!==2)separate(d,cat,.915,true);
+   }
+   for(let d of sisters)if(enabled(d)){
+     const shift=dt*8.2;
+     const delta=hypot(d.x-d.oldX,d.z-d.oldZ);
+     if(delta>shift&&!reset){
+       const u=shift/delta;
+       const x=lerp(d.oldX,d.x,u),z=lerp(d.oldZ,d.z,u);
+       // A straight chord around a corner can cut through solid scenery.
+       if(!moveTo(d,x,z)&&!moveTo(d,d.oldX,z)&&!moveTo(d,x,d.oldZ)){
+         d.x=d.oldX;d.z=d.oldZ;
+       }
+     }
+     const dx=d.x-d.oldX,dz=d.z-d.oldZ,step=hypot(dx,dz);
+     const old=d.facing,travel=step/dt;
+     const look=atan2(player.x-d.x,player.z-d.z);
+     const angle=travel>.17?atan2(dx,dz):d.pause>1.94?rot(player.yaw,look,.62):player.yaw;
+     d.glance=lerp(reset?0:d.glance,(d.pause>1.94||travel>.17)?clamp(wrap(old-(travel>.17?angle:look)),-.61,.61):0,1-exp(-6*dt));
+     const rate=travel>.17?11.4:4.25;
+     d.facing+=clamp(wrap(angle-old)*(1-exp(-rate*dt)),-dt*6.1,dt*6.1);
+     footwork(d,dt,step,d.facing-old);
+   }
+   lastArea=area;lastX=player.x;lastZ=player.z;
  }
  function pass(){
    const a=yaw,dir=(counter++%2===0?1:-1),u=cos(a)*dir,v=-sin(a)*dir;
@@ -184,11 +325,6 @@ const Dogs=(()=>{
      if(live||session||voices.length){clearShot();live=null;stop()}
      lastArea='';show('hearBoris',false);return;
    }
-   const area=[D.mode,north].join('.');
-   const reset=area!==lastArea||hypot(lastX-player.x,lastZ-player.z)>6;
-   if(reset&&live&&live.kind!=='scene'){live=null;stop()}
-   for(let d of sisters)if(choice===0||choice===d.kind)walk(d,dt,reset);
-   lastArea=area;lastX=player.x;lastZ=player.z;
    const near=here();
    if(!plaza()&&live){stop();clearShot();live=null}
    if(live){
@@ -259,11 +395,11 @@ function shotAt(t){
  function actors(){
     let dogs=[];
     for(let d of sisters){
-      if((choice!==0&&choice!==d.kind)||!Number.isFinite(d.x)||distance(d)<.325)continue;
-      const phase=d.phase,awake=d.w,quiet=1-awake,smell=quiet*(d.kind===1?.65:0)*max(0,sin(clock*1.48))**5;
+      if(!enabled(d)||!d.feet)continue;
+      const awake=d.w,quiet=1-awake,smell=quiet*(d.kind===1?.93:0)*max(0,sin(clock*1.48))**5;
       dogs.push({kind:d.kind,x:d.x,z:2.05-d.z,a:pi-d.facing,
-       step:sin(phase)*awake,lift:cos(phase)*awake,bob:.015*awake*(.5-.5*cos(phase*2)),
-       lean:smell,head:quiet*.28*sin(clock*.87+d.kind),tilt:quiet*(d.kind===2?.184:.058)*cos(clock*1.61),nose:-smell*.56+quiet*.139})
+       phase:d.phase,awake,time:clock,trot:d.trot,feet:d.feet,
+       lean:smell,head:d.glance+quiet*.208*sin(clock*.87+d.kind),tilt:quiet*(d.kind===2?.184:.058)*cos(clock*1.61),nose:-smell*.56+quiet*.139})
     }
     if(live?.kind==='pass'){
       const t=live.time-1.46,d=7*t;
@@ -282,7 +418,7 @@ function shotAt(t){
     if(!deployed())return;
     let bo=onMarket(),mode=live?.kind,tm=live?.time||0;
     if(!bo&&!live&&choice===3)return;
-    if(built<0||now-built>=(live?1/60:touch?1/25:1/36)||!mesh){
+    if(built<0||now-built>=(live||sisters.some(d=>enabled(d)&&d.settle>0)?.001:.04)||!mesh){
        lights=[];let t=mode==='scene'?tm:mode==='replay'?5.92+tm*1.04:mode==='pass'?tm+3.21:.5+.39*sin(now*1.75);
        let data=puppets({t,bo,detail:!!session,level:live?.86:.19,dogs:session==='pair'?portraitsAt(tm):session?null:actors()},(...a)=>lights.push(a),light);
        if(!mesh)mesh=meshBuffer(data);
@@ -294,5 +430,5 @@ function shotAt(t){
     for(let v of lights)glow(...v);
     if(mesh.n)add(mesh);
  }
- return {invited,load,setup,step,draw,here,meet,camera};
+ return {invited,load,setup,step,follow,draw,here,meet,camera,fold:()=>enabled(sisters[0])?sisters[0].fold||0:0,walking:()=>didLoad()&&choice!==3&&available()};
 })();
