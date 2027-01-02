@@ -60,6 +60,7 @@ function begin(){
  if(!muted)setSound(true);
  noteVisit(places[8]);yaw=0;rest=0;
  if(D.preview){D.go(D.mode,true);return}
+ if(Dogs.invited&&!$('dogsRow').hidden){Dogs.meet();return}
  if(northInvite){
     north=true;G.dirty=true;
     const i=Number(northInvite[1]),j=Number(northInvite[2]);
@@ -186,6 +187,7 @@ async function sharePlace(){
       url.hash='north/'+i+'/'+j;title=district(i,j)+' · '+address(i,j)+' · Sestra';
    }
  }
+ if(Dogs.here()&&near===8){url.hash='dogs';title='Grisha and Boris · Sestra'}
  if(D.mode){url.hash=D.hash[D.mode];title=D.title[D.mode]+' · Sestra'}
  try{
     if(navigator.share){await navigator.share({title,url:url.href});return}
@@ -237,7 +239,7 @@ function logic(delta){
     if(zone!==oldZone||north!==oldNorth)break;
  }
  if(D.mode&&started){D.sound.update();D.path.step(delta)}
- updateHud();if(field&&!muted)field.update();
+ Dogs.step(delta);updateHud();if(field&&!muted)field.update();
 }
 let meanFrame=0,frames=0;
 function paintStreet(t){
@@ -257,7 +259,7 @@ function paintStreet(t){
        else if(avg<26&&!G.cpu&&G.scale<1)G.scale=min(1,G.scale*1.045);
     }
  }
- viewFrame(camera());rendered=t;dirty=false;recordFrame(t);
+ viewFrame(Dogs.camera()||camera());rendered=t;dirty=false;recordFrame(t);
  frameWait=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
 }
 function tick(t){
@@ -275,9 +277,9 @@ function failure(err){
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();halt();say('Graphics paused. Waiting for the browser to restore the street.',10000)});
 canvas.addEventListener('webglcontextrestored',()=>location.reload());
 async function startCity(){
- identity();initRenderer();await Promise.all([loadPortraits(),loadCity()]);streetWorks();setupTravel();setupField();setupPack();
+ identity();initRenderer();await Promise.all([loadPortraits(),loadCity(),Dogs.load()]);streetWorks();setupTravel();setupField();setupPack();
  label($('coat'),wardrobes[coat]);label($('pace'),'Pace · '+paceLabels[pace]);yaw=.055;
- D.setup();paintStreet(performance.now());last=performance.now();
+ D.setup();Dogs.setup();paintStreet(performance.now());last=performance.now();
  show('loading',false);show('startButtons',true);
  if(D.preview){}else if(northInvite){
    const i=Number(northInvite[1]),j=Number(northInvite[2]);

@@ -217,3 +217,11 @@ summary{cursor:pointer;color:#f4d8b0}
  #bar button{padding-inline:9px}
  #bar #walk{min-width:76px!important}
 }
+
+#dogsRow{gap:7px;margin-top:7px;flex-wrap:wrap}
+#dogsRow button{flex:1 0 auto;font-size:14px;color:#ffe0ba;padding:10px 11px;min-height:43px}
+#dogsRow #withDogs{color:#abe6de;font-size:13px}
+#guide #hearBoris{border-color:#ffbb77;color:#ffe2b8;font-size:13px}
+#skipDogs{position:fixed;bottom:calc(var(--bottom) + 6px);right:var(--right,15px);font-size:13px;z-index:12;padding:8px 12px;background:#0c1318aa}
+.dogsScene #hud,.dogsScene header,.dogsScene #notice{visibility:hidden}
+#proximity{flex-wrap:wrap;justify-content:center}

@@ -28,6 +28,7 @@ function walkable(x,z,margin=.36){
    const l=lot(floor((x-66)/span),floor(z/span));
    return l.plaza||abs(x-l.x)>l.w/2+margin||abs(z-l.z)>l.d/2+margin;
  }
+ if(abs(x+1.165)<.489+margin&&abs(z-2.05)<.38+margin)return false;
  if(x< -4.5||x>136.5||z< -4.5||z>71.3)return false;
  for(const [a,b,w,d] of world.blocks)if(abs(x-a)<w/2+margin&&abs(z-b)<d/2+margin)return false;
  for(const [a,b,k] of world.parked){
@@ -264,6 +265,7 @@ function populate(draw,glow,light,cam){
        }
        audience[i].x=X;audience[i].z=Z;
        let offset=scene(X,0,Z);
+       if(cam.encounter&&Z<9)return;
        if(hypot(X-player.x,Z-player.z)>(compact?36:62)||hypot(offset[0]-cam.eye[0],offset[2]-cam.eye[2])<.77)return;
        const dir=atan2(dx,dz)+(out?0:pi),idle=q>period;
        let look=dir;
@@ -274,7 +276,7 @@ function populate(draw,glow,light,cam){
        draw(world.mesh['body'+(3+i%6)],offset,look,idle?0:sin(len*pos*4.78)*(out?1:-1),1,false);
     });
  }
- if(car!==null)return;
+ if(car!==null||cam.encounter)return;
  if(cam.show){
    const here=scene(player.x,0,player.z);
    draw(world.mesh['body'+person],here,player.yaw,player.pose,1,false);

@@ -11,7 +11,7 @@
    D.memory.setup();D.path.setup();
    const n=hash.indexOf(location.hash.slice(1));
    if(location.protocol==='file:')show('share',false);
-   const preview=n>0?n:window.sestraBundle&&!location.hash?1:0;
+   const preview=n>0?n:window.sestraBundle&&!window.dogsBundle&&!location.hash?1:0;
    if(preview){
      D.preview=true;D.mode=preview;mood();D.sound.prepare();
      document.title=D.title[preview]+' · Sestra';

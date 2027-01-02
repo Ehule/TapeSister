@@ -9,8 +9,8 @@
 <meta property="og:description" content="A city to explore by ear. Walk through Before The Distance, descend into the FX hall and rest in the sanctuary.">
 <title>Low Market · Sestra</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=4">
-<link rel="stylesheet" href="distance.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="distance.css?v=5">
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -76,7 +76,7 @@
   <button class="round" id="snapshot" title="Save this view" aria-label="Save this view"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4.1"/></svg></button>
  </div>
  <div id="drivebar" class="buttons" hidden><button id="backward">Back</button><button id="brake">Brake</button><button id="getout">Get out</button></div>
- <div id="guide"><span id="enroute"></span><div id="proximity"><button id="visit" hidden></button><button id="recover" hidden>Recover</button><button id="collect" hidden></button></div></div>
+ <div id="guide"><span id="enroute"></span><div id="proximity"><button id="hearBoris" hidden>Boris · Play tape</button><button id="visit" hidden></button><button id="recover" hidden>Recover</button><button id="collect" hidden></button></div></div>
  <div id="bar">
    <div class="buttons">
     <button id="walk" class="primary"><svg><use href="#foot"/></svg><span>Walk</span></button>
@@ -89,6 +89,7 @@
  </div>
 </div>
 <button id="recLight" hidden></button><output id="meter" hidden></output>
+<button id="skipDogs" hidden>Back to walking</button>
 <div id="notice" role="status" hidden></div>
 <dialog id="panel" aria-labelledby="panelTitle">
  <div class="panelTop"><div><div class="overline"><i></i><span id="panelLabel">Sestra</span></div><h2 id="panelTitle">Street map</h2></div>
@@ -97,6 +98,10 @@
  <div id="atlas">
   <div id="districtStops" class="row">
     <button id="toDistrict">Before The Distance</button><button id="toPlant">FX underground</button><button id="toChapel">Sanctuary</button>
+  </div>
+  <div class="row" id="dogsRow">
+   <button id="meetDogs">Boris &amp; Grisha</button><button id="meetPair">Pasha &amp; Olga</button>
+   <button id="withDogs" title="Choose who walks with you">Walk with both</button>
   </div>
   <p id="mapNote">Choose a stop and your traveler will walk there.</p>
   <canvas id="plan" aria-label="Street map with numbered stops"></canvas>
@@ -165,6 +170,7 @@
     <p class="helpText">J · Autopilot &nbsp; E · Interact &nbsp; L · Lift &nbsp; I · Sound &nbsp; H · Hide controls</p>
    </div>
    <div id="roomControls" class="pad" hidden><button id="rail">Upper rail</button><button id="seat">Take a seat</button></div>
+   <p>On the map, choose <b>Boris &amp; Grisha</b> for a short visit to the south entrance. At his recorder, ask Boris for a half-speed replay. Grisha also sprints past you on the street. Choose <b>Pasha &amp; Olga</b> to see the sisters up close. The <b>Walk with</b> button switches between both, either sister and neither.</p>
    <p>Drag to look around. Use the face button for a close-up. Pinch or scroll to change distance. Drag to orbit and tap the name to change travelers. Tap the face again to reset.</p>
    <p>Tap <b>Walk</b> to keep moving. Tap <b>Stop</b> to pause. On the map, choose a destination for a guided walk.</p>
    <p id="tiltHelp">Hold your phone at a comfortable angle and tap <b>Tilt</b>. Tip the top away to walk forward or toward you to back up. Lean left or right to steer.</p>
@@ -182,26 +188,28 @@
    <b>F8</b> strike · <b>F9</b> exchange · <b>F10</b> visitor pulse<br>
    <b>F2</b> sound · <b>Shift F2</b> film · <b>F3</b> takes · <b>H</b> clean view · <b>&#96;</b> performance<br>
    <b>U / P</b> Creamery rail or seat · <b>F1 then Tab</b> vans and galleries · <b>X</b> quay print<br>With a local pack · <b>I</b> score · <b>E</b> recover glass · <b>F1 then U</b> street mix</p></details>
-   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 04</p>
+   <p class="credit">Sestra &nbsp;/&nbsp; A sound walk by Sasna Kra<br>Low Market · Web edition 05</p>
  </div>
 </dialog>
 <noscript>This sound walk requires JavaScript and WebGL 2.</noscript>
-<script src="light.js?v=4"></script>
-<script src="city.js?v=4"></script>
-<script src="works.js?v=4"></script>
-<script src="streets.js?v=4"></script>
-<script src="air.js?v=4"></script>
-<script src="portraits.js?v=4"></script>
-<script src="travel.js?v=4"></script>
-<script src="field.js?v=4"></script>
-<script src="takes.js?v=4"></script>
-<script src="pack.js?v=4"></script>
-<script src="walk.js?v=4"></script>
-<script src="distance-score.js?v=4"></script>
-<script src="distance.js?v=4"></script>
-<script src="memory.js?v=4"></script>
-<script src="listening.js?v=4"></script>
-<script src="foundry.js?v=4"></script>
-<script src="footsteps.js?v=4"></script>
-<script src="district-ui.js?v=4"></script>
-<script src="controls.js?v=4"></script></body></html>
+<script src="light.js?v=5"></script>
+<script src="city.js?v=5"></script>
+<script src="works.js?v=5"></script>
+<script src="streets.js?v=5"></script>
+<script src="air.js?v=5"></script>
+<script src="portraits.js?v=5"></script>
+<script src="travel.js?v=5"></script>
+<script src="field.js?v=5"></script>
+<script src="takes.js?v=5"></script>
+<script src="pack.js?v=5"></script>
+<script src="walk.js?v=5"></script>
+<script src="distance-score.js?v=5"></script>
+<script src="distance.js?v=5"></script>
+<script src="memory.js?v=5"></script>
+<script src="listening.js?v=5"></script>
+<script src="foundry.js?v=5"></script>
+<script src="footsteps.js?v=5"></script>
+<script src="district-ui.js?v=5"></script>
+<script src="dog-model.js?v=5"></script>
+<script src="dogs.js?v=5"></script>
+<script src="controls.js?v=5"></script></body></html>

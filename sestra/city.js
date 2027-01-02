@@ -195,6 +195,7 @@ function viewFrame(cam){
  function glow(p,r,c,core=0){points.push(...p,r,core,0,...c)}
  function light(p,c){if(hot.length<12){hot.push(...p);tints.push(...c)}}
  populate(addMesh,glow,light,cam);
+ Dogs.draw(addMesh,glow,light,cam);
  const pulses=G.pulses;
  for(let j=0;j<149;j++)pulses[j]=.18+.16*sin(.61*now+j*4.2)+.07*sin(.11*now+j);
  if(D.mode)D.pulses(pulses);
@@ -211,7 +212,7 @@ function viewFrame(cam){
     vec('F',mode===1?scale(L,-1):flip(F));vec('S',mode===1?U:flip(S));vec('A',mode===1?B:flip(A));
     if(u.k)gl.uniform2f(u.k,kx,lens);
     f('hasfilm',hasFilm?1:0);f('time',now);f('pointScale',min(1,h/720));f('rain',rain);f('dusk',dusk);f('fog',fog);f('storm',bolt);f('rooms',zone&&zone!==5?1:0);
-    i('mode',mode);i('mirrored',+mirror);i('area',D.mode?20+D.mode:zone);f('sweep',34-D.t*D.meter);i('shadowMap',1);i('reflectionMap',2);i('film',3);i('sasna',4);i('zoya',5);
+    i('mode',mode);i('mirrored',+mirror);i('area',D.mode?20+D.mode:zone);f('sweep',34-D.t*D.meter);i('shadowMap',1);i('reflectionMap',2);i('film',3);i('sasna',4);i('zoya',5);i('pairPortraits',6);i('scoutPortraits',7);
     if(u.roomHalf){
        vec('roomHalf',zone>=6?[roomTarget.w/2+.12,3.44,roomTarget.d/2+.12]:[0,0,0]);
        if(zone>=6){

@@ -50,7 +50,7 @@ base: `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
-uniform sampler2D shadowMap,reflectionMap,film,sasna,zoya;
+uniform sampler2D shadowMap,reflectionMap,film,sasna,zoya,pairPortraits,scoutPortraits;
 uniform float rain,dusk,fog,storm,rooms,hasfilm;uniform int area;
 uniform int workCount;uniform float sweep;
 uniform vec3 bench[4],ember[4];
@@ -242,6 +242,43 @@ vec3 printWall(vec2 uv,float seed,vec3 ink){
 
 void main(){
  vec3 d=normalize(p-E);
+ if(m>8.6 && m<9.9){
+   vec3 norm=normalize(n);
+   if(dot(norm,d)>0.)norm=-norm;
+   vec3 fleck=vec3(.79,.76,.82);
+   float shine=pow(clamp(1.+dot(norm,d),0.,1.),3.7);
+   float rt=smoothstep(-.25,.32,norm.x);
+   vec3 edge=mix(vec3(.085,.29,.57),vec3(.87,.37,.11),rt);
+   float smoke=hash(floor(gl_FragCoord.xy*.68))-.5;
+   vec3 value;
+   if(m<9.1){
+     value=(m<8.9?texture(pairPortraits,col.xy/vec2(1024.,1536.)):texture(scoutPortraits,col.xy/vec2(1024.,1536.))).rgb*col.z;
+     value*=(.97+.07*norm.y);
+     value+=edge*.19*shine+vec3(.01,.005,.008);
+   }else if(m<9.35||m>9.7){
+     value=col;
+     if(m>9.7){
+        float w=dot(norm,normalize(vec3(.35,.75,.48)));
+        value*=.63+.36*w;
+        value+=vec3(.17,.115,.082)*pow(max(0.,dot(reflect(d,norm),normalize(vec3(.37,.98,.32)))),19.);
+        value+=edge*.155*shine;
+     }
+   }else{
+     vec2 fxy=vec2(p.x+p.z*.63,p.y+p.z*.31);
+     float fuzz=hash(floor(fxy*550.));
+     float stripes=noise(vec2(fxy.x*77.,fxy.y*25.)+noise(fxy*28.)*2.6);
+     value=col;
+     if(m>9.5)value+=vec3(.25,.125,.054)*smoothstep(.39,.76,stripes+.16*fuzz);
+     float coatL=dot(norm,normalize(vec3(.43,.8,.43)));
+     value*=vec3(.91,.93,1.)*(.68+.4*coatL+.14*fuzz);
+     value+=.074*pow(max(coatL,0.),3.);
+     value+=edge*shine*.61;
+     value+=vec3(.082,.068,.076)*pow(max(0.,dot(reflect(d,norm),normalize(vec3(-.45,.89,.38)))),12.);
+     value+=.012*vec3(.32,.34,.86);
+   }
+   if(m<9.1||m>9.35) value+=.16*min(vec3(.86),workLight(p,norm));
+   color=vec4(value+.014*smoke,1.); return;
+ }
  if(m>6.5){
    vec4 texel=m<7.5?texture(sasna,col.xy):texture(zoya,col.xy);
    vec3 hue=m<7.5?vec3(.18,.077,.044):vec3(.088,.041,.055);
